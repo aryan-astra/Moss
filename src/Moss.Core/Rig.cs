@@ -142,7 +142,7 @@ public sealed class RigPartDef
 			throw new InvalidDataException("Rig part Z out of range: " + Id);
 		}
 		bool channelOk = Channel == "none" || Channel == "root" || Channel == "ears" || Channel == "arms"
-			|| Channel == "gaze" || Channel == "expression" || Channel == "tail" || Channel == "feet";
+			|| Channel == "gaze" || Channel == "expression" || Channel == "mouth" || Channel == "tail" || Channel == "feet";
 		if (!channelOk)
 		{
 			throw new InvalidDataException("Unknown rig channel: " + Channel);

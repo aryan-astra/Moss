@@ -224,7 +224,7 @@
               "pivotY": { "type": "number" },
               "z": { "type": "integer", "minimum": -10, "maximum": 10 },
               "channel": {
-                "enum": ["none", "root", "ears", "arms", "gaze", "expression", "tail", "feet"]
+                "enum": ["none", "root", "ears", "arms", "gaze", "expression", "mouth", "tail", "feet"]
               },
               "limits": {
                 "type": "object",

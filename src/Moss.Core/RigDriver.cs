@@ -259,6 +259,10 @@ public sealed class RigDriver
 					sy[i] = 1f - (1f - expression.EyeOpen) * ew;
 					dx[i] += expression.Pupil.X * 0.3f * ew;
 				}
+				else if (def.Parts[i].Channel == "mouth")
+				{
+					rot[i] += expression.MouthOpen * 12f * ew;
+				}
 			}
 		}
 

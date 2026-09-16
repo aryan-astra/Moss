@@ -47,6 +47,18 @@ internal sealed class PetApplication : ApplicationContext
 
 	private CreatureRenderer renderer;
 
+	private RigDriver? rigDriver;
+
+	public RigDriver? RigDriver => rigDriver;
+
+	public RigDebugView RigDebug { get; } = new RigDebugView();
+
+	public bool UseRigged { get; set; } = true;
+
+	private RigPalette? rigPalette;
+
+	private Bitmap? rigBitmap;
+
 	private readonly PetOverlay overlay = new PetOverlay();
 
 	private readonly NotifyIcon tray;
@@ -279,6 +291,10 @@ internal sealed class PetApplication : ApplicationContext
 		Creature.CharHeight = Character.Height;
 		animator = new Animator(Character);
 		renderer = new CreatureRenderer(Character);
+		rigDriver = Character.PartRig != null ? new RigDriver(Character.PartRig) : null;
+		rigPalette?.Dispose();
+		rigPalette = Character.PartRig != null ? RigPalette.FromCharacter(Character) : null;
+		UseRigged = true;
 		sounds = new Sounds(Character.Sound, Config.SoundLevel);
 		WireCreature();
 		overlay.SpecialClick = delegate(Vector2 point)
@@ -729,10 +745,16 @@ internal sealed class PetApplication : ApplicationContext
 		{
 			Character character = Moss.Core.Character.Load(ActiveCharacterFile);
 			CreatureRenderer creatureRenderer = new CreatureRenderer(character);
+			RigDriver? nextDriver = character.PartRig != null ? new RigDriver(character.PartRig) : null;
+			RigPalette? nextPalette = character.PartRig != null ? RigPalette.FromCharacter(character) : null;
 			sounds.Dispose();
 			sounds = new Sounds(character.Sound, Config.SoundLevel);
 			renderer.Dispose();
 			renderer = creatureRenderer;
+			rigPalette?.Dispose();
+			rigPalette = nextPalette;
+			rigDriver = nextDriver;
+			UseRigged = true;
 			Character = character;
 			animator = new Animator(character);
 			Creature = new Creature();
@@ -955,6 +977,14 @@ internal sealed class PetApplication : ApplicationContext
 						{
 							animator.Restart();
 						}
+						if (rigDriver != null)
+						{
+							bool reduced = Config.ReducedMotion;
+							float beat = reduced ? 0f : (Config.RhythmAnalysis ? Media.Pulse : 0f);
+							Vector2 gazeTarget = reduced || !Config.CursorAwareness ? Creature.Position : world.Cursor;
+							rigDriver.Step(quantum * previewSpeed, (float)Creature.Time, Creature, animator, animator.Pose,
+								reduced ? Creature.Velocity.X * 0.3f : Creature.Velocity.X, beat, gazeTarget);
+						}
 					}
 				}
 				if (!Paused || props.Interacting)
@@ -970,7 +1000,18 @@ internal sealed class PetApplication : ApplicationContext
 			if (!hidden)
 			{
 				Stopwatch stopwatch3 = Stopwatch.StartNew();
-				Bitmap image = renderer.Draw(Creature, animator, world, Config.CursorAwareness, Media.State.Playing, Config.ReducedMotion, Config.Profile.Hat, Config.Profile.Glasses, 0f, Config.MusicComments);
+				Bitmap image;
+				if (rigDriver != null && UseRigged && rigPalette != null && Character.PartRig != null)
+				{
+					RigDebug.Target = Config.CursorAwareness
+						? new Vector2?((world.Cursor - Creature.Position) / Math.Max(0.01f, Creature.Scale))
+						: null;
+					image = DrawRigged(world);
+				}
+				else
+				{
+					image = renderer.Draw(Creature, animator, world, Config.CursorAwareness, Media.State.Playing, Config.ReducedMotion, Config.Profile.Hat, Config.Profile.Glasses, 0f, Config.MusicComments);
+				}
 				overlay.Draw(image, Creature.Position + (Creature.Held ? Vector2.Zero : (Creature.Velocity * (float)accumulator)), Creature.Scale, PetAlpha);
 				Metrics.RenderMs = stopwatch3.Elapsed.TotalMilliseconds;
 			}
@@ -1477,6 +1518,68 @@ internal sealed class PetApplication : ApplicationContext
 		return surface.Floor ? "floor" : "window ledge";
 	}
 
+	public string RigStatus()
+	{
+		if (Character.PartRig == null || rigDriver == null)
+		{
+			return "legacy path · no part rig in this character (switch to larkrigged to compare)";
+		}
+		string mode = UseRigged ? "rigged" : "legacy-compare";
+		return $"{mode} · {Character.PartRig.Parts.Count} parts · gaze {rigDriver.Gaze.Current:0.0} · eye {rigDriver.Expression.EyeOpen:0.00} · render {Metrics.RenderMs:0.00} ms · {Metrics.Fps:0} fps";
+	}
+
+	public string RigHierarchy()
+	{
+		if (Character.PartRig == null)
+		{
+			return "(no rig)";
+		}
+		System.Text.StringBuilder sb = new System.Text.StringBuilder();
+		foreach (RigPartDef part in Character.PartRig.Parts)
+		{
+			sb.AppendLine($"{part.Id} ← {(string.IsNullOrEmpty(part.ParentId) ? "root" : part.ParentId)} · {part.Channel} · z{part.Z} · pivot ({part.PivotX:0.#},{part.PivotY:0.#}) · rot {part.RotationDeg:0.#}°");
+		}
+		return sb.ToString().TrimEnd();
+	}
+
+	private Bitmap DrawRigged(World world)
+	{
+		float scale = Creature.Scale;
+		int size = (int)Math.Ceiling(180f * scale);
+		if (rigBitmap == null || rigBitmap.Width != size)
+		{
+			rigBitmap?.Dispose();
+			rigBitmap = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+		}
+		using Graphics g = Graphics.FromImage(rigBitmap);
+		g.Clear(Color.Transparent);
+		g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+		g.ScaleTransform(scale, scale);
+		g.TranslateTransform(90f, 142f);
+		if (Creature.Support.HasValue)
+		{
+			using SolidBrush shadow = new SolidBrush(Color.FromArgb(35, 35, 48, 36));
+			g.FillEllipse(shadow, (0f - Character.Width) * 0.4f, -3f, Character.Width * 0.8f, 6f);
+		}
+		RigRenderer.DrawRig(g, Character.PartRig!, rigDriver!.Frame, rigPalette!, RigDebug.Any ? RigDebug : null);
+		if (Config.Profile.Hat)
+		{
+			using SolidBrush hat = new SolidBrush(ColorTranslator.FromHtml(Character.Accent));
+			using SolidBrush hatBand = new SolidBrush(ColorTranslator.FromHtml(Character.Ink));
+			g.FillRoundedRectangle(hat, new RectangleF(-18f, 0f - Character.Height - 11f, 36f, 13f), 4f);
+			g.FillRoundedRectangle(hatBand, new RectangleF(-25f, 0f - Character.Height - 2f, 50f, 5f), 2f);
+		}
+		if (Config.Profile.Glasses)
+		{
+			using Pen pen = new Pen(ColorTranslator.FromHtml(Character.Ink), 1.6f);
+			float y = (0f - Character.Height) * 0.65f;
+			g.DrawEllipse(pen, (0f - Character.Width) * 0.17f - 7f, y - 7f, 14f, 13f);
+			g.DrawEllipse(pen, Character.Width * 0.17f - 7f, y - 7f, 14f, 13f);
+			g.DrawLine(pen, (0f - Character.Width) * 0.17f + 7f, y - 1f, Character.Width * 0.17f - 7f, y - 1f);
+		}
+		return rigBitmap;
+	}
+
 	public void ResetTestState()
 	{
 		Creature.Construction.ResetWorld();
@@ -1541,6 +1644,8 @@ internal sealed class PetApplication : ApplicationContext
 			Media.Dispose();
 			Observer.Dispose();
 			renderer.Dispose();
+			rigBitmap?.Dispose();
+			rigPalette?.Dispose();
 			sounds.Dispose();
 			tray.Icon?.Dispose();
 			tray.Dispose();
