@@ -118,6 +118,8 @@ internal static class Program
 
 		FeatureChecks.Run();
 
+		RigChecks.Run();
+
 		Console.WriteLine(failures == 0 ? "RESULT: all checks passed" : "RESULT: " + failures + " check(s) failed");
 		return failures == 0 ? 0 : 1;
 	}
