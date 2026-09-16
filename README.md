@@ -15,8 +15,8 @@ Moss is a tiny companion that lives on your desktop. It perches on your window l
 
 ## Moss in numbers
 
-| 8 | hand-tuned characters | 28 | motion states | 120 | physics steps every second |
-| 82 | automated checks, green | 700 | ms notebook autosave | 0 | accounts, cloud calls, ads |
+| 7 | hand-tuned characters | 28 | motion states | 120 | physics steps every second |
+| 81 | automated checks, green | 700 | ms notebook autosave | 0 | accounts, cloud calls, ads |
 
 ## Get going in a minute
 
@@ -43,7 +43,6 @@ Moss is a tiny companion that lives on your desktop. It perches on your window l
 | Inky | Octopus | Eight waving arms, unbothered, excellent dancer |
 | Clover | Rabbit | Long ears, big feet, gentle and a little shy |
 | Puck | Penguin | Belly-first waddle, formal but friendly |
-| Wren | Bird | Atlas-sprite plumage, the experimental eighth |
 
 Everyone runs on the same engine with their own proportions, palette, personality mix and music player — headphones, CD, radio, cassette or turntable. Pick one in Customize; names, sizes and moods are remembered per pet.
 
@@ -90,7 +89,7 @@ cd Moss
 ./scripts/build.ps1
 ```
 
-Needs the .NET 8 SDK (pinned in `global.json`). That one script restores, builds [`Moss.sln`](Moss.sln), runs the 82-check harness, and stages the portable ZIP, the single-file EXE and checksums under `artifacts/`. Releases are cut the same way by robots: push a `v1.*` tag matching `Directory.Build.props` and GitHub Actions does the rest. Bring your own creature too — a character is one validated `character.json` (see [`characters/character.schema.json`](characters/character.schema.json)).
+Needs the .NET 8 SDK (pinned in `global.json`). That one script restores, builds [`Moss.sln`](Moss.sln), runs the 81-check harness, and stages the portable ZIP, the single-file EXE and checksums under `artifacts/`. Releases are cut the same way by robots: push a `v1.*` tag matching `Directory.Build.props` and GitHub Actions does the rest. Bring your own creature too — a character is one validated `character.json` (see [`characters/character.schema.json`](characters/character.schema.json)).
 
 ## Simple outside, laboratory inside
 
