@@ -202,6 +202,64 @@
         "cassette",
         "cd"
       ]
+    },
+    "partRig": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 32 },
+              "parentId": { "type": "string", "maxLength": 32 },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "rotationDeg": { "type": "number" },
+              "scaleX": { "type": "number", "minimum": 0.1, "maximum": 4 },
+              "scaleY": { "type": "number", "minimum": 0.1, "maximum": 4 },
+              "pivotX": { "type": "number" },
+              "pivotY": { "type": "number" },
+              "z": { "type": "integer", "minimum": -10, "maximum": 10 },
+              "channel": {
+                "enum": ["none", "root", "ears", "arms", "gaze", "expression", "tail", "feet"]
+              },
+              "limits": {
+                "type": "object",
+                "properties": {
+                  "minDeg": { "type": "number" },
+                  "maxDeg": { "type": "number" }
+                }
+              },
+              "spring": {
+                "type": "object",
+                "properties": {
+                  "stiffness": { "type": "number", "minimum": 0, "maximum": 2000 },
+                  "damping": { "type": "number", "minimum": 0, "maximum": 200 },
+                  "underdamped": { "type": "boolean" }
+                }
+              },
+              "geometry": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 24,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "enum": ["ellipse", "polygon", "line", "bezier"] },
+                    "pts": { "type": "array", "minItems": 4, "maxItems": 32, "items": { "type": "number" } },
+                    "fill": { "enum": ["body", "belly", "ink", "accent", "paper", "blush", "white"] },
+                    "stroke": { "enum": ["none", "body", "belly", "ink", "accent", "paper", "blush", "white"] },
+                    "strokeWidth": { "type": "number", "minimum": 0, "maximum": 8 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

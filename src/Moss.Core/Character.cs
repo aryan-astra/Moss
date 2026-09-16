@@ -43,6 +43,13 @@ public sealed class Character
 
 	public Dictionary<string, Clip> Animations { get; set; } = new Dictionary<string, Clip>();
 
+	/// <summary>
+	/// Optional procedural part rig. Null for legacy characters, which keep
+	/// the hardcoded DrawSpecies path. A present rig selects the rigged
+	/// renderer path; old fields stay valid during the transition.
+	/// </summary>
+	public RigDef? PartRig { get; set; }
+
 	public static Character MigrationDefaults()
 	{
 		Character defaults = new Character();
@@ -127,6 +134,7 @@ public sealed class Character
 		{
 			throw new InvalidDataException("Unsupported accessory.");
 		}
+		PartRig?.Validate();
 		if (FormatVersion != 1 || Rig != "bean-1")
 		{
 			throw new InvalidDataException("Unsupported character format or rig.");
