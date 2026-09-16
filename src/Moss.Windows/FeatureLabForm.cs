@@ -99,6 +99,10 @@ internal sealed class FeatureLabForm : Form
 
 	private Label? musicStatus;
 
+	private Label? rigStatus;
+
+	private TextBox? rigHierarchy;
+
 	private readonly List<SearchItem> index = new List<SearchItem>();
 
 	private sealed class SearchItem
@@ -112,7 +116,7 @@ internal sealed class FeatureLabForm : Form
 		public Action Run = delegate { };
 	}
 
-	private static readonly string[] Categories = { "Movement", "Physics", "Climbing", "Construction", "Objects", "Emotion & Petting", "Music", "Desktop & Notes", "Animation", "Advanced", "Events & State" };
+	private static readonly string[] Categories = { "Movement", "Physics", "Climbing", "Construction", "Objects", "Emotion & Petting", "Music", "Desktop & Notes", "Animation", "Rig", "Advanced", "Events & State" };
 
 	private static readonly IReadOnlyDictionary<string, string[]> MotionCategories = new Dictionary<string, string[]>
 	{
@@ -267,6 +271,8 @@ internal sealed class FeatureLabForm : Form
 		stateBlock = null;
 		reminderList = null;
 		musicStatus = null;
+		rigStatus = null;
+		rigHierarchy = null;
 		while (content.Controls.Count > 0)
 		{
 			content.Controls[0].Dispose();
@@ -292,6 +298,7 @@ internal sealed class FeatureLabForm : Form
 		case "Music": MusicPage(); break;
 		case "Desktop & Notes": DesktopPage(); break;
 		case "Animation": AnimationPage(); break;
+		case "Rig": RigPage(); break;
 		case "Advanced": AdvancedPage(); break;
 		default: EventsPage(); break;
 		}
@@ -661,6 +668,79 @@ internal sealed class FeatureLabForm : Form
 		coverageBox.Text = string.Join("\n", lines);
 	}
 
+	private void RigPage()
+	{
+		Para("Procedural part rig: Lark (legacy hardcoded renderer) versus Lark Rigged (data-driven GDI+ rig). Switch pets to compare smoothness, quality, CPU and RAM; the live status shows render cost.");
+		rigStatus = new Label { AutoSize = true, MaximumSize = new Size(720, 0), Font = smallFont, Margin = new Padding(0, 4, 0, 4) };
+		list.Controls.Add(rigStatus);
+		Act("Use Lark (legacy)", "rig legacy lark reference", "Switch to the hardcoded Lark renderer for baseline comparison.",
+			() => { Status(app.LabDevice("lark") ? "Legacy Lark active." : "Switch failed."); });
+		Act("Use Lark Rigged", "rig rigged lark experimental", "Switch to the data-driven rigged Lark.",
+			() => { Status(app.LabDevice("larkrigged") ? "Rigged Lark active." : "Switch failed."); });
+		bool hasRig = app.Character.PartRig != null && app.RigDriver != null;
+		CheckBox useRig = new CheckBox { Text = "Render with rig (uncheck for legacy-compare on the same pet)", Checked = app.UseRigged, Enabled = hasRig, AutoSize = true, MaximumSize = new Size(720, 0), Margin = new Padding(0, 4, 0, 4) };
+		tips.SetToolTip(useRig, "When a character has a part rig, draw it with RigRenderer; uncheck to draw the same pet through the legacy path.");
+		useRig.CheckedChanged += delegate { Safe(() => { app.UseRigged = useRig.Checked; }); };
+		list.Controls.Add(useRig);
+		Heading("Part hierarchy");
+		rigHierarchy = new TextBox { Width = 700, Height = 150, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = smallFont };
+		rigHierarchy.Text = app.RigHierarchy();
+		list.Controls.Add(rigHierarchy);
+		Heading("Debug visualization");
+		CheckBox pivots = new CheckBox { Text = "Pivots", Checked = app.RigDebug.Pivots, AutoSize = true };
+		CheckBox links = new CheckBox { Text = "Bones / links", Checked = app.RigDebug.Links, AutoSize = true };
+		CheckBox boxes = new CheckBox { Text = "Bounding boxes", Checked = app.RigDebug.Boxes, AutoSize = true };
+		CheckBox targets = new CheckBox { Text = "IK / constraint targets (cursor)", Checked = app.RigDebug.Targets, AutoSize = true };
+		pivots.CheckedChanged += delegate { Safe(() => { app.RigDebug.Pivots = pivots.Checked; }); };
+		links.CheckedChanged += delegate { Safe(() => { app.RigDebug.Links = links.Checked; }); };
+		boxes.CheckedChanged += delegate { Safe(() => { app.RigDebug.Boxes = boxes.Checked; }); };
+		targets.CheckedChanged += delegate { Safe(() => { app.RigDebug.Targets = targets.Checked; }); };
+		foreach (CheckBox box in new[] { pivots, links, boxes, targets })
+		{
+			box.Enabled = hasRig;
+			list.Controls.Add(box);
+		}
+		Heading("Animation layers (weights)");
+		RigWeightRow("Secondary (springs + breathing)", () => app.RigDriver?.SecondaryWeight ?? 0f, v => { if (app.RigDriver != null) { app.RigDriver.SecondaryWeight = v; } }, hasRig);
+		RigWeightRow("Reaction (impact anticipation + settle)", () => app.RigDriver?.ReactionWeight ?? 0f, v => { if (app.RigDriver != null) { app.RigDriver.ReactionWeight = v; } }, hasRig);
+		RigWeightRow("Interaction (tug + held sway)", () => app.RigDriver?.InteractionWeight ?? 0f, v => { if (app.RigDriver != null) { app.RigDriver.InteractionWeight = v; } }, hasRig);
+		RigWeightRow("Gaze (pursuit + saccades)", () => app.RigDriver?.GazeWeight ?? 0f, v => { if (app.RigDriver != null) { app.RigDriver.GazeWeight = v; } }, hasRig);
+		RigWeightRow("Expression (blink + mood)", () => app.RigDriver?.ExpressionWeight ?? 0f, v => { if (app.RigDriver != null) { app.RigDriver.ExpressionWeight = v; } }, hasRig);
+		RigWeightRow("Spring stiffness scale", () => app.RigDriver?.SpringStiffnessScale ?? 1f, v => { if (app.RigDriver != null) { app.RigDriver.SpringStiffnessScale = v; } }, hasRig, 0.1f, 3f);
+		Heading("Probes");
+		Act("Impact impulse", "rig impulse impact reaction spring", "Fire a one-shot anticipation + settle on the root.",
+			() => { if (app.RigDriver != null) { app.RigDriver.Impulse(1f); Status("Impulse fired."); } else { Status("No rig loaded."); } });
+		Act("Test IK reach", "rig ik reach arm limited", "Solve the weighted angle-limited 2-bone IK toward a fixed target and report the hand.",
+			() =>
+			{
+				var solved = Moss.Core.PoseDynamics.ArmLimited(new System.Numerics.Vector2(0f, 0f), new System.Numerics.Vector2(0f, 0f),
+					new System.Numerics.Vector2(10f, 0f), 10f, 10f, 1, 1f, -180f, 180f);
+				Status($"IK hand {solved.Hand:0.0} elbow {solved.Elbow:0.0}.");
+			});
+		Para(hasRig
+			? "Gaze tracks your cursor with rate-limited pursuit; expression blinks on its own clock and follows mood/energy. Feet counter-translate against body bob; limited parts clamp to anatomical ranges."
+			: "This pet has no part rig, so layers, springs, gaze and debug views are idle. Switch to Lark Rigged to exercise them.");
+	}
+
+	private void RigWeightRow(string label, Func<float> get, Action<float> set, bool enabled, float min = 0f, float max = 1f)
+	{
+		Label name = new Label { Text = label, AutoSize = true, MaximumSize = new Size(720, 0), Margin = new Padding(0, 4, 0, 0) };
+		list.Controls.Add(name);
+		NumericUpDown number = new NumericUpDown
+		{
+			Minimum = (decimal)min,
+			Maximum = (decimal)max,
+			DecimalPlaces = 2,
+			Increment = 0.05m,
+			Value = (decimal)Math.Clamp(get(), min, max),
+			Width = 200,
+			Enabled = enabled,
+			Margin = new Padding(0, 0, 0, 10)
+		};
+		number.ValueChanged += delegate { Safe(() => set((float)number.Value)); };
+		list.Controls.Add(number);
+	}
+
 	private void AdvancedPage()
 	{
 		Para("Exact values behind the simple settings. Everything saves immediately and persists across restarts.");
@@ -825,6 +905,10 @@ internal sealed class FeatureLabForm : Form
 		if (musicStatus != null && !musicStatus.IsDisposed)
 		{
 			musicStatus.Text = app.Media.Status + "\n" + app.Media.RhythmStatus + "\nPulse " + app.Media.Pulse.ToString("0.00");
+		}
+		if (rigStatus != null && !rigStatus.IsDisposed)
+		{
+			rigStatus.Text = app.RigStatus();
 		}
 	}
 
