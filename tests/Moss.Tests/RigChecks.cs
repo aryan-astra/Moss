@@ -154,5 +154,98 @@ internal static class RigChecks
 			minOpen = Math.Min(minOpen, expr.EyeOpen);
 		}
 		Program.Check(minOpen < 0.5f, "expression blinks on schedule");
+
+		RigDef offset = Chain(("root", "", 0f, 0f, 0f), ("kid", "root", 3f, 4f, 0f));
+		RigPoseFrame fo = new RigPoseFrame(offset);
+		RigSolver.Solve(offset, fo, 5f, 5f, Zeros(2), Zeros(2), Zeros(2), Ones(2), Ones(2));
+		Program.Check(Math.Abs(fo.X[1] - 8f) < 0.001f && Math.Abs(fo.Y[1] - 9f) < 0.001f, "rig parent translation propagates to child");
+
+		RigDef pivoted = Chain(("root", "", 0f, 0f, 0f), ("mid", "root", 10f, 0f, 0f), ("tip", "mid", 10f, 0f, 0f));
+		pivoted.Parts[1].PivotX = 7.5f;
+		pivoted.Parts[1].PivotY = -3.25f;
+		pivoted.Validate();
+		RigPoseFrame fp0 = new RigPoseFrame(straight);
+		RigPoseFrame fp1 = new RigPoseFrame(pivoted);
+		float[] drot = new float[] { 15f, -8f, 4f };
+		RigSolver.Solve(straight, fp0, 2f, -1f, drot, Zeros(3), Zeros(3), Ones(3), Ones(3));
+		RigSolver.Solve(pivoted, fp1, 2f, -1f, drot, Zeros(3), Zeros(3), Ones(3), Ones(3));
+		bool pivotSame = true;
+		for (int i = 0; i < 3; i++)
+		{
+			pivotSame &= Math.Abs(fp0.X[i] - fp1.X[i]) < 0.0001f && Math.Abs(fp0.Y[i] - fp1.Y[i]) < 0.0001f;
+		}
+		Program.Check(pivotSame, "rig pivots are render-space only (solver stable)");
+
+		var hold = PoseDynamics.ArmLimited(new System.Numerics.Vector2(0f, 0f), new System.Numerics.Vector2(4f, 0f),
+			new System.Numerics.Vector2(10f, 0f), 10f, 10f, 1, 0f, -180f, 180f);
+		Program.Check((hold.Hand - new System.Numerics.Vector2(4f, 0f)).Length() < 0.05f, "IK weight zero holds current hand");
+		var full = PoseDynamics.ArmLimited(new System.Numerics.Vector2(0f, 0f), new System.Numerics.Vector2(4f, 0f),
+			new System.Numerics.Vector2(10f, 0f), 10f, 10f, 1, 1f, -180f, 180f);
+		Program.Check((full.Hand - new System.Numerics.Vector2(10f, 0f)).Length() < 0.05f, "IK weight one reaches target");
+
+		Program.Check(Math.Abs(Constraints.CounterBob(2.5f) + 2.5f) < 0.0001f, "counter-bob negates body delta");
+		Program.Check(Math.Abs(Curves.Linear(-1f)) < 0.0001f && Math.Abs(Curves.Linear(0.5f) - 0.5f) < 0.0001f && Math.Abs(Curves.Linear(2f) - 1f) < 0.0001f, "linear clamps");
+		Program.Check(Math.Abs(Curves.EaseOutBack(0f)) < 0.0001f && Math.Abs(Curves.EaseOutBack(1f) - 1f) < 0.0001f, "ease-out-back endpoints");
+		Program.Check(Curves.EaseOutBack(0.7f) > 1f, "ease-out-back overshoots");
+
+		Character legacy = Character.Load(Path.Combine(Program.RepoRoot, "characters", "lark", "character.json"));
+		Program.Check(legacy.PartRig == null, "legacy lark has no part rig");
+		Character rigged = Character.Load(Path.Combine(Program.RepoRoot, "characters", "larkrigged", "character.json"));
+		Program.Check(rigged.PartRig != null && rigged.PartRig.Parts.Count == 9, "rigged lark loads with 9-part rig");
+		rigged.PartRig!.Validate();
+		Program.Check(true, "rigged lark rig validates");
+
+		RigDef rig = rigged.PartRig;
+		int bodyIdx = -1;
+		for (int i = 0; i < rig.Parts.Count; i++)
+		{
+			if (rig.Parts[i].Channel == "root")
+			{
+				bodyIdx = i;
+			}
+		}
+		Creature ca = new Creature();
+		Creature cb = new Creature();
+		Animator aa = new Animator(rigged);
+		Animator ab = new Animator(rigged);
+		aa.Set(Motion.Idle);
+		ab.Set(Motion.Idle);
+		RigDriver da = new RigDriver(rig);
+		RigDriver db = new RigDriver(rig);
+		da.SecondaryWeight = 0f;
+		db.SecondaryWeight = 1f;
+		da.GazeWeight = 0f;
+		db.GazeWeight = 0f;
+		da.ExpressionWeight = 0f;
+		db.ExpressionWeight = 0f;
+		da.ReactionWeight = 0f;
+		db.ReactionWeight = 0f;
+		da.InteractionWeight = 0f;
+		db.InteractionWeight = 0f;
+		Pose calm = new Pose(0.6f, 0f, 0f, 1f, 0f, 0f);
+		float maxA = 0f, maxB = 0f;
+		for (int i = 0; i < 120; i++)
+		{
+			float t = 1f + i / 120f;
+			da.Step(1f / 120f, t, ca, aa, calm, 0f, 0f, ca.Position);
+			db.Step(1f / 120f, t, cb, ab, calm, 0f, 0f, cb.Position);
+			maxA = Math.Max(maxA, Math.Abs(da.Frame.SX[bodyIdx] - 1f));
+			maxB = Math.Max(maxB, Math.Abs(db.Frame.SX[bodyIdx] - 1f));
+		}
+		Program.Check(maxA < 0.002f, "secondary weight zero disables breathing");
+		Program.Check(maxB > 0.004f, "secondary weight one enables breathing");
+		RigDriver dc = new RigDriver(rig);
+		RigDriver dd = new RigDriver(rig);
+		for (int i = 0; i < 60; i++)
+		{
+			dc.Step(1f / 120f, 2f + i / 120f, ca, aa, calm, 0f, 0f, ca.Position);
+			dd.Step(1f / 120f, 2f + i / 120f, ca, aa, calm, 0f, 0f, ca.Position);
+		}
+		bool driverSame = true;
+		for (int i = 0; i < rig.Parts.Count; i++)
+		{
+			driverSame &= dc.Frame.X[i] == dd.Frame.X[i] && dc.Frame.Rot[i] == dd.Frame.Rot[i];
+		}
+		Program.Check(driverSame, "rig driver is deterministic");
 	}
 }

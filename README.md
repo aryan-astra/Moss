@@ -15,8 +15,8 @@ Moss is a tiny companion that lives on your desktop. It perches on your window l
 
 ## Moss in numbers
 
-| 7 | hand-tuned characters | 28 | motion states | 120 | physics steps every second |
-| 81 | automated checks, green | 700 | ms notebook autosave | 0 | accounts, cloud calls, ads |
+| 8 | character packs (7 species + experimental rigged Lark) | 28 | motion states | 120 | physics steps every second |
+| 120 | automated checks, green | 700 | ms notebook autosave | 0 | accounts, cloud calls, ads |
 
 ## Get going in a minute
 
@@ -40,6 +40,7 @@ Moss is a tiny companion that lives on your desktop. It perches on your window l
 | Miso | Cat | Pointed ears, whiskers, curling tail, does things on her own terms |
 | Pip | Dog | Floppy ears and collar, enthusiastic about everything, especially you |
 | Lark | Bird | Crest and wings, light on its feet, first to notice music |
+| Lark Rigged | Bird (experimental rig) | Same bird on the data-driven part rig — compare with Lark in Feature Lab → Rig |
 | Inky | Octopus | Eight waving arms, unbothered, excellent dancer |
 | Clover | Rabbit | Long ears, big feet, gentle and a little shy |
 | Puck | Penguin | Belly-first waddle, formal but friendly |
@@ -71,7 +72,7 @@ flowchart TB
     class scan,media,render,shell,screen cream;
 ```
 
-Two projects, one idea: `src/Moss.Core` simulates a physical little animal (gravity, springy grabs, ledge landings, moods, props, notes) with no idea what Windows is, and `src/Moss.Windows` plugs that animal into the real desktop — layered transparent windows, DWM geometry, media sessions, the task scheduler. `tests/Moss.Tests` keeps all 18 checks green.
+Two projects, one idea: `src/Moss.Core` simulates a physical little animal (gravity, springy grabs, ledge landings, moods, props, notes) with no idea what Windows is, and `src/Moss.Windows` plugs that animal into the real desktop — layered transparent windows, DWM geometry, media sessions, the task scheduler. `tests/Moss.Tests` keeps all 120 checks green.
 
 ## Private by design
 
@@ -89,11 +90,11 @@ cd Moss
 ./scripts/build.ps1
 ```
 
-Needs the .NET 8 SDK (pinned in `global.json`). That one script restores, builds [`Moss.sln`](Moss.sln), runs the 81-check harness, and stages the portable ZIP, the single-file EXE and checksums under `artifacts/`. Releases are cut the same way by robots: push a `v1.*` tag matching `Directory.Build.props` and GitHub Actions does the rest. Bring your own creature too — a character is one validated `character.json` (see [`characters/character.schema.json`](characters/character.schema.json)).
+Needs the .NET 8 SDK (pinned in `global.json`). That one script restores, builds [`Moss.sln`](Moss.sln), runs the 120-check harness, and stages the portable ZIP, the single-file EXE and checksums under `artifacts/`. Releases are cut the same way by robots: push a `v1.*` tag matching `Directory.Build.props` and GitHub Actions does the rest. Bring your own creature too — a character is one validated `character.json` (see [`characters/character.schema.json`](characters/character.schema.json)).
 
 ## Simple outside, laboratory inside
 
-Moss keeps two faces: the shell stays simple — Climbing, Construction, Animations and Mischief each offer Rare / Occasional / Frequent — while **Feature Lab** (tray → Feature Lab…) opens the workshop. Every behavior above has a manual trigger there (climb the left edge, build a house now, replay any of the 28 animations), plus exact timing, physics and behavior values, presets, a live event stream and a world inspector. Test Mode pauses autonomy so your triggers take priority, and every advanced value persists across restarts.
+Moss keeps two faces: the shell stays simple — Climbing, Construction, Animations and Mischief each offer Rare / Occasional / Frequent — while **Feature Lab** (tray → Feature Lab…) opens the workshop. Every behavior above has a manual trigger there (climb the left edge, build a house now, replay any of the 28 animations), plus exact timing, physics and behavior values, presets, a live event stream, a world inspector, and a Rig page (part hierarchy, layer weights, springs, gaze/expression, debug views) for the experimental rigged Lark. Test Mode pauses autonomy so your triggers take priority, and every advanced value persists across restarts.
 
 ## Credits
 
