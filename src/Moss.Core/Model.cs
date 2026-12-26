@@ -8,6 +8,7 @@ public enum Species
     BlackCat, Aviator, Finch, Mouse, Hedgehog
 }
 public enum Coat { Natural, Midnight, Ginger, Snow, Cocoa, Mist }
+public enum TravelMode { Ground, Climb, Fly, Grip, Hop, Scramble }
 public enum Act
 {
     Idle, Walk, Run, Bound, Sit, Busy, Lie, Sleep, Wake, Stretch,
@@ -36,7 +37,8 @@ public sealed record Preferences
     public bool Outline { get; init; } = true;
     public bool Effects { get; init; } = true;
     public bool ReducedMotion { get; init; }
-    public bool Sound { get; init; }
+    public bool Sound { get; init; } = true;
+    public bool Media { get; init; } = true;
     public bool HideFullscreen { get; init; } = true;
     public bool Explore { get; init; } = true;
     public int Tempo { get; init; } = 80;
@@ -50,7 +52,8 @@ public readonly record struct Pose(
     Act Action = Act.Idle, float Time = 0, float Progress = 0,
     float Heading = 0, float Phase = 0, float Speed = 0, float Turn = 0,
     float Gaze = 0, float Blink = 0, float Twitch = 0, float Direction = 1,
-    bool ReducedMotion = false, float Lift = 0);
+    bool ReducedMotion = false, float Lift = 0, TravelMode Travel = TravelMode.Ground,
+    bool Listening = false, float Beat = 0);
 
 [Flags]
 public enum Buttons { None = 0, Left = 1, Right = 2, Middle = 4 }
