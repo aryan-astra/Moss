@@ -11,6 +11,7 @@ internal static class Accents
     static readonly Color Gold = Color.FromArgb(255, 208, 82);
     static readonly Color Rose = Color.FromArgb(255, 112, 135);
     static readonly Color Mint = Color.FromArgb(110, 222, 184);
+    static readonly Color Sky = Color.FromArgb(131, 211, 248);
 
     public static void Draw(Graphics g, Preferences options, Pose pose, PointF head, PointF paw, RectangleF bounds)
     {
@@ -61,6 +62,116 @@ internal static class Accents
             case Act.Speak:
                 Speak(g, head.X, Max(18, bounds.Top - 24 - 3 * Sin(PI * p)), Roster.Voice(options.Pet));
                 break;
+            case Act.Groom:
+                Spark(g, head.X - 38, head.Y - 11, .79f * Pulse(p), .16f);
+                Spark(g, head.X - 26, head.Y - 26, .5f * Pulse(p * 1.3f - .3f), -.2f);
+                break;
+            case Act.Wave:
+                float side = pose.Direction * Cos(pose.Heading) < 0 ? -1 : 1;
+                Breeze(g, paw.X + side * 14, paw.Y - 9 - 3 * Sin(6 * PI * p), side, Pulse(p), false);
+                break;
+            case Act.Sniff:
+                float nose = Sin(pose.Heading) < 0 ? -1 : 1;
+                Breeze(g, head.X + nose * (36 + 4 * Cos(10 * PI * p)), head.Y + 9, nose, Pulse(p), true);
+                break;
+            case Act.Yawn:
+                Bubble(g, head.X + 39, head.Y - 21 * p, 4.6f * Pulse(p));
+                Bubble(g, head.X + 48, head.Y - 9 - 26 * p, 2.7f * Pulse(p * 1.3f - .3f));
+                break;
+            case Act.Shake:
+                for (int i = 0; i < 4; i++)
+                {
+                    float age = (p * 2 + i * .25f) % 1;
+                    float sign = i % 2 == 0 ? -1 : 1;
+                    Drop(g, head.X + sign * (34 + 34 * age), head.Y - 42 * Sin(2.2f * age) + i * 8,
+                        Pulse(age) * Pulse(p), sign * (1.1f + age));
+                }
+                break;
+            case Act.Build:
+                float stroke = (p - (p < .6f ? .28f : .73f)) * 4;
+                Spark(g, paw.X + 15 * pose.Direction * Cos(pose.Heading), paw.Y + 8 - 12 * stroke,
+                    .76f * Pulse(stroke), .42f + stroke);
+                break;
+            case Act.Jump when !still:
+                Lift(g, bounds, pose.Lift);
+                break;
+            case Act.Land when !still:
+                Puff(g, p);
+                break;
+            case Act.Pounce:
+                if (!still) Puff(g, (p - .65f) * 2.85f);
+                Impact(g, paw, pose.Heading, true, still ? .45f : (p - .56f) * 2.27f);
+                break;
+            case Act.Kick:
+                Impact(g, paw, pose.Heading, false, (p - .19f) * 1.65f);
+                break;
+        }
+    }
+
+    static void Breeze(Graphics g, float x, float y, float side, float size, bool sniff)
+    {
+        if (size < .15f) return;
+        using var path = new GraphicsPath();
+        if (sniff)
+        {
+            path.AddBezier(0, 0, 6, -8, 9, 2, 15, -6);
+            path.StartFigure();
+            path.AddBezier(3, 6, 8, 1, 11, 8, 16, 1);
+        }
+        else
+        {
+            path.AddBezier(0, -9, 5, -6, 6, 0, 4, 4);
+            path.StartFigure();
+            path.AddBezier(9, -11, 13, -8, 14, -5, 13, -2);
+        }
+        using var m = new Matrix(side * size, 0, 0, size, x, y);
+        path.Transform(m);
+        using var edge = RoundPen(Ink, 5 * size);
+        using var line = RoundPen(sniff ? Paper : Gold, 2.6f * size);
+        g.DrawPath(edge, path);
+        g.DrawPath(line, path);
+    }
+
+    static void Bubble(Graphics g, float x, float y, float r)
+    {
+        if (r < .8f) return;
+        Dot(g, x, y, r, Sky);
+        g.FillEllipse(Brushes.White, x - r * .68f, y - r * .68f, r * .8f, r * .8f);
+    }
+
+    static void Drop(Graphics g, float x, float y, float size, float angle)
+    {
+        if (size < .2f) return;
+        using var path = new GraphicsPath();
+        path.AddBezier(0, 6, -2, 3, -7, -5, 0, -5);
+        path.AddBezier(0, -5, 7, -5, 2, 3, 0, 6);
+        path.CloseFigure();
+        Place(path, x, y, size, angle);
+        Sticker(g, path, Sky);
+    }
+
+    static void Lift(Graphics g, RectangleF bounds, float lift)
+    {
+        if (lift < .14f) return;
+        using var ink = RoundPen(Ink, 4.6f * lift);
+        using var shine = RoundPen(Paper, 2.3f * lift);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = 110 + side * 24, y = bounds.Bottom + 7;
+            g.DrawLine(ink, x, y, x + side * 4, y + 15 * lift);
+            g.DrawLine(shine, x, y, x + side * 4, y + 15 * lift);
+        }
+    }
+
+    static void Puff(Graphics g, float p)
+    {
+        float size = Pulse(p);
+        if (size < .2f) return;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = 110 + side * (34 + 28 * p);
+            Dot(g, x, 146 - 5 * p, 3.8f * size, Paper);
+            Dot(g, x + side * 11, 140 - 11 * p, 2 * size, Paper);
         }
     }
 
