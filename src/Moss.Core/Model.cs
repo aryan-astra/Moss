@@ -2,19 +2,35 @@ using System.Numerics;
 
 namespace Moss.Core;
 
-public enum Species { Cat, Bean, Dog, Bird, Octopus, Rabbit, Penguin, Duck, Bear, Fox, Panda, Axolotl }
+public enum Species
+{
+    Cat, Bean, Dog, Bird, Octopus, Rabbit, Penguin, Duck, Bear, Fox, Panda,
+    BlackCat, Aviator, Finch, Mouse, Hedgehog
+}
 public enum Coat { Natural, Midnight, Ginger, Snow, Cocoa, Mist }
 public enum Act
 {
     Idle, Walk, Run, Bound, Sit, Busy, Lie, Sleep, Wake, Stretch,
-    Left, Right, Both, Drag, Roll, Purr, Tumble, Speak, Dance
+    Left, Right, Both, Drag, Roll, Purr, Tumble, Speak, Dance,
+    Groom, Sniff, Wave, Pounce, Yawn, Shake, Build, Jump, Land, Kick
+}
+
+public enum Activity
+{
+    Follow, Roam, Perch, TopLeft, TopRight, BottomLeft, BottomRight, Build, Home,
+    ClearHouse, Yarn, Football, Bubble, Butterfly
+}
+
+public enum SoundCue
+{
+    Toss, Bounce, Kick, Goal, Pop, Flutter, Jump, Land, Wood, Complete, Sparkle, Drag, Grab, Drop, Step
 }
 
 public sealed record Preferences
 {
     public Species Pet { get; init; } = Species.Cat;
     public Coat Coat { get; init; }
-    public int Size { get; init; } = 96;     // logical pixels per 100 model units
+    public int Size { get; init; } = 56;     // logical pixels per 100 model units
     public int Gap { get; init; } = 26;      // logical pixels beyond the silhouette
     public int Speed { get; init; } = 100;   // response percentage
     public bool Outline { get; init; } = true;
@@ -22,7 +38,9 @@ public sealed record Preferences
     public bool ReducedMotion { get; init; }
     public bool Sound { get; init; }
     public bool HideFullscreen { get; init; } = true;
-    public bool FadeTyping { get; init; } = true;
+    public bool Explore { get; init; } = true;
+    public int Tempo { get; init; } = 80;
+    public int Volume { get; init; } = 45;
 }
 
 // World axes are right, up and towards the viewer. Heading zero faces the
@@ -32,13 +50,13 @@ public readonly record struct Pose(
     Act Action = Act.Idle, float Time = 0, float Progress = 0,
     float Heading = 0, float Phase = 0, float Speed = 0, float Turn = 0,
     float Gaze = 0, float Blink = 0, float Twitch = 0, float Direction = 1,
-    bool ReducedMotion = false);
+    bool ReducedMotion = false, float Lift = 0);
 
 [Flags]
 public enum Buttons { None = 0, Left = 1, Right = 2, Middle = 4 }
 
 public readonly record struct PointerSample(
     Vector2 Position, Buttons Held = Buttons.None, Buttons Pressed = Buttons.None,
-    int Wheel = 0, bool Busy = false, bool Volume = false);
+    int Wheel = 0, bool Busy = false, bool Volume = false, bool Toy = false);
 
 public readonly record struct FollowerFrame(Vector2 Origin, Pose Pose, float Contact);
