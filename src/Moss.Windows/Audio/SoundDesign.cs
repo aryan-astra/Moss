@@ -31,6 +31,7 @@ internal sealed partial class SoundDesign
     };
 
     private readonly Random random;
+    private readonly Species species;
     private readonly Body body;
     private readonly double pitch;
     private readonly double time;
@@ -38,6 +39,7 @@ internal sealed partial class SoundDesign
     private SoundDesign(Species pet, int seed)
     {
         random = new Random(seed);
+        species = pet;
         body = Profile(pet);
         pitch = .956 + .088 * random.NextDouble();
         time = .94 + .12 * random.NextDouble();
@@ -46,7 +48,7 @@ internal sealed partial class SoundDesign
     internal static float[] Render(SoundEvent sound, int seed)
     {
         var design = new SoundDesign(sound.Pet, seed);
-        double level = sound.Cue is { } cue ? design.Activity(cue) : design.Action(sound.Pet, sound.Action!.Value);
+        double level = sound.Cue is { } cue ? design.Activity(cue) : design.Action(sound.Action!.Value);
         return design.Finish(level);
     }
 
@@ -74,15 +76,15 @@ internal sealed partial class SoundDesign
         Brush(at + .14, .136, body.Throat * 1.32, .83 * amount);
     }
 
-    private double Action(Species pet, Act action)
+    private double Action(Act action)
     {
         double h = body.Throat, f = body.Pitch;
         switch (action)
         {
-            case Act.Idle: Brush(0, .23, .81 * h, .4); return .009;
-            case Act.Busy: Brush(0, .11, h, .65, 19); return .011;
-            case Act.Walk: Step(0, .9); Step(.243, .7, .95); return .024;
-            case Act.Run: Step(0, .95); Step(.122, .85, .91); Step(.252, .68); return .028;
+            case Act.Idle: Brush(0, .23, .62 * h, .4); return .007;
+            case Act.Busy: Brush(0, .11, h, .65, 19); return .008;
+            case Act.Walk: Step(0, .9); Step(.243, .7, .95); return .018;
+            case Act.Run: Step(0, .95); Step(.122, .85, .91); Step(.252, .68); return .023;
             case Act.Bound: Step(0, .8); Brush(.04, .17, h, .7); Step(.276, 1); return .031;
             case Act.Sit: Brush(0, .16, h, .7); Step(.093, .66); return .021;
             case Act.Lie: Brush(0, .34, .8 * h, .73); Hit(.15, .15, body.Step * .69, .49); return .021;
@@ -98,17 +100,28 @@ internal sealed partial class SoundDesign
                 Brush(0, .45, h, .52); Call(.06, .52, .52 * f, .4 * f, .36 * f, .26);
                 Step(.55, .32); return .034;
             case Act.Left or Act.Right or Act.Both:
-                Brush(0, .078, 1.23 * h, .43);
+                Sample("Cushion", 1.3, .008, .41);
+                Brush(0, .068, .83 * h, .34);
                 Step(.031, .87, action == Act.Right ? .93 : 1.04);
                 if (action == Act.Both) Step(.092, .65, .89);
-                return .044;
+                return .033;
+            case Act.Pat:
+                Sample("Cushion", .92 + .17 * random.NextDouble(), amount: .94);
+                Stroke(.01, .36);
+                Murmur(.065);
+                return .062;
+            case Act.Dizzy:
+                Wobble();
+                Step(.61, .54, .84);
+                Murmur(.706);
+                return .055;
             case Act.Roll or Act.Tumble:
                 Brush(0, .46, h, .92, 9);
                 Step(.13, .44); Step(.36, .79, .85);
                 if (action == Act.Tumble) { Step(.51, .61); Hit(.57, .12, .76 * body.Step, .67); }
                 return .043;
             case Act.Purr:
-                if (pet is Species.Cat or Species.BlackCat && RecordedVoice("Purr", pet == Species.BlackCat ? .94 : 1.07))
+                if (species is Species.Cat or Species.BlackCat && Sample("Purr", species == Species.BlackCat ? .94 : 1.07))
                 {
                     // A soft chest vibration sits beneath the natural breath cycle.
                     Call(0, 1.35, 78, 69, 6, .089, 24);
@@ -120,13 +133,14 @@ internal sealed partial class SoundDesign
                 Brush(0, 1.21, .23 * h, .48, 23);
                 return .056;
             case Act.Speak:
-                if (!RecordedVoice(pet.ToString())) Voice(pet);
-                return pet is Species.Bird or Species.Finch or Species.Penguin ? .088 : .111;
+                if (!Sample(species.ToString())) Voice(species);
+                return species is Species.Bird or Species.Finch or Species.Penguin ? .088 : .111;
             case Act.Dance:
                 // A little shuffle of feet with a scuff between changes of weight.
                 Step(0, .72); Step(.128, .44, .88); Brush(.25, .17, h, .73);
                 Step(.441, .82); Step(.74, .54, .9); return .04;
             case Act.Groom:
+                Stroke(.039, .52);
                 Brush(0, .21, h, .79, 34); Brush(.313, .224, 1.21 * h, .66, 29);
                 Hit(.26, .055, 543, .13, .15, true); return .03;
             case Act.Sniff: Sniff(0, 1); return .037;
@@ -139,7 +153,9 @@ internal sealed partial class SoundDesign
                 Call(.055, .74, f * .49, f * .38, f * .47, .32, 7); return .049;
             case Act.Shake:
                 Brush(0, .48, h, 1, 14); Brush(.061, .405, h * 1.45, .84, 17); return .038;
-            case Act.Build: Brush(0, .26, 1257, .7, 34); Step(.13, .53); return .033;
+            case Act.Build:
+                Sample("Timber", .89, .12, .68);
+                Brush(0, .26, 1257, .54, 34); Step(.13, .48); return .035;
             default: throw new ArgumentOutOfRangeException(nameof(action));
         }
     }
@@ -149,23 +165,75 @@ internal sealed partial class SoundDesign
         double h = body.Throat;
         switch (cue)
         {
-            case SoundCue.Toss: Step(0, .45); Brush(.021, .276, .48 * h, .92); return .046;
-            case SoundCue.Bounce: Hit(0, .129, 209, .87, .31); Brush(0, .073, 985, .7); return .056;
+            case SoundCue.Rub:
+                Stroke(0, .42);
+                if (species is Species.Cat or Species.BlackCat)
+                    Sample("Purr", species == Species.Cat ? 1.09 : .94, .005, .72, .86 * random.NextDouble(), .42);
+                else
+                    Call(.019, .322, .44 * body.Pitch, .39 * body.Pitch, 24, .073, 19);
+                return .033;
+            case SoundCue.Toss: Step(0, .45); Swoosh(.015, .25, 1); return .046;
+            case SoundCue.Bounce:
+                Hit(0, .129, 209, .87, .31);
+                Sample("Cushion", 1.16, .003, .63); return .052;
             case SoundCue.Kick: Step(0, .8); Hit(.014, .18, 118, 1.2, .44); Brush(.016, .19, 902, 1); return .077;
             case SoundCue.Goal: Brush(0, .41, 1860, 1, 28); Hit(.064, .2, 151, .9); Sparkles(.15); return .07;
-            case SoundCue.Pop: Hit(0, .094, 605, 1, .12, true); Brush(0, .073, 2740, .8); return .057;
-            case SoundCue.Flutter: Brush(0, .243, 3170, .7, 22); Brush(.105, .163, 1540, .63, 19); return .024;
-            case SoundCue.Jump: Step(0, .68); Brush(.013, .183, h, .92); return .045;
+            case SoundCue.BubbleBlow:
+                Brush(0, .31, 544, .73);
+                Sample("Bubble", .86, .09, .69);
+                Hit(.217, .149, 428, .24, .05, true); return .045;
+            case SoundCue.Pop:
+                Sample("Bubble", 1.17 + .26 * random.NextDouble(), amount: .95);
+                Hit(.012, .069, 639, .52, .08, true); Brush(0, .072, 2740, .41); return .055;
+            case SoundCue.Flutter:
+                Sample("Wings", 1.2, amount: .8, start: .12 * random.NextDouble(), length: .283);
+                Brush(.035, .212, 1490, .29, 19); return .022;
+            case SoundCue.ButterflyCatch:
+                Sample("Wings", .94, amount: .56, length: .153);
+                Sample("Cushion", 1.18, .052, .76);
+                Hit(.051, .087, 459, .21, .16, true); return .049;
+            case SoundCue.ButterflyRelease:
+                Sample("Wings", 1.24, .016, .86);
+                Swoosh(.017, .247, .53);
+                Brush(.225, .25, 2420, .34, 26); return .039;
+            case SoundCue.YarnGrab:
+                Sample("Cushion", .83, amount: .84);
+                Sample("Wool", 1.05, .017, .62);
+                Hit(.033, .078, 308, .29, .28); return .05;
+            case SoundCue.YarnRoll:
+                Sample("Wool", .77, amount: .44);
+                for (int i = 0; i < 5; i++)
+                    Hit(.068 * i + .006 * i * i, .064, 139 + 21 * random.NextDouble(), .42 - i * .066);
+                Brush(.007, .427, 327, .57, 12); return .031;
+            case SoundCue.YarnToss:
+                Sample("Cushion", 1.2, amount: .6);
+                Sample("Wool", 1.15, .014, .39);
+                Swoosh(.016, .308, .77); return .045;
+            case SoundCue.Jump: Step(0, .68); Swoosh(.013, .196, .79); return .043;
             case SoundCue.Land: Step(0, .81); Step(.046, .64, .91); Hit(.018, .134, .73 * body.Step, .63); return .053;
             case SoundCue.Wood:
-                Hit(0, .123, 374, .81, .91); Hit(.003, .086, 1087, .46, .85);
-                Brush(0, .026, 1420, 1.4); Hit(.049, .063, 489, .18, .77); return .06;
-            case SoundCue.Complete: Hit(0, .199, 364, .91, .75); Brush(.036, .24, 1260, .8); Sparkles(.135); return .061;
+                Sample("Timber", .88 + .21 * random.NextDouble());
+                Hit(.027, .119, 327, .49, .78); Brush(.022, .033, 1580, .87); return .056;
+            case SoundCue.Complete:
+                Sample("Timber", .8, amount: .91); Sample("Latch", 1.15, .11, .54);
+                Hit(.015, .199, 298, .59, .64); Sparkles(.143); return .059;
+            case SoundCue.Enter:
+                Sample("Hinge", 1.26, amount: .52);
+                Step(.108, .6); Step(.254, .41, .85);
+                Sample("Latch", .92, .319, .74); return .043;
+            case SoundCue.Exit:
+                Sample("Latch", 1.2, amount: .61); Sample("Hinge", 1.51, .056, .41);
+                Step(.256, .42, .91); Step(.413, .78);
+                Sample("Timber", .73, .52, .48); return .046;
             case SoundCue.Sparkle: Sparkles(0); return .035;
-            case SoundCue.Drag: Brush(0, .278, h * .68, .92, 33); return .031;
-            case SoundCue.Grab: Step(0, .57); Brush(0, .126, h, .94); return .043;
-            case SoundCue.Drop: Step(0, .86); Hit(.012, .146, .81 * body.Step, .84); Brush(.015, .179, h, .56); return .052;
-            case SoundCue.Step: Step(0, .76); return .024;
+            case SoundCue.Drag:
+                Sample("Wool", .91, amount: .47); Brush(0, .278, h * .49, .74, 33); return .028;
+            case SoundCue.Grab:
+                Step(0, .57); Stroke(.015, .43); Hit(.044, .082, 331, .31, .12, true); return .044;
+            case SoundCue.Drop:
+                Step(0, .86); Hit(.012, .146, .81 * body.Step, .84);
+                Sample("Cushion", .96, .013, .73); return .052;
+            case SoundCue.Step: Step(0, .76); return .016;
             default: throw new ArgumentOutOfRangeException(nameof(cue));
         }
     }

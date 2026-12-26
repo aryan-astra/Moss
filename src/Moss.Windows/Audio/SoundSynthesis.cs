@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 namespace Moss.Windows;
@@ -7,29 +8,44 @@ internal sealed partial class SoundDesign
     private const int Rate = SoundMixer.Rate;
     private float[] mix = [];
 
-    // The only assets accepted here are the optional, locally embedded mono
-    // PCM voices. Vary the delivery a little without changing speaker identity.
-    private bool RecordedVoice(string name, double character = 1)
+    // Repeated touches reuse the embedded PCM. Start and length select short
+    // articulations, with a soft release at the cut even inside another layer.
+    private static readonly ConcurrentDictionary<string, short[]> clips = new();
+
+    private static short[] LoadClip(string name)
     {
         using var stream = typeof(SoundDesign).Assembly.GetManifestResourceStream($"Voice.{name}");
-        if (stream == null || stream.Length is < 4 or > Rate * 6 || (stream.Length & 1) != 0) return false;
+        if (stream == null || stream.Length is < 4 or > Rate * 6 || (stream.Length & 1) != 0) return [];
         var pcm = new short[stream.Length / 2];
         stream.ReadExactly(MemoryMarshal.AsBytes(pcm.AsSpan()));
-        double speed = character * (1 + .66 * (pitch - 1));
-        mix = new float[(int)((pcm.Length - 1) / speed)];
-        for (int i = 0; i < mix.Length; i++)
+        return pcm;
+    }
+
+    private bool Sample(string name, double speed = 1, double at = 0, double amount = 1,
+        double start = 0, double length = 3)
+    {
+        var pcm = clips.GetOrAdd(name, LoadClip);
+        speed *= 1 + .66 * (pitch - 1);
+        int first = (int)(start * Rate);
+        int count = (int)(Math.Min(pcm.Length - first - 1, length * Rate) / speed);
+        if (count < 2) return false;
+        var output = Layer(at, count);
+        for (int i = 0; i < output.Length; i++)
         {
-            double p = i * speed;
+            double p = first + i * speed;
             int a = (int)p;
-            mix[i] = (float)((pcm[a] + (pcm[a + 1] - pcm[a]) * (p - a)) / 32768);
+            double sample = pcm[a] + (pcm[a + 1] - pcm[a]) * (p - a);
+            double fade = Math.Min(1, i / 96d) * Math.Min(1, (count - i - 1) / 552d);
+            output[i] += (float)(sample * fade * amount / 32768);
         }
         return true;
     }
 
-    private Span<float> Layer(double at, double length)
+    private Span<float> Layer(double at, double length) => Layer(at, (int)(length * Rate * time));
+
+    private Span<float> Layer(double at, int count)
     {
         int offset = (int)(at * Rate * time);
-        int count = (int)(length * Rate * time);
         if (offset + count > mix.Length) Array.Resize(ref mix, offset + count);
         return mix.AsSpan(offset, count);
     }

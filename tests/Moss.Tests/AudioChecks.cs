@@ -7,24 +7,38 @@ public static class AudioChecks
     // opening an output endpoint or modifying machine audio settings.
     public static void Run()
     {
-        var voices = new HashSet<int>();
+        CheckDefaults();
+        var voices = new HashSet<(Act, int)>();
         foreach (var pet in Enum.GetValues<Species>())
         {
             foreach (var action in Enum.GetValues<Act>())
             {
                 var sound = new SoundEvent(pet, action);
                 var samples = CheckRender(sound);
-                if (action != Act.Speak) continue;
+                if (action is not (Act.Speak or Act.Pat or Act.Dizzy)) continue;
                 var fingerprint = new HashCode();
                 foreach (var sample in samples) fingerprint.Add(sample);
-                Require(voices.Add(fingerprint.ToHashCode()), $"Duplicated voice for {pet}");
-                Require(!samples.SequenceEqual(SoundDesign.Render(sound, 42)), $"No voice variation for {pet}");
+                Require(voices.Add((action, fingerprint.ToHashCode())), $"Duplicated {action} for {pet}");
+                Require(!samples.SequenceEqual(SoundDesign.Render(sound, 42)), $"No {action} variation for {pet}");
             }
             foreach (var cue in Enum.GetValues<SoundCue>())
                 CheckRender(new SoundEvent(pet, cue));
         }
         CheckLevels();
         CheckCooldown();
+    }
+
+    private static void CheckDefaults()
+    {
+        var initial = System.Text.Json.JsonSerializer.Deserialize<Preferences>("{}")!;
+        Require(initial.Sound && initial.Volume is > 0 and <= 100, "New profiles need audible interaction sounds");
+        var muted = System.Text.Json.JsonSerializer.Deserialize<Preferences>("""{"Sound":false,"Volume":0}""")!;
+        Require(!muted.Sound && muted.Volume == 0, "Explicit mute lost during load");
+        foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch" })
+        {
+            using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");
+            Require(pcm is { Length: > 1000 and < 48000 } && pcm.Length % 2 == 0, $"Missing tactile layer {layer}");
+        }
     }
 
     private static float[] CheckRender(SoundEvent sound)
@@ -90,8 +104,15 @@ public static class AudioChecks
         Require(gate.Accept(new(Species.Bean, SoundCue.Goal), 303), "Suppressed goal");
         var busy = new SoundEvent(Species.Bean, Act.Busy);
         Require(gate.Accept(busy, 310) && !gate.Accept(busy, 2100), "Busy notification repeated");
+        var rub = new SoundEvent(Species.Bean, SoundCue.Rub);
+        Require(gate.Accept(rub, 2200) && !gate.Accept(rub, 2290) && gate.Accept(rub, 2550),
+            "Repeated rubs overwhelmed the mix");
+        Require(gate.Accept(new(Species.Bean, SoundCue.ButterflyCatch), 2600) &&
+            gate.Accept(new(Species.Bean, SoundCue.ButterflyRelease), 2650), "Quick release was suppressed");
+        var dizzy = new SoundEvent(Species.Bean, Act.Dizzy);
+        Require(gate.Accept(dizzy, 2800) && !gate.Accept(dizzy, 3160), "Overlapping dizzy responses");
         gate.Clear();
-        Require(gate.Accept(busy, 2110), "Stale cooldown after stop");
+        Require(gate.Accept(busy, 3170), "Stale cooldown after stop");
     }
 
     private static void Require(bool condition, string message)
