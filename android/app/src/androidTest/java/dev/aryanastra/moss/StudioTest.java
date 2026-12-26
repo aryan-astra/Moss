@@ -69,6 +69,11 @@ public class StudioTest {
             await(web, "typeof window.mossOpenUpdates === 'function' && document.querySelector('#settings').open"
                     + " && !document.querySelector('#updates').hidden");
             assertEquals("true", evaluate(web, "window.mossBack()"));
+            await(web, "!document.getElementById('arrival') && document.querySelectorAll('#quick canvas').length > 0");
+            assertEquals("true", evaluate(web, "Array.from(document.querySelectorAll('#quick button')).every(b => {"
+                    + "const r=b.getBoundingClientRect(), rail=b.parentElement.getBoundingClientRect();"
+                    + "return r.right <= rail.left || r.left >= rail.right || !!b.querySelector('canvas'); })"
+                    + " && document.querySelectorAll('#quick canvas').length < 40"));
             assertEquals("true", evaluate(web, "!!customElements.get('moss-pet') && !document.querySelector('#github').hidden"
                     + " && !document.querySelector('#support').hidden && !!JSON.parse(MossAndroid.getState()).update"));
             evaluate(web, "document.querySelector('[data-open=gallery]').click()");

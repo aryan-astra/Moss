@@ -192,8 +192,17 @@ function portrait(button, action, look = normalizeLook(preferences)) {
   c.drawImage(studio, 0, 0, canvas.width, canvas.height);
   button.dataset.drawn = key;
 }
+const visiblePortraits = new Set();
 const observer = new IntersectionObserver(entries => {
-  for (const entry of entries) if (entry.isIntersecting) portrait(entry.target);
+  const look = normalizeLook(preferences);
+  for (const {target, isIntersecting} of entries) {
+    if (!isIntersecting) {
+      visiblePortraits.delete(target);
+      continue;
+    }
+    visiblePortraits.add(target);
+    portrait(target, null, look);
+  }
 });
 // Each picker takes one Tab stop, regardless of how many pets are visible.
 function browse(event) {
@@ -391,8 +400,11 @@ function render() {
   for (const button of all('[data-pet]')) {
     button.setAttribute('aria-pressed', String(button.dataset.pet === id));
     if (button.parentElement === quick) button.tabIndex = button.dataset.pet === id ? 0 : -1;
-    if (button.querySelector('canvas')) portrait(button);
   }
+  // A user may have scrolled through all 40 pets. Only refresh the ones
+  // currently in view. The observer paints the rest as they scroll back in.
+  const look = normalizeLook(preferences);
+  for (const button of visiblePortraits) portrait(button, null, look);
   if (dialog()?.id === 'settings') portrait(one('.sample'));
   if (changed) reveal();
   syncMotion();
@@ -401,8 +413,17 @@ function render() {
 
 function reveal() {
   const button = quick.querySelector('[aria-pressed=true]');
-  const offset = button.getBoundingClientRect().left - quick.getBoundingClientRect().left;
+  const rail = quick.getBoundingClientRect();
+  const offset = button.getBoundingClientRect().left - rail.left;
   quick.scrollLeft += offset - (quick.clientWidth - button.offsetWidth) / 2;
+  // Don't wait for the first intersection callback to fill an empty strip
+  // on a cold WebView. Read geometry before modifying any of the buttons.
+  const visible = [...quick.children].filter(item => {
+    const bounds = item.getBoundingClientRect();
+    return bounds.right > rail.left && bounds.left < rail.right;
+  });
+  const look = normalizeLook(preferences);
+  for (const item of visible) portrait(item, null, look);
 }
 
 function home() {
@@ -511,3 +532,5 @@ if (bridge) {
 render();
 media.addEventListener('change', render);
 new ResizeObserver(reveal).observe(quick);
+// Apply saved styles and native insets before exposing any controls.
+requestAnimationFrame(() => requestAnimationFrame(() => one('#arrival').remove()));
