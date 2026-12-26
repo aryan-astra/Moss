@@ -23,7 +23,7 @@ internal static class Program
             signal.Set();
             return 0;
         }
-        using var app = new CompanionApp(signal);
+        using var app = new CompanionApp(signal, args.Contains("--anime"));
         if (args.Contains("--studio")) app.OpenStudio();
         Application.Run(app);
         return 0;

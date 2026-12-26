@@ -43,7 +43,7 @@ internal sealed class CompanionApp : ApplicationContext
     private Act? demoAfterExit;
     private readonly AdventureClock idle = new();
 
-    public CompanionApp(EventWaitHandle signal)
+    public CompanionApp(EventWaitHandle signal, bool animePreview = false)
     {
         this.signal = signal;
         play = new(toys, Cue);
@@ -52,6 +52,8 @@ internal sealed class CompanionApp : ApplicationContext
             if (displayed is { } expected) media.Execute(action, expected);
         });
         options = storage.Load();
+        // Previewing the style alone does not write a preference file.
+        if (animePreview) options = options with { Anime = true };
         ConfigurePlay();
         toys.React += follower.Play;
         toys.Sound += Cue;
