@@ -11,6 +11,8 @@ public sealed class Follower(int? seed = null)
     // pointer gestures are measured in model and logical units, respectively.
     private Vector2 _body, _velocity, _previous, _restPoint, _pressPoint, _sinceStart;
     private float _heading, _turn, _gaze, _phase, _speed;
+    private float _air, _travelSide, _travelPhase, _facing;
+    private bool _steering;
     private bool _placed, _resuming, _ignoreHeld;
     private double _clock;
 
@@ -32,6 +34,8 @@ public sealed class Follower(int? seed = null)
         _clock = _nextRoll = 0;
         _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = 0;
         _velocity = default;
+        _air = _travelPhase = 0;
+        _steering = false;
         _direction = 1;
         _action = _gait = Act.Idle;
         _held = Buttons.None;
@@ -99,6 +103,7 @@ public sealed class Follower(int? seed = null)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         _still = moved || input.Toy || (input.Held | input.Pressed) != Buttons.None || _gait != Act.Idle ? 0 : _still + dt;
 
+        float startY = _body.Y;
         float distance = Follow(travel, radius, scale, dpi, dt, options, pet);
         _previous = input.Position;
 
@@ -138,6 +143,7 @@ public sealed class Follower(int? seed = null)
         Pose pose = _demo ? Preview(_action, _age, _heading) :
             new Pose(_action, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction);
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
+        pose = Elevation(pose, pet, dt, (startY - _body.Y) / scale);
         float contact = _action switch
         {
             Act.Drag => 1,
@@ -149,6 +155,44 @@ public sealed class Follower(int? seed = null)
             _ => 0
         };
         return new(_body + Vector2.UnitY * (40 * scale), pose, contact);
+    }
+
+    // Short pointer corrections stay grounded. During a sustained ascent
+    // the pet uses the same holds and wing strokes as a trip to a ledge.
+    private Pose Elevation(Pose pose, Personality pet, float dt, float rise)
+    {
+        if (pose.ReducedMotion || _demo || pet.Travel == TravelMode.Hop ||
+            pose.Action is not (Act.Walk or Act.Run or Act.Bound or Act.Idle))
+        {
+            _air = 0;
+            _steering = false;
+            return pose;
+        }
+        bool bird = pet.Travel == TravelMode.Fly;
+        bool ascent = rise > MathF.Max(75, .72f * _speed) * dt;
+        bool lifting = _speed > 0 && (ascent || bird && _speed > 245 * pet.Speed);
+        if (_air == 0 && lifting)
+        {
+            _travelSide = MathF.Sin(_heading) < 0 ? -1 : 1;
+            _travelPhase = _phase;
+        }
+        _air = Math.Clamp(_air + (lifting ? 6 : -9) * dt, 0, 1);
+        if (!_steering) _facing = _heading;
+        if (_air == 0 && !_steering) return pose;
+        float angle = _heading;
+        if (_air > 0 && pose.Action != Act.Idle)
+        {
+            float cycle = bird ? 4.4f * pet.Speed * dt :
+                Math.Clamp(rise / (pet.Travel == TravelMode.Grip ? 82 : 72), -6 * dt, 6 * dt);
+            _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
+            float side = _travelSide * 1.32f;
+            if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
+            pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };
+        }
+        float delta = MathF.IEEERemainder(angle - _facing, MathF.Tau);
+        _facing += Math.Clamp(delta, -12 * dt, 12 * dt);
+        _steering = _air > 0 || MathF.Abs(delta) > 12 * dt;
+        return pose with { Heading = _facing };
     }
 
     private void PlanRest(Personality pet)

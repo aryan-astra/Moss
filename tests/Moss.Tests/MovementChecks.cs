@@ -9,6 +9,7 @@ public static class MovementChecks
     public static void Run()
     {
         FollowAndBrake();
+        FollowUpward();
         GaitsAndScale();
         PersonalitiesAndWarps();
         RestAndWake();
@@ -55,6 +56,24 @@ public static class MovementChecks
                 f = next;
             }
             Check(f.Pose.Action == Act.Sit && MathF.Abs(f.Pose.Heading) < .02f, "did not turn toward viewer");
+        }
+    }
+
+    private static void FollowUpward()
+    {
+        foreach (Species pet in Enum.GetValues<Species>())
+        {
+            var follower = new Follower(53);
+            var prefs = Options with { Pet = pet };
+            FollowerFrame frame = default;
+            for (int i = 0; i <= 60; ++i)
+                frame = follower.Step(new(new Vector2(300, 800 - 5 * i)), prefs, Tick);
+            var style = Personality.For(pet).Travel;
+            if (style != TravelMode.Hop)
+                Check(frame.Pose.Travel == style && frame.Pose.Lift > .99f, $"missing ascent for {pet}");
+            for (int i = 0; i < 60; ++i)
+                frame = follower.Step(new(new Vector2(300, 500)), prefs, Tick);
+            Check(frame.Pose is { Travel: TravelMode.Ground, Lift: 0 }, $"did not settle after ascent for {pet}");
         }
     }
 
