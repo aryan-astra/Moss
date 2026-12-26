@@ -59,6 +59,7 @@ internal static class PlayTargetChecks
             edges[^1] == (new Point(box.X + 22, box.Y + 15), false), "Bubble release leaked");
 
         var oval = new Rectangle(box.X - 120, box.Y, 76, 34);
+        CheckHeadsetResizes(head, oval.Location);
         head.Show(oval);
         Check(head.HitTest(new Point(oval.X + 2, oval.Y + 17)) &&
             !head.HitTest(new Point(oval.X + 2, oval.Y + 2)), "Head target is not an ellipse");
@@ -89,6 +90,33 @@ internal static class PlayTargetChecks
         Check(GetActiveWindow() == active && GetFocus() == focus, "Target changed focus");
     }
 
+    static void CheckHeadsetResizes(PlayTarget head, Point origin)
+    {
+        // Check the pixels Windows actually receives, including rows where
+        // the DIB pitch exceeds the current head width.
+        var dc = (nint)typeof(Overlay).GetField("dc", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance)!.GetValue(head)!;
+        const int bitmap = 7;
+        nint surface = 0;
+        var mask = new HeadsetMask();
+        for (int i = 0; i < 128; i++)
+        {
+            var bounds = new Rectangle(origin.X, origin.Y, 79 - (i / 2) % 32, 57 - (i / 2) % 21);
+            var halves = mask.Resize(2, 1);
+            halves[0] = i % 2 == 0;
+            halves[1] = !halves[0];
+            head.Show(Rectangle.Empty, new(bounds, mask, i));
+            if (i == 0) surface = GetCurrentObject(dc, bitmap);
+            Check(surface != 0 && GetCurrentObject(dc, bitmap) == surface, "Headset replaced a reusable DIB");
+            Check(GetWindowRect(head.Handle, out var rect) && rect.Right == bounds.Right &&
+                rect.Bottom == bounds.Bottom, "Headset window retained its old size");
+            int y = bounds.Height - 1;
+            Check(GetPixel(dc, 0, y) == (halves[0] ? 0x010101 : 0) &&
+                GetPixel(dc, bounds.Width - 1, y) == (halves[1] ? 0x010101 : 0),
+                "Headset pixels shifted or survived a mask revision");
+        }
+    }
+
     private static nint Send(nint hwnd, int message, int x, int y) =>
         SendMessageW(hwnd, message, 0, unchecked((ushort)x | (y << 16)));
 
@@ -99,6 +127,10 @@ internal static class PlayTargetChecks
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("gdi32.dll")]
+    private static extern nint GetCurrentObject(nint dc, int type);
+    [DllImport("gdi32.dll")]
+    private static extern int GetPixel(nint dc, int x, int y);
     [DllImport("user32.dll")]
     private static extern nint SendMessageW(nint hwnd, int message, nint wParam, nint lParam);
     [DllImport("user32.dll")]

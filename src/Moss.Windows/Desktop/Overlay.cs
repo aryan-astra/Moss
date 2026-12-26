@@ -52,7 +52,37 @@ internal class Overlay : NativeWindow, IDisposable
         var frameSize = frame.Size;
         if (frameSize != size) ResizeBuffer(frameSize);
         CopyPixels(frame);
+        Present(topLeft, frameSize, opacity);
+    }
 
+    protected interface IHitMask
+    {
+        bool Contains(Point screen);
+    }
+
+    // The head and earcups change bounds as the pet turns. Reuse one
+    // top-down DIB and update only the visible rectangle at its actual pitch.
+    protected unsafe void ShowMask<T>(Rectangle bounds, T mask) where T : struct, IHitMask
+    {
+        ObjectDisposedException.ThrowIf(dc == 0, this);
+        if (bounds.Width > size.Width || bounds.Height > size.Height)
+            ResizeBuffer(new Size(Math.Max(size.Width, checked(bounds.Width + 15) & ~15),
+                Math.Max(size.Height, checked(bounds.Height + 15) & ~15)));
+
+        // Layered windows pass zero-alpha pixels through to other processes.
+        // Match the exact same pixel centers as HitTest, with no antialias halo.
+        var pixels = new Span<int>((void*)bits, checked(size.Width * size.Height));
+        for (int y = 0; y < bounds.Height; y++)
+        {
+            var row = pixels.Slice(y * size.Width, bounds.Width);
+            for (int x = 0; x < bounds.Width; x++)
+                row[x] = mask.Contains(new(bounds.Left + x, bounds.Top + y)) ? 0x01010101 : 0;
+        }
+        Present(bounds.Location, bounds.Size, 255);
+    }
+
+    private void Present(Point topLeft, Size frameSize, byte opacity)
+    {
         var blend = new BlendFunction { ConstantAlpha = opacity, AlphaFormat = 1 };
         var source = Point.Empty;
         if (!UpdateLayeredWindow(Handle, 0, in topLeft, in frameSize, dc, in source, 0, in blend, UlwAlpha))

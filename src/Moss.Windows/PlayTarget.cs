@@ -1,4 +1,3 @@
-using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace Moss.Windows;
@@ -11,7 +10,6 @@ internal sealed class PlayTarget : Overlay
     private const int WmMouseMove = 0x200, WmLeftDown = 0x201, WmLeftUp = 0x202, WmDoubleClick = 0x203;
     private readonly Action<Point, bool> onButton;
     private readonly Action? cancel;
-    private Bitmap? mask;
     private Rectangle shown;
     private Shape shape;
     private bool retiring;
@@ -28,7 +26,7 @@ internal sealed class PlayTarget : Overlay
 
     // One surface covers both the cheek and the visible earcups. Punch
     // through it where a toy overlaps, independent of window z-order.
-    readonly record struct Shape(Rectangle Ellipse, HeadsetTarget Headset, Rectangle Exclude, CottageLip Lip)
+    readonly record struct Shape(Rectangle Ellipse, HeadsetTarget Headset, Rectangle Exclude, CottageLip Lip) : IHitMask
     {
         public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default;
         public bool Contains(Point p) =>
@@ -62,39 +60,12 @@ internal sealed class PlayTarget : Overlay
         var next = new Shape(ellipse, headset, bounds.IntersectsWith(exclude) ? exclude : Rectangle.Empty, lip);
         if (bounds == shown && next == shape) return;
         if (bounds.Size == shown.Size && next.Plain && shape.Plain) Move(bounds.Location);
-        else
-        {
-            if (mask?.Size != bounds.Size)
-            {
-                mask?.Dispose();
-                mask = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppPArgb);
-            }
-            PaintMask(mask, bounds, next);
-            base.Show(mask, bounds.Location, 255);
-        }
+        else ShowMask(bounds, next);
         shape = next;
         shown = bounds;
     }
 
     public bool HitTest(Point screen) => !retiring && shown.Contains(screen) && shape.Contains(screen);
-
-    private static unsafe void PaintMask(Bitmap image, Rectangle bounds, Shape shape)
-    {
-        // Layered windows pass zero-alpha pixels through to other processes.
-        // Match the exact same pixel centers as HitTest, with no antialias halo.
-        var size = bounds.Size;
-        var data = image.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.WriteOnly, image.PixelFormat);
-        try
-        {
-            for (int y = 0; y < size.Height; y++)
-            {
-                var row = (int*)((byte*)data.Scan0 + y * data.Stride);
-                for (int x = 0; x < size.Width; x++)
-                    row[x] = shape.Contains(new(bounds.Left + x, bounds.Top + y)) ? 0x01010101 : 0;
-            }
-        }
-        finally { image.UnlockBits(data); }
-    }
 
     // A background window's capture can be limited outside its visible area.
     // Reconcile missed releases with the host's existing physical button poll.
@@ -157,13 +128,6 @@ internal sealed class PlayTarget : Overlay
                 return;
         }
         base.WndProc(ref message);
-    }
-
-    public override void Dispose()
-    {
-        base.Dispose();
-        mask?.Dispose();
-        mask = null;
     }
 
     [DllImport("user32.dll")]
