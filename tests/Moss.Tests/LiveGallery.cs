@@ -17,7 +17,7 @@ internal static class LiveGallery
 
     private static void Portraits(PetRenderer renderer, string folder, bool anime)
     {
-        const int columns = 6, width = 280, height = 272, margin = 24;
+        const int columns = 8, width = 280, height = 272, margin = 24;
         var cast = Roster.Companions;
         int rows = (cast.Count + columns - 1) / columns;
         using var sheet = new Bitmap(columns * width + 2 * margin, rows * height + 2 * margin);
@@ -53,7 +53,8 @@ internal static class LiveGallery
             float left = x + width / 2 - (b.Left + b.Width / 2) * scale;
             float top = y + 194 - b.Bottom * scale;
             g.DrawImage(image, left, top, 220 * scale, 220 * scale);
-            Label(g, pet.Name, new(x, y + 207, width, 45), ink, 34, Face.Title, StringAlignment.Center);
+            float titleSize = pet.Name.Length > 12 ? 25 : pet.Name.Length > 10 ? 29 : 34;
+            Label(g, pet.Name, new(x, y + 207, width, 45), ink, titleSize, Face.Title, StringAlignment.Center);
         }
         string file = anime ? "residents-live-anime.png" : "residents-live.png";
         sheet.Save(Path.Combine(folder, file), ImageFormat.Png);

@@ -48,7 +48,29 @@ public static class Roster
     [
         .. Enum.GetValues<Species>().Select(pet => new Companion(pet, Name(pet), Kind(pet), Trait(pet))),
         new(Species.Aviator, "Ducky", "Duck", "Daring duelist", Guest: true),
-        new(Species.BlackCat, "Midnight", "Black cat", "Golden-eyed prowler", Guest: true)
+        new(Species.BlackCat, "Midnight", "Black cat", "Golden-eyed prowler", Guest: true),
+        new(Species.BlackCat, "Tiger", "Big cat", "Striped stalker", true, "tiger"),
+        new(Species.BlackCat, "Lion", "Big cat", "Sunny mane", true, "lion"),
+        new(Species.Fox, "Wolf", "Wild dog", "Quiet tracker", true, "wolf"),
+        new(Species.Bear, "Capybara", "Cavy", "Lakeside lounger", true, "capybara"),
+        new(Species.Cat, "Persian", "Cat", "Cloud-soft coat", true, "persian"),
+        new(Species.Cat, "Sphynx", "Cat", "Warm lap seeker", true, "sphynx"),
+        new(Species.Cat, "Bengal", "Cat", "Spotted sprinter", true, "bengal"),
+        new(Species.Cat, "Ragdoll", "Cat", "Blue-eyed dreamer", true, "ragdoll"),
+        new(Species.Cat, "Munchkin", "Cat", "Tiny steps", true, "munchkin"),
+        new(Species.Cat, "British Shorthair", "Cat", "Round cheeks", true, "shorthair"),
+        new(Species.Cat, "Japanese Bobtail", "Cat", "Pompom tail", true, "bobtail"),
+        new(Species.Cat, "Scottish Fold", "Cat", "Folded ears", true, "fold"),
+        new(Species.Dog, "Spitz", "Dog", "Fluffy lookout", true, "spitz"),
+        new(Species.Dog, "Border Collie", "Dog", "Born herder", true, "collie"),
+        new(Species.Dog, "Jack Russell", "Terrier", "Lively digger", true, "terrier"),
+        new(Species.Octopus, "Hermit Crab", "Crustacean", "Shell collector", true, "hermit"),
+        new(Species.Rabbit, "Frog", "Amphibian", "Lily pad leaper", true, "frog"),
+        new(Species.Octopus, "Axolotl", "Salamander", "Feathery gills", true, "axolotl"),
+        new(Species.Dog, "Pug", "Dog", "Curly tail", true, "pug"),
+        new(Species.Dog, "Dachshund", "Dog", "Low to the ground", true, "dachshund"),
+        new(Species.Dog, "Golden Retriever", "Dog", "Fetch champion", true, "retriever"),
+        new(Species.Mouse, "Golden Hamster", "Rodent", "Cheeky forager", true, "hamster")
     ];
 
     // The renderer receives the numeric index on each frame. Settings always

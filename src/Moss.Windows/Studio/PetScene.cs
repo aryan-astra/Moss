@@ -411,7 +411,8 @@ internal sealed class PetScene : Control
             Prepare(art, ClientSize, SceneWidth, SceneHeight);
             Meadow.Draw(art);
             var pet = Roster.Current(options);
-            Label(art, pet.Name, new(0, 4, SceneWidth, 52), Pine, 36, Face.Title, StringAlignment.Center);
+            float titleSize = pet.Name.Length > 12 ? 27 : pet.Name.Length > 10 ? 32 : 36;
+            Label(art, pet.Name, new(0, 4, SceneWidth, 52), Pine, titleSize, Face.Title, StringAlignment.Center);
             string description = $"{pet.Kind}  ·  {pet.Trait}";
             Label(art, description, new(0, 52, SceneWidth, 22), Ink, 14.5f, Face.Strong, StringAlignment.Center);
         }

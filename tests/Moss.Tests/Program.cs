@@ -28,7 +28,7 @@ internal static class Program
             return;
         }
         LiveChecks.Run();
-        Console.WriteLine("All 18 live companions passed in both styles");
+        Console.WriteLine($"All {Roster.Companions.Count} live companions passed in both styles");
         ButtonChecks.Run();
         MovementChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
