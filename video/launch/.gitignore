@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+build/
+.env
+.DS_Store
+/public/mix/
+*.dat
