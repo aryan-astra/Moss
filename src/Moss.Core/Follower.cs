@@ -96,6 +96,11 @@ public sealed class Follower(int? seed = null)
         // control even at its closest settings.
         float reach = options.Pet switch
         {
+            // Midnight and the Sphynx sweep the tips of their ears past
+            // the pointer when turning. The dogs curl a long tail at rest.
+            Species.BlackCat when options.Guest && options.Breed == null => 83,
+            Species.Cat when options.Breed == "sphynx" => 83,
+            Species.Dog when options.Breed is "collie" or "retriever" => 74,
             Species.Rabbit or Species.Fox => 80,
             Species.Cat or Species.BlackCat or Species.Bean or Species.Octopus or Species.Mouse => 74,
             _ => 70

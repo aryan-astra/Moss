@@ -209,10 +209,13 @@ internal static class ChaseChecks
 
     static void CloseFollow()
     {
+        foreach (var (id, reach) in new[] { ("snorlax", 74), ("midnight", 83), ("sphynx", 83),
+                     ("collie", 74), ("retriever", 74) })
         foreach (int size in new[] { 36, 56, 160 })
         foreach (float dpi in new[] { 1f, 1.75f })
         {
-            var options = new Preferences { Size = size, Gap = 8, Pet = Species.BlackCat, Guest = true };
+            var pet = Roster.Companions.Single(c => c.Id == id);
+            var options = pet.Select(new Preferences { Size = size, Gap = 8 });
             float scale = size * dpi / 100;
             var f = new Follower(12);
             var pointer = new Vector2(-840, 568);
@@ -221,7 +224,7 @@ internal static class ChaseChecks
             for (int i = 0; i < 60; i++) frame = f.Step(new(pointer), options, 1f / 60, dpi);
             var center = frame.Origin - Vector2.UnitY * (40 * scale);
             float radius = Vector2.Distance(center, pointer);
-            Check(MathF.Abs(radius - 74 * scale - 2 * dpi) < .1f, "close gap lost the silhouette margin");
+            Check(MathF.Abs(radius - reach * scale - 2 * dpi) < .1f, $"{id} lost the silhouette margin");
             var hit = f.Step(new(pointer, Pressed: Buttons.Left), options, .016f, dpi);
             var target = new Vector2(hit.Pose.AimX, hit.Pose.AimY) * (2.36f * scale);
             Check(Vector2.Distance(center + target, pointer) < .01f && f.Grip == 0,
