@@ -25,8 +25,18 @@ internal static class Accents
             case Act.Left or Act.Right or Act.Both:
                 Impact(g, paw, pose.Heading, pose.Action == Act.Both, p);
                 break;
+            case Act.Run or Act.Bound when options.Anime && !still:
+                Streaks(g, bounds, pose.Heading, pose.Phase);
+                break;
             case Act.Bound when !still:
                 Dust(g, pose.Heading, pose.Phase);
+                break;
+            case Act.Pat or Act.Purr when options.Anime:
+                int tilt = pose.Direction < 0 ? -1 : 1;
+                Heart(g, head, tilt, p * 1.24f, 1.22f, true);
+                Heart(g, head, -tilt, p * 1.24f - .24f, .87f, true);
+                if (pose.Action == Act.Pat)
+                    Spark(g, head.X + tilt * 59, head.Y - 5 - 30 * p, .68f * Pulse(p * 1.4f - .26f), .13f);
                 break;
             case Act.Purr:
                 Heart(g, head, -1, p * 1.23f, 1);
@@ -39,7 +49,7 @@ internal static class Accents
                 Spark(g, head.X + 54 * near, Max(14, head.Y - 18 - 19 * p), .51f * Pulse(1.7f * p - .67f), p);
                 break;
             case Act.Dizzy:
-                Stars(g, Math.Clamp(head.X, 64, 156), Max(27, bounds.Top - 13), p, pose.Direction);
+                Stars(g, Math.Clamp(head.X, 64, 156), Max(27, bounds.Top - 13), p, pose.Direction, options.Anime);
                 break;
             case Act.Sleep:
                 float x = Min(179, head.X + 23);
@@ -60,6 +70,9 @@ internal static class Accents
                     Spark(g, 110 + 44 * Cos(a), top + 10 + 12 * Sin(a), Pulse(p) * (.87f + .22f * Sin(a)), a);
                 }
                 break;
+            case Act.Wake when options.Anime:
+                Emphasis(g, head.X + 36, Max(34, head.Y - 29), Pulse((p - .13f) * 1.15f));
+                break;
             case Act.Wake:
                 Spark(g, head.X + 38, top + 12, Pulse(p), .2f);
                 Spark(g, head.X + 22, top, .56f * Pulse(p), -.2f);
@@ -67,9 +80,16 @@ internal static class Accents
             case Act.Dance:
                 Note(g, Max(17, bounds.Left - 10), head.Y - 14, 5 * t, Mint);
                 Note(g, Min(203, bounds.Right + 10), head.Y - 25, 5 * t + PI, Rose);
+                if (options.Anime)
+                {
+                    // Answer the raised paw on each half beat.
+                    float beat = Sin(4 * Tau * p);
+                    Spark(g, Max(16, bounds.Left - 16), head.Y + 9, -.76f * beat, -.12f);
+                    Spark(g, Min(204, bounds.Right + 16), head.Y - 2, .76f * beat, .12f);
+                }
                 break;
             case Act.Speak:
-                Speak(g, head.X, Max(18, bounds.Top - 24 - 3 * Sin(PI * p)), Roster.Voice(options.Pet));
+                Speak(g, head.X, Max(18, bounds.Top - 24 - 3 * Sin(PI * p)), Roster.Voice(options.Pet), options.Anime);
                 break;
             case Act.Groom:
                 Spark(g, head.X - 38, head.Y - 11, .79f * Pulse(p), .16f);
@@ -101,6 +121,10 @@ internal static class Accents
                 Spark(g, paw.X + 15 * pose.Direction * Cos(pose.Heading), paw.Y + 8 - 12 * stroke,
                     .76f * Pulse(stroke), .42f + stroke);
                 break;
+            case Act.Jump when options.Anime && !still:
+                for (int sign = -1; sign <= 1; sign += 2)
+                    StrokePair(g, 110 + sign * 25, bounds.Bottom + 6, sign, PI / 2 - .21f, pose.Lift);
+                break;
             case Act.Jump when !still:
                 Lift(g, bounds, pose.Lift);
                 break;
@@ -117,9 +141,52 @@ internal static class Accents
         }
     }
 
+    static void Emphasis(Graphics g, float x, float y, float size)
+    {
+        if (size < .2f) return;
+        using var rays = new GraphicsPath();
+        rays.AddPolygon(new PointF[] { new(0, -4), new(-3, -19), new(3, -18) });
+        rays.AddPolygon(new PointF[] { new(5, -1), new(12, -22), new(19, -17) });
+        rays.AddPolygon(new PointF[] { new(8, 4), new(23, -4), new(24, 2) });
+        Place(rays, x, y, size);
+        Sticker(g, rays, Gold);
+    }
+
+    // As the pet turns away from a side view, split the trail around its body.
+    static void Streaks(Graphics g, RectangleF bounds, float heading, float phase)
+    {
+        float y = bounds.Top + bounds.Height * .63f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float size = Math.Clamp(1 - side * Sin(heading) * 1.8f, 0, 1) * (.88f + .12f * Sin(phase));
+            float x = side < 0 ? bounds.Left - 7 : bounds.Right + 7;
+            float room = side < 0 ? x : 220 - x;
+            StrokePair(g, x, y, side, -.68f * Cos(heading), Min(size, (room - 4) / 29));
+        }
+    }
+
+    static void StrokePair(Graphics g, float x, float y, int side, float angle, float size)
+    {
+        if (size < .2f) return;
+        using var strokes = new GraphicsPath();
+        strokes.AddBezier(0, 0, 2, -4, 15, -1, 28, 0);
+        strokes.AddBezier(28, 0, 11, 1, 2, 3, 0, 0);
+        strokes.CloseFigure();
+        strokes.AddBezier(3, 8, 5, 5, 11, 7, 20, 8);
+        strokes.AddBezier(20, 8, 11, 9, 6, 10, 3, 8);
+        strokes.CloseFigure();
+        float c = size * Cos(angle), s = size * Sin(angle);
+        using var matrix = new Matrix(side * c, s, -side * s, c, x, y);
+        strokes.Transform(matrix);
+        using var edge = RoundPen(Paper, 3.2f * size);
+        using var ink = new SolidBrush(Ink);
+        g.DrawPath(edge, strokes);
+        g.FillPath(ink, strokes);
+    }
+
     // Each little star swings closer on the lower arc. The glints stay on
     // the lit edge while the amber rim turns with the star.
-    static void Stars(Graphics g, float x, float y, float p, float direction)
+    static void Stars(Graphics g, float x, float y, float p, float direction, bool anime)
     {
         float size = Pulse(p);
         if (size < .12f) return;
@@ -150,11 +217,11 @@ internal static class Accents
             }
             star.CloseFigure();
             Place(star, cx, cy, k, a * .72f);
-            Sticker(g, star, Gold);
+            Sticker(g, star, anime && i == 1 ? Rose : Gold);
             using var clip = new Region(star);
             var state = g.Save();
             g.SetClip(clip, CombineMode.Intersect);
-            g.FillEllipse(amber, cx - 10 * k, cy + 3.4f * k, 24 * k, 14 * k);
+            g.FillEllipse(anime && i == 1 ? Brushes.Crimson : amber, cx - 10 * k, cy + 3.4f * k, 24 * k, 14 * k);
             g.DrawLine(glint, cx - 3 * k, cy - 1.5f * k, cx - k, cy - 3 * k);
             g.Restore(state);
         }
@@ -262,11 +329,11 @@ internal static class Accents
         Sticker(g, path, color);
     }
 
-    static void Heart(Graphics g, PointF head, int side, float p, float size)
+    static void Heart(Graphics g, PointF head, int side, float p, float size, bool anime = false)
     {
         float scale = Pulse(p) * size;
         if (scale < .15f) return;
-        float x = head.X + side * (37 + 7 * Sin(PI * p));
+        float x = head.X + side * ((anime ? 42 : 37) + 7 * Sin(PI * p));
         float y = Max(14, head.Y - 17 - 43 * p);
         using var path = new GraphicsPath();
         path.AddBezier(0, -4, 5, -13, 16, -5, 6, 3);
@@ -276,6 +343,15 @@ internal static class Accents
         path.CloseFigure();
         Place(path, x, y, scale, side * .26f);
         Sticker(g, path, Rose);
+        if (anime)
+        {
+            using var shadow = new GraphicsPath();
+            shadow.AddBezier(-7, 1, -2, 4, 5, 1, 9, -4);
+            shadow.AddBezier(9, -4, 9, .5f, 3, 6, 0, 8);
+            shadow.CloseFigure();
+            Place(shadow, x, y, scale, side * .26f);
+            g.FillPath(Brushes.Crimson, shadow);
+        }
         g.FillEllipse(Brushes.MistyRose, x - 6 * scale, y - 6 * scale, 3 * scale, 3 * scale);
     }
 
@@ -352,7 +428,7 @@ internal static class Accents
         }
     }
 
-    static void Speak(Graphics g, float x, float y, string voice)
+    static void Speak(Graphics g, float x, float y, string voice, bool anime)
     {
         // Outline the glyphs so they antialias cleanly on the transparent overlay.
         using var family = new FontFamily("Segoe UI");
@@ -362,8 +438,21 @@ internal static class Accents
         float w = Max(28, b.Width / 2 + 13);
         x = Math.Clamp(x, w + 4, 216 - w);
         using var balloon = new GraphicsPath();
-        balloon.AddArc(-w, -14, 28, 28, 90, 180);
-        balloon.AddArc(w - 28, -14, 28, 28, -90, 180);
+        if (anime)
+        {
+            // Keep the corners outside the glyphs, even for the longest calls.
+            balloon.AddLines(new PointF[] {
+                new(-w + 10, 14), new(-w + 3, 9), new(-w - 6, 11), new(-w, 1),
+                new(-w - 5, -9), new(-w + 5, -8), new(-w + 9, -14),
+                new(w - 8, -14), new(w - 4, -8), new(w + 6, -11), new(w, -1),
+                new(w + 5, 9), new(w - 5, 8), new(w - 9, 14)
+            });
+        }
+        else
+        {
+            balloon.AddArc(-w, -14, 28, 28, 90, 180);
+            balloon.AddArc(w - 28, -14, 28, 28, -90, 180);
+        }
         balloon.AddBezier(6, 14, 4, 18, -1, 21, -7, 22);
         balloon.AddBezier(-7, 22, -4, 18, -4, 16, -5, 14);
         balloon.CloseFigure();
