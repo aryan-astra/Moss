@@ -1,0 +1,72 @@
+using System.Runtime.InteropServices;
+using Moss.Core;
+using Moss.Windows;
+
+internal static class StudioTouchChecks
+{
+    private const int Move = 0x200, Down = 0x201, Up = 0x202;
+
+    public static void Run()
+    {
+        var sounds = new List<Act>();
+        using var studio = new StudioForm(new(), _ => throw new Exception("Preview changed preferences"),
+            _ => throw new Exception("Preview sent to desktop"), _ => throw new Exception(), sounds.Add);
+        var scene = studio.Controls.OfType<PetScene>().Single();
+        var picker = studio.Controls.OfType<ActionPicker>().Single();
+        Check(sounds.Count == 0, "Opening the studio played a sound");
+        picker.SelectAction(Act.Wave);
+        Check(sounds.SequenceEqual([Act.Wave]), "Missing or duplicate preview sound");
+        sounds.Clear();
+
+        // Send directly to a hidden control. Never move or click the desktop pointer.
+        void Mouse(int message, int x, int y, bool held = false) =>
+            SendMessageW(scene.Handle, message, message == Down || held ? 1 : 0, x | (y << 16));
+
+        foreach (var (size, width) in new[] { (36, 270), (160, 405) })
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            studio.Sync(new() { Pet = pet, Size = size });
+            scene.Size = new Size(width, width * 363 / 324);
+            using var bitmap = new Bitmap(scene.Width, scene.Height);
+            scene.DrawToBitmap(bitmap, scene.ClientRectangle);
+            var head = scene.FaceBounds;
+            int x = (int)(head.Left + head.Width / 2), y = (int)(head.Top + head.Height / 2);
+            int stroke = (int)(head.Width * .24f);
+            Check(stroke > 0 && scene.ClientRectangle.Contains(x, y), $"{pet} head offscreen");
+            float before = scene.Heading;
+            Mouse(Down, x, y);
+            for (int i = 0; i < 7; i++)
+                Mouse(Move, x + (i % 2 == 0 ? stroke : -stroke), y, true);
+            Mouse(Up, x, y);
+            Check(sounds.SequenceEqual([Act.Pat, Act.Dizzy]) && scene.Heading == before &&
+                scene.Action == Act.Wave && !scene.Capture, $"{pet} at {width}px missed a gesture");
+            sounds.Clear();
+
+            Mouse(Down, 4, 4);
+            Mouse(Move, x, y, true);
+            Mouse(Up, x, y);
+            Check(scene.Heading != before && sounds.Count == 0 && !scene.Capture,
+                $"{pet} meadow drag was interpreted as petting");
+        }
+
+        scene.Action = Act.Idle;
+        var face = scene.FaceBounds;
+        int cx = (int)(face.Left + face.Width / 2), cy = (int)(face.Top + face.Height / 2);
+        Mouse(Move, cx - 12, cy);
+        Mouse(Move, cx - 10, cy);
+        Thread.Sleep(80); // The recognizer waits for 45 ms of deliberate contact.
+        Mouse(Move, cx + 10, cy);
+        Check(sounds.SequenceEqual([Act.Pat]), "Rubbing the head without clicking failed");
+        studio.Sync(new() { Sound = false });
+        picker.SelectAction(Act.Pat);
+        Check(sounds.Count == 1, "Muted studio played a sound");
+    }
+
+    private static void Check(bool ok, string error)
+    {
+        if (!ok) throw new InvalidOperationException(error);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint SendMessageW(nint hwnd, int message, nint wParam, nint lParam);
+}

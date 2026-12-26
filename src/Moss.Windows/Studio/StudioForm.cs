@@ -22,7 +22,8 @@ internal sealed class StudioForm : Form
     private Preferences options;
     private int currentTab;
 
-    public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play, Action<Activity> activity)
+    public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play, Action<Activity> activity,
+        Action<Act>? previewSound = null)
     {
         this.changed = changed;
         options = initial;
@@ -56,11 +57,16 @@ internal sealed class StudioForm : Form
         SelectPage(0);
 
         Place(this, scene, 0, 0, LeftPane, 363);
+        scene.Gesture += Sound;
         var headphones = new HeadphonePreview();
         headphones.CheckedChanged += (_, _) => scene.Headphones = headphones.Checked;
         hints.SetToolTip(headphones, headphones.AccessibleDescription);
         Place(this, headphones, 161, 363, 139, 28);
-        var actions = new ActionPicker(action => scene.Action = action);
+        var actions = new ActionPicker(action =>
+        {
+            scene.Action = action;
+            Sound(action);
+        });
         Place(this, actions, 24, 395, 118, 41);
         var send = new StudioButton("Play on desktop") { Primary = true };
         send.Click += (_, _) => play(scene.Action);
@@ -75,11 +81,16 @@ internal sealed class StudioForm : Form
         Fit(Screen.FromPoint(Cursor.Position).WorkingArea);
         ResumeLayout();
 
+        void Sound(Act action)
+        {
+            if (options.Sound) previewSound?.Invoke(action);
+        }
+
         void AddGesture(Act action, string instruction, int y)
         {
             var button = new GestureButton(action, instruction);
             button.Click += (_, _) => actions.SelectAction(action);
-            hints.SetToolTip(button, $"Preview {action} here, or try the gesture on your desktop pet.");
+            hints.SetToolTip(button, $"Preview {action}, or try it on the pet in the meadow or on your desktop.");
             Place(this, button, 24, y, 276, 32);
         }
     }

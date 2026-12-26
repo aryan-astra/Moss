@@ -128,10 +128,16 @@ internal sealed class ActionPicker : StudioButton
             group.DropDownItems.Add(item);
             actions.Add(action, item);
         }
-        SelectAction(Act.Idle);
+        MarkSelected(Act.Idle);
     }
 
     public void SelectAction(Act action)
+    {
+        MarkSelected(action);
+        choose(action);
+    }
+
+    private void MarkSelected(Act action)
     {
         actions[current].Checked = false;
         ((ToolStripMenuItem)actions[current].OwnerItem!).Checked = false;
@@ -141,7 +147,6 @@ internal sealed class ActionPicker : StudioButton
         ((ToolStripMenuItem)item.OwnerItem!).Checked = true;
         Text = item.Text;
         AccessibleName = $"Preview action, {Text}";
-        choose(action);
     }
 
     protected override void OnClick(EventArgs e)
