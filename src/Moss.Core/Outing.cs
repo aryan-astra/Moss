@@ -34,9 +34,11 @@ public sealed class Outing
     // as the home's foreground lip. Keep tucked eyes and bills above the rim.
     public static float BedHeight(Species pet) => pet switch
     {
-        Species.Cat or Species.BlackCat or Species.Bean or Species.Mouse or Species.Dog => 11,
-        Species.Rabbit or Species.Hedgehog or Species.Bear or Species.Panda or Species.Fox => 15,
+        Species.Dog => 11,
+        Species.Cat or Species.Bean or Species.Rabbit or Species.Hedgehog or Species.Bear or Species.Panda or Species.Fox => 15,
+        Species.BlackCat => 17,
         Species.Bird or Species.Finch or Species.Aviator or Species.Duck or Species.Penguin or Species.Octopus => 18,
+        Species.Mouse => 22,
         _ => throw new ArgumentOutOfRangeException(nameof(pet))
     };
 
@@ -223,14 +225,25 @@ public sealed class Outing
             return new(Ground, Animate(new(Act.Wake, elapsed, progress, heading)), 0);
         }
         float distance = Vector2.Distance(departure, goal) / unit;
+        float initial = wake == 0 ? homePose.Heading : 0;
         float duration = reduced ? .3f : (.18f + distance / 130) / MathF.Sqrt(Personality.For(pet).Speed);
+        if (!reduced)
+        {
+            // Allow time to turn in place when interrupted halfway across the
+            // lip. Smoothstep's peak angular speed is 1.5 times its average.
+            float target = -facing * CrossingAngle(distance);
+            duration = Math.Max(duration, Math.Abs(target - initial) / (8 * .45f));
+            duration = Math.Max(duration, Math.Abs(target) / (8 * .34f));
+        }
         if (elapsed - wake < duration)
-            return CrossStep(departure, goal, duration, elapsed - wake, wake == 0 ? homePose.Heading : 0);
+            return CrossStep(departure, goal, duration, elapsed - wake, initial);
         Ground = goal;
         SetDepth(0);
         Stop();
         return new(Ground, new Pose(Act.Idle, ReducedMotion: reduced), 0);
     }
+
+    static float CrossingAngle(float distance) => 1.27f * Math.Min(1, distance / 40);
 
     FollowerFrame CrossStep(Vector2 from, Vector2 to, float duration, float time, float initialHeading)
     {
@@ -246,7 +259,7 @@ public sealed class Outing
         if (!reduced)
         {
             float stride = Math.Min(1, distance / 40);
-            heading = (initialHeading + (direction * 1.27f - initialHeading) * Ease(t / .45f))
+            heading = (initialHeading + (direction * CrossingAngle(distance) - initialHeading) * Ease(t / .45f))
                 * Ease((1 - t) / .34f);
             float arc = 4 * t * (1 - t) * stride;
             var travel = Personality.For(pet).Travel;

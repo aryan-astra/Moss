@@ -261,9 +261,15 @@ public static class OutingChecks
         for (int i = 0; i < 30 * 120 && outing.Inside < .4f; ++i) outing.Step(dt);
         Vector2 point = outing.Ground;
         float depthAtTurn = outing.Inside;
-        Check(depthAtTurn is > .35f and < .5f && outing.LeaveHome() &&
-            outing.Step(0).Origin == point && outing.Inside == depthAtTurn, "abrupt mid-entry reversal");
-        for (int i = 0; i < 2 * 120 && outing.Active; ++i) outing.Step(dt);
+        Check(depthAtTurn is > .35f and < .5f && outing.LeaveHome(), "cannot interrupt an entry");
+        var turning = outing.Step(0);
+        Check(turning.Origin == point && outing.Inside == depthAtTurn, "abrupt mid-entry reversal");
+        for (int i = 0; i < 2 * 120 && outing.Active; ++i)
+        {
+            float angle = turning.Pose.Heading;
+            turning = outing.Step(dt);
+            Check(Math.Abs(angle - turning.Pose.Heading) <= 12.01f * dt, "snapped around in the doorway");
+        }
         Check(!outing.Active && outing.Inside == 0 &&
             cues.SequenceEqual([SoundCue.Enter, SoundCue.Enter, SoundCue.Exit]), "unbalanced doorway cues");
     }
