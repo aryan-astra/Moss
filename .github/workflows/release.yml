@@ -11,7 +11,7 @@ permissions:
 jobs:
   build-and-release:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -45,7 +45,12 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Build, test and smoke-test both Windows packages
+      - name: Verify locally signed Android release against the tagged digest
+        if: steps.release.outputs.version != ''
+        shell: pwsh
+        run: ./android/scripts/fetch-release.ps1
+
+      - name: Test and package Windows and its Velopack feed
         if: steps.release.outputs.version != ''
         shell: pwsh
         run: ./scripts/build.ps1
@@ -58,10 +63,22 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           $name = "Moss-$env:VERSION-windows-x64"
+          $android = Get-Content 'artifacts/moss-android.json' -Raw | ConvertFrom-Json
           $notes = @"
-          Download $name.exe to run Moss on Windows x64, or extract $name.zip and open Moss.exe.
-          Both unsigned downloads include the .NET runtime. The ZIP includes the README and licenses.
-          Use $name.sha256 to verify either download.
+          Meet Midnight and 39 more companions. Choose Original or Anime, change the eyes and ears, and try a new coat. Watch paws plant, tails follow turns and wings fold at rest.
+
+          * **Windows x64** — Download **$name-Setup.exe** for automatic updates. The standalone **$name.exe** and portable **$name.zip** include the runtime and use manual updates. The Windows downloads do not carry an Authenticode signature.
+          * **Android $($android.versionName)** — Download **Moss-Android.apk** for Android 8 or newer. Allow display over other apps for a roaming pet. Updates require Android's installation confirmation.
+          * **Web** — [Play in your browser](https://getmoss.pages.dev/) or [install getmoss from npm](https://www.npmjs.com/package/getmoss).
+
+          Windows checksums are in $name.sha256. Android SHA-256 is $($android.sha256).
+          The JSON and nupkg files support automatic updates.
           "@
+          $files = @("$name-Setup.exe", "$name.exe", "$name.zip", "$name.sha256",
+            "AryanAstra.Moss-$env:VERSION-full.nupkg", 'releases.win.json',
+            'Moss-Android.apk', 'moss-android.json') | ForEach-Object {
+              (Get-Item -LiteralPath "artifacts/$_" -ErrorAction Stop).FullName
+            }
           gh release create $env:GITHUB_REF_NAME --verify-tag --title "Moss $env:VERSION" --notes $notes `
-            "artifacts/$name.exe" "artifacts/$name.zip" "artifacts/$name.sha256"
+            --latest @files
+          if ($LASTEXITCODE) { throw 'Release publication failed' }
