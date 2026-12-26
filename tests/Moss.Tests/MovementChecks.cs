@@ -15,6 +15,7 @@ public static class MovementChecks
         PersonalitiesAndWarps();
         RestAndWake();
         PawsAndDrag();
+        PointerChecks.Run();
         PatsAndWiggles();
         ContinuedPetting();
         Gestures();

@@ -57,7 +57,7 @@ public readonly record struct Pose(
     float Heading = 0, float Phase = 0, float Speed = 0, float Turn = 0,
     float Gaze = 0, float Blink = 0, float Twitch = 0, float Direction = 1,
     bool ReducedMotion = false, float Lift = 0, TravelMode Travel = TravelMode.Ground,
-    bool Listening = false, float Beat = 0);
+    bool Listening = false, float Beat = 0, float AimX = 0, float AimY = 0);
 
 [Flags]
 public enum Buttons { None = 0, Left = 1, Right = 2, Middle = 4 }

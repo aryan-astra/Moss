@@ -20,6 +20,10 @@ public sealed class Follower(int? seed = null)
     private float _age, _idle, _still, _hold, _direction = 1;
     private bool _timed, _demo;
     private Buttons _held;
+    private readonly Queue<Act> _presses = new(2);
+    private bool _pulling;
+    private float _grip;
+    private Vector2 _gripOffset;
     private int _nextRoll;
     private float _flick, _sitAfter, _approach;
     private Act? _seated, _standing;
@@ -27,6 +31,10 @@ public sealed class Follower(int? seed = null)
     private Shake _shake;
 
     public bool Playing => _demo;
+    // Contact describes a paw hitting its target. Only a moving drag should
+    // also pull the whole desktop window along behind that target.
+    public float Grip => Ease(_grip);
+    public Vector2 GripPoint => _body + _gripOffset;
 
     public void Reset()
     {
@@ -39,6 +47,7 @@ public sealed class Follower(int? seed = null)
         _direction = 1;
         _action = _gait = Act.Idle;
         _held = Buttons.None;
+        ReleaseGrip();
         _shake = default;
     }
 
@@ -55,8 +64,17 @@ public sealed class Follower(int? seed = null)
 
     public void Play(Act action)
     {
+        ReleaseGrip();
         Start(action);
         _demo = true;
+    }
+
+    private void ReleaseGrip()
+    {
+        _presses.Clear();
+        _pulling = false;
+        _grip = 0;
+        _gripOffset = default;
     }
 
     public FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale = 1)
@@ -94,15 +112,29 @@ public sealed class Follower(int? seed = null)
         // Retiming a gesture must not slow steering, planted feet or input.
         float animationDt = dt * (Math.Clamp(options.Tempo, 50, 150) * .01f);
         _clock += animationDt;
-        bool striking = !_demo && PawStrike && _age < Duration(_action) * .25f;
-        _age += striking ? MathF.Max(dt, animationDt) : animationDt;
+        if (!_demo && PawStrike)
+        {
+            // Even a short tap between slow frames must show a full reach.
+            // Compress the recovery on a double click, never the impact.
+            float duration = Duration(_action);
+            bool reaching = _age < .25f * duration;
+            _age += MathF.Max(dt, animationDt) * (_presses.Count == 0 ? 1 : 2.2f);
+            if (reaching) _age = MathF.Min(_age, .45f * duration);
+            if (_presses.Count != 0 && _age >= .89f * duration) Strike(_presses.Dequeue());
+            else if (_presses.Count == 0 && input.Held != Buttons.None)
+                _age = MathF.Min(_age, .55f * duration);
+        }
+        else _age += animationDt;
         Vector2 travel = input.Position - _previous;
         bool moved = Vector2.DistanceSquared(input.Position, _restPoint) > 2.25f * dpi * dpi;
         if (moved) _restPoint = input.Position;
         React(input, travel / dpi, moved, dt, dpi, options);
         if (!input.Toy && !_timed && !input.Busy && !options.ReducedMotion && _held == Buttons.None)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
-        _still = moved || input.Toy || (input.Held | input.Pressed) != Buttons.None || _gait != Act.Idle ? 0 : _still + dt;
+        // A stationary tap on a settled pet should move the limb without
+        // suddenly turning the whole body away from the viewer.
+        if (moved || input.Toy || _gait != Act.Idle) _still = 0;
+        else if (!PawStrike && _action != Act.Drag) _still += dt;
 
         // A slow hand can arrive one pixel at a time with stationary frames
         // between samples. Don't push the pet away during those brief gaps.
@@ -112,15 +144,40 @@ public sealed class Follower(int? seed = null)
         else _approach = MathF.Max(0, _approach - dt);
 
         float startY = _body.Y;
+        var previousGrip = GripPoint;
         float distance = Follow(travel, radius, scale, dpi, dt, options, pet);
         _previous = input.Position;
 
-        // While the paws are pinned, actual hind-foot travel comes from the mouse.
         bool dragging = _action == Act.Drag && !_demo;
-        float units = (dragging ? travel.Length() : distance) / scale;
+        if (dragging && _pulling)
+        {
+            // Limit the extra reach independently of the ordinary pursuit.
+            // A pointer warp still has to go through the follower's spring.
+            Vector2 reachPoint = Limit(input.Position - _body, radius + 64 * dpi);
+            _gripOffset += Limit(reachPoint - _gripOffset, 1050 * dpi * dt);
+            _grip = MathF.Min(1, _grip + dt / .17f);
+        }
+        else
+        {
+            _grip = MathF.Max(0, _grip - dt / .15f);
+            if (_grip == 0) _gripOffset = default;
+        }
+        // Once attached, measure the actual grip point. This includes
+        // catch-up steps if the hand already stopped after a large jump.
+        float units = distance / scale;
+        if (dragging && _pulling)
+            units = (_grip == 1 ? Vector2.Distance(previousGrip, GripPoint) : travel.Length()) / scale;
         _speed = dt > 0 ? units / dt : 0;
         _gait = Gait(_speed, options, pet);
-        float strides = units / Stride(dragging ? Act.Drag : _gait);
+        float stride = Stride(dragging ? Act.Drag : _gait);
+        if (!options.Sculpted || options.Guest)
+        {
+            // In the live drawings the swing grows continuously with speed.
+            // Shorten the on-screen stride as it turns away from the viewer.
+            float side = MathF.Sin(_heading);
+            stride = (44 + 28 * Ease((_speed - 65) / 190)) * MathF.Sqrt(.25f + .75f * side * side);
+        }
+        float strides = units / stride;
         // Keep each planted step matched to the rig's stride. Cap only
         // impossible cadences during catch-up or a rapid drag.
         float cadence = dragging ? 6.5f : pet.Travel == TravelMode.Grip ? 3.2f : 3.5f + 2.7f * pet.Speed;
@@ -156,8 +213,10 @@ public sealed class Follower(int? seed = null)
         else
             progress -= MathF.Floor(progress);
 
+        Vector2 aim = (input.Position - _body) / (2.36f * scale);
         Pose pose = _demo ? Preview(_action, _age, _heading) :
-            new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction);
+            new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
+                AimX: aim.X, AimY: aim.Y);
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
         pose = Elevation(pose, pet, dt, (startY - _body.Y) / scale);
         float contact = _action switch
@@ -170,8 +229,14 @@ public sealed class Follower(int? seed = null)
             Act.Pounce when input.Toy => Ease((progress - .45f) / .18f) * Ease((.86f - progress) / .1f),
             _ => 0
         };
-        return new(_body + Vector2.UnitY * (40 * scale), pose, contact);
+        var origin = _body + Vector2.UnitY * (40 * scale);
+        if (!_demo && (PawStrike || dragging) && !options.ReducedMotion)
+            origin += Limit(input.Position - _body, 5 * scale) * contact;
+        return new(origin, pose, contact);
     }
+
+    private static Vector2 Limit(Vector2 value, float length) =>
+        value.LengthSquared() > length * length ? value * (length / value.Length()) : value;
 
     // Short pointer corrections stay grounded. During a sustained ascent
     // the pet uses the same holds and wing strokes as a trip to a ledge.
@@ -202,15 +267,12 @@ public sealed class Follower(int? seed = null)
         {
             float cycle = bird ? 4.4f * pet.Speed * dt :
                 grip ? Math.Clamp(rise / 53, -2.4f * dt, 2.4f * dt) : Math.Clamp(rise / 72, -6 * dt, 6 * dt);
-            // The first paddle step already advanced on the ground. Keep
-            // the same phase for the first ground step after letting go.
-            if (!grip || !entering)
+            // The first step already advanced on the ground. Carry the
+            // last airborne step through landing without changing phase.
+            if (!entering)
                 _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
-            if (grip)
-            {
-                _phase = _travelPhase;
-                if (pose.Action == Act.Idle) pose = pose with { Action = Act.Walk };
-            }
+            _phase = _travelPhase;
+            if (grip && pose.Action == Act.Idle) pose = pose with { Action = Act.Walk };
             float side = _travelSide * (grip ? .95f : 1.32f);
             if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
             pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };
@@ -377,6 +439,8 @@ public sealed class Follower(int? seed = null)
 
     private bool PawStrike => _action is Act.Left or Act.Right or Act.Both;
 
+    private void Strike(Act paw) => Start(paw, paw == Act.Left ? -1 : 1, progress: .08f);
+
     private void React(PointerSample input, Vector2 delta, bool moved, float dt, float dpi, Preferences options)
     {
         bool reduced = options.ReducedMotion;
@@ -398,35 +462,51 @@ public sealed class Follower(int? seed = null)
         }
 
         Buttons pressed = input.Pressed | (input.Held & ~_held);
+        bool chord = (_held & input.Held & ~pressed) != 0;
         _held = input.Held;
-        if (_action == Act.Drag && !_demo && _held != Buttons.None) return;
+        if (_action == Act.Drag && !_demo && _held != Buttons.None && (pressed == Buttons.None || chord))
+        {
+            _pulling |= Vector2.DistanceSquared(_pressPoint, input.Position) >= 16 * dpi * dpi;
+            return;
+        }
         if (pressed != Buttons.None)
         {
             _pressPoint = input.Position;
             _hold = 0;
+            _pulling = false;
             Act paw = (pressed | _held) switch
             {
                 Buttons.Left => Act.Left,
                 Buttons.Right => Act.Right,
                 _ => Act.Both
             };
-            Start(paw, paw == Act.Left ? -1 : 1, progress: .04f);
+            if (!chord && !_demo && PawStrike && _age < .89f * Duration(_action))
+            {
+                if (_presses.Count == 2) _presses.Dequeue();
+                _presses.Enqueue(paw);
+            }
+            else
+            {
+                _presses.Clear();
+                Strike(paw);
+            }
         }
         else if (_held != Buttons.None)
         {
             _hold += dt;
-            // Fast animation tempos may reach recovery before the long-press
-            // timer. Hold the paw down until a release or a confirmed drag.
-            if (PawStrike) _age = MathF.Min(_age, .55f * Duration(_action));
-            if (_hold >= .22f || Vector2.DistanceSquared(_pressPoint, input.Position) >= 16 * dpi * dpi)
+            _pulling = Vector2.DistanceSquared(_pressPoint, input.Position) >= 16 * dpi * dpi;
+            if (_hold >= .22f || _pulling)
             {
-                if (_action != Act.Drag) _age = 0;
+                _presses.Clear();
+                _age = 0;
                 _timed = _demo = false;
                 _action = Act.Drag;
             }
         }
         else if (_action == Act.Drag && !_demo)
             Start(Act.Both, progress: .55f);
+        else if (!_demo && PawStrike && (_grip > 0 || _presses.Count > 0 || _age < Duration(_action) * .32f))
+            return;
         else if (input.Wheel != 0 && !reduced)
         {
             // Finish each turn before changing direction. Coalesce high-resolution

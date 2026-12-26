@@ -350,7 +350,11 @@ internal sealed class CompanionApp : ApplicationContext
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
         ground = next.Origin;
-        view.Update(next, target, work, input.DpiScale, options, now, outing.Inside);
+        // A tap reaches from where the pet is standing. Pin the rendered paw
+        // to the pointer only while a drag eases in or out, or for a toy hit.
+        bool paw = next.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
+        view.Update(paw ? next with { Contact = follower.Grip } : next,
+            paw ? follower.GripPoint : target, work, input.DpiScale, options, now, outing.Inside);
         if (outing.Progress > 0)
         {
             cottage.Show(options.Pet, new(outing.Door.X, outing.Door.Y), work, scale,

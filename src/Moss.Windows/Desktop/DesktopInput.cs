@@ -18,7 +18,8 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     private readonly PointerDisplay display = new();
     private readonly bool registeredMouse;
     private readonly nint wait = Cursors.WaitCursor.Handle, working = Cursors.AppStarting.Handle;
-    private Buttons pressed, previousHeld;
+    private Buttons previousHeld;
+    private PressBuffer presses;
     private int wheel;
     private Point position;
     private bool mouseActivity;
@@ -58,14 +59,44 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
 
         bool changed = volume.Changed(now);
         DetectTyping(now, changed);
-        var buttons = LogicalButtons(held, previousHeld, pressed, SystemInformation.MouseButtonsSwapped);
+        var buttons = LogicalButtons(held, previousHeld, presses.Take(held), SystemInformation.MouseButtonsSwapped);
         var sample = new PointerSample(new Vector2(position.X, position.Y), buttons.Held,
             buttons.Pressed, wheel, busy, changed);
         previousHeld = held;
         mouseActivity = false;
-        pressed = Buttons.None;
         wheel = 0;
         return sample;
+    }
+
+    // WM_INPUT and GetAsyncKeyState can report the same down on successive
+    // frames. A real second down has a release between the two. Keep that
+    // repeat even when both complete clicks arrive during a single idle tick.
+    internal struct PressBuffer
+    {
+        private Buttons down, pending, repeated;
+
+        public void Add(ushort flags)
+        {
+            Buttons edge = Decode(flags) & ~down;
+            repeated |= edge & pending;
+            pending |= edge;
+            down = (down | edge) & ~Decode(flags >> 1);
+        }
+
+        public Buttons Take(Buttons held)
+        {
+            var current = pending;
+            pending = repeated;
+            repeated = Buttons.None;
+            down = held;
+            return current;
+        }
+
+        // Each physical button has adjacent down/up bits in RAWMOUSE.
+        private static Buttons Decode(int flags) =>
+            ((flags & LeftDown) != 0 ? Buttons.Left : Buttons.None) |
+            ((flags & RightDown) != 0 ? Buttons.Right : Buttons.None) |
+            ((flags & MiddleDown) != 0 ? Buttons.Middle : Buttons.None);
     }
 
     // Keep both physical streams in the same coordinate system until the
@@ -134,9 +165,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
 
         mouseActivity = true;
         ushort flags = packet.ButtonFlags;
-        if ((flags & LeftDown) != 0) pressed |= Buttons.Left;
-        if ((flags & RightDown) != 0) pressed |= Buttons.Right;
-        if ((flags & MiddleDown) != 0) pressed |= Buttons.Middle;
+        presses.Add(flags);
         if ((flags & Wheels) != 0) wheel += packet.ButtonData;
     }
 
