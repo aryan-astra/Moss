@@ -1,3 +1,4 @@
+import { Tide, Splash } from "./Tide";
 import { Chase } from "./Chase";
 import { AbsoluteFill, Track, Sequence } from "remotion";
 import { Paper, ink, milk } from "./Art";
@@ -12,8 +13,12 @@ export const Launch = () => (
       <Sequence name="Meadow games" from={390} durationInFrames={570}>
         <Chase />
       </Sequence>
+      <Sequence name="Inky in the lagoon" from={960} durationInFrames={270}>
+        <Tide />
+      </Sequence>
     </Track>
     <Iris at={6.27} duration={0.46} color={milk} />
+    <Splash />
     <Paper />
   </AbsoluteFill>
 );
