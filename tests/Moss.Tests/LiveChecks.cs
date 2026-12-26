@@ -8,6 +8,7 @@ internal static class LiveChecks
     public static void Run()
     {
         CheckContactShadows();
+        CheckCoatGradient();
         using var art = new PetRenderer();
         var portraits = new List<int[]>();
         foreach (var companion in Roster.Companions)
@@ -115,6 +116,31 @@ internal static class LiveChecks
         int full = Render(1), half = Render(.5f);
         if (half <= 0 || full <= half || Render(0) != 0 || Render(1, 1) != 0)
             throw new Exception("Contact shadows did not follow foot pressure and lift");
+    }
+
+    static void CheckCoatGradient()
+    {
+        // Exercise both implicit endpoints of a painted gradient, including
+        // the guest ID check. A matching color outside this coat is unrelated.
+        using var canvas = new VectorCanvas();
+        using var frame = new Bitmap(220, 220, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        double[] stream = [
+            1, 2, 60, 70, 3, 160, 70, 3, 160, 90, 3, 60, 90, 5,
+            11, 60, 80, 160, 80, 3, .2, 0xffbcf787, .5, 0xff72c779, .8, 0xff37947c,
+            0
+        ];
+        var frog = new Preferences { Pet = Species.Rabbit, Guest = true, Breed = "frog", Outline = false };
+        int[] Swatch(Preferences options)
+        {
+            canvas.Paint(frame, stream, options, new(), 0);
+            return [frame.GetPixel(66, 80).G, frame.GetPixel(110, 80).G, frame.GetPixel(154, 80).G];
+        }
+        var natural = Swatch(frog);
+        var dyed = frog with { Coat = Coat.Midnight };
+        var night = Swatch(dyed);
+        if (night.Max() >= natural.Min() || night.Distinct().Count() != 3 ||
+            !natural.SequenceEqual(Swatch(dyed with { Breed = "axolotl", Pet = Species.Octopus })))
+            throw new Exception("Guest coat lost its gradient or recolored another animal");
     }
 
     static void CheckImpact(PetRenderer art, Preferences options, Pose pose, string label)
