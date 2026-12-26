@@ -41,9 +41,9 @@ internal sealed partial class VectorCanvas
             float weight = (.38f + .16f * shelter) * (1 - lift) * (1 - lift);
             if (weight == 0 && rim == 0 && shelter == 0) return;
 
-            // The window rises by 28 model units on a jump. Keep the
-            // fading penumbra on the ground during takeoff and landing.
-            float cx = 110 * scale, cy = (147 + inset + 28 * lift) * scale;
+            // Keep the fading shadow on the ground as the window rises.
+            float rise = (pose.Action == Act.Jump ? Choreography.JumpHeight : 28) * lift;
+            float cx = 110 * scale, cy = (147 + inset + rise) * scale;
             float rx = (options.Pet is Species.Mouse or Species.Finch ? 36 : 44) * scale;
             float ry = .255f * rx;
             // Rotate an elliptical pool of shade on the same floor as the
@@ -71,10 +71,11 @@ internal sealed partial class VectorCanvas
             area.Intersect(new Rectangle(0, 0, size, size));
             if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
 
-            Span<float> contacts = footCount > 0 && weight > 0 ? stackalloc float[size] : [];
+            float pressure = weight * Math.Max(0, 1 - rise / 7);
+            Span<float> contacts = footCount > 0 && pressure > 0 ? stackalloc float[size] : [];
             for (int y = area.Top; y < area.Bottom; y++)
             {
-                if (!contacts.IsEmpty) ContactShadows(contacts, scale, y, weight);
+                if (!contacts.IsEmpty) ContactShadows(contacts, scale, y, pressure, rise);
                 float dy = (y + .5f - cy) / ry;
                 float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
                 float light = 1 - shelter * (.045f + .12f * low);
@@ -120,14 +121,14 @@ internal sealed partial class VectorCanvas
     // Each sole casts a small, denser shadow only while it bears weight.
     // Overlapping paws share one patch. Keep these out of the sticker mask,
     // bounds and gesture targets, and reuse one scanline for all four feet.
-    void ContactShadows(Span<float> row, float scale, int y, float weight)
+    void ContactShadows(Span<float> row, float scale, int y, float weight, float rise)
     {
         row.Clear();
         float radius = 13 * scale;
         for (int i = 0; i < footCount; i++)
         {
             var (sole, pressure) = feet[i];
-            float dy = (y + .5f - (sole.Y + 1) * scale) / (6 * scale);
+            float dy = (y + .5f - (sole.Y + 1 + rise) * scale) / (6 * scale);
             float height = 1 - dy * dy;
             if (height <= 0 || pressure <= 0) continue;
             float cx = sole.X * scale;

@@ -106,7 +106,9 @@ internal sealed partial class Canvas3D
         pet = options.Pet;
         anime = options.Anime;
         affection = rig.Blush;
-        airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
+        float airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
+        shadowWeight = (1 - airborne) * (1 - airborne);
+        shadowRise = airborne * (pose.Action == Act.Jump ? Choreography.JumpHeight : 28);
         dye = Dyes(pet, options.Coat);
         if (anime) dye = ComicPalette(pet, options.Coat, dye);
         if (shelter > 0)

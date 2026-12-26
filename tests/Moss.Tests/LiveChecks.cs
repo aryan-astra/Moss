@@ -10,6 +10,7 @@ internal static class LiveChecks
         CheckContactShadows();
         CheckCoatGradient();
         using var art = new PetRenderer();
+        CheckJump(art);
         var portraits = new List<int[]>();
         foreach (var companion in Roster.Companions)
         foreach (bool anime in new[] { false, true })
@@ -90,6 +91,29 @@ internal static class LiveChecks
             if (!portrait.AsSpan().SequenceEqual(Frame(new())) || art.Headset != null)
                 throw new Exception($"Stale pixels or headset after animating {label}");
         }
+    }
+
+    static void CheckJump(PetRenderer art)
+    {
+        var midnight = new Preferences { Pet = Species.BlackCat, Guest = true, Outline = false, Effects = false };
+        float HeadHeight(float age, bool still = false)
+        {
+            art.Render(midnight, new(Act.Jump, Progress: age / .58f, ReducedMotion: still), .56f);
+            return art.Head.Y;
+        }
+
+        // Isolate compression from the flight arc and the tucking legs.
+        float neutral = HeadHeight(.28f);
+        if (HeadHeight(.05f) < neutral + 3 || HeadHeight(.52f) < neutral + 3 ||
+            HeadHeight(.05f, true) != HeadHeight(.28f, true))
+            throw new Exception("Jump compression skipped takeoff, landing or reduced motion");
+
+        var image = art.Render(midnight, new(Act.Jump, Heading: MathF.PI / 2, Lift: .5f), 1);
+        var rows = Enumerable.Range(153, 30);
+        float opacity = rows.Sum(y => image.GetPixel(110, y).A);
+        float center = rows.Sum(y => (y + .5f) * image.GetPixel(110, y).A) / opacity;
+        if (opacity == 0 || Math.Abs(center - (147 + Choreography.JumpHeight / 2)) > 1)
+            throw new Exception($"Ground shadow moved with the jumping window ({center:F1})");
     }
 
     static void CheckContactShadows()

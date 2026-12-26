@@ -54,8 +54,11 @@ var mossFrame = (function () {
         side = 0; paw = attack = 1; break;
       case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
       case 'jump':
-        // The rig tucks the paws during flight. Compress only at launch.
-        squash = .14 * sin(pi * clamp(u / .16));
+        // Flex before takeoff and absorb the landing. The window supplies
+        // the flight arc, while the shared rig tucks the legs in the air.
+        var age = .58 * u;
+        var compression = age < .1 ? age / .1 : (age - .46) / .12;
+        squash = still ? 0 : .14 * sin(pi * clamp(compression));
         break;
       case 'kick': case 'pounce':
         stretch = pulse * .9; paw = pulse;
