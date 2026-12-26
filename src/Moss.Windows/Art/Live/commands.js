@@ -269,13 +269,16 @@ function createRecorder(buffer) {
     clips++;
   };
 
-  c.anchor = function (kind, u, v, radius) {
+  c.anchor = function (kind, u, v, value) {
+    var id = kind === "head" ? 1 : kind === "paw" ? 2 : kind === "foot" ? 3 : 0;
+    if (!id) return;
     reserve(5);
     buffer[cursor++] = 8;
-    buffer[cursor++] = kind === "head" ? 1 : 2;
+    buffer[cursor++] = id;
     buffer[cursor++] = X(u, v);
     buffer[cursor++] = Y(u, v);
-    buffer[cursor++] = kind === "head" ? radius * scale() : 0;
+    // The head radius is a distance. Foot pressure is dimensionless.
+    buffer[cursor++] = id === 1 ? value * scale() : id === 3 ? value : 0;
   };
 
   c.reset();

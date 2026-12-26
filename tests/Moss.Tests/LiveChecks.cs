@@ -7,6 +7,7 @@ internal static class LiveChecks
 {
     public static void Run()
     {
+        CheckContactShadows();
         using var art = new PetRenderer();
         var portraits = new List<int[]>();
         foreach (var companion in Roster.Companions)
@@ -87,6 +88,32 @@ internal static class LiveChecks
                 throw new Exception($"Stale pixels or headset after animating {label}");
         }
         if (portraits.Count != 36) throw new Exception("Incomplete live roster");
+    }
+
+    static void CheckContactShadows()
+    {
+        // Isolate a far toe from the broad body shadow. The last recorded
+        // foot must never replace the paw used for a gesture.
+        using var canvas = new VectorCanvas();
+        using var frame = new Bitmap(220, 220, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        double[] stream = [
+            1, 2, 50, 120, 3, 59, 120, 3, 59, 145, 3, 50, 145, 5, 6, 0xff050508,
+            8, 2, 55, 124, 0,
+            8, 3, 55, 145, 1,
+            0
+        ];
+        int Render(float pressure, float lift = 0)
+        {
+            stream[^2] = pressure;
+            canvas.Paint(frame, stream, new() { Outline = false }, new(Lift: lift), 0);
+            if (canvas.Contact != new PointF(55, 124) || canvas.Bounds.Bottom >= 148)
+                throw new Exception("Planted feet changed gesture targets or body bounds");
+            return frame.GetPixel(55, 148).A;
+        }
+
+        int full = Render(1), half = Render(.5f);
+        if (half <= 0 || full <= half || Render(0) != 0 || Render(1, 1) != 0)
+            throw new Exception("Contact shadows did not follow foot pressure and lift");
     }
 
     static void CheckImpact(PetRenderer art, Preferences options, Pose pose, string label)

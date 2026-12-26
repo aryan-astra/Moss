@@ -15,6 +15,8 @@ internal sealed partial class VectorCanvas : IDisposable
         StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
     };
     readonly Stack<GraphicsState> clips = new();
+    readonly (PointF Sole, float Pressure)[] feet = new (PointF, float)[4];
+    int footCount;
     Bitmap? large;
 
     public RectangleF Bounds { get; private set; }
@@ -47,6 +49,7 @@ internal sealed partial class VectorCanvas : IDisposable
         });
         Head = Contact = PointF.Empty;
         HeadBounds = RectangleF.Empty;
+        footCount = 0;
         using (var g = Graphics.FromImage(image))
         {
             g.Clear(Color.Transparent);
@@ -136,6 +139,8 @@ internal sealed partial class VectorCanvas : IDisposable
                         HeadBounds = new(Head.X - r, Head.Y - .87f * r, 2 * r, 1.74f * r);
                     }
                     if (kind == 2) Contact = anchor;
+                    if (kind == 3 && footCount < feet.Length && float.IsFinite(r))
+                        feet[footCount++] = (anchor, Math.Clamp(r, 0, 1));
                     break;
                 case 9:
                     clips.Push(g.Save());

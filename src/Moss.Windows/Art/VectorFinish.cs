@@ -46,7 +46,24 @@ internal sealed partial class VectorCanvas
             float cx = 110 * scale, cy = (147 + inset + 28 * lift) * scale;
             float rx = (options.Pet is Species.Mouse or Species.Finch ? 36 : 44) * scale;
             float ry = .255f * rx;
-            int pad = (int)MathF.Ceiling(7 * scale) + 1;
+            // Rotate an elliptical pool of shade on the same floor as the
+            // legs. Compression happens after rotation in the rig's camera.
+            float forward = 1, depth = 0, across = 1;
+            if (footCount > 0)
+            {
+                (forward, depth) = MathF.SinCos(pose.Heading);
+                if (pose.StrideDistance > 0)
+                {
+                    depth /= .62f;
+                    float length = MathF.Sqrt(forward * forward + depth * depth);
+                    forward /= length;
+                    depth /= length;
+                }
+                ry = .62f * rx;
+                across = 2.2f;
+                weight *= .67f;
+            }
+            int pad = (int)MathF.Ceiling((footCount > 0 ? 14 : 7) * scale) + 1;
             var area = Rectangle.Inflate(body, pad, pad);
             if (weight > 0)
                 area = Rectangle.Union(area, Rectangle.FromLTRB((int)(cx - rx), (int)(cy - ry),
@@ -54,8 +71,10 @@ internal sealed partial class VectorCanvas
             area.Intersect(new Rectangle(0, 0, size, size));
             if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
 
+            Span<float> contacts = footCount > 0 && weight > 0 ? stackalloc float[size] : [];
             for (int y = area.Top; y < area.Bottom; y++)
             {
+                if (!contacts.IsEmpty) ContactShadows(contacts, scale, y, weight);
                 float dy = (y + .5f - cy) / ry;
                 float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
                 float light = 1 - shelter * (.045f + .12f * low);
@@ -71,8 +90,11 @@ internal sealed partial class VectorCanvas
                     if (pixel >= 0xff000000) continue;
 
                     float dx = (x + .5f - cx) / rx;
-                    float t = Math.Max(0, 1 - dx * dx - dy * dy);
+                    float along = dx * forward + dy * depth;
+                    float lateral = (dy * forward - dx * depth) * across;
+                    float t = Math.Max(0, 1 - along * along - lateral * lateral);
                     float shadow = weight * t * t, paper = 0;
+                    if (!contacts.IsEmpty) shadow += (1 - shadow) * contacts[x];
                     if (rim > 0 || shelter > 0)
                     {
                         float delta = distance[d] - 2.4f * scale;
@@ -93,6 +115,31 @@ internal sealed partial class VectorCanvas
             }
         }
         finally { image.UnlockBits(data); }
+    }
+
+    // Each sole casts a small, denser shadow only while it bears weight.
+    // Overlapping paws share one patch. Keep these out of the sticker mask,
+    // bounds and gesture targets, and reuse one scanline for all four feet.
+    void ContactShadows(Span<float> row, float scale, int y, float weight)
+    {
+        row.Clear();
+        float radius = 13 * scale;
+        for (int i = 0; i < footCount; i++)
+        {
+            var (sole, pressure) = feet[i];
+            float dy = (y + .5f - (sole.Y + 1) * scale) / (6 * scale);
+            float height = 1 - dy * dy;
+            if (height <= 0 || pressure <= 0) continue;
+            float cx = sole.X * scale;
+            int start = Math.Max(0, (int)(cx - radius));
+            int end = Math.Min(row.Length, (int)(cx + radius) + 1);
+            for (int x = start; x < end; x++)
+            {
+                float dx = (x + .5f - cx) / radius;
+                float t = Math.Max(0, height - dx * dx);
+                row[x] = Math.Max(row[x], pressure * weight * 1.35f * t * t);
+            }
+        }
     }
 
     // Two-pass chamfer distance from the union of all painted parts. Seed
