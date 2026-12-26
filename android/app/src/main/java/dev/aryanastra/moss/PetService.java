@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.PixelFormat;
@@ -30,6 +31,7 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.Choreographer;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -94,7 +96,8 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     private final TurnGesture gesture = new TurnGesture();
     private OrientationEventListener orientation;
     private int deviceTurn;
-    private final Runnable frame = this::draw;
+    private final Choreographer clock = Choreographer.getInstance();
+    private final Choreographer.FrameCallback frame = this::draw;
     private final Runnable resize = this::fit;
     private Display display;
     private WindowManager windows;
@@ -106,8 +109,16 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     private String options;
     private float density;
     private int rotation, tap, insetLeft, insetTop;
-    private boolean listening, attached, paused, submitting;
-    private long started, lastMotion;
+    private boolean listening, attached, paused, submitting, reduced;
+    private long started, lastMotion, previousFrame;
+    private final ContentObserver animationScale = new ContentObserver(main) {
+        @Override public void onChange(boolean selfChange) {
+            if (!attached) return;
+            syncMotion(SystemClock.uptimeMillis());
+            watchTurns();
+            wake();
+        }
+    };
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -200,6 +211,8 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         filter.addAction(Intent.ACTION_USER_PRESENT);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, filter);
+        getContentResolver().registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, animationScale);
         listening = true;
         if (Build.VERSION.SDK_INT < 30) main.post(resize);
     }
@@ -237,9 +250,17 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         layout.width = layout.height = Math.max(1, side);
         handle.cancel();
         route.fit((w - side) / density, (h - side) / density, now);
-        route.enable(settings.roam && !settings.reducedMotion && !paused, now);
+        syncMotion(now);
         position(true);
         if (attached) wake();
+    }
+
+    private void syncMotion(long now) {
+        // Respect the device's Remove animations setting without changing
+        // the user's saved Moss options. Manual dragging remains available.
+        reduced = settings.reducedMotion || Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0;
+        route.enable(settings.roam && !reduced && !paused, now);
     }
 
     private void position(boolean force) {
@@ -301,7 +322,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             paused = true;
             handle.cancel();
             route.enable(false, SystemClock.uptimeMillis());
-            main.removeCallbacks(frame);
+            clock.removeFrameCallback(frame);
             sendFrame(SystemClock.uptimeMillis());
             overlay.setVisibility(View.INVISIBLE);
             web.onPause();
@@ -321,7 +342,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     private void watchTurns() {
         // Use Android's slow orientation rate only while the pet is visible.
         // A single signed turn reaches the painter, never raw motion data.
-        if (!active || !attached || paused || settings.reducedMotion || !settings.reactToTurns) {
+        if (!active || !attached || paused || reduced || !settings.reactToTurns) {
             if (orientation != null) orientation.disable();
             orientation = null;
             gesture.sample(OrientationEventListener.ORIENTATION_UNKNOWN);
@@ -341,12 +362,19 @@ public final class PetService extends Service implements DisplayManager.DisplayL
 
     private void wake() {
         lastMotion = SystemClock.uptimeMillis();
-        main.removeCallbacks(frame);
-        if (!paused && attached) main.post(frame);
+        clock.removeFrameCallback(frame);
+        if (!paused && attached) clock.postFrameCallback(frame);
     }
 
-    private void draw() {
+    private void draw(long frameTimeNanos) {
         if (!attached || paused) return;
+        // Move the window and sample the gait on the same display beat.
+        // A fast panel needn't send the WebView more than about 60 poses/s.
+        if (frameTimeNanos - previousFrame < 15_500_000L) {
+            clock.postFrameCallback(frame);
+            return;
+        }
+        previousFrame = frameTimeNanos;
         long now = SystemClock.uptimeMillis();
         if (!active && now - started > 12000) {
             stopSelf();
@@ -360,9 +388,10 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         long idle = now - lastMotion;
         // In reduced motion the last pose is static. Input, configuration
         // changes and screen events wake us without an idle polling loop.
-        if (sent && active && settings.reducedMotion && idle > 1300) return;
-        long delay = idle < 1300 ? 33 : idle > 17000 ? 500 : 100;
-        main.postDelayed(frame, delay);
+        if (sent && active && reduced && idle > 1300) return;
+        if (!active) clock.postFrameCallbackDelayed(frame, 50);
+        else if (idle < 1300) clock.postFrameCallback(frame);
+        else clock.postFrameCallbackDelayed(frame, idle > 17000 ? 490 : 90);
     }
 
     private void sendFrame(long now) {
@@ -371,7 +400,8 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         String js = "window.mossFrame && (window.mossFrame(Object.assign(" + options
             + ",{x:" + x + ",y:" + y + ",vx:" + route.vx() + ",vy:" + route.vy()
             + ",time:" + now * .001 + ",rotation:" + rotation + ",dragging:" + handle.dragging
-            + ",deviceTurn:" + deviceTurn + ",tap:" + tap + ",paused:" + paused + "})),true)";
+            + ",deviceTurn:" + deviceTurn + ",tap:" + tap + ",paused:" + paused
+            + ",reducedMotion:" + reduced + "})),true)";
         submitting = true;
         web.evaluateJavascript(js, result -> {
             submitting = false;
@@ -398,8 +428,12 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         }
         active = false;
         watchTurns();
+        clock.removeFrameCallback(frame);
         main.removeCallbacksAndMessages(null);
-        if (listening) unregisterReceiver(screen);
+        if (listening) {
+            unregisterReceiver(screen);
+            getContentResolver().unregisterContentObserver(animationScale);
+        }
         getSystemService(DisplayManager.class).unregisterDisplayListener(this);
         getSystemService(AppOpsManager.class).stopWatchingMode(permission);
         if (attached) {

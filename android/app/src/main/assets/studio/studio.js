@@ -386,13 +386,13 @@ function render() {
   one('#size').value = size;
   previewSize();
   one('#reduced').checked = reducedMotion;
-  one('#motion-note').textContent = media.matches ? 'Android is already reducing playground motion.' :
+  one('#motion-note').textContent = media.matches ? 'Android is already reducing motion.' :
     'Use still poses and pause roaming.';
   one('#roam').checked = roam;
-  one('#roam').disabled = reducedMotion;
+  one('#roam').disabled = reduced();
   one('#turns').checked = preferences.reactToTurns;
-  one('#turns').disabled = reducedMotion;
-  one('#roam-note').textContent = reducedMotion ? 'Paused while Reduce motion is on.' :
+  one('#turns').disabled = reduced();
+  one('#roam-note').textContent = reduced() ? 'Paused while motion is reduced.' :
     'Walk around while floating over apps.';
   for (const button of all('[data-style]')) {
     button.setAttribute('aria-pressed', String(button.dataset.style === variant));
