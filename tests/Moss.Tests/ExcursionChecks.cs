@@ -91,12 +91,20 @@ public static class ExcursionChecks
                 rested |= point.X is > 332 and < 782 && Math.Abs(point.Y - 628) < .1f;
                 if (pose.Travel != TravelMode.Ground)
                 {
-                    lower |= Math.Abs(point.X - 290) < 1 && point.Y is > 650 and < 880;
-                    upper |= Math.Abs(point.X - 668) < 1 && point.Y is > 280 and < 610;
+                    float contact = pet == Species.Octopus ? 33 : 42;
+                    lower |= Math.Abs(point.X + contact - steps[0].Left) < 1 && point.Y is > 650 and < 880;
+                    upper |= Math.Abs(point.X + contact - steps[1].Left) < 1 && point.Y is > 280 and < 610;
                     if (pose.Travel != TravelMode.Hop && previous.Pose.Travel == pose.Travel && pose.Lift > .99f)
                     {
                         float delta = MathF.IEEERemainder(pose.Phase - previous.Pose.Phase, MathF.Tau);
                         Check(pose.Direction == 1 && Math.Abs(point.X - previous.Origin.X) < .01f, "sliding wall grip");
+                        if (pet == Species.Octopus)
+                        {
+                            float cycles = delta / MathF.Tau;
+                            Check(Math.Abs(cycles * 60) <= 2.401f &&
+                                Math.Abs(53 * cycles - (previous.Origin.Y - point.Y)) < .001f,
+                                "octopus reached beyond the planted suction cups");
+                        }
                         reversed |= ascending ? delta > 0 : delta < 0;
                     }
                 }

@@ -13,21 +13,38 @@ public sealed class Outing
     Rectangle work;
     Species pet;
     IReadOnlyList<Rectangle>? surfaces;
-    float scale, facing, elapsed;
+    float scale, unit, facing, elapsed;
     bool reduced;
     int stop, nextCue;
     Vector2 goal;
+    Vector2 departure;
+    Pose homePose;
     public Activity Current { get; private set; }
     public bool Active => Current != Activity.Follow;
-    public bool Resting => Active && trip.Arrived && Current is not (Activity.Build or Activity.Roam);
+    public bool Resting => Active && trip.Arrived && Current is not (Activity.Build or Activity.Roam) &&
+        (Current != Activity.Home || Inside == 1 && !Leaving);
+    public float Inside { get; private set; }
+    public bool Leaving { get; private set; }
     public Vector2 Ground { get; private set; }
     public Vector2 Door { get; private set; }
     public float Progress { get; private set; }
     public event Action<SoundCue>? Sound;
 
+    // Height of the resting contact above the step, in the same model units
+    // as the home's foreground lip. Keep tucked eyes and bills above the rim.
+    public static float BedHeight(Species pet) => pet switch
+    {
+        Species.Cat or Species.BlackCat or Species.Bean or Species.Mouse or Species.Dog => 11,
+        Species.Rabbit or Species.Hedgehog or Species.Bear or Species.Panda or Species.Fox => 15,
+        Species.Bird or Species.Finch or Species.Aviator or Species.Duck or Species.Penguin or Species.Octopus => 18,
+        _ => throw new ArgumentOutOfRangeException(nameof(pet))
+    };
+
     public void Stop(bool pack = false)
     {
         Current = Activity.Follow;
+        Inside = 0;
+        Leaving = false;
         if (pack || Progress < 1) Progress = 0;
     }
 
@@ -41,6 +58,7 @@ public sealed class Outing
             throw new ArgumentOutOfRangeException(nameof(kind));
         work = area;
         scale = petScale;
+        unit = Math.Min(Math.Min(scale, 6), Math.Min(area.Width / 288f, area.Height / 264f));
         this.pet = pet;
         this.surfaces = surfaces;
         reduced = reducedMotion;
@@ -52,10 +70,10 @@ public sealed class Outing
         if (Current == Activity.Build)
         {
             // Leave room for a builder beside the door, even on a narrow display.
-            float unit = Math.Min(scale, Math.Min(area.Width / 288f, area.Height / 264f));
             facing = from.X < area.Left + area.Width * .5f ? -1 : 1;
             float inset = Math.Min(area.Width * .5f, 155 * unit);
-            Door = new(facing < 0 ? area.Left + inset : area.Right - inset, area.Bottom - 24 * unit);
+            Door = new(facing < 0 ? area.Left + inset : area.Right - inset,
+                Math.Max(area.Top + 244 * unit, area.Bottom - 24 * unit));
             Travel(Door - new Vector2(facing * 137 * unit, 0));
         }
         else if (Current == Activity.Home) GoInside();
@@ -77,7 +95,22 @@ public sealed class Outing
     void GoInside()
     {
         Current = Activity.Home;
-        Travel(Door - new Vector2(0, 6 * scale));
+        // Approach from the nearer side of the step, outside the front lip.
+        // The last few steps belong to the doorway, not the travel planner.
+        if (Ground.X != Door.X) facing = MathF.Sign(Door.X - Ground.X);
+        homePose = default;
+        Travel(Door + new Vector2(-44 * facing, 4) * unit);
+    }
+
+    /// <summary>Keep stepping until Active clears, then resume at the outside contact.</summary>
+    public bool LeaveHome()
+    {
+        if (Leaving) return true;
+        if (Current != Activity.Home || !trip.Arrived || elapsed <= 0) return false;
+        Leaving = true;
+        departure = Ground;
+        elapsed = 0;
+        return true;
     }
 
     public FollowerFrame Step(float dt)
@@ -90,8 +123,15 @@ public sealed class Outing
             Ground = frame.Origin;
             return frame;
         }
-        Ground = goal;
         elapsed += dt;
+        if (Current == Activity.Home)
+        {
+            if (Leaving) return Emerge();
+            var frame = Nest();
+            homePose = frame.Pose;
+            return frame;
+        }
+        Ground = goal;
         if (Current == Activity.Build) return Construct();
 
         if (Current == Activity.Roam)
@@ -109,7 +149,7 @@ public sealed class Outing
         // Let the pet settle once. Repeating Lie or Sit from progress zero
         // would make it stand up again every few seconds.
         float age = elapsed;
-        if (Current != Activity.Home && !reduced)
+        if (!reduced)
         {
             Act greet = Current == Activity.Perch ? Act.Sniff : Act.Wave;
             if (age < Duration(greet)) return Perform(greet, age);
@@ -121,6 +161,124 @@ public sealed class Outing
             age -= Duration(action);
         }
         return Perform(Act.Sleep, age);
+    }
+
+    FollowerFrame Nest()
+    {
+        var traits = Personality.For(pet);
+        float pace = MathF.Sqrt(traits.Speed);
+        float duration = reduced ? .4f : .82f / pace;
+        Vector2 bed = Door - Vector2.UnitY * (BedHeight(pet) * unit);
+        if (elapsed < duration) return CrossStep(goal, bed, duration, elapsed, 0);
+        Ground = bed;
+        SetDepth(1);
+
+        // Fold the wings or land the hop before peeking back at the viewer.
+        float age = (elapsed - duration) * pace;
+        float glance = reduced ? 0 : -facing * .16f;
+        if (!reduced)
+        {
+            if (traits.Travel is TravelMode.Hop or TravelMode.Fly)
+            {
+                if (age < .2f)
+                    return Perform(Act.Land, age / .2f * Duration(Act.Land));
+                age -= .2f;
+            }
+            if (age < .56f)
+            {
+                float p = age / .56f;
+                float look = MathF.Sin(MathF.PI * p);
+                var peek = new Pose(Act.Idle, elapsed, p, glance * (Ease(p) + 2 * look),
+                    Gaze: -facing * .54f * look, Direction: -facing);
+                return new(Ground, Animate(peek), 0);
+            }
+            age -= .56f;
+        }
+        if (age < .8f) return Perform(Act.Sit, age, glance);
+        if (age < 1.55f) return Perform(Act.Lie, age - .8f, glance);
+        return Perform(Act.Sleep, age - 1.55f, glance);
+    }
+
+    FollowerFrame Emerge()
+    {
+        // Match the current amount of curl, including an interrupted lie-down.
+        // A request halfway through the doorway reverses from its real contact.
+        float wake = reduced ? 0 : homePose.Action switch
+        {
+            Act.Sleep => .46f,
+            Act.Lie => .29f,
+            Act.Sit => .2f,
+            _ => 0
+        };
+        if (elapsed < wake)
+        {
+            float t = elapsed / wake;
+            float heading = homePose.Heading * (1 - Ease(t));
+            if (homePose.Action == Act.Sit)
+                return Perform(Act.Sit, Math.Min(.12f, homePose.Progress) * (1 - t) * Duration(Act.Sit), heading);
+            float begin = homePose.Action == Act.Sleep
+                ? .4f * (1 - Math.Min(1, homePose.Progress / .1f))
+                : 1 - .6f * Math.Min(1, homePose.Progress / .11f);
+            float progress = begin + (1 - begin) * t;
+            return new(Ground, Animate(new(Act.Wake, elapsed, progress, heading)), 0);
+        }
+        float distance = Vector2.Distance(departure, goal) / unit;
+        float duration = reduced ? .3f : (.18f + distance / 130) / MathF.Sqrt(Personality.For(pet).Speed);
+        if (elapsed - wake < duration)
+            return CrossStep(departure, goal, duration, elapsed - wake, wake == 0 ? homePose.Heading : 0);
+        Ground = goal;
+        SetDepth(0);
+        Stop();
+        return new(Ground, new Pose(Act.Idle, ReducedMotion: reduced), 0);
+    }
+
+    FollowerFrame CrossStep(Vector2 from, Vector2 to, float duration, float time, float initialHeading)
+    {
+        float t = time / duration, u = Ease(t);
+        float direction = Leaving ? -facing : facing;
+        float distance = Vector2.Distance(from, to) / unit;
+        float speed = distance * 6 * t * (1 - t) / duration;
+        float phase = MathF.Tau * (distance * u / Stride(Act.Walk) % 1);
+        Ground = Vector2.Lerp(from, to, u);
+        float heading = 0, lift = 0;
+        var mode = TravelMode.Ground;
+        Act action = Act.Walk;
+        if (!reduced)
+        {
+            float stride = Math.Min(1, distance / 40);
+            heading = (initialHeading + (direction * 1.27f - initialHeading) * Ease(t / .45f))
+                * Ease((1 - t) / .34f);
+            float arc = 4 * t * (1 - t) * stride;
+            var travel = Personality.For(pet).Travel;
+            if (travel is TravelMode.Fly or TravelMode.Hop)
+            {
+                mode = travel;
+                lift = arc;
+                if (travel == TravelMode.Fly) phase = MathF.Tau * (t * 3 % 1);
+                else action = Act.Jump;
+            }
+            float rise = pet switch
+            {
+                Species.Bird or Species.Finch or Species.Aviator => 14,
+                Species.Bean or Species.Rabbit => 11,
+                Species.Mouse or Species.Fox or Species.Dog => 6,
+                Species.Octopus => 1.5f,
+                _ => 3
+            };
+            Ground -= Vector2.UnitY * (unit * rise * arc);
+        }
+        SetDepth(Ease(1 - MathF.Abs(Ground.X - Door.X) / (34 * unit)));
+        var pose = new Pose(action, time, t, heading, phase, speed,
+            Direction: direction, ReducedMotion: reduced, Lift: lift, Travel: mode);
+        return new(Ground, Animate(pose), 0);
+    }
+
+    void SetDepth(float depth)
+    {
+        float before = Inside;
+        Inside = depth;
+        if (before == 0 && depth > 0) Sound?.Invoke(SoundCue.Enter);
+        if (before > 0 && depth == 0) Sound?.Invoke(SoundCue.Exit);
     }
 
     readonly record struct Builder(Act Gather, Act Place, SoundCue Material, float Reach);

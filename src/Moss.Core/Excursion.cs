@@ -75,6 +75,7 @@ public sealed class Excursion
     void Route(Vector2 a, Vector2 b, float width, IReadOnlyList<Rectangle>? surfaces)
     {
         bool down = a.Y < b.Y;
+        float contact = traits.Travel == TravelMode.Grip ? 33 : 42;
         var (low, high) = down ? (b, a) : (a, b);
         var shelves = new List<Ledge>();
         Ledge? target = null;
@@ -86,12 +87,12 @@ public sealed class Excursion
                 float top = (rect.Top - offset.Y) / scale - 6, bottom = (rect.Bottom - offset.Y) / scale;
                 if (right - left < 106 || bottom < top + 16 || top < 120) continue;
                 bool destination = Abs(top - high.Y) <= 1 && high.X >= left && high.X <= right;
-                Add(new(left - 42, top, bottom, left + 52, 1));
-                Add(new(right + 42, top, bottom, right - 52, -1));
+                Add(new(left - contact, top, bottom, left + 52, 1));
+                Add(new(right + contact, top, bottom, right - 52, -1));
 
                 void Add(Ledge ledge)
                 {
-                    if (ledge.Wall < 42 || ledge.Wall > width - 42) return;
+                    if (ledge.Wall < contact || ledge.Wall > width - contact) return;
                     if (destination)
                     {
                         if (target == null || Abs(low.X - ledge.Wall) < Abs(low.X - target.Value.Wall))
@@ -129,7 +130,7 @@ public sealed class Excursion
             // A corner uses the monitor frame. An arbitrary starting point
             // (such as the pointer) has no guaranteed platform underneath it.
             bool left = high.X <= width * .5f;
-            float wall = high.Y <= 134 && width >= 148 ? (left ? 42 : width - 42) : high.X;
+            float wall = high.Y <= 134 && width >= 148 ? (left ? contact : width - contact) : high.X;
             float lip = high.Y <= 134 && width >= 148 ? (left ? 74 : width - 74) : high.X;
             route.Add(new(wall, high.Y, cursor.Y, lip, left ? -1 : 1));
         }
@@ -202,7 +203,7 @@ public sealed class Excursion
             TravelMode.Fly => 427,
             TravelMode.Climb => 298,
             TravelMode.Scramble => 273,
-            TravelMode.Grip => 252,
+            TravelMode.Grip => 163,
             _ => length < 110 ? 138 : 369
         });
         float time = length / speed;
@@ -305,7 +306,8 @@ public sealed class Excursion
             }
             else if (leg.Mode != TravelMode.Ground)
             {
-                float stride = leg.Mode == TravelMode.Grip ? 82 : 72;
+                // Use the same stroke length as the rig's planted suction cups.
+                float stride = leg.Mode == TravelMode.Grip ? 53 : 72;
                 phase = Tau * ((leg.From.Y - point.Y) / stride % 1);
                 if (phase < 0) phase += Tau;
             }

@@ -19,6 +19,7 @@ public static class OutingChecks
             BuildAndReturn(pet, 1f / 120, false, Start);
             BuildAndReturn(pet, .25f, false, new(-150, -310));
             BuildAndReturn(pet, Tick, true, Start);
+            Doorway(pet);
         }
         InterruptAndPack();
         DisplayChanges();
@@ -65,7 +66,7 @@ public static class OutingChecks
         for (int i = 0; i < 180 && !outing.Resting; ++i)
         {
             var frame = outing.Step(Tick);
-            attached |= frame.Pose.Travel == TravelMode.Grip && Math.Abs(frame.Origin.X + 1222) < 1;
+            attached |= frame.Pose.Travel == TravelMode.Grip && Math.Abs(frame.Origin.X + 1213) < 1;
         }
         Check(attached && outing.Ground == ledge && outing.Resting, "did not forward species or window geometry");
         CheckRest(outing, ledge);
@@ -184,13 +185,31 @@ public static class OutingChecks
         Expect(SoundCue.Complete, 3);
         while (outing.Current == Activity.Build && time < 50) { outing.Step(dt); time += dt; }
         Check(outing.Current == Activity.Home && outing.Progress == 1, "builder never went home");
-        Vector2 inside = door - new Vector2(0, 6);
+        Vector2 inside = door - Vector2.UnitY * Outing.BedHeight(pet);
         CheckRest(outing, inside);
+        Check(outing.Inside == 1 && sounds[k++].Cue == SoundCue.Enter, "did not enter after construction");
         outing.Stop();
-        Check(!outing.Active && !outing.Resting && outing.Progress == 1, "ordinary stop packed a finished house");
+        Check(!outing.Active && !outing.Resting && outing.Progress == 1 && outing.Inside == 0,
+            "ordinary stop packed a finished house or left the foreground visible");
         outing.Start(Activity.Home, Start, Work, 1, reduced, pet: pet);
         Check(outing.Current == Activity.Home && outing.Door == door, "returning rebuilt the house");
         CheckRest(outing, inside);
+        Check(outing.Inside == 1 && sounds[k++].Cue == SoundCue.Enter, "missing second entry");
+        Check(outing.LeaveHome() && outing.Leaving && !outing.Resting, "no wakeup");
+        bool woke = false;
+        for (int i = 0; i < 180 && outing.Active; ++i)
+        {
+            float depth = outing.Inside;
+            var last = outing.Ground;
+            Check(outing.LeaveHome(), "second request cancelled the exit");
+            var frame = outing.Step(1f / 60);
+            woke |= frame.Pose.Action == Act.Wake;
+            Check(frame.Origin == outing.Ground && Vector2.Distance(last, frame.Origin) < 5 &&
+                outing.Inside <= depth && outing.Inside >= 0, "exit snapped back through the opening");
+        }
+        Check(!outing.Active && !outing.Leaving && outing.Inside == 0 && outing.Progress == 1 &&
+            !outing.LeaveHome() && woke != reduced && Math.Abs(outing.Ground.X - door.X) > 35 &&
+            sounds[k++].Cue == SoundCue.Exit, "failed to unnest and return outside");
         Check(sounds.Count == k, "construction sounds repeated");
         outing.Start(Activity.ClearHouse, inside, Work, 1, reduced, pet: pet);
         Check(!outing.Active && outing.Progress == 0, "clear did not pack house");
@@ -201,6 +220,52 @@ public static class OutingChecks
             float delay = sounds[k++].Time - began - at * cycle;
             Check(delay >= -.002f && delay <= dt + .002f, $"mistimed {expected} for {pet}");
         }
+    }
+
+    static void Doorway(Species pet)
+    {
+        const float dt = 1f / 120;
+        float scale = (int)pet % 2 == 0 ? .56f : 1.6f;
+        var outing = new Outing();
+        var cues = new List<SoundCue>();
+        outing.Sound += s => { if (s is SoundCue.Enter or SoundCue.Exit) cues.Add(s); };
+        outing.Start(Activity.Home, Start, Work, scale, false, pet: pet);
+        Check(!outing.LeaveHome(), "exited while still building");
+        for (int i = 0; i < 180 && outing.Progress < 1; ++i) outing.Step(.25f);
+        float previous = 0;
+        bool partial = false, peeked = false;
+        for (int i = 0; i < 12 * 120; ++i)
+        {
+            var before = outing.Ground;
+            var frame = outing.Step(dt);
+            float depth = outing.Inside;
+            if (depth > 0)
+            {
+                Check(depth >= previous && depth <= 1 && depth - previous < .08f &&
+                    Math.Abs(frame.Origin.X - outing.Door.X) <= 34.01f * scale &&
+                    Vector2.Distance(before, frame.Origin) < 2 * scale, "entry skipped the lip");
+                partial |= depth < 1;
+                peeked |= depth == 1 && Math.Abs(frame.Pose.Gaze) > .4f;
+            }
+            previous = depth;
+            if (frame.Pose.Action == Act.Sleep) break;
+        }
+        Vector2 bed = outing.Door - Vector2.UnitY * (Outing.BedHeight(pet) * scale);
+        Check(outing.Inside == 1 && outing.Ground == bed && partial && peeked &&
+            cues.SequenceEqual([SoundCue.Enter]), $"missing turn or sleep inside {pet} home");
+
+        // Turn around halfway through the doorway. LeaveHome must use the
+        // displayed position, including the current hop height and depth.
+        outing.Stop();
+        outing.Start(Activity.Home, Start, Work, scale, false, pet: pet);
+        for (int i = 0; i < 30 * 120 && outing.Inside < .4f; ++i) outing.Step(dt);
+        Vector2 point = outing.Ground;
+        float depthAtTurn = outing.Inside;
+        Check(depthAtTurn is > .35f and < .5f && outing.LeaveHome() &&
+            outing.Step(0).Origin == point && outing.Inside == depthAtTurn, "abrupt mid-entry reversal");
+        for (int i = 0; i < 2 * 120 && outing.Active; ++i) outing.Step(dt);
+        Check(!outing.Active && outing.Inside == 0 &&
+            cues.SequenceEqual([SoundCue.Enter, SoundCue.Enter, SoundCue.Exit]), "unbalanced doorway cues");
     }
 
     static void InterruptAndPack()
