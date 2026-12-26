@@ -11,6 +11,8 @@ internal sealed class CompanionView : IDisposable
 {
     readonly Overlay window = new();
     readonly PetRenderer renderer = new();
+    readonly HeadsetMask headset = new();
+    int revision;
     Task<Bitmap>? job;
     Bitmap? enlarged;
     double due;
@@ -21,26 +23,15 @@ internal sealed class CompanionView : IDisposable
     RectangleF bounds, headphones, head;
     Point position;
     public nint Handle => shown ? window.Handle : 0;
-    public Rectangle Headphones => ScreenRect(headphones);
-    public Rectangle Head => ScreenRect(head);
+    public Rectangle Headphones => HitBounds(headphones);
+    public HeadsetTarget Headset => Headphones.IsEmpty ? default : new(Headphones, headset, revision);
+    public Rectangle Head => HitBounds(head);
     public Rectangle Silhouette => ScreenRect(bounds);
 
-    // Match the cranium, excluding ears, whiskers, tails and transparent
-    // padding. The projection is taken from the frame actually on screen.
-    internal static RectangleF Face(Species pet, PointF center, RectangleF body)
-    {
-        (float w, float h) = pet switch
-        {
-            Species.Bean => (36, 30),
-            Species.Octopus => (32, 29),
-            Species.Mouse or Species.Hedgehog => (22, 19),
-            Species.Finch => (24, 22),
-            Species.BlackCat => (28, 25),
-            Species.Fox => (30, 24),
-            _ => (30, 26)
-        };
-        return RectangleF.Intersect(body, new(center.X - w, center.Y - h, 2 * w, 2 * h));
-    }
+    // Snap both edges to the same pixel grid as the finished frame.
+    Rectangle HitBounds(RectangleF box) => !shown || box.IsEmpty ? Rectangle.Empty : Rectangle.FromLTRB(
+        position.X + (int)MathF.Round(box.Left * scale), position.Y + (int)MathF.Round(box.Top * scale),
+        position.X + (int)MathF.Round(box.Right * scale), position.Y + (int)MathF.Round(box.Bottom * scale));
 
     Rectangle ScreenRect(RectangleF box)
     {
@@ -78,8 +69,10 @@ internal sealed class CompanionView : IDisposable
                 scale = size / 220f;
                 paw = renderer.Contact;
                 bounds = renderer.Bounds;
-                head = Face(options.Pet, renderer.Head, bounds);
+                head = renderer.HeadBounds;
                 headphones = renderer.Headphones;
+                headset.CopyFrom(renderer.Headset);
+                revision++;
                 fresh = Fit(frame, size);
             }
             stale = false;

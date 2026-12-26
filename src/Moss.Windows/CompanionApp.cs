@@ -17,7 +17,6 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly PetSounds sounds = new();
     private readonly MediaMonitor media = new();
     private readonly Listening listening = new();
-    private readonly HeadsetTarget headset = new();
     private readonly MediaPopup player;
     private readonly PreferenceStore storage = new();
     private readonly EventWaitHandle signal;
@@ -39,7 +38,6 @@ internal sealed class CompanionApp : ApplicationContext
     private FollowerFrame lastFrame;
     private Vector2 target;
     private MediaSnapshot? displayed;
-    private bool ducking;
     private Act previous;
     private Activity? afterExit;
     private Act? demoAfterExit;
@@ -116,7 +114,7 @@ internal sealed class CompanionApp : ApplicationContext
             studio = new StudioForm(options, Change, Play, Begin, action =>
             {
                 if (!paused && options.Sound) sounds.Play(options.Pet, action);
-            });
+            }, () => Cue(SoundCue.Rub));
         studio.Show();
         studio.WindowState = FormWindowState.Normal;
         studio.Activate();
@@ -125,10 +123,20 @@ internal sealed class CompanionApp : ApplicationContext
     void ConfigurePlay()
     {
         media.SetEnabled(options.Media && !paused);
-        sounds.Volume = ducking ? options.Volume / 4 : options.Volume;
+        SetVolume(media.Current.Playing);
         toys.Tempo = options.Tempo;
         toys.ReducedMotion = options.ReducedMotion;
         toys.Effects = options.Effects;
+    }
+
+    internal static int EffectiveVolume(Preferences options, bool playing) =>
+        !options.Sound || options.Volume == 0 ? 0 :
+        options.Media && playing ? Math.Max(1, options.Volume / 4) : options.Volume;
+
+    void SetVolume(bool playing)
+    {
+        int volume = EffectiveVolume(options, playing);
+        if (sounds.Volume != volume) sounds.Volume = volume;
     }
 
     void Change(Preferences next)
@@ -141,7 +149,7 @@ internal sealed class CompanionApp : ApplicationContext
         bool hello = next.Sound && !options.Sound;
         options = next;
         ConfigurePlay();
-        if (hello) sounds.Play(options.Pet, Act.Speak);
+        if (hello && !paused) sounds.Play(options.Pet, Act.Speak);
         if (studio is { IsDisposed: false }) studio.Sync(options);
         UpdateTray();
         saveAt = clock.Elapsed.TotalSeconds + .4;
@@ -160,7 +168,11 @@ internal sealed class CompanionApp : ApplicationContext
     {
         paused = !paused;
         media.SetEnabled(options.Media && !paused);
-        if (paused) Hide();
+        if (paused)
+        {
+            sounds.Stop();
+            Hide(silence: false);
+        }
         UpdateTray();
         timer.Interval = paused ? 180 : 15;
     }
@@ -174,6 +186,7 @@ internal sealed class CompanionApp : ApplicationContext
         CheckDisplay();
         if (outing.LeaveHome())
         {
+            play.Reset();
             demoAfterExit = action;
             afterExit = null;
             return;
@@ -198,10 +211,11 @@ internal sealed class CompanionApp : ApplicationContext
     {
         if (activity != Activity.ClearHouse && outing.LeaveHome())
         {
+            play.Reset();
             afterExit = activity;
             demoAfterExit = null;
             automatic = byItself;
-            idle.Reset();
+            idle.Begin(pointer, activity, byItself);
             return;
         }
         Return(activity == Activity.ClearHouse);
@@ -248,13 +262,13 @@ internal sealed class CompanionApp : ApplicationContext
         idle.Reset();
     }
 
-    void Hide()
+    void Hide(bool silence = true)
     {
         ClearPlayer();
         if (hidden && !outing.Active && !toys.Active && !follower.Playing) return;
         hidden = true;
         Return();
-        sounds.Stop();
+        if (silence) sounds.Stop();
         view.Hide();
         cottage.Hide();
         follower.Reset();
@@ -282,12 +296,15 @@ internal sealed class CompanionApp : ApplicationContext
         if (signal.WaitOne(0)) OpenStudio();
 
         var sample = input.Read();
+        var state = media.Current;
+        SetVolume(state.Playing);
         bool overStudio = studio is { Visible: true, IsDisposed: false, ContainsFocus: true, WindowState: not FormWindowState.Minimized }
             && studio.Bounds.Contains((int)sample.Position.X, (int)sample.Position.Y);
         if (paused || !input.Available || input.WorkArea.IsEmpty || (options.HideFullscreen && input.Fullscreen)
             || (overStudio && !follower.Playing))
         {
-            Hide();
+            // A studio preview may already have queued audio this frame.
+            Hide(silence: !overStudio);
             timer.Interval = paused ? 180 : 45;
             return;
         }
@@ -295,20 +312,15 @@ internal sealed class CompanionApp : ApplicationContext
         CheckDisplay();
         hidden = false;
         sample = play.Read(sample);
-        var state = media.Current;
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         var wasHolding = listening.Holding;
-        bool direct = play.HasPriority(point) && !listening.Open;
+        bool direct = play.PatPressed || play.HasPriority(point) && !listening.Open;
         if (direct && wasHolding) listening.Dismiss();
+        bool wasWearing = listening.Wearing;
         if (options.Media)
-            listening.Update(state, sample, direct ? Rectangle.Empty : view.Headphones, view.Silhouette,
+            listening.Update(state, sample, play.OverHeadphones(point) ? view.Headphones : Rectangle.Empty, view.Silhouette,
                 player.Visible ? player.Bounds : Rectangle.Empty, input.DpiScale, now, dt, options.ReducedMotion);
-        if (ducking != listening.Wearing)
-        {
-            ducking = listening.Wearing;
-            sounds.Volume = ducking ? options.Volume / 4 : options.Volume;
-            view.Invalidate();
-        }
+        if (wasWearing != listening.Wearing) view.Invalidate();
         if (!listening.Open && player.Visible)
         {
             player.Hide();
@@ -334,12 +346,8 @@ internal sealed class CompanionApp : ApplicationContext
             cottage.PlaceBehind(view.Handle);
         }
         else if (cottage.Visible) cottage.Hide();
-        // Arm a small hit target only when the pet can actually be approached.
-        // A swipe or drag over a different app must not acquire a new target.
-        bool available = listening.Wearing && !direct && (listening.Holding ||
-            sample.Held == Buttons.None && next.Contact == 0 && !view.Headphones.Contains(point));
-        headset.Show(available ? view.Headphones : Rectangle.Empty);
-        play.Show(DirectPlay.PettingArea(view.Head, listening.Wearing), sample, CanPet(next), listening.Open);
+        bool available = listening.Wearing && (listening.Holding || next.Contact == 0);
+        play.Show(view.Head, sample, CanPet(next), listening.Open, available ? view.Headset : default, cottage.Lip);
         if (listening.Open)
         {
             player.Present(state, listening.Anchor, work, input.DpiScale);
@@ -352,7 +360,6 @@ internal sealed class CompanionApp : ApplicationContext
     {
         listening.Reset();
         displayed = null;
-        headset.Show(Rectangle.Empty);
         if (player.Visible) player.Hide();
     }
 
@@ -371,19 +378,26 @@ internal sealed class CompanionApp : ApplicationContext
         if (ground.HasValue && CanPet(lastFrame))
         {
             bool stopped = play.Active;
-            if (play.TryPet(sample, DirectPlay.PettingArea(view.Head, listening.Wearing), lastFrame,
+            if (play.TryPet(sample, view.Head, lastFrame,
                 options, input.DpiScale, dt, now, out var touch))
             {
-                if (outing.Resting) idle.Begin(sample.Position, outing.Current, automatic);
-                else idle.Reset();
+                if (!outing.Active) idle.Reset();
+                else if (play.Touching) idle.Begin(sample.Position, outing.Current, automatic);
                 target = sample.Position;
-                SoundFrame(touch.Pose);
+                SoundFrame(touch.Pose, play.Touching ? play.Started : null);
                 return touch;
             }
             if (stopped && !outing.Active)
                 follower.Resume(ground.Value, scale, ignoreHeld: sample.Pressed == Buttons.None);
         }
 
+        if (outing.Leaving && automatic && afterExit.HasValue &&
+            idle.Interrupted(sample, input.DpiScale, dt, false, input.Typing))
+        {
+            // Finish stepping out, but don't toss a surprise toy over new work.
+            automatic = false;
+            afterExit = null;
+        }
         if (outing.Active && !outing.Leaving)
         {
             var head = view.Head;
@@ -399,7 +413,7 @@ internal sealed class CompanionApp : ApplicationContext
         else if (automatic && toys.Active && input.Typing) Return();
         if ((!outing.Active || automatic && outing.Resting) &&
             idle.Next(sample, dt, input.DpiScale, input.Typing || toys.Active || follower.Playing,
-            options, outing.Progress == 1) is Activity activity)
+            options, outing.Progress == 1) is Activity activity && activity != outing.Current)
             Begin(activity, sample.Position, true);
 
         FollowerFrame next;
@@ -443,10 +457,10 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Cue(SoundCue cue)
     {
-        if (options.Sound) sounds.Play(options.Pet, cue);
+        if (!paused && options.Sound) sounds.Play(options.Pet, cue);
     }
 
-    void SoundFrame(Pose pose)
+    void SoundFrame(Pose pose, bool? gestureStarted = null)
     {
         if (options.Sound)
         {
@@ -457,7 +471,7 @@ internal sealed class CompanionApp : ApplicationContext
                     Cue(pose.Travel == TravelMode.Fly ? SoundCue.Flutter :
                         pose.Travel == TravelMode.Grip ? SoundCue.Grab : SoundCue.Step);
             }
-            else if (pose.Action != previous) sounds.Play(options.Pet, pose.Action);
+            else if (gestureStarted ?? pose.Action != previous) sounds.Play(options.Pet, pose.Action);
             else if (stride && pose.Phase < lastPhase) Cue(SoundCue.Step);
         }
         previous = pose.Action;
@@ -475,7 +489,6 @@ internal sealed class CompanionApp : ApplicationContext
             studio?.Dispose();
             input.Dispose();
             player.Dispose();
-            headset.Dispose();
             media.Dispose();
             view.Dispose();
             play.Dispose();

@@ -337,7 +337,7 @@ internal sealed class PetScene : Control
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
         int left = (Width - size) / 2;
         g.DrawImage(frame, left, ground, size, size);
-        var face = CompanionView.Face(options.Pet, front.Head, front.Bounds);
+        var face = front.HeadBounds;
         float zoom = size / 220f;
         FaceBounds = new RectangleF(left + face.X * zoom, ground + face.Y * zoom,
             face.Width * zoom, face.Height * zoom);

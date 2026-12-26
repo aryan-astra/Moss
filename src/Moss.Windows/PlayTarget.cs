@@ -10,19 +10,45 @@ internal sealed class PlayTarget : Overlay
     private const int WmNcHitTest = 0x84, WmCancelMode = 0x1F, WmCaptureChanged = 0x215;
     private const int WmMouseMove = 0x200, WmLeftDown = 0x201, WmLeftUp = 0x202, WmDoubleClick = 0x203;
     private readonly Action<Point, bool> onButton;
+    private readonly Action? cancel;
     private Bitmap? mask;
     private Rectangle shown;
+    private Shape shape;
     private bool retiring;
     private Point last;
 
     public bool Held { get; private set; }
     public Rectangle Bounds => retiring ? Rectangle.Empty : shown;
 
-    public PlayTarget(Action<Point, bool> onButton) : base(interactive: true) => this.onButton = onButton;
+    public PlayTarget(Action<Point, bool> onButton, Action? cancel = null) : base(interactive: true)
+    {
+        this.onButton = onButton;
+        this.cancel = cancel;
+    }
 
-    public void Show(Rectangle bounds)
+    // One surface covers both the cheek and the visible earcups. Punch
+    // through it where a toy overlaps, independent of window z-order.
+    readonly record struct Shape(Rectangle Ellipse, HeadsetTarget Headset, Rectangle Exclude, CottageLip Lip)
+    {
+        public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default;
+        public bool Contains(Point p) =>
+            (Inside(Ellipse, p) || Headset.Contains(p)) && !Inside(Exclude, p) && !Lip.Contains(p);
+
+        static bool Inside(Rectangle box, Point p)
+        {
+            if (!box.Contains(p)) return false;
+            float u = (2f * (p.X - box.X) + 1 - box.Width) / box.Width;
+            float v = (2f * (p.Y - box.Y) + 1 - box.Height) / box.Height;
+            return u * u + v * v <= 1;
+        }
+    }
+
+    public void Show(Rectangle ellipse, HeadsetTarget headset = default, Rectangle exclude = default,
+        CottageLip lip = default)
     {
         ObjectDisposedException.ThrowIf(Handle == 0, this);
+        Rectangle bounds = headset.Bounds.IsEmpty ? ellipse :
+            ellipse.IsEmpty ? headset.Bounds : Rectangle.Union(ellipse, headset.Bounds);
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             // A bubble can pop inside the down callback. Retire its hit area,
@@ -33,35 +59,30 @@ internal sealed class PlayTarget : Overlay
         }
 
         retiring = false;
-        if (bounds == shown) return;
-        if (bounds.Size == shown.Size) Move(bounds.Location);
+        var next = new Shape(ellipse, headset, bounds.IntersectsWith(exclude) ? exclude : Rectangle.Empty, lip);
+        if (bounds == shown && next == shape) return;
+        if (bounds.Size == shown.Size && next.Plain && shape.Plain) Move(bounds.Location);
         else
         {
             if (mask?.Size != bounds.Size)
             {
                 mask?.Dispose();
-                mask = Ellipse(bounds.Size);
+                mask = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppPArgb);
             }
+            PaintMask(mask, bounds, next);
             base.Show(mask, bounds.Location, 255);
         }
+        shape = next;
         shown = bounds;
     }
 
-    public bool HitTest(Point screen) => !retiring && shown.Contains(screen) &&
-        Inside(screen.X - shown.X, screen.Y - shown.Y, shown.Size);
+    public bool HitTest(Point screen) => !retiring && shown.Contains(screen) && shape.Contains(screen);
 
-    private static bool Inside(int x, int y, Size size)
-    {
-        float u = (2f * x + 1 - size.Width) / size.Width;
-        float v = (2f * y + 1 - size.Height) / size.Height;
-        return u * u + v * v <= 1;
-    }
-
-    private static unsafe Bitmap Ellipse(Size size)
+    private static unsafe void PaintMask(Bitmap image, Rectangle bounds, Shape shape)
     {
         // Layered windows pass zero-alpha pixels through to other processes.
         // Match the exact same pixel centers as HitTest, with no antialias halo.
-        var image = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+        var size = bounds.Size;
         var data = image.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.WriteOnly, image.PixelFormat);
         try
         {
@@ -69,11 +90,10 @@ internal sealed class PlayTarget : Overlay
             {
                 var row = (int*)((byte*)data.Scan0 + y * data.Stride);
                 for (int x = 0; x < size.Width; x++)
-                    row[x] = Inside(x, y, size) ? 0x01010101 : 0;
+                    row[x] = shape.Contains(new(bounds.Left + x, bounds.Top + y)) ? 0x01010101 : 0;
             }
         }
         finally { image.UnlockBits(data); }
-        return image;
     }
 
     // A background window's capture can be limited outside its visible area.
@@ -85,20 +105,21 @@ internal sealed class PlayTarget : Overlay
         if (!leftDown) Release(screen);
     }
 
-    private void Release(Point screen)
+    private void Release(Point screen, bool cancelled = false)
     {
         if (!Held) return;
         Held = false; // ReleaseCapture can synchronously deliver WM_CAPTURECHANGED.
         if (GetCapture() == Handle) ReleaseCapture();
         if (retiring) Hide();
-        onButton(screen, false);
+        if (cancelled && cancel != null) cancel();
+        else onButton(screen, false);
     }
 
     public override void Hide()
     {
         retiring = false;
         shown = Rectangle.Empty;
-        Release(last);
+        Release(last, cancelled: true);
         base.Hide();
     }
 
@@ -132,7 +153,7 @@ internal sealed class PlayTarget : Overlay
                 Release(point);
                 return;
             case WmCaptureChanged or WmCancelMode:
-                Release(last);
+                Release(last, cancelled: true);
                 return;
         }
         base.WndProc(ref message);

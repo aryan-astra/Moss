@@ -12,7 +12,7 @@ internal static class OverlayChecks
         using var view = new CompanionView();
         using var house = new Cottage();
         using var toys = new Toys();
-        using var target = new HeadsetTarget();
+        using var target = new PlayTarget((_, _) => throw new Exception("Unexpected headset click"));
         using var player = new MediaPopup(_ => throw new Exception("Unexpected transport command"));
         var desktop = SystemInformation.VirtualScreen;
         Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
@@ -62,7 +62,11 @@ internal static class OverlayChecks
             if (view.Headphones.IsEmpty || !area.Contains(view.Headphones) || !view.Silhouette.IntersectsWith(view.Headphones))
                 throw new Exception("Headphones do not track the rendered desktop frame");
             nint active = GetActiveWindow();
-            target.Show(view.Headphones);
+            target.Show(Rectangle.Empty, view.Headset);
+            if (target.Bounds != view.Headphones || !Enumerable.Range(0, target.Bounds.Height).Any(y =>
+                Enumerable.Range(0, target.Bounds.Width).Any(x =>
+                    target.HitTest(new(target.Bounds.X + x, target.Bounds.Y + y)))))
+                throw new Exception("The headset did not follow the completed render");
             player.Present(new(true, "Test", "Fixture", "Local", true, true, true, .72f), view.Silhouette, area, dpi);
             if (!player.Visible || !area.Contains(player.Bounds) || player.Bounds.IntersectsWith(view.Headphones) ||
                 active != GetActiveWindow())

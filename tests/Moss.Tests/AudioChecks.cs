@@ -34,6 +34,13 @@ public static class AudioChecks
         Require(initial.Sound && initial.Volume is > 0 and <= 100, "New profiles need audible interaction sounds");
         var muted = System.Text.Json.JsonSerializer.Deserialize<Preferences>("""{"Sound":false,"Volume":0}""")!;
         Require(!muted.Sound && muted.Volume == 0, "Explicit mute lost during load");
+        var audible = initial with { Media = true, Volume = 45 };
+        Require(CompanionApp.EffectiveVolume(audible, true) == 11 &&
+            CompanionApp.EffectiveVolume(audible, false) == 45, "Restore volume as soon as media pauses");
+        Require(CompanionApp.EffectiveVolume(audible with { Media = false }, true) == 45 &&
+            CompanionApp.EffectiveVolume(audible with { Volume = 1 }, true) == 1, "Unexpected media attenuation");
+        Require(CompanionApp.EffectiveVolume(audible with { Volume = 0 }, true) == 0 &&
+            CompanionApp.EffectiveVolume(audible with { Sound = false }, false) == 0, "Mute must override playback");
         foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch" })
         {
             using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");

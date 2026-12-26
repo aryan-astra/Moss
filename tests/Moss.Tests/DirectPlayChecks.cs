@@ -28,15 +28,17 @@ internal static class DirectPlayChecks
             var pose = new Pose(Act.Sit, Progress: .6f, Listening: headphones);
             float scale = prefs.Size * .01f * dpi;
             art.Render(prefs, pose, scale);
-            var box = CompanionView.Face(pet, art.Head, art.Bounds);
-            var head = DirectPlay.PettingArea(new(middle.X, middle.Y, (int)(box.Width * scale),
-                (int)(box.Height * scale)), headphones);
+            var box = art.HeadBounds;
+            var head = new Rectangle(middle.X, middle.Y, (int)(box.Width * scale), (int)(box.Height * scale));
             Point cheek = new(head.X + head.Width / 2, head.Y + head.Height / 2);
             play.Show(head, new(origin, Buttons.Left), true, false);
             if (play.HasPriority(cheek)) throw new Exception("A drag outside the pet armed the face");
             play.Show(head, new(origin), true, false);
             if (!play.HasPriority(cheek) || play.HasPriority(middle))
                 throw new Exception("A head target missed the cheek or covered a transparent corner");
+            var foreign = play.Read(new(new(cheek.X, cheek.Y), Buttons.Left, Buttons.Left));
+            if (play.TryPet(foreign, head, new(origin, pose, 0), prefs, dpi, .02f, now, out _))
+                throw new Exception("A press delivered to another window started a pat");
 
             // A complete click before polling should still hit the old cheek.
             var face = VisibleTarget();
@@ -49,7 +51,7 @@ internal static class DirectPlayChecks
             for (int i = 0; i < 12; i++)
             {
                 var position = new Vector2(cheek.X + (i % 2 == 0 ? 1 : -1) * head.Width * .26f, cheek.Y);
-                play.TryPet(new(position), head, frame, prefs, dpi, .04f, now += .04, out frame);
+                play.TryPet(play.Read(new(position)), head, frame, prefs, dpi, .04f, now += .04, out frame);
                 if (frame.Pose.Action == Act.Dizzy) break;
             }
             if (frame.Pose.Action != Act.Dizzy || cues.Count(c => c == SoundCue.Rub) != 1)
@@ -57,6 +59,8 @@ internal static class DirectPlayChecks
             play.Reset();
             if (play.HasPriority(cheek) || play.Active) throw new Exception("Touch survived hiding the pet");
         }
+
+        CheckHeadset(play, art, middle);
 
         foreach (var kind in new[] { Activity.Butterfly, Activity.Bubble, Activity.Yarn, Activity.Football })
         {
@@ -74,6 +78,15 @@ internal static class DirectPlayChecks
             {
                 if (toys.CanGrab || cues.Count(c => c == SoundCue.Pop) != 1)
                     throw new Exception("A real down and raw edge must pop exactly once");
+                for (int i = 0; i < 8; i++)
+                {
+                    var hold = play.Read(new(origin, Buttons.Left));
+                    if (toys.Active) toys.Update(hold, .1f, area, 1, origin, .56f);
+                    play.Show(Rectangle.Empty, hold, false, false);
+                }
+                var rest = play.Read(new(origin, Buttons.Left | Buttons.Right, Buttons.Right));
+                if (toys.Active || rest.Held != Buttons.Right || rest.Pressed != Buttons.Right)
+                    throw new Exception("The end of the bubble press became a drag or hid a different button");
             }
             else
             {
@@ -88,6 +101,64 @@ internal static class DirectPlayChecks
             toys.Hide();
             play.Reset();
         }
+
+        toys.Toss(Activity.Football, middle, area, 1);
+        play.Show(Rectangle.Empty, new(origin), false, false);
+        var ball = VisibleTarget();
+        Button(ball, middle, true);
+        if (!toys.Held) throw new Exception("Failed to grab football before cancellation");
+        cues.Clear();
+        SendMessageW(ball.Handle, 0x1F, 0, 0); // WM_CANCELMODE
+        if (ball.Held || toys.Active || cues.Contains(SoundCue.Kick))
+            throw new Exception("Lost capture kicked the football");
+    }
+
+    static void CheckHeadset(DirectPlay play, PetRenderer art, Point center)
+    {
+        var pose = new Pose(Heading: MathF.PI / 2, Listening: true);
+        art.Render(new() { Pet = Species.Duck }, pose, 1);
+        var head = new Rectangle(center.X - 30, center.Y - 26, 60, 52);
+        var rect = art.Headphones;
+        var ears = new HeadsetTarget(Rectangle.Round(new RectangleF(
+            center.X + rect.X - art.Head.X, center.Y + rect.Y - art.Head.Y, rect.Width, rect.Height)),
+            art.Headset, 1);
+        PointerSample sample = new(new(center.X, center.Y));
+        play.Show(head, sample, true, false, ears);
+        var surface = VisibleTarget();
+        Point? pad = null, cheek = null;
+        for (int y = surface.Bounds.Top; y < surface.Bounds.Bottom; ++y)
+        for (int x = surface.Bounds.Left; x < surface.Bounds.Right; ++x)
+        {
+            var p = new Point(x, y);
+            bool pet = Affection.Contains(head, new(x, y));
+            bool ear = ears.Contains(p);
+            if (surface.HitTest(p) != (ear || pet) || play.OverHeadphones(p) != ear)
+                throw new Exception("Face or headset intercepted an unrelated pixel");
+            if (ear && pet) pad ??= p;
+            if (!ear && pet) cheek ??= p;
+        }
+        if (pad is not Point cup || cheek is not Point fur) throw new Exception("Missing profile targets");
+        play.Read(new(new(cup.X, cup.Y), Buttons.Left, Buttons.Left));
+        if (play.OverHeadphones(cup)) throw new Exception("A drag from another window opened the card");
+        play.Read(sample);
+        Button(surface, cup, true);
+        Button(surface, cup, false);
+        var down = play.Read(new(new(fur.X, fur.Y)));
+        if (down.Position != new Vector2(cup.X, cup.Y) || !play.OverHeadphones(cup) || play.PatPressed)
+            throw new Exception("A quick earcup click turned into a pat");
+        play.Read(sample);
+        Button(surface, fur, true);
+        Button(surface, fur, false);
+        if (play.Read(sample).Position != new Vector2(fur.X, fur.Y) || !play.PatPressed)
+            throw new Exception("The headset covered the cheek");
+        play.Read(sample);
+        using var lip = new Bitmap(4, 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        lip.SetPixel(0, 0, Color.Brown);
+        play.Show(head, sample, true, false, ears, new CottageLip(lip).At(cup, 255));
+        if (surface.HitTest(cup)) throw new Exception("The headset received clicks through the bedding");
+        play.Show(head, sample, true, false, ears);
+        if (!surface.HitTest(cup)) throw new Exception("A stale blanket blocked the uncovered headset");
+        play.Reset();
     }
 
     static PlayTarget VisibleTarget()
