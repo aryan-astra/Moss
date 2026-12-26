@@ -1,0 +1,7 @@
+{
+  "name": "moss-windows-art",
+  "private": true,
+  "type": "module",
+  "scripts": { "sync": "node sync.mjs" },
+  "devDependencies": { "typescript": "5.9.3" }
+}
