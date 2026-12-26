@@ -9,6 +9,8 @@ namespace Moss.Windows;
 internal sealed class Toys(bool onDesktop = true) : IDisposable
 {
     private readonly ToyArt? art = onDesktop ? new() : null;
+    private const float YarnFoot = 17; // 14 units of wool plus the outline
+    private IReadOnlyList<Rectangle> surfaces = [];
     private Rectangle area;
     private Vector2 extent, origin, previous, center, velocity, grip, grabPoint;
     private Vector2 flightStart, landing;
@@ -27,7 +29,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 
     internal Vector2 Position => origin + center * dpi;
     internal Vector2 Contact { get; private set; }
-    private float Floor => extent.Y - 16;
+    private float Floor => extent.Y - (Kind == Activity.Yarn ? YarnFoot : 16);
     private float GoalDistance => side > 0 ? extent.X - center.X : center.X;
     private bool AtRest => Kind == Activity.Yarn && !held && velocity == default && taps >= 2;
 
@@ -56,11 +58,19 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         {
             Activity.Football => new(355 * side, -205),
             Activity.Bubble => new(160 * side, -70),
-            _ => new(815 * side, center.Y < extent.Y / 2 ? 435 : -435)
+            _ => new(675 * side, -390)
         };
         if (kind == Activity.Butterfly) Dart();
         else Sound?.Invoke(SoundCue.Toss);
         Draw();
+    }
+
+    public void SetSurfaces(IReadOnlyList<Rectangle> surfaces)
+    {
+        this.surfaces = surfaces;
+        // A window can move while the pet is winding up for a pounce.
+        if (Kind == Activity.Yarn && windup > 0 && YarnFloor(center) > center.Y)
+            windup = 0;
     }
 
     public PointerSample Update(PointerSample real, float dt, Rectangle area, float dpiScale,
@@ -203,7 +213,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         }
         if (Kind == Activity.Football && (center.Y < Floor - 13 || Abs(velocity.Y) > 90 || Abs(velocity.X) > 170))
             return;
-        if (Kind == Activity.Yarn && (taps >= 2 || velocity.Length() > 210)) return;
+        if (Kind == Activity.Yarn && (taps >= 2 || velocity.Y != 0 || Abs(velocity.X) > 210)) return;
         var act = Kind == Activity.Football ? Act.Kick : Act.Pounce;
         // Cushion the catch, then release on the rig's paw contact frame.
         velocity = default;
@@ -246,7 +256,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
             else
             {
                 ++taps;
-                velocity = new(center.X < extent.X / 2 ? 450 : -450, center.Y < extent.Y / 2 ? 250 : -250);
+                velocity = new(center.X < extent.X / 2 ? 450 : -450, -335);
                 Sound?.Invoke(SoundCue.Bounce);
             }
         }
@@ -267,20 +277,20 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
             velocity = Vector2.Lerp(velocity, breeze, 1 - Exp(-2 * dt));
             if (center.Y < 22 && velocity.Y < 0) velocity.Y = 140;
         }
-        else if (Kind == Activity.Football)
-        {
-            velocity.Y += 1200 * dt;
-            velocity.X *= Exp(-(center.Y >= Floor ? 1.85f : .4f) * dt);
-            if (Abs(velocity.X) < 6) velocity.X = 0;
-        }
         else
         {
-            velocity *= Exp(-1.1f * dt);
-            if (velocity.LengthSquared() < 144) velocity = default;
+            bool rolling = velocity.Y == 0;
+            velocity.Y += 1200 * dt;
+            if (Kind == Activity.Yarn && rolling)
+                velocity.X = CopySign(Max(0, Abs(velocity.X) - 230 * dt), velocity.X);
+            else velocity.X *= Exp(-(center.Y >= Floor ? 1.85f : .4f) * dt);
+            if (Abs(velocity.X) < 6) velocity.X = 0;
         }
 
         var next = center + velocity * dt;
         var bounded = Bound(next);
+        if (Kind == Activity.Yarn && velocity.Y > 0)
+            bounded.Y = Min(bounded.Y, YarnFloor(next));
         Roll(bounded - center);
         center = bounded;
         if (Kind == Activity.Football && GoalDistance < 39 && center.Y >= Floor - 21)
@@ -304,9 +314,32 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         if (wall) velocity.X *= -.76f;
         if (floor)
         {
-            if (Kind == Activity.Football && center.Y >= Floor && velocity.Y < 85) velocity.Y = 0;
-            else velocity.Y *= -.64f;
+            if (Kind != Activity.Bubble && velocity.Y is > 0 and < 85) velocity.Y = 0;
+            else
+            {
+                // Wool absorbs more energy on impact than the football.
+                velocity.Y *= Kind == Activity.Yarn ? -.43f : -.64f;
+                if (Kind == Activity.Yarn) velocity.X *= .87f;
+                else if (Kind == Activity.Football) velocity.X *= .97f;
+            }
         }
+    }
+
+    private float YarnFloor(Vector2 next)
+    {
+        // Find the first exposed top crossed on the way down, even when a
+        // fast throw spans several ledges in a single step. Ignore undersides.
+        float floor = Floor;
+        for (int i = 0; i < surfaces.Count; ++i)
+        {
+            var edge = surfaces[i];
+            float y = (edge.Top - origin.Y) / dpi - YarnFoot;
+            if (y < center.Y || y > next.Y || y >= floor) continue;
+            float t = y == center.Y ? 1 : (y - center.Y) / (next.Y - center.Y);
+            float x = origin.X + (center.X + t * (next.X - center.X)) * dpi;
+            if (x >= edge.Left && x < edge.Right) floor = y;
+        }
+        return floor;
     }
 
     private void Dart()
@@ -327,7 +360,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 
     private Vector2 Bound(Vector2 point)
     {
-        float pad = Kind switch { Activity.Butterfly => 24, Activity.Football => 16, _ => 19 };
+        float pad = Kind switch { Activity.Butterfly => 24, Activity.Football => 16, Activity.Yarn => YarnFoot, _ => 19 };
         return Vector2.Clamp(point, new(pad), extent - new Vector2(pad));
     }
 
@@ -335,8 +368,9 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 
     private void Roll(Vector2 distance)
     {
+        // One revolution per circumference. A straight drop has no spin.
         if (Kind == Activity.Football) rotation += distance.X / 12;
-        if (Kind == Activity.Yarn) rotation += (distance.X + .35f * distance.Y) / 14;
+        if (Kind == Activity.Yarn) rotation += distance.X / 14;
     }
 
     private void Draw()
@@ -352,6 +386,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
     public void Hide()
     {
         art?.Hide();
+        surfaces = [];
         Active = held = dragged = false;
     }
 

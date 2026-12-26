@@ -20,6 +20,7 @@ public static class ToyChecks
             foreach (var kind in Kinds) Chase(kind, options, (int)pet % 2 == 0 ? 1 : 1.75f);
         }
         CheckInput();
+        CheckLedges();
         CheckArt();
     }
 
@@ -130,6 +131,58 @@ public static class ToyChecks
         toy.Toss(Activity.Butterfly, start, area, 1);
         Tick(pointer with { Pressed = Buttons.Left });
         if (!cues.TakeLast(2).All(c => c == SoundCue.Flutter)) throw new Exception("Butterfly did not dart");
+    }
+
+    static void CheckLedges()
+    {
+        var area = new Rectangle(-2400, -130, 2400, 1350);
+        var cursor = new Point(-2100, 620);
+        var upper = new Rectangle(area.Left, 581, area.Width, 110);
+        var lower = new Rectangle(area.Left, 920, area.Width, 160);
+        const float dpi = 1.5f, radius = 17 * dpi;
+        using var toy = new Toys(onDesktop: false);
+        void Tick(float dt) => toy.Update(new(new(cursor.X, cursor.Y)), dt, area, dpi, new(3000, 3000), dpi);
+        void Settle(int top)
+        {
+            for (int i = 0; i < 16; i++) Tick(.25f);
+            var settled = toy.Position;
+            Tick(.25f);
+            if (settled != toy.Position || Math.Abs(settled.Y + radius - top) > .01f)
+                throw new Exception($"Yarn failed to settle on {top} at {dpi}x");
+        }
+
+        toy.Toss(Activity.Yarn, cursor, area, dpi);
+        toy.SetSurfaces([lower, upper]);
+        Tick(.25f);
+        if (toy.Position.Y + radius >= upper.Top) throw new Exception("Yarn caught the underside of a window");
+        Settle(upper.Top);
+        var rest = toy.Position;
+        bool poised = false;
+        toy.React += act => poised = act == Act.Pounce;
+        toy.Update(new(new(cursor.X, cursor.Y)), .02f, area, dpi, rest + new Vector2(0, 40 * dpi), dpi);
+        if (!poised) throw new Exception("Pet could not reach the yarn on a window");
+        toy.SetSurfaces([new(area.Right - 90, upper.Top, 90, 110), lower]);
+        Tick(.1f);
+        if (toy.Position.Y <= rest.Y || toy.Position.Y >= lower.Top - radius)
+            throw new Exception("A moving window left yarn suspended or teleported it");
+        Settle(lower.Top);
+        toy.SetSurfaces([]);
+        Settle(area.Bottom);
+
+        // Repeat with a ledge ending just before the ball's stopping point.
+        toy.Toss(Activity.Yarn, cursor, area, dpi);
+        toy.SetSurfaces([new(area.Left, upper.Top, (int)rest.X - 36 - area.Left, upper.Height)]);
+        float first = 0, last = 0;
+        for (int i = 0; i < 240; i++)
+        {
+            var before = toy.Position;
+            Tick(1f / 60);
+            if (before.Y + radius != upper.Top || toy.Position.Y != before.Y) continue;
+            last = toy.Position.X - before.X;
+            if (first == 0) first = last;
+        }
+        if (!(first > last && last > 0)) throw new Exception("Yarn did not slow as it rolled off the ledge");
+        Settle(area.Bottom);
     }
 
     static void CheckArt()
