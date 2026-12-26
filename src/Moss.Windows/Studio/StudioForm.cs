@@ -12,7 +12,7 @@ internal sealed class StudioForm : Form
     private readonly Action<Preferences> changed;
     private readonly StudioTab[] tabs = [new("Companions"), new("Play"), new("Settings")];
     private readonly StudioPage[] pages = [
-        new("Choose a companion", "Style", subtitleRight: 290),
+        new("Choose a pet", "Style", subtitleRight: 290),
         new("Desktop adventures", "Playing minimizes the studio"),
         new("Desktop settings", "Changes apply instantly")
     ];
@@ -127,12 +127,12 @@ internal sealed class StudioForm : Form
         foreach (var group in Roster.Groups)
         {
             var filter = new GroupChoice(group.Key, group.Count());
-            Place(filters, filter, grids.Count * 127, 0, 119, 32);
+            Place(filters, filter, grids.Count * 101, 0, 94, 32);
             filter.Click += (_, _) => Browse(group.Key);
             var grid = new Panel { AccessibleName = group.Key + " companions", AccessibleRole = AccessibleRole.Grouping };
             Place(page, grid, 0, 85, Content, 309);
             grids.Add((filter, grid));
-            int columns = group.Count() switch { <= 6 => 3, <= 12 => 4, _ => 5 };
+            int columns = group.Count() is <= 6 or 9 ? 3 : 4;
             int rows = Math.Max(2, (group.Count() + columns - 1) / columns);
             int width = (Content + 7) / columns - 7, height = (309 + 6) / rows - 6;
             foreach (var pet in group)

@@ -1,6 +1,6 @@
 namespace Moss.Core;
 
-public enum CompanionGroup { Cats, Dogs, Birds, More }
+public enum CompanionGroup { Cats, Dogs, Birds, Wild, Small }
 
 // Guests have their own artwork and share a resident's movement and home.
 public readonly record struct Companion(Species Pet, string Name, string Kind, string Trait,
@@ -18,7 +18,8 @@ public readonly record struct Companion(Species Pet, string Name, string Kind, s
         Species.Cat or Species.BlackCat when Breed is not ("tiger" or "lion") => CompanionGroup.Cats,
         Species.Dog => CompanionGroup.Dogs,
         Species.Bird or Species.Duck or Species.Finch or Species.Aviator or Species.Penguin => CompanionGroup.Birds,
-        _ => CompanionGroup.More
+        Species.Fox or Species.Bear or Species.Panda or Species.BlackCat => CompanionGroup.Wild,
+        _ => CompanionGroup.Small
     };
 }
 

@@ -278,14 +278,14 @@ internal sealed class GroupChoice : StudioChoice
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 119, 32);
-        Round(g, new(1, 1, 117, 30), 10, Checked ? Pine : Hover(this) ? Mint : Paper,
+        Prepare(g, ClientSize, 94, 32);
+        Round(g, new(1, 1, 92, 30), 10, Checked ? Pine : Hover(this) ? Mint : Paper,
             Checked ? Pine : Line);
-        Label(g, Text, new(3, 0, 81, 32), Checked ? Paper : Ink, 15, Face.Strong, StringAlignment.Center);
-        Label(g, Count.ToString(), new(79, 0, 28, 32), Checked ? Lime : Leaf, 14, Face.Strong,
+        Label(g, Text, new(3, 0, 60, 32), Checked ? Paper : Ink, 15, Face.Strong, StringAlignment.Center);
+        Label(g, Count.ToString(), new(58, 0, 28, 32), Checked ? Lime : Leaf, 14, Face.Strong,
             StringAlignment.Center);
         if (Focused && ShowFocusCues)
-            Round(g, new(4, 4, 111, 24), 8, Color.Transparent, Checked ? Lime : Pine, 1.5f);
+            Round(g, new(4, 4, 86, 24), 8, Color.Transparent, Checked ? Lime : Pine, 1.5f);
     }
 }
 
@@ -392,14 +392,13 @@ internal sealed class ChoiceTile : StudioChoice
         bool hot = Hover(this);
         int h = portrait == null ? 63 : cardHeight;
         int width = portrait == null ? 75 : cardWidth;
-        int split = portrait == null || Text.Length * 7 < width - 5 ? -1 : Text.IndexOf(' ');
         Prepare(g, ClientSize, width, h);
         if (portrait != null)
         {
             Round(g, new(1.5f, 1.5f, width - 3, h - 3), 12,
                 Checked ? Color.FromArgb(230, 239, 204) : hot ? Color.FromArgb(241, 240, 219) : Color.FromArgb(248, 244, 232),
                 Checked ? Leaf : hot ? Mint : Line, Checked ? 2 : 1);
-            float space = h - (split > 0 ? 36 : 23);
+            float space = h - 23;
             float fit = Math.Min((width - 14f) / portrait.Width, (space - 9) / portrait.Height);
             var w = fit * portrait.Width;
             var height = fit * portrait.Height;
@@ -441,16 +440,9 @@ internal sealed class ChoiceTile : StudioChoice
                 if (Checked) Tick(g, 37.5f, 18.5f, color.GetBrightness() < .54f ? Paper : Ink);
             }
         }
-        if (split > 0)
-        {
-            Caption(Text[..split], h - 39, 13);
-            Caption(Text[(split + 1)..], h - 24, 13);
-        }
-        else Caption(Text, h - 26, 14);
+        float labelSize = Text.Length > 13 && width < 145 ? 12.5f : 14;
+        Label(g, Text, new(0, h - 26, width, 22), Checked ? Pine : Ink, labelSize, Face.Strong, StringAlignment.Center);
         if (focus) Round(g, new(4, 4, width - 8, h - 8), 9, Color.Transparent, Ink, 1.5f);
-
-        void Caption(string text, int top, int size) =>
-            Label(g, text, new(0, top, width, 22), Checked ? Pine : Ink, size, Face.Strong, StringAlignment.Center);
     }
 
     protected override void Dispose(bool disposing)
