@@ -19,6 +19,38 @@ internal static class Program
         Console.WriteLine("All residents, actions, coats and frame reuse passed");
         ContactChecks();
         Console.WriteLine("Pointer contact and display edge checks passed");
+        ControlPaintChecks();
+        Console.WriteLine("Studio control repaint checks passed");
+    }
+
+    static void ControlPaintChecks()
+    {
+        // Reproduce the live WinForms case where the backing buffer still
+        // contains a different control and no background pass precedes paint.
+        using var card = new ChoiceTile("Miso", new Bitmap(40, 40));
+        using var swatch = new ChoiceTile("Natural", Coat.Natural);
+        using var toggle = new StudioSwitch("Outline");
+        using var picker = new ActionPicker(_ => { });
+        using var play = new StudioButton("Play") { Primary = true };
+        Check(card, 75, 82, StudioArt.Paper);
+        Check(swatch, 75, 57, StudioArt.Paper);
+        Check(toggle, 229, 36, StudioArt.Paper);
+        Check(picker, 118, 41, StudioArt.Pine);
+        Check(play, 149, 41, StudioArt.Pine);
+
+        static void Check(Control control, int width, int height, Color background)
+        {
+            control.Size = new Size(width, height);
+            using var canvas = new Bitmap(width, height);
+            using var g = Graphics.FromImage(canvas);
+            g.Clear(Color.Magenta);
+            using var paint = new PaintEventArgs(g, control.ClientRectangle);
+            var method = control.GetType().GetMethod("OnPaint",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            method!.Invoke(control, [paint]);
+            if (canvas.GetPixel(0, 0).ToArgb() != background.ToArgb())
+                throw new Exception($"Stale studio pixels in {control.GetType().Name}");
+        }
     }
 
     static void RasterChecks()

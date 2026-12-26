@@ -120,6 +120,9 @@ internal sealed class ChoiceTile : RadioButton
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        // ButtonBase may skip background painting when it owns the buffer.
+        // Clear it before drawing the rounded card or transparent swatch.
+        g.Clear(Paper);
         bool focus = Focused && ShowFocusCues;
         bool hot = Hover(this);
         int h = portrait == null ? 57 : 82;
@@ -195,6 +198,7 @@ internal sealed class StudioSwitch : CheckBox
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Paper);
         Prepare(g, ClientSize, 229, 36);
         Label(g, Text, new(0, 0, 177, 36), Ink, 14.5f);
         bool hot = Hover(this);
@@ -306,6 +310,7 @@ internal sealed class StudioSlider : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Paper);
         Prepare(g, ClientSize, 500, 36);
         Label(g, Text, new(0, 0, 102, 36), Ink, 14.5f);
         Label(g, $"{Value}{unit}", new(441, 0, 59, 36), Pine, 14, Face.Strong, StringAlignment.Far);

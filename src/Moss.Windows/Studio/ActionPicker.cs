@@ -18,6 +18,7 @@ internal class StudioButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Pine);
         int w = Primary ? 149 : 118;
         Prepare(g, ClientSize, w, 41);
         bool hot = Hover(this);
