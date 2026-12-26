@@ -1,0 +1,68 @@
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using Moss.Core;
+using Moss.Windows;
+
+internal static class PortraitChecks
+{
+    public static void Run()
+    {
+        using var art = new PetRenderer();
+        var canary = new Preferences { Pet = Species.Finch, Effects = false, Outline = false };
+        var flight = new Pose(Act.Run, Speed: 350, Phase: .45f, Travel: TravelMode.Fly, Lift: 1);
+        foreach (float scale in new[] { .56f, 1.6f })
+        {
+            var front = Canary(new Pose());
+            float folded = art.Bounds.Width;
+            int eyes = front.Count(Black);
+            if (eyes < 10 || Canary(new Pose(Blink: 1)).Count(Black) >= eyes / 2)
+                throw new Exception("Ayush's eyes should read as open or closed at both sizes");
+            Canary(flight);
+            if (art.Bounds.Width < folded * 1.5f)
+                throw new Exception("Canary wings stayed folded in flight");
+            Canary(flight with { Heading = MathF.PI }, rear: true);
+            Canary(new Pose(Heading: MathF.PI), rear: true);
+
+            int[] Canary(Pose pose, bool rear = false)
+            {
+                var pixels = Copy(art.Render(canary, pose, scale));
+                foreach (var coat in Enum.GetValues<Coat>())
+                {
+                    var swatch = Copy(art.Render(canary with { Coat = coat }, pose, scale));
+                    if (!pixels.AsSpan().SequenceEqual(swatch))
+                        throw new Exception($"{coat} recolored Ayush");
+                }
+                // Exclude translucent shadows and edge pixels. From behind
+                // even the eyes and their highlights must be out of view.
+                int solid = pixels.Count(c => c >>> 24 == 255);
+                int yellow = pixels.Count(Gold);
+                if (solid == 0 || yellow < solid * (rear ? .99f : .90f))
+                    throw new Exception($"Canary plumage lost its gold color ({yellow}/{solid})");
+                return pixels;
+            }
+        }
+    }
+
+    static bool Gold(int pixel)
+    {
+        var c = Color.FromArgb(pixel);
+        return c.A == 255 && c.R > 120 && c.G > 65 && c.G < c.R + 15 && c.G > c.B * 1.5f;
+    }
+
+    static bool Black(int pixel)
+    {
+        var c = Color.FromArgb(pixel);
+        return c.A == 255 && c.R < 48 && c.G < 48 && c.B < 48;
+    }
+
+    // The renderer reuses the same surface on consecutive frames.
+    static int[] Copy(Bitmap bitmap)
+    {
+        int[] pixels = new int[bitmap.Width * bitmap.Height];
+        var data = bitmap.LockBits(new(0, 0, bitmap.Width, bitmap.Height),
+            ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        try { Marshal.Copy(data.Scan0, pixels, 0, pixels.Length); }
+        finally { bitmap.UnlockBits(data); }
+        return pixels;
+    }
+}

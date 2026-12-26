@@ -1,6 +1,7 @@
 using System.Drawing.Imaging;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Moss.Core;
 using static System.MathF;
 using static System.Numerics.Vector3;
 
@@ -137,11 +138,12 @@ internal sealed partial class Canvas3D
     float airborne;
     void Shadow(Vector3 center, float radius, float opacity)
     {
+        opacity *= (1 - airborne) * (1 - airborne);
+        if (opacity < .001f) return;
         var p = Project(new(center.X + center.Y * .095f, 0, center.Z - center.Y * .1f));
         // Keep the penumbra on the ground through takeoff. On long leaps
         // it disperses before the pet leaves the landing surface behind.
         p.Y += 28 * airborne;
-        opacity *= (1 - airborne) * (1 - airborne);
         float rx = radius + Abs(center.Y) * .27f, ry = rx * .43f;
         int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 1, (int)((p.X + rx) * scale));
         int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 1, (int)((p.Y + ry) * scale));
@@ -216,8 +218,9 @@ internal sealed partial class Canvas3D
         float nz = 1 / Sqrt(1 + dx * dx + dy * dy);
         float light = (.37f * dx + .64f * dy + .68f) * nz;
         float rim = 1 - nz;
-        float value = .87f + .17f * light;
-        float specular = rim * rim * 19 + Math.Max(0, light - .64f) * 24;
+        float value = .85f + .19f * light;
+        float edge = rim * rim;
+        float specular = edge * 23 + Math.Max(0, light - .64f) * 24;
         if ((c & Enamel) != 0)
         {
             value = .9f + light * .1f;
@@ -225,18 +228,30 @@ internal sealed partial class Canvas3D
         }
         else
         {
-            // Contact darkening from higher nearby surfaces, e.g. the chin.
-            int t = Math.Max(1, (int)(3 * scale));
-            if (i > t * width && i < depth.Length - t * width)
+            // Nearby surfaces deepen the shadow at a joint. Take a wider
+            // sample toward the key light for a soft falloff under the chin.
+            int t = Math.Max(1, (int)(2 * scale));
+            int up = t * width;
+            if (i > up * 2 + t && i < depth.Length - up)
             {
-                float occlusion = Math.Max(0, depth[i - t * width] - d - 3) + Math.Max(0, depth[i - t] - d - 3)
-                    + Math.Max(0, depth[i + t] - d - 3) + Math.Max(0, depth[i + t * width] - d - 3);
-                value -= Math.Min(.18f, occlusion * .009f);
+                float occlusion = Max(0, depth[i - up] - d - 2) + Max(0, depth[i - t] - d - 2)
+                    + Max(0, depth[i + t] - d - 2) + Max(0, depth[i + up] - d - 2);
+                float overhead = Max(0, depth[i - 2 * up - t] - d - 5);
+                value -= Min(.14f, occlusion * .008f) + Min(.055f, overhead * .003f);
+            }
+            if (pet == Species.Finch && (c == dye.Fur || c is CanaryGold or CanaryShade))
+            {
+                // Let yellow shift toward warm gold on the underside of
+                // each feather. The same lighting applies to both feet.
+                float gold = Max(0, 1 - value);
+                return Rgb((int)((c >> 16) * (value + .65f * gold) + specular),
+                    (int)(((c >> 8) & 255) * value + specular),
+                    (int)((c & 255) * (value - .5f * gold) + specular));
             }
         }
         return Rgb((int)(((c >> 16) & 255) * value + specular),
                    (int)(((c >> 8) & 255) * value + specular * .91f),
-                   (int)((c & 255) * (.96f * value + .04f) + specular * .88f));
+                   (int)((c & 255) * (.93f * value + .07f) + specular * .88f + edge * 5));
     }
 
     uint Pixel(int i, bool outline)

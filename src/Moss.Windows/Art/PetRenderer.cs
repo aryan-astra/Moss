@@ -13,6 +13,7 @@ internal sealed class PetRenderer : IDisposable
     readonly Canvas3D canvas = new();
     Bitmap? frame;
     public PointF Contact { get; private set; }
+    public RectangleF Headphones { get; private set; }
     public RectangleF Bounds => canvas.Bounds;
 
     // The returned frame is borrowed until the next render.
@@ -28,6 +29,7 @@ internal sealed class PetRenderer : IDisposable
         rig.Solve(options.Pet, pose);
         canvas.Begin(size);
         canvas.Paint(rig, options, pose);
+        Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose) : RectangleF.Empty;
         canvas.Finish(frame, options.Outline);
 
         var paw = pose.Action switch
@@ -76,14 +78,20 @@ internal sealed partial class Canvas3D
         Shadow(rig.Hip, span, .24f);
         Shadow(rig.Chest, span, .20f);
         Shadow(rig.Head, span * .8f, .13f);
-        for (int i = 0; i < 4; i++) Shadow(rig.Feet[i], 14, .28f);
+        for (int i = Wings ? 2 : 0; i < 4; i++)
+        {
+            var foot = rig.Feet[i];
+            Shadow(foot, 15, .21f);
+            // A small, darker contact patch fades when a foot lifts.
+            if (foot.Y < 11) Shadow(foot, 8, .22f * Math.Clamp((11 - foot.Y) * .2f, 0, 1));
+        }
 
         if (Wings) BirdBody(rig);
         else
         {
             Tail(rig);
             Torso(rig);
-            for (int i = 0; i < 4; i++) Paw(rig, i);
+            for (int i = 0; i < 4; i++) Paw(rig, pose, i);
             if (pet is Species.Dog or Species.BlackCat) Collar(rig);
         }
         Face(rig, pose);
@@ -95,7 +103,7 @@ internal sealed partial class Canvas3D
         {
             var q = rig.BodyRotation;
             var puff = rig.Hip + Transform(new Vector3(0, 5, -21), q);
-            Oval(puff, new(pet == Species.Rabbit ? 11 : 8), q, pet == Species.Bear ? dye.Fur : dye.Cream);
+            Oval(puff, new(pet == Species.Rabbit ? 11 : 8), q, pet == Species.Bear ? dye.Fur : dye.Cream, Mark.Fur);
             return;
         }
         if (pet == Species.Hedgehog) return;
@@ -113,7 +121,9 @@ internal sealed partial class Canvas3D
                 (Species.Cat or Species.Dog or Species.Fox, >= 12) => dye.Cream,
                 _ => dye.Fur
             };
-            Stroke(spine[i - 1], spine[i], radius, next, band);
+            // Nest the shared end caps to keep adjacent color bands from
+            // fighting for depth on the outside of a bend.
+            Stroke(spine[i - 1], spine[i], radius - .04f, next, band);
             radius = next;
         }
 
@@ -157,10 +167,16 @@ internal sealed partial class Canvas3D
         // Rounded haunches and a narrower neck preserve the leg silhouette.
         Oval(rig.Hip, new(breadth, height, height), q, fur, Mark.Haunch);
         float neck = breadth * .77f;
-        Stroke(rig.Chest, rig.Head, neck + 1, neck - 1, pet == Species.Hedgehog ? dye.Cream : fur);
+        int bib = pet switch
+        {
+            Species.Hedgehog or Species.Fox or Species.Dog => dye.Cream,
+            Species.Panda => dye.Stripe,
+            _ => fur
+        };
+        Stroke(rig.Chest, rig.Head, neck + 1, neck - 1, bib);
     }
 
-    void Paw(Skeleton rig, int i)
+    void Paw(Skeleton rig, Pose pose, int i)
     {
         var root = rig.Roots[i];
         var knee = rig.Knees[i];
@@ -190,14 +206,35 @@ internal sealed partial class Canvas3D
             _ => 7.4f
         };
         Stroke(root, knee, width + (fore ? 1.2f : 3.5f), width, leg);
-        Stroke(knee, foot, width, width - .6f, pet == Species.Fox ? sock : leg);
-        float length = pet == Species.Rabbit && !fore ? 14 : width + 2.2f;
+        Stroke(knee, foot, width - .04f, width - .6f, pet == Species.Fox ? sock : leg);
+        // Rotate the toes up the wall or toward the viewer on a raised paw.
+        // In either case the contact point stays on the wrist.
+        if (pose.Travel == TravelMode.Climb)
+            q *= Quaternion.CreateFromAxisAngle(UnitX, -1.41f * pose.Lift);
+        else if (fore && pose.Action is Act.Wave or Act.Groom or Act.Both or Act.Left or Act.Right)
+        {
+            float lift = Math.Clamp((foot.Y - 15) / 26, 0, 1);
+            q *= Quaternion.CreateFromAxisAngle(UnitX, -1.3f * lift);
+        }
+        bool rabbit = pet == Species.Rabbit;
+        float length = rabbit && !fore ? 14 : width + 2.2f;
         var toes = foot + Transform(new Vector3(0, 0, 2), q);
-        Oval(toes, new(width + 1, Min(6.2f, width), length), q, sock, Mark.Foot);
-        if (!Feline) return;
+        float height = Min(6.2f, width);
+        Oval(toes, new(width + 1, height, length), q, sock, Mark.Foot);
+        bool small = pet is Species.Mouse or Species.Hedgehog;
+        bool pads = !rabbit && !small && Dot(Transform(-UnitY, q), Toward) > -.16f;
+        float tip = small ? 2.5f : 4;
+        int pad = pet is Species.Fox or Species.Panda ? 0xa96a5f : 0xf58e8c;
+        if (pads)
+            Oval(toes + Transform(new Vector3(0, -height + .45f, -.6f), q),
+                new(width * .59f, 1.2f, 3.55f), q, pad);
         for (int j = -1; j <= 1; j++)
-            Oval(toes + Transform(new Vector3(j * 3.8f, -1, length - 2.5f - Abs(j)), q),
-                new(3.3f, 4.3f, 4), q, sock);
+        {
+            var toe = toes + Transform(new Vector3(j * width * .55f, -1, length - 2.5f - Abs(j)), q);
+            Oval(toe, new(width * .45f, tip + .3f, tip), q, sock);
+            if (pads)
+                Oval(toe - Transform(UnitY * 4, q), new(width * .22f, .85f, 1.9f), q, pad);
+        }
     }
 
     void Collar(Skeleton rig)

@@ -23,13 +23,24 @@ internal sealed partial class Canvas3D
             _ => new(30, 26, 26)
         };
         Oval(h, radii, q, fur, Mark.Head);
-        if (pet is Species.Duck or Species.Bird or Species.Finch)
+        if (pet == Species.Finch)
+        {
+            // A soft backward sweep rather than a rigid vertical crest.
+            for (int i = -1; i <= 1; i++)
+            {
+                float height = 26 + 4 * rig.Ear - 2 * Abs(i);
+                var tuft = At(4 * i - 2, height, -5);
+                Stroke(At(4 * i, 17, 2), tuft, 5.6f, 2.7f, fur);
+                Stroke(tuft, At(5 * i - 5, height + 1, -11), 2.7f, .9f, fur);
+            }
+        }
+        if (pet is Species.Duck or Species.Bird)
         {
             float crown = radii.Y;
             for (int i = 0; i < 3; i++)
             {
                 var tip = At(5 * i - 6, crown + 7 - i * 2 + rig.Ear * 5, -10 - i * 3);
-                Stroke(At(i * 3 - 2, crown - 6, -3), tip, 5, 1.5f, i == 0 && pet != Species.Finch ? dark : fur);
+                Stroke(At(i * 3 - 2, crown - 6, -3), tip, 5, 1.5f, i == 0 ? dark : fur);
             }
         }
         if (pet == Species.Hedgehog) Quills(h, radii, q, true);
@@ -49,8 +60,16 @@ internal sealed partial class Canvas3D
                     int pink = pet == Species.BlackCat ? 0xd48291 : 0xf6877b;
                     Stroke(At(s * 17, 20, 6), At(s * 21 + 4 * twitch, height - 5, 2),
                         7, 1.3f, fox ? dye.Cream : pink);
-                    if (fox)
-                        Stroke(At(s * 18, -6, 8), At(s * 32, -3, 4), 8, 1, dye.Cream);
+                    // Tiny tufts at the base of the ear and the back of each cheek.
+                    int tuft = fox ? fur : Blend(fur, pink, .32f);
+                    Stroke(At(s * 18, 19, 11), At(s * 14, 25 + 2 * twitch, 10), 2.6f, .6f, tuft);
+                    Stroke(At(s * 20, 19, 11), At(s * 18, 23 + 2 * twitch, 12), 2.4f, .5f, tuft);
+                    for (int j = 0; j < 2; j++)
+                    {
+                        float width = radii.X + (fox ? 4 : 1);
+                        Stroke(At(s * 19, -6 - 4 * j, 9), At(s * (width - j * 2), -3 - j * 8, 4),
+                            7, 1, fox ? dye.Cream : fur);
+                    }
                     break;
                 case Species.Mouse:
                     var shell = q * Quaternion.CreateFromYawPitchRoll(s * .44f, -.14f, -s * .45f + twitch);
@@ -65,18 +84,22 @@ internal sealed partial class Canvas3D
                     break;
                 case Species.Rabbit:
                     var lean = q * Tilt(-s * .17f + twitch);
-                    Oval(At(s * 14, 34, -3), new(8.7f, 23, 6.5f), lean, fur);
+                    Oval(At(s * 14, 34, -3), new(8.7f, 23, 6.5f), lean, fur, Mark.Fur);
                     Oval(At(s * 14, 35, .25f), new(5.3f, 18.5f, 4.6f), lean, Rose);
                     break;
                 case Species.Bear or Species.Panda:
-                    Oval(At(s * 21, 19, -2), new(11, 11, 8), q, pet == Species.Panda ? dark : fur);
+                    Oval(At(s * 21, 19, -2), new(11, 11, 8), q, pet == Species.Panda ? dark : fur, Mark.Fur);
                     Oval(At(s * 21, 19, 2), new(7, 7, 5), q, pet == Species.Panda ? 0x614553 : 0xd88966);
                     break;
                 case Species.Dog:
                     float swing = pose.ReducedMotion ? 0 : .1f * Sin(pose.Phase);
                     var flap = q * Tilt(s * (.25f + swing) + twitch);
-                    Oval(At(s * 27, 1, 0), new(10.5f, 22, 12), flap, dark);
-                    Oval(At(s * (29 + swing * 10), -9, 1), new(10, 13, 12), flap, dark);
+                    Oval(At(s * 27, 1, 0), new(10.5f, 22, 12), flap, dark, Mark.Fur);
+                    Oval(At(s * (29 + swing * 10), -9, 1), new(10, 13, 12), flap, dark, Mark.Fur);
+                    float lift = 1.5f * (rig.Mouth + s * pose.Gaze - rig.Lid);
+                    var brow = q * Quaternion.CreateFromYawPitchRoll(.43f * s, -.4f, -.21f * s);
+                    Oval(At(s * 12, 10.5f + lift, 21.2f - .48f * lift),
+                        new(4.2f, 1.8f, 1.4f), brow, Blend(fur, dye.Cream, .72f));
                     break;
             }
             Eye(rig, pose, radii, s);
@@ -88,7 +111,8 @@ internal sealed partial class Canvas3D
     void Eye(Skeleton rig, Pose pose, Vector3 radii, int side)
     {
         bool gold = pet == Species.BlackCat;
-        float x = radii.X * (gold ? .425f : .4f);
+        bool canary = pet == Species.Finch;
+        float x = radii.X * (gold ? .425f : canary ? .44f : .4f);
         float y = Feline || pet == Species.Aviator ? -1 : .5f;
         float z = radii.Z * Sqrt(1 - x * x / (radii.X * radii.X) - y * y / (radii.Y * radii.Y));
         var q = rig.HeadRotation;
@@ -96,13 +120,14 @@ internal sealed partial class Canvas3D
         var origin = rig.Head + Transform(new Vector3(side * x, y, z), q);
         Vector3 At(float a, float b, float c) => origin + Transform(new Vector3(a, b, c), rot);
 
-        float ex = gold ? 7.4f : radii.X * .18f;
+        float ex = gold ? 7.4f : canary ? 5.1f : radii.X * .186f;
         float ey = (1 - rig.Lid) * (gold ? 7.9f : ex * 1.13f);
         if (ey < 1.05f)
         {
-            float curve = pose.Action is Act.Purr or Act.Groom ? 1.8f : -1.55f;
+            bool smile = pose.Action is Act.Purr or Act.Groom or Act.Dance || pose.Listening && pose.Beat > .5f;
+            float curve = smile ? 1.8f : -1.55f;
             int lid = pet is Species.Penguin or Species.Hedgehog ? dye.Cream : dye.Fur;
-            int line = gold || pet == Species.Panda || ((lid >> 8) & 255) < 90 ? 0xffcd74 : Nose;
+            int line = canary ? 0x08080b : gold || pet == Species.Panda || ((lid >> 8) & 255) < 90 ? 0xffcd74 : Nose;
             for (int j = -2; j < 2; j++)
             {
                 Vector3 Point(float t) => At(ex * t, curve * (1 - t * t), .55f - .72f * t * t);
@@ -112,11 +137,13 @@ internal sealed partial class Canvas3D
         }
 
         // Shallow lenses tangent to the skull, with the pupil below the glints.
-        Oval(origin, new(ex + .8f, ey + .75f, 1.65f), rot, 0x211827 | Enamel);
-        Oval(At(0, 0, .48f), new(ex, ey, 1.8f), rot, dye.Iris | Enamel);
-        float gaze = pose.Gaze * ex * .27f;
-        Oval(At(gaze, .07f * ey, 1.35f), new(ex * (gold ? .59f : .77f), ey * .83f, 1.7f), rot, 0x201928 | Enamel);
-        float r = Min(ex * .3f, ey * .32f);
+        int pupil = canary ? 0x070709 : 0x19141e;
+        Oval(origin, new(ex + .8f, ey + .75f, 1.65f), rot, pupil | Enamel);
+        Oval(At(0, -.19f, .48f), new(ex, ey, 1.8f), rot, dye.Iris | Enamel);
+        float gaze = pose.Gaze * ex * .24f;
+        float round = gold ? .58f + .14f * rig.Mouth : .77f;
+        Oval(At(gaze, .08f * ey, 1.35f), new(ex * round, ey * .83f, 1.7f), rot, pupil | Enamel);
+        float r = Min(ex * .32f, ey * .35f);
         Oval(At(gaze - ex * .25f, ey * .39f, 2.87f), new(r), rot, 0xfffcf4 | Shine);
         Oval(At(gaze + ex * .27f, -ey * .32f, 2.91f), new(r * .42f), rot, 0xffead8 | Shine);
     }
@@ -151,8 +178,9 @@ internal sealed partial class Canvas3D
         };
         float size = snout ? 4.3f : pet == Species.Hedgehog ? 3.7f : 3;
         Oval(At(0, -5, z), new(size, size * .7f, small ? 2.8f : 2), q, nose);
-        if (small || snout)
-            Oval(At(-1, -4, z + (small ? 2.4f : 1.6f)), new(.75f), q, 0xffebe2 | Shine);
+        if (Feline || pet == Species.Rabbit)
+            Stroke(At(0, -5, z), At(0, -7, z + .2f), 1.9f, .65f, nose);
+        Oval(At(-1, -4, z + (small ? 2.4f : 1.6f)), new(.72f), q, 0xffebe2 | Shine);
         Stroke(At(0, -6, z), At(0, -8, z - .5f), .86f, .7f, lip);
 
         if (small) z -= .8f;
@@ -175,9 +203,16 @@ internal sealed partial class Canvas3D
         if (!Feline && pet != Species.Mouse) return;
         int whisker = black || ((dye.Fur >> 8) & 255) < 90 ? 0xf7dac4 : 0x784439;
         for (int s = -1; s <= 1; s += 2)
+        {
             for (int j = 0; j < 2; j++)
-                Stroke(At(s * radii.X * .54f, -8 - j * 3, radii.Z * .77f),
-                    At(s * (radii.X + 6), -6 - j * 9, radii.Z * .71f), .78f, .48f, whisker);
+            {
+                var basePoint = At(s * radii.X * .49f, -8 - j * 2.5f, radii.Z * .82f);
+                var mid = At(s * radii.X * .87f, -6.8f - j * 5.4f, radii.Z * .75f);
+                var end = At(s * (radii.X + 7 - j), -7 - j * 9, radii.Z * .56f);
+                Stroke(basePoint, mid, .87f, .74f, whisker);
+                Stroke(mid, end, .74f, .38f, whisker);
+            }
+        }
     }
 
     // Staggered rings on the skull and back. Each bristle is rooted below
