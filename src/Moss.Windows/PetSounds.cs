@@ -7,10 +7,22 @@ internal sealed class PetSounds : IDisposable
     private readonly object gate = new();
     private readonly SoundMixer mixer = new();
     private readonly SoundCooldown cooldown = new();
+    private readonly Queue<SoundEvent> requests = new(12);
+    private readonly AutoResetEvent wake = new(false);
+    private readonly Func<AutoResetEvent, IEffectOutput> open;
+    private readonly int idleMs;
+    private Thread? worker;
     private int generation;
-    private long retryAt;
-    private bool running, disposed;
+    private bool rendering, prepare, disposed;
     private int volume = 45;
+
+    public PetSounds() : this(signal => new XAudioOutput(signal)) { }
+
+    internal PetSounds(Func<AutoResetEvent, IEffectOutput> open, int idleMs = 12000)
+    {
+        this.open = open;
+        this.idleMs = idleMs;
+    }
 
     public int Volume
     {
@@ -19,6 +31,7 @@ internal sealed class PetSounds : IDisposable
         {
             lock (gate)
             {
+                if (disposed) return;
                 volume = Math.Clamp(value, 0, 100);
                 if (volume == 0) Silence();
             }
@@ -28,79 +41,204 @@ internal sealed class PetSounds : IDisposable
     public void Play(Species pet, Act action, string? breed = null) => Queue(new(pet, action, breed));
     public void Play(Species pet, SoundCue cue, string? breed = null) => Queue(new(pet, cue, breed));
 
+    public void Prepare()
+    {
+        lock (gate) if (!disposed && volume > 0) WakeOutput();
+    }
+
+    private void WakeOutput()
+    {
+        prepare = true;
+        if (worker == null)
+        {
+            worker = new Thread(Pump) { IsBackground = true, Name = "Moss effects" };
+            worker.SetApartmentState(ApartmentState.MTA);
+            worker.Start();
+        }
+        wake.Set();
+    }
+
     private void Queue(SoundEvent sound)
     {
-        int ticket;
         lock (gate)
         {
-            long now = Environment.TickCount64;
-            if (disposed || volume == 0 || now < retryAt || !cooldown.Accept(sound, now)) return;
-            ticket = generation;
+            if (disposed || volume == 0 || requests.Count >= 12 ||
+                !cooldown.Accept(sound, Environment.TickCount64)) return;
+            requests.Enqueue(sound);
+            WakeOutput();
+            if (rendering) return;
+            rendering = true;
+            _ = Task.Run(Render);
         }
+    }
 
-        // Synthesis and device setup both stay off the desktop thread. Reject
-        // late renders after mute, pause, or shutdown.
-        _ = Task.Run(() =>
+    // Keep synthesis ordered and off both the desktop and playback threads.
+    private void Render()
+    {
+        while (true)
         {
-            float[] samples = SoundDesign.Render(sound, Random.Shared.Next());
+            int ticket;
+            SoundEvent sound;
             lock (gate)
             {
-                if (ticket != generation) return;
-                mixer.Add(samples);
-                if (running) return;
-                running = true;
+                if (!requests.TryDequeue(out sound))
+                {
+                    rendering = false;
+                    return;
+                }
+                ticket = generation;
             }
-            Pump();
-        });
+            float[] samples;
+            try { samples = SoundDesign.Render(sound, Random.Shared.Next()); }
+            catch (Exception error) when (error is IOException or ArgumentException)
+            {
+                // A bad clip must not strand the rest of the render queue.
+                continue;
+            }
+            lock (gate)
+            {
+                if (ticket != generation) continue;
+                mixer.Add(samples);
+                wake.Set();
+            }
+        }
     }
 
     private void Pump()
     {
-        while (true)
+        using (wake)
         {
-            bool played = WaveOutput.Play(Read);
-            lock (gate)
+            while (true)
             {
-                if (!played)
+                bool requested;
+                lock (gate)
                 {
-                    // Headphones disconnected, or no audio service. Drop stale
-                    // effects and let a later interaction try the default device.
-                    retryAt = Environment.TickCount64 + 2000;
-                    generation++;
-                    mixer.Clear();
+                    if (disposed) return;
+                    requested = prepare || mixer.Active;
                 }
-                // Another effect can arrive as the last device buffer drains.
-                if (mixer.Active) continue;
-                running = false;
-                return;
+                if (requested) PlaySession();
+                else wake.WaitOne();
             }
         }
     }
 
-    private bool Read(Span<short> output)
+    private void PlaySession()
     {
-        lock (gate) return mixer.Read(output, volume);
+        Span<short> block = stackalloc short[IEffectOutput.Frames];
+        bool staged = false, last = false;
+        int ticket = 0;
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                lock (gate)
+                    if (disposed || (!prepare && !mixer.Active && (!staged || ticket != generation))) return;
+                using var output = open(wake);
+                long lastProgress = Environment.TickCount64;
+                bool draining = false, sleeping = false;
+                while (true)
+                {
+                    int pending = output.Pending;
+                    bool warm;
+                    lock (gate)
+                    {
+                        if (disposed) return;
+                        warm = prepare;
+                        prepare = false;
+                    }
+                    if ((warm || draining) && pending == 0)
+                        lastProgress = Environment.TickCount64;
+                    if (warm && sleeping)
+                    {
+                        output.Resume();
+                        sleeping = false;
+                    }
+                    while (pending < IEffectOutput.Capacity)
+                    {
+                        lock (gate)
+                        {
+                            if (disposed) return;
+                            if (!staged || ticket != generation)
+                            {
+                                staged = mixer.Read(block, volume);
+                                if (!staged) break;
+                                ticket = generation;
+                                last = !mixer.Active;
+                            }
+                        }
+                        if (sleeping) output.Resume();
+                        sleeping = false;
+                        output.Submit(block, last);
+                        staged = false;
+                        pending++;
+                        lastProgress = Environment.TickCount64;
+                    }
+
+                    draining = pending > 0;
+                    int elapsed = (int)Math.Min(int.MaxValue, Environment.TickCount64 - lastProgress);
+                    if (draining)
+                    {
+                        // A driver that loses its endpoint may never report BufferEnd.
+                        if (elapsed >= 500) throw new IOException("Audio queue stalled.");
+                        wake.WaitOne(500 - elapsed);
+                    }
+                    else
+                    {
+                        if (elapsed >= idleMs) return;
+                        if (!sleeping && elapsed >= 1200)
+                        {
+                            output.Suspend();
+                            sleeping = true;
+                        }
+                        wake.WaitOne((sleeping ? idleMs : Math.Min(1200, idleMs)) - elapsed);
+                    }
+                }
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // Reopen the default endpoint once, retaining an unsubmitted block.
+                // A later gesture can always start a new session after a disconnect.
+                lock (gate)
+                {
+                    if (disposed) return;
+                    if (attempt != 0)
+                    {
+                        Silence();
+                        mixer.Clear();
+                        return;
+                    }
+                }
+                Thread.Sleep(60);
+            }
+        }
     }
 
     private void Silence()
     {
         generation++;
+        prepare = false;
+        requests.Clear();
         cooldown.Clear();
         mixer.FadeOut();
+        wake.Set();
     }
 
     public void Stop()
     {
-        lock (gate) Silence();
+        lock (gate) if (!disposed) Silence();
     }
 
     public void Dispose()
     {
         lock (gate)
         {
+            if (disposed) return;
             disposed = true;
             Silence();
+            mixer.Clear();
+            if (worker == null) wake.Dispose();
         }
+        worker?.Join(1000);
     }
 }
 

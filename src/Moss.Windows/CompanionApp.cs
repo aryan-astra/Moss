@@ -33,7 +33,7 @@ internal sealed class CompanionApp : ApplicationContext
     private StudioForm? studio;
     private Preferences options;
     private bool paused, hidden, automatic;
-    private double lastTick, saveAt, nextLedgeCheck;
+    private double lastTick, saveAt, nextLedgeCheck, lastMotion;
     private float worldTime, lastPhase, scale;
     private Rectangle work;
     private Vector2? ground, perch;
@@ -57,6 +57,7 @@ internal sealed class CompanionApp : ApplicationContext
         // Launching a preview alone never writes a preference file.
         options = Program.Preview(storage.Load(), args);
         ConfigurePlay();
+        sounds.Prepare();
         toys.React += follower.Play;
         toys.Sound += Cue;
         outing.Sound += Cue;
@@ -98,6 +99,7 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add("Exit Moss", null, (_, _) => updates.Exit());
         menu.Opening += (_, _) =>
         {
+            if (!paused) sounds.Prepare();
             pause.Text = paused ? "Resume" : "Pause";
             anime.Checked = options.Anime;
             sculpted.Enabled = !options.Guest;
@@ -134,6 +136,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     public void OpenStudio()
     {
+        if (!paused) sounds.Prepare();
         if (studio == null || studio.IsDisposed)
             studio = new StudioForm(options, Change, Play, Begin, action =>
             {
@@ -334,6 +337,11 @@ internal sealed class CompanionApp : ApplicationContext
             return;
         }
         if (menu.Visible) return;
+        if (sample.Position != lastSample.Position)
+        {
+            if (now - lastMotion > 12) sounds.Prepare();
+            lastMotion = now;
+        }
         CheckDisplay();
         hidden = false;
         sample = play.Read(sample);

@@ -6,7 +6,7 @@ internal sealed class SoundMixer
 {
     public const int Rate = 24000;
     private const int Fade = Rate / 60;
-    private readonly List<Track> tracks = [];
+    private readonly List<Track> tracks = new(12);
     private float gain;
 
     private sealed class Track(float[] samples)
@@ -40,7 +40,11 @@ internal sealed class SoundMixer
         output.Clear();
         if (!Active) return false;
         float target = Math.Clamp(volume, 0, 100) * .01f;
-        if (tracks.All(t => t.Position == 0)) gain = target;
+        // Each read is a 10 ms audio block. Keep the steady-state path allocation-free.
+        bool starting = true;
+        foreach (var track in tracks)
+            if (track.Position != 0) { starting = false; break; }
+        if (starting) gain = target;
         for (int i = 0; i < output.Length && tracks.Count > 0; i++)
         {
             float sample = 0;

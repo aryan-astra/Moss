@@ -15,6 +15,7 @@
     <EmbeddedResource Include="app.ico" LogicalName="Moss.ico" />
     <EmbeddedResource Include="Voices\*.pcm" LogicalName="Voice.%(Filename)" />
     <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Vortice.XAudio2" Version="3.9.0" />
     <ProjectReference Include="..\Moss.Core\Moss.Core.csproj" />
   </ItemGroup>
 </Project>
