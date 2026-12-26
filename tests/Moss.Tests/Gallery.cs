@@ -174,7 +174,7 @@ internal static class Gallery
                 Species.BlackCat => (Act.Sit, .7f, -.47f),
                 _ => (Act.Idle, .26f, i % columns < 2 ? .38f : -.52f)
             };
-            var options = new Preferences { Pet = pet, Effects = false, Anime = anime };
+            var options = new Preferences { Pet = pet, Effects = false, Anime = anime, Sculpted = true };
             var frame = renderer.Render(options, Choreography.Preview(action, seconds, angle), 4);
             var b = renderer.Bounds;
             float s = Min(226 / b.Width, 181 / b.Height);
@@ -231,11 +231,11 @@ internal static class Gallery
                 var frame = renderer.Render(new() { Pet = pet, Anime = true }, pose, 2.4f);
                 g.DrawImage(frame, x - 110 * scale, 192 - 145 * scale, 220 * scale, 220 * scale);
             }
-            Draw(Species.Cat, Act.Wave, 89, 1.32f, .25f, .42f);
-            Draw(Species.Octopus, Act.Dizzy, 292, 1.54f, .88f, .17f);
-            Draw(Species.BlackCat, Act.Dance, 485, 1.36f, .09f, -.25f);
-            Draw(Species.Aviator, Act.Pat, 678, 1.38f, .37f, -.36f);
-            Draw(Species.Bean, Act.Sit, 862, 1.55f, .1f, -.33f);
+            Draw(Species.Cat, Act.Wave, 99, 1.21f, .25f, .42f);
+            Draw(Species.Octopus, Act.Dizzy, 292, 1.31f, .88f, .17f);
+            Draw(Species.BlackCat, Act.Dance, 485, 1.22f, .09f, -.25f);
+            Draw(Species.Aviator, Act.Pat, 678, 1.28f, .37f, -.36f);
+            Draw(Species.Bean, Act.Sit, 862, 1.35f, .1f, -.33f);
         });
     }
 
@@ -262,9 +262,9 @@ internal static class Gallery
                 g.DrawImage(image, center - 110 * scale, baseline - 145 * scale, 220 * scale, 220 * scale);
             }
             Draw(Species.Octopus, new(Act.Walk, 3 * u, u, .95f, 2 * t, 100,
-                Direction: 1, Lift: 1, Travel: TravelMode.Grip), 90, 179, 2.18f);
+                Direction: 1, Lift: 1, Travel: TravelMode.Grip), 94, 193, 1.51f);
             Draw(Species.Duck, Choreography.Preview(Act.Pat, u * Choreography.Duration(Act.Pat), .15f), 313, 204, 1.52f);
-            Draw(Species.Bean, Choreography.Preview(Act.Dizzy, u * Choreography.Duration(Act.Dizzy), -.18f), 528, 204, 1.56f);
+            Draw(Species.Bean, Choreography.Preview(Act.Dizzy, u * Choreography.Duration(Act.Dizzy), -.18f), 528, 204, 1.36f);
             Draw(Species.BlackCat, Choreography.Preview(Act.Wave, u * Choreography.Duration(Act.Wave), .4f),
                 727, 204, 1.48f);
             g.TranslateTransform(815 + 21 * Cos(t), 68 + 23 * Sin(2 * t));
@@ -290,10 +290,9 @@ internal static class Gallery
             {
                 "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
                 "-s", $"{width}x{height}", "-framerate", "25", "-i", "pipe:0",
-                // Gallery scenes have a full, opaque backdrop. Never depend
-                // on a viewer retaining pixels from the preceding GIF frame.
-                "-filter_complex", "split[a][b];[a]palettegen=reserve_transparent=0[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
-                "-gifflags", "-transdiff", "-loop", "0", "-y", filename
+                // Reserve one palette entry for unchanged backdrop pixels in later frames.
+                "-filter_complex", "split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
+                "-gifflags", "+transdiff", "-loop", "0", "-y", filename
             }
         }) ?? throw new InvalidOperationException("Could not start FFmpeg.");
         using var frame = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
