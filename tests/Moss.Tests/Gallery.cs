@@ -17,6 +17,7 @@ internal static class Gallery
         Directory.CreateDirectory(directory);
         using var renderer = new PetRenderer();
         Portraits(directory, renderer);
+        Portraits(directory, renderer, anime: true);
         Habitats(directory, renderer);
         Homecoming(directory, renderer);
         Reactions(directory, renderer);
@@ -145,14 +146,14 @@ internal static class Gallery
         finally { foreach (var room in rooms) room?.Dispose(); }
     }
 
-    static void Portraits(string directory, PetRenderer renderer)
+    public static void Portraits(string directory, PetRenderer renderer, bool anime = false)
     {
         const int columns = 4, width = 316, height = 310, margin = 24;
         var pets = Enum.GetValues<Species>();
         int rows = (pets.Length + columns - 1) / columns;
         using var sheet = new Bitmap(columns * width + 2 * margin, rows * height + 2 * margin);
         using var g = Graphics.FromImage(sheet);
-        g.Clear(Color.FromArgb(255, 251, 238));
+        g.Clear(anime ? Color.FromArgb(255, 242, 238) : Color.FromArgb(255, 251, 238));
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -172,17 +173,19 @@ internal static class Gallery
                 Species.BlackCat => (Act.Sit, .7f, -.47f),
                 _ => (Act.Idle, .26f, i % columns < 2 ? .38f : -.52f)
             };
-            var options = new Preferences { Pet = pet, Effects = false };
+            var options = new Preferences { Pet = pet, Effects = false, Anime = anime };
             var frame = renderer.Render(options, Choreography.Preview(action, seconds, angle), 4);
             var b = renderer.Bounds;
             float s = Min(226 / b.Width, 181 / b.Height);
             float left = cx - (b.Left + b.Width / 2) * s;
             float top = y + 197 - b.Bottom * s;
             g.DrawImage(frame, left, top, 220 * s, 220 * s);
-            Label(g, Roster.Name(pet), new(x, y + 211, width, 42), Pine, 35, Face.Title, StringAlignment.Center);
-            Label(g, Roster.Kind(pet), new(x, y + 254, width, 32), Leaf, 24, Face.Body, StringAlignment.Center);
+            Label(g, Roster.Name(pet), new(x, y + 211, width, 42), anime ? Color.FromArgb(69, 37, 62) : Pine,
+                35, Face.Title, StringAlignment.Center);
+            Label(g, Roster.Kind(pet), new(x, y + 254, width, 32), anime ? Color.FromArgb(149, 72, 86) : Leaf,
+                24, Face.Body, StringAlignment.Center);
         }
-        sheet.Save(Path.Combine(directory, "residents.png"), ImageFormat.Png);
+        sheet.Save(Path.Combine(directory, anime ? "anime.png" : "residents.png"), ImageFormat.Png);
     }
 
     const int Width = 960, Height = 192;

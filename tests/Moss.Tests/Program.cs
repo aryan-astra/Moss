@@ -9,6 +9,13 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--anime-gallery", var folder])
+        {
+            Directory.CreateDirectory(folder);
+            using var renderer = new PetRenderer();
+            Gallery.Portraits(folder, renderer, anime: true);
+            return;
+        }
         if (args is ["--gallery", var directory])
         {
             Gallery.Export(directory);
@@ -32,6 +39,7 @@ internal static class Program
         RigChecks.Run();
         HeadphoneChecks.Run();
         PortraitChecks.Run();
+        AnimeChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
@@ -47,6 +55,7 @@ internal static class Program
             PlayTargetChecks.Run();
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
+            StyleControlChecks.Run();
             Console.WriteLine("Native layered windows, toy overlays and scaling passed");
         }
     }

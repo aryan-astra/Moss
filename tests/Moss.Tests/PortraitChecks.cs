@@ -43,7 +43,7 @@ internal static class PortraitChecks
         }
     }
 
-    static bool Gold(int pixel)
+    internal static bool Gold(int pixel)
     {
         var c = Color.FromArgb(pixel);
         return c.A == 255 && c.R > 120 && c.G > 65 && c.G < c.R + 15 && c.G > c.B * 1.5f;
@@ -56,7 +56,7 @@ internal static class PortraitChecks
     }
 
     // The renderer reuses the same surface on consecutive frames.
-    static int[] Copy(Bitmap bitmap)
+    internal static int[] Copy(Bitmap bitmap)
     {
         int[] pixels = new int[bitmap.Width * bitmap.Height];
         var data = bitmap.LockBits(new(0, 0, bitmap.Width, bitmap.Height),
