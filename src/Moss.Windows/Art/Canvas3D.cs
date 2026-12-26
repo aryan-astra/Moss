@@ -23,13 +23,14 @@ internal sealed partial class Canvas3D
     float[] depth = [], shade = [], distance = [];
     int[] paint = [];
     int left, top, right, bottom;
+    int shadowLeft, shadowTop, shadowRight, shadowBottom;
     public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, right / scale, bottom / scale);
     public static PointF Project(Vector3 p) => new(110 + p.X, 145 + Dot(p, Down));
 
     public void Begin(int size)
     {
         // A second sample along each axis keeps whiskers stable at tray sizes.
-        samples = size <= 300 ? 2 : 1;
+        samples = size <= 174 ? 2 : 1;
         width = size * samples;
         scale = width / 220f;
         int n = width * width;
@@ -42,8 +43,8 @@ internal sealed partial class Canvas3D
         }
         Array.Fill(depth, Far);
         Array.Clear(shade);
-        left = top = width;
-        right = bottom = 0;
+        left = top = shadowLeft = shadowTop = width;
+        right = bottom = shadowRight = shadowBottom = 0;
     }
 
     void Oval(Vector3 center, Vector3 radii, Quaternion rotation, int color, Mark mark = Mark.None)
@@ -139,6 +140,10 @@ internal sealed partial class Canvas3D
         int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width-1, (int)((p.X + rx) * scale));
         int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width-1, (int)((p.Y + ry) * scale));
         float density = opacity / (1 + Math.Max(0,center.Y - 7) * .035f);
+        shadowLeft = Math.Min(shadowLeft,x0);
+        shadowTop = Math.Min(shadowTop,y0);
+        shadowRight = Math.Max(shadowRight,x1);
+        shadowBottom = Math.Max(shadowBottom,y1);
         for (int y = y0; y <= y1; y++)
         {
             float dy = ((y + .5f) / scale - p.Y) / ry;
@@ -253,11 +258,19 @@ internal sealed partial class Canvas3D
         var data = target.LockBits(new(0,0,target.Width,target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
         try
         {
-            for (int row = 0; row < target.Height; row++)
+            // The frame needs room for a tumble and a speech balloon, but most
+            // of it is transparent. Don't run the lighting pass on that margin.
+            int pad = (int)(7 * scale + 2);
+            int x0 = Math.Max(0, Math.Min(shadowLeft,left-pad) / samples);
+            int y0 = Math.Max(0, Math.Min(shadowTop,top-pad) / samples);
+            int x1 = Math.Min(target.Width-1, Math.Max(shadowRight,right+pad) / samples);
+            int y1 = Math.Min(target.Height-1, Math.Max(shadowBottom,bottom+pad) / samples);
+            new Span<byte>((void*)data.Scan0, data.Stride*target.Height).Clear();
+            for (int row = y0; row <= y1; row++)
             {
                 var dst = (uint*)((byte*)data.Scan0 + row*data.Stride);
-                int i = row * samples * width;
-                for (int col = 0; col < target.Width; col++, i+=samples)
+                int i = (row * width + x0) * samples;
+                for (int col = x0; col <= x1; col++, i+=samples)
                 {
                     if (samples == 1) { dst[col] = Pixel(i, outline); continue; }
                     uint a = Pixel(i,outline), b = Pixel(i+1,outline);
