@@ -10,7 +10,7 @@ internal static class AnimeChecks
         var residents = new List<int[]>();
         foreach (var pet in Enum.GetValues<Species>())
         {
-            var original = new Preferences { Pet = pet, Outline = false, Effects = false };
+            var original = new Preferences { Sculpted = true, Pet = pet, Outline = false, Effects = false };
             var anime = original with { Anime = true };
             var front = new Pose();
             var before = Copy(art.Render(original, front, .56f));
@@ -65,7 +65,7 @@ internal static class AnimeChecks
         var run = Choreography.Preview(Act.Run, .7f, MathF.PI / 2);
         foreach (bool reduced in new[] { false, true })
         {
-            var anime = new Preferences { Anime = true, ReducedMotion = reduced };
+            var anime = new Preferences { Sculpted = true, Anime = true, ReducedMotion = reduced };
             var plain = Copy(art.Render(anime with { Effects = false }, run, .56f));
             var streaks = Copy(art.Render(anime, run, .56f));
             if (plain.AsSpan().SequenceEqual(streaks) != reduced)
@@ -76,7 +76,7 @@ internal static class AnimeChecks
         // only ground shadows have partial alpha. A jump must clear them.
         foreach (var pet in Enum.GetValues<Species>())
         {
-            var anime = new Preferences { Pet = pet, Anime = true, Effects = false, Outline = false };
+            var anime = new Preferences { Sculpted = true, Pet = pet, Anime = true, Effects = false, Outline = false };
             var ground = Copy(art.Render(anime, new Pose(), 1.25f));
             var jump = Copy(art.Render(anime, new Pose(Act.Jump, Progress: .58f, Lift: 1), 1.25f));
             if (!ground.Any(Shadow) || jump.Any(Shadow) || !jump.Any(p => p >>> 24 == 255))
@@ -89,16 +89,16 @@ internal static class AnimeChecks
     static bool Yellow(int[] frame, float fraction) =>
         frame.Count(Gold) > fraction * frame.Count(p => p >>> 24 == 255);
 
-    static void CheckHeadset(PetRenderer art, Preferences anime)
+    internal static void CheckHeadset(PetRenderer art, Preferences anime)
     {
         art.Render(anime, new Pose(Listening: true), .56f);
         var target = Rectangle.Round(art.Headphones);
         var face = Point.Round(art.Head);
         if (art.Headset is not { } mask || !target.Contains(face) || mask.HitTest(target, face))
-            throw new Exception($"Anime headphones blocked patting {anime.Pet}");
+            throw new Exception($"Headphones blocked patting {anime.Pet}");
         for (int y = target.Top; y < target.Bottom; y++)
             for (int x = target.Left; x < target.Right; x++)
                 if (mask.HitTest(target, new(x, y))) return;
-        throw new Exception($"Unreachable anime headphones for {anime.Pet}");
+        throw new Exception($"Unreachable headphones for {anime.Pet}");
     }
 }

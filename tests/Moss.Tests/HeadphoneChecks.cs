@@ -9,7 +9,7 @@ public static class HeadphoneChecks
         using var renderer = new PetRenderer();
         foreach (var pet in Enum.GetValues<Species>())
         {
-            var options = new Preferences { Pet = pet, Effects = false };
+            var options = new Preferences { Sculpted = true, Pet = pet, Effects = false };
             var still = new Pose(Heading: .72f);
             int clean = Fingerprint(renderer.Render(options, still, .56f));
             var paw = renderer.Contact;
@@ -35,7 +35,7 @@ public static class HeadphoneChecks
         }
 
         // A fixed side view isolates the illuminated meters from head motion.
-        var prefs = new Preferences { Effects = false };
+        var prefs = new Preferences { Sculpted = true, Effects = false };
         var profile = new Pose(Act.Wave, Heading: PI / 2, Listening: true);
         int quiet = Fingerprint(renderer.Render(prefs, profile, 1.75f));
         if (Fingerprint(renderer.Render(prefs, profile with { Beat = 1 }, 1.75f)) == quiet)
@@ -117,7 +117,7 @@ public static class HeadphoneChecks
         (int)Round(box.Left * scale), (int)Round(box.Top * scale),
         (int)Round(box.Right * scale), (int)Round(box.Bottom * scale));
 
-    static void CheckTarget(PetRenderer renderer, Preferences options, Pose pose, float scale)
+    internal static void CheckTarget(PetRenderer renderer, Preferences options, Pose pose, float scale)
     {
         renderer.Render(options, pose, scale);
         var hit = renderer.Headphones;

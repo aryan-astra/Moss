@@ -8,7 +8,7 @@ internal static class PortraitChecks
     public static void Run()
     {
         using var art = new PetRenderer();
-        var canary = new Preferences { Pet = Species.Finch, Effects = false, Outline = false };
+        var canary = new Preferences { Sculpted = true, Pet = Species.Finch, Effects = false, Outline = false };
         var flight = new Pose(Act.Run, Speed: 350, Phase: .45f, Travel: TravelMode.Fly, Lift: 1);
         foreach (float scale in new[] { .56f, 1.6f })
         {

@@ -1,0 +1,74 @@
+using Moss.Core;
+using Moss.Windows;
+using static PortraitChecks;
+
+internal static class LiveChecks
+{
+    public static void Run()
+    {
+        using var art = new PetRenderer();
+        var portraits = new List<int[]>();
+        foreach (var companion in Roster.Companions)
+        foreach (bool anime in new[] { false, true })
+        {
+            var options = companion.Select(new() { Anime = anime, Effects = false, Outline = false });
+            string label = $"{companion.Name} ({(anime ? "anime" : "original")})";
+            int[] Frame(Pose pose, Coat coat = Coat.Natural)
+            {
+                var pixels = Copy(art.Render(options with { Coat = coat }, pose, .56f));
+                if (!art.LiveFrame) throw new Exception($"Missing vector drawing for {label}. {LiveArt.Failure}");
+                if (art.HeadBounds.IsEmpty || !art.Bounds.Contains(art.Head) || art.Contact.IsEmpty)
+                    throw new Exception($"Missing gesture anchors for {label} during {pose.Action}");
+                return pixels;
+            }
+
+            var portrait = Frame(new());
+            if (portraits.Any(p => portrait.AsSpan().SequenceEqual(p)))
+                throw new Exception($"Duplicate portrait for {label}");
+            portraits.Add(portrait);
+            if (portrait.AsSpan().SequenceEqual(Frame(new(Blink: 1))))
+                throw new Exception($"No blink for {label}");
+            if (options.Pet == Species.Finch &&
+                portrait.Count(Gold) < .65 * portrait.Count(c => c >>> 24 == 255))
+                throw new Exception($"Canary lost its yellow plumage for {label}");
+
+            var coats = new List<int[]> { portrait };
+            foreach (var coat in Enum.GetValues<Coat>())
+            {
+                if (coat == Coat.Natural) continue;
+                var swatch = Frame(new(), coat);
+                if (coats.Any(p => swatch.AsSpan().SequenceEqual(p)) != (options.Pet == Species.Finch))
+                    throw new Exception($"Unexpected {coat} swatch for {label}");
+                coats.Add(swatch);
+            }
+
+            // Adjacent animation samples must not snap to a fixed set of poses.
+            var running = new List<int[]>();
+            for (int step = 0; step < 8; step++)
+            {
+                var pixels = Frame(Choreography.Preview(Act.Run, .22f + step / 60f, 1.1f));
+                if (running.Any(p => pixels.AsSpan().SequenceEqual(p)))
+                    throw new Exception($"Repeated stride frame for {label} at {step}");
+                running.Add(pixels);
+            }
+
+            foreach (var act in Enum.GetValues<Act>())
+            {
+                var pose = Choreography.Preview(act, .43f * Choreography.Duration(act), -.75f);
+                var pixels = Frame(pose);
+                int w = (int)Math.Sqrt(pixels.Length);
+                if (pixels.Count(c => c >>> 24 == 255) < pixels.Length / 40)
+                    throw new Exception($"Missing body for {label} during {act}");
+                for (int i = 0; i < w; i++)
+                    if ((pixels[i] | pixels[^(1 + i)] | pixels[i * w] | pixels[(i + 1) * w - 1]) != 0)
+                        throw new Exception($"Clipped {label} during {act}");
+            }
+            for (int i = 0; i < 8; i++)
+                HeadphoneChecks.CheckTarget(art, options, new(Heading: i * MathF.Tau / 8, Listening: true), .56f);
+            AnimeChecks.CheckHeadset(art, options);
+            if (!portrait.AsSpan().SequenceEqual(Frame(new())) || art.Headset != null)
+                throw new Exception($"Stale pixels or headset after animating {label}");
+        }
+        if (portraits.Count != 36) throw new Exception("Incomplete live roster");
+    }
+}

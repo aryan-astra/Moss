@@ -18,19 +18,19 @@ internal static class SmokeCheck
             using var icon = Program.LoadIcon(new Size(16, 16));
             stage = Stage.Residents;
             using var renderer = new PetRenderer();
-            foreach (var pet in Enum.GetValues<Species>())
+            foreach (var companion in Roster.Companions)
             {
-                var frame = renderer.Render(new() { Pet = pet }, Choreography.Preview(Act.Speak, .3f, .45f), .68f);
-                if (frame.GetPixel(0, 0).A != 0 || frame.GetPixel(frame.Width / 2, frame.Height / 2).A == 0)
+                var frame = renderer.Render(companion.Select(new()), Choreography.Preview(Act.Speak, .3f, .45f), .68f);
+                if (!renderer.LiveFrame || frame.GetPixel(0, 0).A != 0 || frame.GetPixel(frame.Width / 2, frame.Height / 2).A == 0)
                     return (int)stage;
             }
 
             stage = Stage.Anime;
-            foreach (var pet in Enum.GetValues<Species>())
+            foreach (var companion in Roster.Companions)
             {
                 var pose = new Pose(Act.Wave, Progress: .4f, Listening: true);
-                var frame = renderer.Render(new() { Pet = pet, Anime = true }, pose, .56f);
-                if (renderer.HeadBounds.IsEmpty || renderer.Headset == null ||
+                var frame = renderer.Render(companion.Select(new() { Anime = true }), pose, .56f);
+                if (!renderer.LiveFrame || renderer.HeadBounds.IsEmpty || renderer.Headset == null ||
                     frame.GetPixel(frame.Width / 2, frame.Height / 2).A == 0)
                     return (int)stage;
             }

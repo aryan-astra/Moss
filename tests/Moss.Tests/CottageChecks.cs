@@ -36,7 +36,10 @@ public static class CottageChecks
 
             CottageArt.Front(front, pet);
             CheckEdges(front, pet, 42);
-            CheckSeating(pet, front, renderer);
+            CheckSeating(new() { Pet = pet, Sculpted = true }, front, renderer);
+            foreach (var companion in Roster.Companions.Where(c => c.Pet == pet))
+                foreach (bool anime in new[] { false, true })
+                    CheckSeating(companion.Select(new() { Anime = anime }), front, renderer);
             byte[] preview = Pixels(still);
             CottageArt.Build(still, pet, 1, false, front);
             Check(preview.SequenceEqual(Pixels(still)), $"{pet} matches cached foreground");
@@ -90,12 +93,13 @@ public static class CottageChecks
         Check(lip != replaced && lip.Contains(location) && !replaced.Contains(location), "Independent rim snapshots");
     }
 
-    private static void CheckSeating(Species pet, Bitmap front, PetRenderer renderer)
+    private static void CheckSeating(Preferences options, Bitmap front, PetRenderer renderer)
     {
+        var pet = options.Pet;
         // At the default desktop scale the rim must actually intersect the
         // sleeping animal, rather than just pass underneath its shadow.
         const float scale = .56f;
-        var sleeper = renderer.Render(new Preferences { Pet = pet, Effects = false },
+        var sleeper = renderer.Render(options with { Effects = false },
             new Pose(Act.Sleep, Time: 2, Progress: 1, Heading: .12f), scale * .92f, 1);
         int x0 = (int)MathF.Round((front.Width - sleeper.Width) * .5f);
         int y0 = (int)MathF.Round((244 - Outing.BedHeight(pet)) * scale - sleeper.Width * 145f / 220);

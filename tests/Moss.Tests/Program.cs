@@ -9,6 +9,11 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--live-gallery", var liveFolder])
+        {
+            LiveGallery.Export(liveFolder);
+            return;
+        }
         if (args is ["--anime-gallery", var folder])
         {
             Directory.CreateDirectory(folder);
@@ -22,6 +27,8 @@ internal static class Program
             Gallery.Export(directory);
             return;
         }
+        LiveChecks.Run();
+        Console.WriteLine("All 18 live companions passed in both styles");
         ButtonChecks.Run();
         MovementChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
@@ -38,6 +45,7 @@ internal static class Program
         ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
+        // Retain the sculpted renderer’s projection, palette and material checks.
         HeadphoneChecks.Run();
         PortraitChecks.Run();
         AnimeChecks.Run();
