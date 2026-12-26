@@ -59,9 +59,14 @@ internal sealed class CompanionApp : ApplicationContext
         toys.Sound += Cue;
         outing.Sound += Cue;
         menu.Items.Add("Open studio…", null, (_, _) => OpenStudio());
-        foreach (var pet in Roster.Companions)
-            choose.DropDownItems.Add($"{pet.Name}  ·  {pet.Kind}", null,
-                (_, _) => Change(pet.Select(options))).Tag = pet;
+        foreach (var group in Roster.Groups)
+        {
+            var category = new ToolStripMenuItem(group.Key.ToString()) { Tag = group.Key };
+            choose.DropDownItems.Add(category);
+            foreach (var pet in group)
+                category.DropDownItems.Add($"{pet.Name}  ·  {pet.Kind}", null,
+                    (_, _) => Change(pet.Select(options))).Tag = pet;
+        }
         menu.Items.Add(choose);
         var anime = new ToolStripMenuItem("Anime style");
         anime.Click += (_, _) => Change(options with { Anime = !options.Anime });
@@ -96,8 +101,12 @@ internal sealed class CompanionApp : ApplicationContext
             sculpted.Checked = options.Sculpted && !options.Guest;
             var state = media.Current;
             nowPlaying.Enabled = options.Media && !paused && (state.Playing || state.CanToggle);
-            foreach (ToolStripMenuItem item in choose.DropDownItems)
-                item.Checked = item.Tag is Companion pet && pet.Matches(options);
+            foreach (ToolStripMenuItem category in choose.DropDownItems)
+            {
+                category.Checked = category.Tag is CompanionGroup group && group == Roster.Current(options).Group;
+                foreach (ToolStripMenuItem item in category.DropDownItems)
+                    item.Checked = item.Tag is Companion pet && pet.Matches(options);
+            }
         };
         tray.ContextMenuStrip = menu;
         tray.Icon = icon;

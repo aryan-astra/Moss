@@ -1,6 +1,8 @@
 namespace Moss.Core;
 
-// Guests have their own artwork but share a resident's voice, movement and home.
+public enum CompanionGroup { Cats, Dogs, Birds, More }
+
+// Guests have their own artwork and share a resident's movement and home.
 public readonly record struct Companion(Species Pet, string Name, string Kind, string Trait,
     bool Guest = false, string? Breed = null)
 {
@@ -10,6 +12,14 @@ public readonly record struct Companion(Species Pet, string Name, string Kind, s
     public Preferences Select(Preferences options) => options with { Pet = Pet, Guest = Guest, Breed = Breed };
 
     public string Id => Breed ?? Name.ToLowerInvariant();
+
+    public CompanionGroup Group => Pet switch
+    {
+        Species.Cat or Species.BlackCat when Breed is not ("tiger" or "lion") => CompanionGroup.Cats,
+        Species.Dog => CompanionGroup.Dogs,
+        Species.Bird or Species.Duck or Species.Finch or Species.Aviator or Species.Penguin => CompanionGroup.Birds,
+        _ => CompanionGroup.More
+    };
 }
 
 public static class Roster
@@ -52,6 +62,9 @@ public static class Roster
         Enum.IsDefined(options.Pet) ? (int)options.Pet : 0;
 
     public static Companion Current(Preferences options) => Companions[ArtIndex(options)];
+
+    public static IReadOnlyList<IGrouping<CompanionGroup, Companion>> Groups { get; } =
+        Companions.GroupBy(pet => pet.Group).OrderBy(group => group.Key).ToArray();
 
     public static string Name(Species pet) => Residents[(int)pet].Name;
     public static string Kind(Species pet) => Residents[(int)pet].Kind;

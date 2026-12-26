@@ -18,14 +18,28 @@ internal static class StyleControlChecks
         studio.Controls.Remove(page);
         var panels = page.Controls.OfType<Panel>();
         var styles = panels.SelectMany(p => p.Controls.OfType<StyleChoice>()).ToArray();
-        var cards = panels.Single(p => p.AccessibleName == "Companion").Controls.OfType<ChoiceTile>().ToArray();
+        var groups = panels.SelectMany(p => p.Controls.OfType<GroupChoice>()).ToArray();
+        var grids = panels.Where(p => p.AccessibleName!.EndsWith(" companions")).ToArray();
+        var cards = grids.SelectMany(p => p.Controls.OfType<ChoiceTile>()).ToArray();
+        var roster = Roster.Groups.SelectMany(group => group).ToArray();
         var coats = panels.Single(p => p.AccessibleName == "Coat");
         var canary = page.Controls.OfType<CanaryCoat>().Single();
         var original = styles.Single(s => s.Text == "Original");
         var anime = styles.Single(s => s.Text == "Anime");
         Check(anime.Checked && anime.TabStop && !original.TabStop && changes.Count == 0, "Saved style lost");
-        Check(cards.Length == 18 && cards.Select(c => c.Text).Distinct().Count() == 18,
+        Check(cards.Select(c => c.Text).SequenceEqual(roster.Select(p => p.Name)) &&
+            cards.Select(c => c.Text).Distinct().Count() == Roster.Companions.Count,
             "Missing or duplicate companion portrait");
+        foreach (var group in groups)
+        {
+            group.PerformClick();
+            var grid = grids.Single(g => g.Visible);
+            Check(grid.AccessibleName == group.Text + " companions" &&
+                grid.Controls.OfType<ChoiceTile>().Count(c => c.TabStop) == 1 &&
+                grid.Controls.OfType<ChoiceTile>().All(c => grid.ClientRectangle.Contains(c.Bounds)) &&
+                changes.Count == 0, "Browsing should expose every card without changing the active companion");
+        }
+        groups.Single(group => group.Text == "Cats").PerformClick();
         Check(!cards.Any(StudioArt.Hover), "Offscreen portraits responded to the desktop pointer");
         int meadow = Pixels(scene);
         var portraits = cards.Select(Pixels).ToArray();
@@ -54,7 +68,7 @@ internal static class StyleControlChecks
         Check(changes.Last() == model && sculpted.Checked && Pixels(scene) != meadow,
             "Changing renderer lost preferences or left a stale preview");
         for (int i = 0; i < cards.Length; i++)
-            Check((Pixels(cards[i]) == portraits[i]) == Roster.Companions[i].Guest,
+            Check((Pixels(cards[i]) == portraits[i]) == roster[i].Guest,
                 $"Unexpected renderer for {cards[i].Text}");
 
         var midnight = cards.Single(c => c.Text == "Midnight");
@@ -63,10 +77,11 @@ internal static class StyleControlChecks
         Check(changes.Last() == guest && !sculpted.Enabled && !sculpted.Checked && coats.Enabled
             && scene.AccessibleName!.StartsWith("Midnight,") && cards.Single(c => c.Checked) == midnight,
             "Midnight did not select the live guest");
-        var up = Message.Create(midnight.Handle, 0x100, (nint)Keys.Up, 0);
-        Check(midnight.PreProcessMessage(ref up) && changes.Last() == model with { Pet = Species.BlackCat }
+        var leftCat = Message.Create(midnight.Handle, 0x100, (nint)Keys.Left, 0);
+        Check(midnight.PreProcessMessage(ref leftCat) && changes.Last() == model with { Pet = Species.BlackCat }
             && sculpted.Enabled && sculpted.Checked && scene.AccessibleName!.StartsWith("Soot,"),
-            "Moving up one row from Midnight did not restore sculpted Soot");
+            "Moving left from Midnight did not restore sculpted Soot");
+        groups.Single(group => group.Text == "Birds").PerformClick();
         cards.Single(c => c.Text == "Ducky").PerformClick();
         Check(changes.Last() == guest with { Pet = Species.Aviator } && scene.AccessibleName!.StartsWith("Ducky,"),
             "Ducky did not select the live guest");

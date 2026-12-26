@@ -263,6 +263,32 @@ internal abstract class StudioChoice : RadioButton
     }
 }
 
+internal sealed class GroupChoice : StudioChoice
+{
+    public GroupChoice(CompanionGroup group, int count) : base(group.ToString())
+    {
+        Count = count;
+        AccessibleName = $"{Text}, {count} companions";
+        AccessibleDescription = "Use the arrow keys to browse groups, then Tab to choose a pet.";
+    }
+
+    private int Count { get; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Paper);
+        Prepare(g, ClientSize, 119, 32);
+        Round(g, new(1, 1, 117, 30), 10, Checked ? Pine : Hover(this) ? Mint : Paper,
+            Checked ? Pine : Line);
+        Label(g, Text, new(3, 0, 81, 32), Checked ? Paper : Ink, 15, Face.Strong, StringAlignment.Center);
+        Label(g, Count.ToString(), new(79, 0, 28, 32), Checked ? Lime : Leaf, 14, Face.Strong,
+            StringAlignment.Center);
+        if (Focused && ShowFocusCues)
+            Round(g, new(4, 4, 111, 24), 8, Color.Transparent, Checked ? Lime : Pine, 1.5f);
+    }
+}
+
 internal sealed class StyleChoice : StudioChoice
 {
     private readonly bool anime;
@@ -305,12 +331,18 @@ internal sealed class StyleChoice : StudioChoice
 
 internal sealed class ChoiceTile : StudioChoice
 {
-    public const int Columns = 6;
     private readonly Dictionary<(bool Anime, bool Sculpted), Bitmap> portraits = [];
     private Bitmap? portrait;
     private readonly Coat coat;
+    private readonly int cardWidth, cardHeight;
 
-    public ChoiceTile(string name, Bitmap portrait) : base(name, Columns) => this.portrait = portrait;
+    public ChoiceTile(string name, Bitmap portrait, int columns = 1, int width = 80, int height = 110)
+        : base(name, columns)
+    {
+        this.portrait = portrait;
+        cardWidth = width;
+        cardHeight = height;
+    }
 
     public ChoiceTile(string name, Coat coat) : base(name) => this.coat = coat;
 
@@ -358,24 +390,26 @@ internal sealed class ChoiceTile : StudioChoice
         g.Clear(Paper);
         bool focus = Focused && ShowFocusCues;
         bool hot = Hover(this);
-        int h = portrait == null ? 63 : 110;
-        int width = portrait == null ? 75 : 80;
+        int h = portrait == null ? 63 : cardHeight;
+        int width = portrait == null ? 75 : cardWidth;
+        int split = portrait == null || Text.Length * 7 < width - 5 ? -1 : Text.IndexOf(' ');
         Prepare(g, ClientSize, width, h);
         if (portrait != null)
         {
             Round(g, new(1.5f, 1.5f, width - 3, h - 3), 12,
                 Checked ? Color.FromArgb(230, 239, 204) : hot ? Color.FromArgb(241, 240, 219) : Color.FromArgb(248, 244, 232),
                 Checked ? Leaf : hot ? Mint : Line, Checked ? 2 : 1);
-            float fit = Math.Min(68f / portrait.Width, 68f / portrait.Height);
+            float space = h - (split > 0 ? 36 : 23);
+            float fit = Math.Min((width - 14f) / portrait.Width, (space - 9) / portrait.Height);
             var w = fit * portrait.Width;
             var height = fit * portrait.Height;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(portrait, (width - w) / 2, 45 - height / 2, w, height);
+            g.DrawImage(portrait, (width - w) / 2, (space - height) / 2 + 1, w, height);
             if (Checked)
             {
                 using var brush = new SolidBrush(Leaf);
-                g.FillEllipse(brush, 58, 5, 16, 16);
-                Tick(g, 66, 13, Paper);
+                g.FillEllipse(brush, width - 22, 5, 16, 16);
+                Tick(g, width - 14, 13, Paper);
             }
         }
         else
@@ -407,8 +441,16 @@ internal sealed class ChoiceTile : StudioChoice
                 if (Checked) Tick(g, 37.5f, 18.5f, color.GetBrightness() < .54f ? Paper : Ink);
             }
         }
-        Label(g, Text, new(0, h - 26, width, 22), Checked ? Pine : Ink, 14, Face.Strong, StringAlignment.Center);
+        if (split > 0)
+        {
+            Caption(Text[..split], h - 39, 13);
+            Caption(Text[(split + 1)..], h - 24, 13);
+        }
+        else Caption(Text, h - 26, 14);
         if (focus) Round(g, new(4, 4, width - 8, h - 8), 9, Color.Transparent, Ink, 1.5f);
+
+        void Caption(string text, int top, int size) =>
+            Label(g, text, new(0, top, width, 22), Checked ? Pine : Ink, size, Face.Strong, StringAlignment.Center);
     }
 
     protected override void Dispose(bool disposing)

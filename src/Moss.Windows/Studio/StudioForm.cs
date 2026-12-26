@@ -118,33 +118,62 @@ internal sealed class StudioForm : Form
             bindings.Add(value => choice.Checked = choice.TabStop = value.Anime == anime);
         }
 
-        var group = new Panel { AccessibleName = "Companion" };
-        Place(page, group, 0, 44, Content, 348);
+        var filters = new Panel { AccessibleName = "Companion groups", AccessibleRole = AccessibleRole.Grouping };
+        Place(page, filters, 0, 43, Content, 32);
+        var grids = new List<(GroupChoice Filter, Panel Grid)>();
         var portraits = new List<(Companion Pet, ChoiceTile Tile)>();
         var portraitStyle = options;
         using var renderer = new PetRenderer();
-        foreach (var pet in Roster.Companions)
+        foreach (var group in Roster.Groups)
         {
-            var name = $"{pet.Name} · {pet.Kind} · {pet.Trait}";
-            var tile = new ChoiceTile(pet.Name, ChoiceTile.Portrait(renderer, pet.Select(options)))
+            var filter = new GroupChoice(group.Key, group.Count());
+            Place(filters, filter, grids.Count * 127, 0, 119, 32);
+            filter.Click += (_, _) => Browse(group.Key);
+            var grid = new Panel { AccessibleName = group.Key + " companions", AccessibleRole = AccessibleRole.Grouping };
+            Place(page, grid, 0, 85, Content, 309);
+            grids.Add((filter, grid));
+            int columns = group.Count() switch { <= 6 => 3, <= 12 => 4, _ => 5 };
+            int rows = Math.Max(2, (group.Count() + columns - 1) / columns);
+            int width = (Content + 7) / columns - 7, height = (309 + 6) / rows - 6;
+            foreach (var pet in group)
             {
-                AccessibleName = name
-            };
-            int index = portraits.Count;
-            portraits.Add((pet, tile));
-            hints.SetToolTip(tile, $"{name}\n{Roster.Home(pet.Pet)}");
-            Place(group, tile, index % ChoiceTile.Columns * 84, index / ChoiceTile.Columns * 119, 80, 110);
-            tile.Click += (_, _) => Apply(pet.Select(options));
-            bindings.Add(value => tile.Checked = tile.TabStop = pet.Matches(value));
+                var name = $"{pet.Name} · {pet.Kind} · {pet.Trait}";
+                var tile = new ChoiceTile(pet.Name, ChoiceTile.Portrait(renderer, pet.Select(options)),
+                    columns, width, height) { AccessibleName = name };
+                int index = grid.Controls.Count;
+                portraits.Add((pet, tile));
+                hints.SetToolTip(tile, $"{name}\n{Roster.Home(pet.Pet)}");
+                Place(grid, tile, index % columns * (width + 7), index / columns * (height + 6), width, height);
+                tile.Click += (_, _) => Apply(pet.Select(options));
+                bindings.Add(value =>
+                {
+                    tile.Checked = pet.Matches(value);
+                    tile.TabStop = tile.Checked || index == 0 && Roster.Current(value).Group != group.Key;
+                });
+            }
         }
+        var selected = Roster.Current(options);
+        Browse(selected.Group);
         bindings.Add(value =>
         {
+            if (!selected.Matches(value))
+            {
+                selected = Roster.Current(value);
+                Browse(selected.Group);
+            }
             if (portraitStyle.Anime == value.Anime && portraitStyle.Sculpted == value.Sculpted) return;
             using var art = new PetRenderer();
             foreach (var (pet, tile) in portraits)
                 tile.SwitchPortrait(art, pet, portraitStyle, value);
             portraitStyle = value;
         });
+
+        // Browsing a group must never change the pet on the desktop.
+        void Browse(CompanionGroup group)
+        {
+            foreach (var (filter, grid) in grids)
+                grid.Visible = filter.Checked = filter.TabStop = filter.Text == group.ToString();
+        }
 
         page.Section("Coat", 405);
         var coats = new Panel { AccessibleName = "Coat" };
@@ -213,7 +242,7 @@ internal sealed class StudioForm : Form
         AddSwitch("Idle adventures", 1, 0, p => p.Explore, b => options with { Explore = b });
         AddSwitch("Reduce motion", 1, 1, p => p.ReducedMotion, b => options with { ReducedMotion = b });
         AddSwitch("Hide in full screen", 1, 2, p => p.HideFullscreen, b => options with { HideFullscreen = b });
-        page.Section("Extras", 431, () => "Ducky and Midnight use live 2D");
+        page.Section("Extras", 431, () => options.Guest ? "This pet uses Live 2D" : "Optional desktop effects");
         var media = new StudioSwitch("Headphones");
         media.AccessibleDescription = "Show headphones during playback. Hover over them for media controls.";
         hints.SetToolTip(media, media.AccessibleDescription);
@@ -221,7 +250,7 @@ internal sealed class StudioForm : Form
         bindings.Add(value => media.Checked = value.Media);
         Place(page, media, 0, 463, 229, 40);
         var sculpted = new StudioSwitch("Sculpted 3D");
-        sculpted.AccessibleDescription = "Switch from live 2D to 3D. Ducky and Midnight always use live 2D.";
+        sculpted.AccessibleDescription = "Switch from Live 2D to Sculpted 3D for one of the 16 original residents.";
         hints.SetToolTip(sculpted, sculpted.AccessibleDescription);
         sculpted.Click += (_, _) => Apply(options with { Sculpted = sculpted.Checked });
         bindings.Add(value =>
@@ -254,6 +283,7 @@ internal sealed class StudioForm : Form
         options = value;
         foreach (var update in bindings) update(value);
         pages[1].Invalidate();
+        pages[2].Invalidate();
         scene.Options = value;
     }
 
