@@ -1,0 +1,311 @@
+import '../pet/moss-pet.js';
+import {petNames, petLabels} from '../pet/art/companions.js';
+import {createPainter} from '../pet/art/paint.js';
+import {createMotion} from '../pet/art/motion.js';
+
+const one = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const pet = one('moss-pet');
+const quick = one('#quick');
+const roster = one('#roster');
+const media = matchMedia('(prefers-reduced-motion: reduce)');
+const bridge = window.MossAndroid;
+const preferences = {
+  pet:'midnight', variant:'original', size:80, sound:false, reducedMotion:false, roam:true,
+};
+const groups = {
+  cats:['midnight','snorlax','soot','persian','sphynx','bengal','ragdoll','munchkin','shorthair','bobtail','fold'],
+  dogs:['pip','spitz','collie','terrier','pug','dachshund','retriever'],
+  birds:['ducky','ayush','puck','waffle','skipper','lark'],
+  wild:['tiger','lion','wolf','capybara','maple','ember','boba'],
+  small:['moss','clover','inky','pipkin','bramble','hermit','frog','axolotl','hamster'],
+};
+const featured = ['midnight','ducky','snorlax','pip','tiger','axolotl','moss','puck'];
+const pets = [...new Set([...featured.filter(id => petNames.includes(id)), ...petNames])];
+let canOverlay = false, running = false, paused = false, busy, group = 'all';
+const reduced = () => preferences.reducedMotion || media.matches;
+const dialog = () => one('dialog[open]');
+const icon = (button, id) => button.querySelector('use').setAttribute('href', '#' + id);
+const notice = message => { one('#notice').textContent = message; };
+
+function readState(value) {
+  if (petNames.includes(value.pet)) preferences.pet = value.pet;
+  if (['original','anime'].includes(value.variant)) preferences.variant = value.variant;
+  if (Number.isFinite(value.size)) preferences.size = Math.max(48, Math.min(120, Math.round(value.size)));
+  for (const key of ['sound','reducedMotion','roam']) {
+    if (typeof value[key] === 'boolean') preferences[key] = value[key];
+  }
+  canOverlay = value.canOverlay === true;
+  running = value.running === true;
+}
+
+function change(update) {
+  Object.assign(preferences, update);
+  render();
+  if (!bridge) return;
+  try {
+    bridge.save(JSON.stringify(preferences));
+    notice('');
+  } catch {
+    notice('Your changes are active here but couldn’t be saved.');
+  }
+}
+
+function renderFloating() {
+  if (!bridge) return;
+  const section = one('#overlay');
+  section.hidden = false;
+  section.classList.toggle('running', running);
+  one('#status').textContent = running ? 'Running' : 'Off';
+  one('#overlay-info').textContent = running
+    ? 'Your pet is over other apps. Only touches on the pet reach Moss.'
+    : 'Keep your pet over other apps. It only responds when you touch it directly.';
+  const toggle = one('#toggle-overlay');
+  toggle.querySelector('span').textContent = running ? 'Stop floating pet' : 'Start floating pet';
+  icon(toggle, running ? 'stop' : 'north-east');
+}
+
+function start() {
+  try {
+    notice('');
+    bridge.start();
+  } catch {
+    notice('Couldn’t start your floating pet. Please try again.');
+  }
+}
+
+one('#toggle-overlay').onclick = () => {
+  if (!bridge) return;
+  if (running) {
+    try {
+      notice('');
+      bridge.stop();
+    } catch {
+      notice('Couldn’t stop your floating pet. Please try again.');
+    }
+  } else if (canOverlay) start();
+  else openSheet('permission');
+};
+one('#grant').onclick = () => {
+  one('#permission').close();
+  if (bridge) start();
+};
+
+// Share a single scratch canvas. Only visible thumbnails get a backing store.
+const studio = document.createElement('canvas');
+studio.width = studio.height = 248;
+const paint = createPainter(studio);
+const still = createMotion().pose;
+function portrait(button, action) {
+  const id = button.dataset.pet ?? preferences.pet;
+  const style = preferences.variant;
+  const key = id + '/' + style;
+  if (button.dataset.drawn === key) return;
+  let pose = still;
+  if (action) {
+    const model = createMotion();
+    model.step(.05, {
+      action, age:action === 'roll' ? .23 : .55, speed:1, size:80,
+      vx:0, vy:0, dx:0, dy:0, side:1, pressed:false, dragging:false,
+    });
+    pose = model.pose;
+  }
+  paint(id, pose, style);
+  let canvas = button.querySelector('canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = button.parentElement === quick ? 156 : 232;
+    canvas.setAttribute('aria-hidden','true');
+    button.prepend(canvas);
+  }
+  const c = canvas.getContext('2d');
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  c.drawImage(studio, 0, 0, canvas.width, canvas.height);
+  button.dataset.drawn = key;
+}
+const observer = new IntersectionObserver(entries => {
+  for (const entry of entries) if (entry.isIntersecting) portrait(entry.target);
+});
+for (const area of [quick, roster]) {
+  for (const id of pets) {
+    const button = document.createElement('button');
+    button.dataset.pet = id;
+    button.setAttribute('aria-label', petLabels[id]);
+    if (area === roster) button.textContent = petLabels[id];
+    button.onclick = () => {
+      dialog()?.close();
+      if (id === preferences.pet) home();
+      else change({pet:id});
+    };
+    area.append(button);
+    observer.observe(button);
+  }
+}
+
+function filter() {
+  const query = one('#query').value.trim().toLowerCase();
+  let count = 0;
+  for (const button of roster.children) {
+    const id = button.dataset.pet;
+    button.hidden = (group !== 'all' && !groups[group].includes(id)) ||
+      (!id.includes(query) && !petLabels[id].toLowerCase().includes(query));
+    if (!button.hidden) count++;
+  }
+  for (const button of all('[data-group]')) {
+    button.setAttribute('aria-pressed', String(group === button.dataset.group));
+  }
+  one('#count').textContent = count;
+  one('#empty').hidden = count > 0;
+  roster.scrollTop = 0;
+}
+function clearFilter() {
+  group = 'all';
+  one('#query').value = '';
+  one('.filters').scrollLeft = 0;
+  filter();
+}
+one('#query').oninput = filter;
+one('#clear').onclick = clearFilter;
+for (const button of all('[data-group]')) button.onclick = () => {
+  group = button.dataset.group;
+  filter();
+};
+
+function syncMotion() {
+  pet.toggleAttribute('paused', paused || !!dialog());
+  const toggle = one('#motion');
+  icon(toggle, paused ? 'play' : 'pause');
+  toggle.setAttribute('aria-label', paused ? 'Resume playground' : 'Pause playground');
+  one('#toss').disabled = reduced();
+  one('#hint').textContent = paused ? 'Playground paused. Press play to resume.' :
+    reduced() ? 'Use the buttons to try different poses.' :
+    'Tap the grass to lead. Tap your pet for a pat.';
+  one('#yarn-tip').textContent = reduced() ? 'Yarn play is off with reduced motion.' :
+    'You can also flick the ball across the meadow.';
+}
+
+function previewSize() {
+  const size = Number(one('#size').value);
+  one('output').value = size + ' dp';
+  one('#portrait').style.transform = 'scale(' + (.4 + size / 150) + ')';
+}
+
+function render() {
+  const {pet:id, variant, sound, size, reducedMotion, roam} = preferences;
+  const changed = pet.getAttribute('pet') !== id || pet.getAttribute('variant') !== variant;
+  pet.setAttribute('pet', id);
+  pet.setAttribute('variant', variant);
+  pet.toggleAttribute('sound', sound);
+  pet.toggleAttribute('reduced-motion', reducedMotion);
+  document.body.classList.toggle('reduced', reduced());
+  if (changed) home();
+  one('#name').textContent = petLabels[id];
+  one('#sound').setAttribute('aria-pressed', String(sound));
+  icon(one('#sound'), sound ? 'volume' : 'mute');
+  one('#size').value = size;
+  previewSize();
+  one('#reduced').checked = reducedMotion;
+  one('#motion-note').textContent = media.matches ? 'Android is already reducing playground motion.' :
+    'Use still poses and pause roaming.';
+  one('#roam').checked = roam;
+  one('#roam').disabled = reducedMotion;
+  for (const button of all('[data-style]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.style === variant));
+  }
+  for (const button of all('[data-pet]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.pet === id));
+    if (button.querySelector('canvas')) portrait(button);
+  }
+  if (dialog()?.id === 'settings') portrait(one('.sample'));
+  if (changed) reveal();
+  syncMotion();
+  renderFloating();
+}
+
+function reveal() {
+  const button = quick.querySelector('[aria-pressed=true]');
+  const offset = button.getBoundingClientRect().left - quick.getBoundingClientRect().left;
+  quick.scrollLeft += offset - (quick.clientWidth - button.offsetWidth) / 2;
+}
+
+function home() {
+  clearTimeout(busy);
+  pet.home();
+}
+function play(action) {
+  dialog()?.close();
+  paused = false;
+  syncMotion();
+  clearTimeout(busy);
+  if (action === 'sleep' && pet.sleeping) pet.follow();
+  else if (action === 'toss') pet.toss();
+  else {
+    pet.play(action);
+    if (action === 'busy') busy = setTimeout(() => pet.follow(), 2000);
+  }
+}
+pet.addEventListener('moss-sleep', event => {
+  const nap = one('[data-action=sleep]');
+  const sleeping = event.detail.sleeping;
+  nap.querySelector('span').textContent = sleeping ? 'Wake' : 'Nap';
+  icon(nap, sleeping ? 'sun' : 'moon');
+});
+pet.addEventListener('moss-action', () => clearTimeout(busy));
+pet.addEventListener('moss-yarn', event => {
+  if (['grab','throw'].includes(event.detail.event)) clearTimeout(busy);
+});
+for (const button of all('[data-action]')) button.onclick = () => play(button.dataset.action);
+one('#home').onclick = home;
+one('#toss').onclick = () => play('toss');
+one('#motion').onclick = () => { paused = !paused; syncMotion(); };
+one('#sound').onclick = () => {
+  change({sound:!preferences.sound});
+  if (preferences.sound && !paused) pet.play('speak');
+};
+for (const button of all('[data-style]')) button.onclick = () => change({variant:button.dataset.style});
+one('#size').oninput = previewSize;
+one('#size').onchange = event => change({size:Number(event.target.value)});
+one('#reduced').onchange = event => change({reducedMotion:event.target.checked});
+one('#roam').onchange = event => change({roam:event.target.checked});
+
+function openSheet(id) {
+  const sheet = one('#' + id);
+  if (id === 'settings') portrait(one('.sample'));
+  if (id === 'trick-sheet') {
+    for (const button of all('.poses button')) portrait(button, button.dataset.action);
+  }
+  sheet.showModal();
+  sheet.scrollTop = 0;
+  if (id === 'gallery') {
+    clearFilter();
+    roster.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
+  }
+  syncMotion();
+}
+for (const button of all('[data-open]')) button.onclick = () => openSheet(button.dataset.open);
+for (const button of all('[data-close]')) button.onclick = () => dialog()?.close();
+for (const sheet of all('dialog')) {
+  sheet.addEventListener('close', syncMotion);
+  sheet.onclick = event => {
+    const bounds = sheet.getBoundingClientRect();
+    if (event.target === sheet && (event.clientY < bounds.top || event.clientY > bounds.bottom ||
+        event.clientX < bounds.left || event.clientX > bounds.right)) sheet.close();
+  };
+}
+window.mossBack = () => {
+  const sheet = dialog();
+  sheet?.close();
+  return !!sheet;
+};
+window.mossStateChanged = state => {
+  readState(state);
+  if (canOverlay || running) one('#permission').close();
+  render();
+};
+if (bridge) {
+  try { readState(JSON.parse(bridge.getState())); }
+  catch { notice('Couldn’t load your previous settings.'); }
+}
+render();
+media.addEventListener('change', render);
+new ResizeObserver(reveal).observe(quick);

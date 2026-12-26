@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Moss</title>
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio.js"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8.5 5v14m7-14v14"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path fill="#ff9a90" d="M12 21S2 15 2 8.6C2 2 9 1.2 12 6c3-4.8 10-4 10 2.6C22 15 12 21 12 21Z"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path fill="#ffcf73" d="M4 14l-1-2c-1.8-2.9 1-5 3-3l3 4-4-8c-1-2.1 1.8-3.3 3-1.2l3 6-2-5.7c-.8-2.5 2.3-3.4 3.2-1.2l2.4 5.4-.6-2c-.9-2.2 1.8-3.1 2.8-1.3l3.5 7c2.1 4.3.2 7.7-3.6 9.5-4.9 2-8.4-1-12.7-7.5Z"/><path d="M13 15q0-3 3-4M2 17l2 3M19 2l2 3"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path fill="#78dabe" d="m2 12 10-10 10 10h-6v6H8v-6Z"/><path d="M8 22h8M3 15v2m18-2v2"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M8 18V6l13-3v12M8 10l13-3"/><ellipse fill="#bf9bfc" cx="5" cy="18" rx="3.5" ry="3"/><ellipse fill="#bf9bfc" cx="17.7" cy="15" rx="3.5" ry="3"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path fill="#ffe287" d="M10 2a10 10 0 1 0 12 12 9 9 0 0 1-12-12Z"/><path d="M17 3v5m-2.5-2.5h5"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle fill="#ffcf73" cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path fill="#9ddaff" d="M10 3q1.2 9 9 9-7.8 1.1-9 10-1.4-8.9-9-10 7.6 0 9-9Z"/><path d="M19 2v6m-3-3h6m-2 12v4m-2-2h4"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="M2 12.5 12 18l10-5.5M2 17l10 5 10-5"/><path fill="#afe3b1" d="M2 8 12 2l10 6-10 5.6Z"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="north-east" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+</defs></svg>
+<main>
+  <section class="scene" aria-label="Play in the meadow">
+    <header>
+      <h1><img src="logo.png" width="44" height="44" alt="">Moss</h1>
+      <button id="sound" class="circle" aria-pressed="false" aria-label="Sound"><svg aria-hidden="true"><use href="#mute"/></svg></button>
+      <button id="motion" class="circle" aria-label="Pause playground"><svg aria-hidden="true"><use href="#pause"/></svg></button>
+      <button class="circle" data-open="settings" aria-label="Settings"><svg aria-hidden="true"><use href="#sliders"/></svg></button>
+    </header>
+    <div id="meadow">
+      <moss-pet mode="local" pet="midnight" size="120" variant="original" home-y=".58" yarn></moss-pet>
+    </div>
+    <button id="home" class="circle" aria-label="Return pet and yarn"><svg aria-hidden="true"><use href="#reset"/></svg></button>
+  </section>
+  <section class="controls" aria-labelledby="name">
+    <div class="row">
+      <h2 id="name" aria-live="polite">Midnight</h2>
+      <button class="browse" data-open="gallery"><svg aria-hidden="true"><use href="#grid"/></svg>All pets</button>
+    </div>
+    <p id="hint">Tap the grass to lead. Tap your pet for a pat.</p>
+    <div class="rail" id="quick" role="group" aria-label="Choose a pet"></div>
+    <div class="tricks" role="group" aria-label="Play a trick">
+      <button data-action="pat"><svg aria-hidden="true"><use href="#heart"/></svg>Pat</button>
+      <button data-action="wave"><svg aria-hidden="true"><use href="#hand"/></svg>Wave</button>
+      <button data-action="jump"><svg aria-hidden="true"><use href="#up"/></svg>Jump</button>
+      <button data-action="dance"><svg aria-hidden="true"><use href="#music"/></svg>Dance</button>
+      <button data-action="sleep"><svg aria-hidden="true"><use href="#moon"/></svg><span>Nap</span></button>
+      <button data-open="trick-sheet"><svg aria-hidden="true"><use href="#spark"/></svg>More</button>
+    </div>
+    <section id="overlay" aria-labelledby="floating" hidden>
+      <div class="row">
+        <svg aria-hidden="true"><use href="#layers"/></svg><h3 id="floating">Floating pet</h3>
+        <span role="status" id="status"></span>
+      </div>
+      <p id="overlay-info"></p>
+      <button class="primary" id="toggle-overlay"><span>Start floating pet</span><svg aria-hidden="true"><use href="#north-east"/></svg></button>
+    </section>
+    <p id="notice" role="alert"></p>
+  </section>
+</main>
+
+<dialog id="gallery" aria-labelledby="pick">
+  <div class="row"><h2 id="pick">All pets</h2><span id="count" role="status"></span><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+  <label class="search"><svg aria-hidden="true"><use href="#search"/></svg><input type="search" autocomplete="off" placeholder="Search by name" aria-label="Search by name" id="query"></label>
+  <div class="filters" role="group" aria-label="Pet groups">
+    <button data-group="all">All</button><button data-group="cats">Cats</button><button data-group="dogs">Dogs</button><button data-group="birds">Birds</button><button data-group="wild">Wild</button><button data-group="small">Small</button>
+  </div>
+  <div id="roster" role="group" aria-label="Choose a pet"></div>
+  <p id="empty" hidden>No matches. <button id="clear">Show all pets</button></p>
+</dialog>
+
+<dialog id="settings" aria-labelledby="customize">
+  <div class="row"><h2 id="customize">Settings</h2><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+  <div class="sample">
+    <canvas id="portrait" width="260" height="260" aria-hidden="true"></canvas>
+    <div role="group" aria-label="Art style" class="styles"><button data-style="original">Original</button><button data-style="anime">Anime</button></div>
+  </div>
+  <label class="size">Floating pet size <output for="size"></output><input id="size" type="range" min="48" max="120" value="80"></label>
+  <label class="switch"><span>Reduce motion<small id="motion-note">Use still poses and pause roaming.</small></span><input type="checkbox" id="reduced"></label>
+  <label class="switch"><span>Let your pet roam<small>Walk around while floating over apps.</small></span><input type="checkbox" id="roam"></label>
+  <button class="primary" data-close>Done</button>
+</dialog>
+
+<dialog id="trick-sheet" aria-labelledby="more">
+  <div class="row"><h2 id="more">More tricks</h2><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+  <div class="poses">
+    <button data-action="roll">Roll</button><button data-action="speak">Speak</button>
+    <button data-action="dizzy">Dizzy</button><button data-action="busy">Busy</button>
+  </div>
+  <button class="primary" id="toss">Toss the yarn</button>
+  <p id="yarn-tip">You can also flick the ball across the meadow.</p>
+</dialog>
+
+<dialog id="permission" aria-labelledby="allow">
+  <div class="row"><h2 id="allow">Float over other apps</h2><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+  <p>In Android settings, select Moss and allow <strong>Display over other apps</strong>. Return to Moss to start your floating pet.</p>
+  <p>Only touches on the pet reach Moss. It doesn’t monitor other apps. You can stop your pet here at any time.</p>
+  <p>On Android 13 or later, you can also allow notifications for a quick Stop button. This is optional.</p>
+  <button class="primary" id="grant">Open Android settings<svg aria-hidden="true"><use href="#north-east"/></svg></button>
+  <button class="cancel" data-close>Not now</button>
+</dialog>
+</body>
+</html>
