@@ -10,6 +10,14 @@
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 1C5.9 1 1 5.94 1 12.04a11 11 0 0 0 7.52 10.44c.55.1.75-.24.75-.53l-.01-2.1c-3.06.66-3.71-1.3-3.71-1.3-.5-1.28-1.22-1.62-1.22-1.62-1-.68.08-.67.08-.67 1.1.08 1.68 1.14 1.68 1.14.98 1.7 2.58 1.2 3.21.92.1-.71.39-1.19.7-1.46-2.45-.28-5.02-1.22-5.02-5.45 0-1.21.43-2.2 1.13-2.97-.11-.28-.49-1.41.11-2.93 0 0 .92-.3 3.03 1.13A10.48 10.48 0 0 1 12 6.28c.94 0 1.88.13 2.75.37 2.1-1.43 3.03-1.13 3.03-1.13.6 1.52.22 2.65.11 2.93.7.77 1.13 1.76 1.13 2.97 0 4.24-2.59 5.16-5.04 5.44.39.34.74 1.02.74 2.05l-.01 3.04c0 .3.2.64.76.53A11 11 0 0 0 23 12.04C23 5.94 18.08 1 12 1Z"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path fill="#ffcd57" stroke="#9c620c" stroke-width="1.5" d="m12 2.2 3.3 6.3 7 1-5.1 5 1.2 7-6.4-3.3-6.4 3.3 1.2-7-5.1-5 7-1Z"/></symbol>
+  <symbol id="blossom" viewBox="0 0 42 42">
+    <path fill="#abdb91" stroke="#366340" d="M18 20Q28 4 40 7q-1 14-22 13Zm5 5Q15 40 2 38q1-12 21-13Z"/>
+    <path fill="#ffa9bf" stroke="#a73658" d="M14 12C9 3 25-3 26 11c13-4 17 11 5 13 9 10-5 19-11 8C13 44 0 33 10 24-2 21 2 6 14 12Z"/>
+    <path stroke="#fff4eb" stroke-width="3" d="m18 10 .5 5m-8 2 5 1m14-2-4 2m1 11-3-5m-10 5 4-5"/>
+    <circle cx="20" cy="20" r="5" fill="#ffcd57" stroke="#a73658"/>
+  </symbol>
   <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
   <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m0-5-5 5"/></symbol>
   <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8Z"/></symbol>
@@ -34,6 +42,7 @@
   <section class="scene" aria-label="Play in the meadow">
     <header>
       <h1><img src="logo.png" width="44" height="44" alt="">Moss</h1>
+      <button id="github" class="circle" hidden aria-label="Star Moss on GitHub"><svg aria-hidden="true"><use href="#i-github"/></svg><svg aria-hidden="true"><use href="#star"/></svg><span>Star</span></button>
       <button id="sound" class="circle" aria-pressed="false" aria-label="Sound"><svg aria-hidden="true"><use href="#mute"/></svg></button>
       <button id="motion" class="circle" aria-label="Pause playground"><svg aria-hidden="true"><use href="#pause"/></svg></button>
       <button class="circle" data-open="settings" aria-label="Settings"><svg aria-hidden="true"><use href="#sliders"/></svg></button>
@@ -90,6 +99,10 @@
   <label class="size">Floating pet size <output for="size"></output><input id="size" type="range" min="48" max="120" value="80"></label>
   <label class="switch"><span>Reduce motion<small id="motion-note">Use still poses and pause roaming.</small></span><input type="checkbox" id="reduced"></label>
   <label class="switch"><span>Let your pet roam<small id="roam-note">Walk around while floating over apps.</small></span><input type="checkbox" id="roam"></label>
+  <section id="support" hidden aria-labelledby="support-title">
+    <div><h3 id="support-title">Support Moss</h3><p>Help more pets find their way to the meadow.</p></div>
+    <button id="donate" aria-label="Donate on Buy Me a Coffee"><svg aria-hidden="true"><use href="#blossom"/></svg>Donate<svg aria-hidden="true"><use href="#north-east"/></svg></button>
+  </section>
   <button class="primary" data-close>Done</button>
 </dialog>
 

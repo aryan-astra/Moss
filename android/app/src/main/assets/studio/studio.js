@@ -20,6 +20,16 @@ const dialog = () => one('dialog[open]');
 const icon = (button, id) => button.querySelector('use').setAttribute('href', '#' + id);
 const notice = message => { one('#notice').textContent = message; };
 
+// The native app opens two fixed destinations. Studio stays offline.
+if (bridge?.openGitHub) {
+  one('#github').hidden = false;
+  one('#github').onclick = () => bridge.openGitHub();
+}
+if (bridge?.donate) {
+  one('#support').hidden = false;
+  one('#donate').onclick = () => bridge.donate();
+}
+
 function readState(value) {
   if (petNames.includes(value.pet)) preferences.pet = value.pet;
   if (['original','anime'].includes(value.variant)) preferences.variant = value.variant;
