@@ -89,6 +89,7 @@ internal sealed partial class Canvas3D
         if (pet is Species.Bean or Species.Octopus)
         {
             SoftBody(rig, pose);
+            if (anime) HairClip(rig);
             return;
         }
 
@@ -113,6 +114,7 @@ internal sealed partial class Canvas3D
             if (pet is Species.Dog or Species.BlackCat) Collar(rig);
         }
         Face(rig, pose);
+        if (anime) HairClip(rig);
     }
 
     void Tail(Skeleton rig)

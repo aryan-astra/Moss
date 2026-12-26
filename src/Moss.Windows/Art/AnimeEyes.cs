@@ -8,6 +8,7 @@ namespace Moss.Windows;
 internal sealed partial class Canvas3D
 {
     float gazeOffset;
+    bool starry;
 
     void AnimeEye(Skeleton rig, Pose pose, Vector3 center, Vector3 radius, int side)
     {
@@ -26,7 +27,7 @@ internal sealed partial class Canvas3D
         float ry = radius.Y * (aviator ? .29f : pet == Species.Fox ? .322f : .376f);
         float open = Math.Clamp(1 - rig.Lid, 0, 1);
         float height = open * ry;
-        int ink = (soot || pet == Species.Panda || (dye.Fur & 0xff00) < 0x4800 && !Wings)
+        int ink = (soot || pet == Species.Panda || (dye.Fur & 0xff00) < 0x4800 && pet != Species.Penguin)
             ? 0xffce8c : 0x321c34;
         if (height < 1.65f)
         {
@@ -43,6 +44,8 @@ internal sealed partial class Canvas3D
         // The glints, pupil and coloured crescent all live on the same
         // ellipsoid. Gaze changes the iris without detaching the eyelashes.
         gazeOffset = pose.Gaze * .19f;
+        starry = pose.Action is Act.Dance or Act.Speak or Act.Wave ||
+            pose.Listening && pose.Beat > .55f && !pose.ReducedMotion;
         bool dizzy = pose.Action == Act.Dizzy && pose.Progress is > .045f and < .77f && height > 2;
         Oval(origin, new(rx, height, 1.78f), rot, 0x321c34 | Shine, dizzy ? Mark.None : Mark.Iris);
         if (dizzy)
@@ -58,10 +61,13 @@ internal sealed partial class Canvas3D
             }
             return;
         }
-        if (open < .5f) return;
+        if (open < .5f || pet is Species.Dog or Species.Bear or Species.Penguin or Species.Bean
+            or Species.Mouse or Species.Hedgehog or Species.Finch) return;
         // A tapered brush flick at the outer corner of the upper lash.
         var outer = At(side * rx * .73f, .54f * height, .48f);
         Stroke(outer, At(side * rx * 1.26f, .75f * height, -1.5f), 1.43f, .26f, 0x2a182d | Shine);
+        if (pet is Species.Rabbit or Species.Aviator)
+            Stroke(outer, At(side * rx * 1.04f, height, -1.5f), 1.13f, .2f, 0x2a182d | Shine);
     }
 
     int Iris(Vector3 n)
@@ -76,11 +82,18 @@ internal sealed partial class Canvas3D
         int color = Blend(0x332049, jewel, .63f - .94f * y);
         // Dark upper lash shadow and a bright, faceted lower iris.
         if (y < -.4f && r2 < .61f) color = Blend(color, 0xfff7ac, .54f);
-        if (x * x * 1.59f + (y - .15f) * (y - .15f) < .29f)
+        float pupil = pet switch
+        {
+            Species.BlackCat or Species.Fox => 2.65f,
+            Species.Dog or Species.Bear or Species.Duck or Species.Finch => 1.11f,
+            _ => 1.59f
+        };
+        if (x * x * pupil + (y - .15f) * (y - .15f) < .29f)
             color = Blend(0x180e2b, jewel, .11f - .14f * y);
 
         float u = n.X + .29f, v = y - .33f;
-        if (u * u + v * v < .072f) return 0xfffdf6;
+        if (starry ? (Abs(u) + .11f) * (Abs(v) + .10f) < .063f : u * u + v * v < .072f)
+            return 0xfffdf6;
         if ((u - .51f) * (u - .51f) + (v - .12f) * (v - .12f) < .013f) return 0xfffdf6;
         float a = Abs(n.X - .355f), b = Abs(y + .32f);
         if ((a + .055f) * (b + .045f) < .017f) return 0xfffbe3;

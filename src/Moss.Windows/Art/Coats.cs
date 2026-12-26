@@ -148,7 +148,7 @@ internal sealed partial class Canvas3D
         else if (mark == Mark.Haunch)
             t = (-y - .38f + edge) * 24;
         if (t > 0) color = Blend(color, dye.Cream, t);
-        if (anime) return mark == Mark.Head ? PaintedCheek(color, n) : color;
+        if (anime) return mark == Mark.Head ? AnimeMarkings(color, n) : color;
         if (affection > 0 && mark == Mark.Head && z > .2f && pet != Species.Octopus)
         {
             // As the eyes close, a little warmth spreads below each lid.

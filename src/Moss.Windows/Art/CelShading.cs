@@ -34,9 +34,27 @@ internal sealed partial class Canvas3D
         };
     }
 
-    int PaintedCheek(int color, Vector3 normal)
+    int AnimeMarkings(int color, Vector3 normal)
     {
         if (normal.Z < .32f) return color;
+        if (normal.Y > .25f)
+        {
+            float x = normal.X, y = normal.Y - .53f;
+            if (pet == Species.BlackCat)
+            {
+                // A crescent on Soot's brow echoes the charm on the collar.
+                if (x * x + y * y < .027f && (x - .061f) * (x - .061f) + (y - .064f) * (y - .064f) > .017f)
+                    return 0xffd65e | Shine;
+                if (Abs(x - .115f) + .78f * Abs(y - .115f) < .055f) return 0xfff8b8 | Shine;
+            }
+            else if (pet == Species.Fox)
+            {
+                float a = Abs(x) - .38f, b = y - .43f * a;
+                if (a * a + 3.4f * b * b < .018f || Abs(x) + .37f * Abs(y - .04f) < .099f)
+                    return dye.Cream;
+            }
+            return color;
+        }
         float u = (Abs(normal.X) - .62f) / (.215f + .054f * affection);
         float v = (normal.Y + .315f) / (.116f + .071f * affection);
         float blush = 1 - u * u - v * v;
@@ -76,7 +94,11 @@ internal sealed partial class Canvas3D
         // A contour follows the *near* side of depth breaks. This keeps
         // overlapping paws legible without drawing a seam on every joint.
         int step = Math.Max(1, (int)Round(1.24f * scale));
-        step = Math.Min(step, Math.Min(i / width, width - 1 - i / width));
+        if (step > 1)
+        {
+            int row = i / width, col = i - row * width;
+            step = Math.Min(step, Math.Min(Math.Min(row, col), width - 1 - Math.Max(row, col)));
+        }
         int dy = step * width;
         float behind = Min(Min(depth[i - step], depth[i + step]), Min(depth[i - dy], depth[i + dy]));
         float line = behind == Far ? .93f : .73f * Math.Clamp((d - behind - 5) / 5, 0, 1);
