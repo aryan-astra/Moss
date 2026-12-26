@@ -8,9 +8,9 @@ namespace Moss.Windows;
 internal sealed class AudioPeaks : IDisposable
 {
     private readonly List<(ISession Session, IMeter Meter, int Pid)> sessions = [];
+    private readonly Dictionary<int, string> sourceNames = [];
+    private IDevices? devices;
     private long refreshAt;
-    private int lastPid;
-    private string lastName = "";
 
     public (float Peak, string Source) Read(long now)
     {
@@ -18,19 +18,27 @@ internal sealed class AudioPeaks : IDisposable
         {
             refreshAt = now + 1250;
             ReleaseSessions();
-            try { Refresh(); }
+            try
+            {
+                Refresh();
+                // Two players can trade the loudest peak on every meter tick.
+                // Only retain names for processes in this endpoint's live set.
+                foreach (int id in sourceNames.Keys)
+                    if (!HasSession(id)) sourceNames.Remove(id);
+            }
             catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
             {
                 // No endpoint, Windows Audio stopped, or a device was removed.
-                ReleaseSessions();
+                Reset();
                 refreshAt = now + 3500;
             }
         }
 
         float peak = 0;
         int pid = 0;
-        foreach (var item in sessions)
+        for (int i = 0; i < sessions.Count; i++)
         {
+            var item = sessions[i];
             try
             {
                 item.Meter.GetPeakValue(out float value);
@@ -45,15 +53,27 @@ internal sealed class AudioPeaks : IDisposable
                 peak = value;
                 pid = item.Pid;
             }
-            catch (COMException) { } // An app can close between reads.
+            catch (COMException)
+            {
+                // Don't keep calling a dead meter until the next refresh.
+                sessions.RemoveAt(i--);
+                Marshal.ReleaseComObject(item.Session);
+            }
         }
         if (pid == 0) return (0, "");
-        if (pid != lastPid)
+        if (!sourceNames.TryGetValue(pid, out var name))
         {
-            lastPid = pid;
-            lastName = NameOf(pid);
+            name = NameOf(pid);
+            sourceNames.Add(pid, name);
         }
-        return (peak, lastName);
+        return (peak, name);
+    }
+
+    private bool HasSession(int pid)
+    {
+        foreach (var item in sessions)
+            if (item.Pid == pid) return true;
+        return false;
     }
 
     internal static bool Include(int pid, bool system) =>
@@ -74,7 +94,7 @@ internal sealed class AudioPeaks : IDisposable
 
     private void Refresh()
     {
-        var devices = (IDevices)new DeviceEnumerator();
+        devices ??= (IDevices)new DeviceEnumerator();
         IDevice? device = null;
         ISessionManager? manager = null;
         ISessions? list = null;
@@ -111,11 +131,18 @@ internal sealed class AudioPeaks : IDisposable
             if (list != null) Marshal.ReleaseComObject(list);
             if (manager != null) Marshal.ReleaseComObject(manager);
             if (device != null) Marshal.ReleaseComObject(device);
-            Marshal.ReleaseComObject(devices);
         }
     }
 
-    public void Dispose() => ReleaseSessions();
+    public void Dispose() => Reset();
+
+    private void Reset()
+    {
+        ReleaseSessions();
+        sourceNames.Clear();
+        if (devices != null) Marshal.ReleaseComObject(devices);
+        devices = null;
+    }
 
     private void ReleaseSessions()
     {
