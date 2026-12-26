@@ -25,6 +25,7 @@ internal static class LiveCatChecks
         }
         if (!options.Anime)
         {
+            if (Roster.Current(options).Id == "midnight") CheckTurn(art, options, walk);
             CheckStance(art, options, walk with { Heading = .73f }, label);
             CheckStance(art, options, walk with
                 { Action = Act.Run, Heading = -2.4f, Speed = 390, StrideDistance = 48 }, label);
@@ -54,6 +55,26 @@ internal static class LiveCatChecks
             throw new Exception($"Moving legs or lean in reduced motion for {label}");
 
         static bool Near(PointF a, PointF b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < .01f;
+    }
+
+    static void CheckTurn(PetRenderer art, Preferences options, Pose walk)
+    {
+        var origin = new Vector2(-920, 715);
+        var first = walk with { Floor = origin, Heading = .95f, Phase = 2f, Time = 2f };
+        art.Render(options, first, .56f);
+        var planted = art.Contact;
+
+        // Studio shares the drawing engine and can render between desktop ticks.
+        art.Render(new Preferences(), new Pose(Act.Sleep), 1f);
+        var step = new Vector2(.66f, .22f);
+        var next = first with { Floor = origin + step, Heading = .82f, Phase = 2.18f, Time = 2.02f };
+        art.Render(options, next, .56f);
+        var paw = art.Contact;
+        var drift = new Vector2(paw.X - planted.X, paw.Y - planted.Y) + step * 2.36f;
+        if (drift.Length() > .02f)
+            throw new Exception($"Midnight slipped while turning: {drift.Length():F3}");
+        art.Render(options, next with { Floor = null }, .56f);
+        if (art.Contact == paw) throw new Exception("Desktop contact leaked into a preview");
     }
 
     static void CheckStance(PetRenderer art, Preferences options, Pose pose, string label)

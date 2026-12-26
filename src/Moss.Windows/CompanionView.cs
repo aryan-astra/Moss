@@ -96,7 +96,13 @@ internal sealed class CompanionView : IDisposable
         // Small frames resolve at double precision in Canvas3D. Avoid
         // a second resampling pass over whiskers and the rims of goggles.
         float detail = Math.Min(requestedScale, 1.62f);
-        job = Task.Run(() => renderer.Render(options, next.Pose, detail, inside));
+        var pose = next.Pose;
+        if (pose.StrideDistance > 0 && !options.ReducedMotion && inside == 0)
+        {
+            float units = MathF.Round(requestedScale * 220) / 220f * 2.36f;
+            pose = pose with { Floor = next.Origin / units };
+        }
+        job = Task.Run(() => renderer.Render(options, pose, detail, inside));
         previous = act;
         due = now + (act switch
         {

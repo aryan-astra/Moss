@@ -57,6 +57,9 @@ internal sealed class LiveArt
                     args[21] = pose.TravelWeight;
                     args[22] = pose.Seated;
                     args[23] = pose.Resting;
+                    args[24] = pose.Floor.HasValue ? 1 : 0;
+                    args[25] = pose.Floor.GetValueOrDefault().X;
+                    args[26] = pose.Floor.GetValueOrDefault().Y;
                     var self = js.receiver;
                     Check(JsCallFunction(js.render, ref self, 1, out var result));
                     Check(JsNumberToInt(result, out var count));

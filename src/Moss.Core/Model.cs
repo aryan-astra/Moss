@@ -65,7 +65,12 @@ public readonly record struct Pose(
     bool ReducedMotion = false, float Lift = 0, TravelMode Travel = TravelMode.Ground,
     bool Listening = false, float Beat = 0, float AimX = 0, float AimY = 0,
     float StrideDistance = 0, float Push = 0, float TravelWeight = -1,
-    float Seated = -1, float Resting = -1);
+    float Seated = -1, float Resting = -1)
+{
+    // The live follower supplies a projected origin in drawing units.
+    // Studio previews have no persistent ground and can seek freely.
+    public Vector2? Floor { get; init; }
+}
 
 [Flags]
 public enum Buttons { None = 0, Left = 1, Right = 2, Middle = 4 }

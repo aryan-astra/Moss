@@ -4,6 +4,7 @@ var mossBuffer = new Float64Array(65536);
 var mossFrame = (function () {
   var c = createRecorder(mossBuffer);
   var names = mossArt.petNames;
+  var footing = mossArt.createFooting();
   var actions = ['idle','walk','run','bound','sit','busy','lie','sleep','wake','stretch',
     'left','right','both','drag','roll','purr','tumble','speak','dance','groom','sniff',
     'wave','pounce','yawn','shake','build','jump','land','kick','pat','dizzy'];
@@ -111,6 +112,9 @@ var mossFrame = (function () {
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
       dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0, drag: act === 'drag' ? 1 : 0
     };
+    // This context is shared with independent Studio and gallery renders.
+    // A preview must never release or replace a live paw contact.
+    if (b[24] && !still) pose.plant = footing(pet, pose, b[25], b[26]);
     c.reset();
     c.translate(110, 145 - (still ? 0 : 2.3 * lift + 3 * beat));
     c.scale(2.36 * (1 + squash * .5), 2.36 * (1 - squash));
