@@ -14,8 +14,12 @@ public static class OutingChecks
         Visits();
         Tour(false);
         Tour(true);
-        BuildAndReturn(1f / 120, false, Start);
-        BuildAndReturn(.25f, true, new(-150, -310));
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            BuildAndReturn(pet, 1f / 120, false, Start);
+            BuildAndReturn(pet, .25f, false, new(-150, -310));
+            BuildAndReturn(pet, Tick, true, Start);
+        }
         InterruptAndPack();
         DisplayChanges();
     }
@@ -55,6 +59,17 @@ public static class OutingChecks
         Check(fallback.X == Work.Left + Work.Width * .5f &&
             fallback.Y == Excursion.Corner(Work, scale, Activity.TopLeft).Y, "missed top-center fallback");
         CheckRest(outing, fallback);
+        Rectangle[] windows = [new(-1180, -369, 540, 360)];
+        outing.Start(Activity.Perch, new(-1310, -12), Work, 1, false, ledge, Species.Octopus, windows);
+        bool attached = false;
+        for (int i = 0; i < 180 && !outing.Resting; ++i)
+        {
+            var frame = outing.Step(Tick);
+            attached |= frame.Pose.Travel == TravelMode.Grip && Math.Abs(frame.Origin.X + 1222) < 1;
+        }
+        Check(attached && outing.Ground == ledge && outing.Resting, "did not forward species or window geometry");
+        CheckRest(outing, ledge);
+        Check(outing.Active && outing.Current == Activity.Perch, "abandoned perch without a command");
     }
 
     static void CheckRest(Outing outing, Vector2 point)
@@ -99,54 +114,93 @@ public static class OutingChecks
         Check(index == 4 && !outing.Active && outing.Current == Activity.Follow, "tour did not return to follow");
     }
 
-    static void BuildAndReturn(float dt, bool reduced, Vector2 from)
+    static void BuildAndReturn(Species pet, float dt, bool reduced, Vector2 from)
     {
         var outing = new Outing();
-        List<(SoundCue Cue, float Progress)> sounds = [];
-        outing.Sound += cue => sounds.Add((cue, outing.Progress));
-        outing.Start(Activity.Home, from, Work, 1, reduced);
+        List<(SoundCue Cue, float Time)> sounds = [];
+        float time = 0, began = -1;
+        outing.Sound += cue => sounds.Add((cue, time));
+        outing.Start(Activity.Home, from, Work, 1, reduced, pet: pet);
         Check(outing.Current == Activity.Build && outing.Progress == 0, "missing house did not start construction");
-        var first = Until(outing, Act.Build, dt);
         Vector2 door = outing.Door;
-        float side = Math.Sign(door.X - first.Origin.X);
-        Check(side == (from.X < -800 ? -1 : 1) && first.Pose.Direction == side &&
-            first.Origin.Y == door.Y && sounds.Count == 0, "builder faced away or knocked during travel");
-        float cycle = Duration(Act.Build);
-        float total = 4 * cycle;
-        float age = first.Pose.Time;
-        while (outing.Progress < 1 && age < total + .5f)
+        float side = from.X < -800 ? -1 : 1;
+        Vector2 site = door - Vector2.UnitX * (side * 137);
+        bool foraged = false, gathered = false, shaped = false;
+        var (place, cue) = pet switch
+        {
+            Species.Cat => (Act.Both, SoundCue.Drop),
+            Species.BlackCat => (Act.Both, SoundCue.Sparkle),
+            Species.Bean => (Act.Wave, SoundCue.Sparkle),
+            Species.Bird => (Act.Build, SoundCue.Flutter),
+            Species.Finch => (Act.Wave, SoundCue.Flutter),
+            Species.Octopus => (Act.Both, SoundCue.Pop),
+            Species.Rabbit or Species.Fox => (Act.Both, SoundCue.Drag),
+            Species.Penguin or Species.Bear => (Act.Kick, SoundCue.Drop),
+            Species.Duck => (Act.Wave, SoundCue.Pop),
+            Species.Hedgehog => (Act.Both, SoundCue.Flutter),
+            _ => (Act.Build, SoundCue.Wood)
+        };
+        while (outing.Progress < 1 && time < 45)
         {
             float before = outing.Progress;
+            time += dt;
             var frame = outing.Step(dt);
-            age += dt;
-            Check(outing.Progress >= before && Math.Abs(outing.Progress - Math.Min(1, age / total)) < .0001f,
-                "construction drifted from the four work cycles");
-            Check(frame.Pose.ReducedMotion == reduced && frame.Origin == first.Origin && !outing.Resting,
-                "builder moved or rested before completion");
-            Check(frame.Pose.Action == (outing.Progress < 1 ? Act.Build : reduced ? Act.Sit : Act.Wave),
-                "incorrect completion gesture");
+            Check(outing.Progress >= before && outing.Progress <= 1 && frame.Origin == outing.Ground,
+                "lost material or detached during construction");
+            if (outing.Progress == 0)
+            {
+                Check(sounds.Count == 0, "construction cues during travel");
+                continue;
+            }
+            if (began < 0) began = time - dt;
+            if (outing.Progress == 1) break;
+            Check(!outing.Resting && frame.Pose.ReducedMotion == reduced, "incorrect construction state");
+            if (reduced)
+                Check(frame.Origin == site && frame.Pose.Action == Act.Sit, "reduced builder ran or leapt");
+            else
+            {
+                float away = (site.X - frame.Origin.X) * side;
+                Check(away >= -.01f && away <= 126, "foraged through the house");
+                foraged |= away > 30;
+                gathered |= away > 30 && frame.Pose.Action is Act.Sniff or Act.Pounce or Act.Shake or Act.Drag or Act.Stretch;
+                shaped |= frame.Origin == site && frame.Pose.Action == place && frame.Pose.Direction == side;
+            }
         }
-        Check(sounds.Count == 9 && sounds[^1] == (SoundCue.Complete, 1f), "expected eight knocks and completion");
-        float[] strokes = [.35f, .8f, 1.35f, 1.8f, 2.35f, 2.8f, 3.35f, 3.8f];
-        for (int i = 0; i < strokes.Length; i++)
+        Check(reduced || (foraged && gathered && shaped), $"missing material run or placement for {pet}");
+        float cycle = 3.1f / MathF.Sqrt(Personality.For(pet).Speed);
+        Check(outing.Progress == 1 && Math.Abs(time - began - 3 * cycle) <= dt + .002f, "build duration");
+        int k = 0;
+        for (int i = 0; i < 3; i++)
         {
-            float delay = sounds[i].Progress * total - strokes[i] * cycle;
-            Check(sounds[i].Cue == SoundCue.Wood && delay >= -.0001f && delay <= dt + .0001f,
-                "knock did not coincide with paw contact");
+            Expect(SoundCue.Grab, i + .34f);
+            Expect(SoundCue.Drop, i + .61f);
+            if (place == Act.Build)
+            {
+                Expect(cue, i + .62f + .38f * .35f);
+                Expect(cue, i + .62f + .38f * .8f);
+            }
+            else Expect(cue, i + .62f + .38f * .42f);
         }
-
-        while (outing.Current == Activity.Build && age < total + 6) { outing.Step(dt); age += dt; }
+        Expect(SoundCue.Complete, 3);
+        while (outing.Current == Activity.Build && time < 50) { outing.Step(dt); time += dt; }
         Check(outing.Current == Activity.Home && outing.Progress == 1, "builder never went home");
         Vector2 inside = door - new Vector2(0, 6);
         CheckRest(outing, inside);
         outing.Stop();
         Check(!outing.Active && !outing.Resting && outing.Progress == 1, "ordinary stop packed a finished house");
-        outing.Start(Activity.Home, Start, Work, 1, reduced);
+        outing.Start(Activity.Home, Start, Work, 1, reduced, pet: pet);
         Check(outing.Current == Activity.Home && outing.Door == door, "returning rebuilt the house");
         CheckRest(outing, inside);
-        Check(sounds.Count == 9, "construction sounds repeated");
-        outing.Start(Activity.ClearHouse, inside, Work, 1, reduced);
+        Check(sounds.Count == k, "construction sounds repeated");
+        outing.Start(Activity.ClearHouse, inside, Work, 1, reduced, pet: pet);
         Check(!outing.Active && outing.Progress == 0, "clear did not pack house");
+
+        void Expect(SoundCue expected, float at)
+        {
+            Check(k < sounds.Count && sounds[k].Cue == expected, $"missing {expected} for {pet}");
+            float delay = sounds[k++].Time - began - at * cycle;
+            Check(delay >= -.002f && delay <= dt + .002f, $"mistimed {expected} for {pet}");
+        }
     }
 
     static void InterruptAndPack()
@@ -154,7 +208,7 @@ public static class OutingChecks
         var outing = new Outing();
         outing.Start(Activity.Build, Start, Work, 1, false);
         Check(outing.Step(float.NaN).Origin == Start && outing.Step(-1).Origin == Start, "invalid time advanced travel");
-        Until(outing, Act.Build);
+        Until(outing, Act.Both);
         Check(outing.Progress is > 0 and < 1, "no partial build");
         outing.Stop();
         Check(!outing.Active && outing.Progress == 0, "abandoned build left a partial house");

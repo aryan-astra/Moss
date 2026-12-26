@@ -8,7 +8,7 @@ public static class ExcursionChecks
     public static void Run()
     {
         Corners();
-        Flight();
+        WindowRoutes();
         Timing();
         Perches();
     }
@@ -29,62 +29,83 @@ public static class ExcursionChecks
                 points[0].X < points[1].X && points[0].Y < points[2].Y, "corner order");
             Check(Excursion.Floor(area, scale, -1) == points[2] &&
                 Excursion.Floor(area, scale, 2) == points[3], "taskbar endpoints");
+            foreach (var pet in Enum.GetValues<Species>())
             foreach (var start in points)
             foreach (var end in points)
             {
                 var trip = new Excursion();
-                trip.Start(start, end, scale, false, area);
+                trip.Start(start, end, scale, false, area, pet);
                 var frame = trip.Step(0);
-                Check(frame.Origin == start, "wrong starting point");
-                int jumps = 0, lands = 0;
-                Act previous = Act.Idle;
-                for (int i = 0; i < 8 * 60 && !trip.Arrived; i++)
+                Check(Vector2.Distance(frame.Origin, start) < .001f, "wrong starting point");
+                var traits = Personality.For(pet);
+                Vector2 launch = start;
+                bool characteristic = false, landed = false, flapped = false;
+                for (int i = 0; i < 45 * 60 && !trip.Arrived; i++)
                 {
-                    float heading = frame.Pose.Heading;
+                    var previous = frame;
                     frame = trip.Step(1f / 60);
                     var pose = frame.Pose;
-                    Check(Math.Abs(pose.Heading - heading) <= .201f, "snapped while turning");
-                    Check(frame.Origin.X >= points[0].X - .01f && frame.Origin.X <= points[1].X + .01f &&
+                    Check(Math.Abs(pose.Heading - previous.Pose.Heading) <= .201f, "snapped while turning");
+                    Check(frame.Origin.X >= area.Left && frame.Origin.X <= area.Right &&
                         frame.Origin.Y >= area.Top + 114 * scale - .01f && frame.Origin.Y <= points[2].Y + .01f,
                         "overshot a screen edge");
-                    Check(pose.Lift is >= 0 and <= 1 && pose.Progress is >= 0 and <= 1, "invalid rig timing");
-                    if (pose.Action == Act.Jump && previous != Act.Jump) jumps++;
-                    if (pose.Action == Act.Land && previous != Act.Land) lands++;
-                    previous = pose.Action;
+                    Check(pose.Lift is >= 0 and <= 1 && pose.Progress is >= 0 and <= 1 &&
+                        float.IsFinite(pose.Phase) && pose.Speed is >= 0 and < 900, "invalid rig timing");
+                    if (pose.Action == Act.Jump)
+                    {
+                        if (previous.Pose.Action != Act.Jump) launch = frame.Origin;
+                        Check(Math.Abs(launch.Y - frame.Origin.Y) <= (traits.Leap + .01f) * scale &&
+                            Math.Abs(launch.X - frame.Origin.X) <= 205 * scale, "unbounded jump");
+                    }
+                    characteristic |= pose.Travel == traits.Travel && pose.Lift > .5f && pose.Speed > 0;
+                    flapped |= pose.Travel == TravelMode.Fly && pose.Phase > MathF.PI;
+                    landed |= pose.Action == Act.Land;
                 }
                 Check(trip.Arrived && frame.Origin == end && frame.Pose.Action == Act.Idle, "missed corner");
-                Check(jumps == lands && (start == end || jumps > 0), "missing jump or landing");
-                if (start == points[2] && end == points[3] && scale == 1)
-                    Check(jumps > 1, "long floor crossing needs more than one hop");
+                if (start.Y != end.Y)
+                    Check(characteristic && landed, $"missing characteristic travel or landing for {pet}");
+                if (traits.Travel == TravelMode.Fly && start != end)
+                    Check(flapped, "flight had no wingbeat");
             }
         }
     }
 
-    private static void Flight()
+    private static void WindowRoutes()
     {
-        Vector2 start = new(300, 760), end = new(820, 420);
-        var trip = new Excursion();
-        trip.Start(start, end, 1, false, new(0, 0, 1280, 900));
-        var gather = trip.Step(.08f);
-        Check(gather.Pose.Action == Act.Jump && gather.Pose.Progress < .16f &&
-            gather.Origin == start && gather.Pose.Lift == 0, "slid during crouch");
-        List<Vector2> flight = [];
-        float rebound = 0;
-        for (int i = 0; i < 300 && !trip.Arrived; i++)
+        Rectangle area = new(0, 0, 1400, 900);
+        Rectangle[] steps = [new(332, 634, 450, 266), new(710, 250, 500, 420)];
+        Vector2 floor = new(200, 888), top = new(870, 244);
+        foreach (var pet in new[] { Species.Cat, Species.Octopus, Species.Dog, Species.Bean })
+        foreach (bool ascending in new[] { true, false })
         {
-            var frame = trip.Step(1f / 120);
-            if (frame.Pose.Action == Act.Jump && frame.Pose.Lift > 0) flight.Add(frame.Origin);
-            if (frame.Pose.Action == Act.Land)
-                rebound = Math.Max(rebound, end.Y - frame.Origin.Y);
+            var trip = new Excursion();
+            var (a, b) = ascending ? (floor, top) : (top, floor);
+            trip.Start(a, b, 1, false, area, pet, steps);
+            bool lower = false, upper = false, rested = false, reversed = false;
+            var previous = trip.Step(0);
+            for (int i = 0; i < 60 * 20 && !trip.Arrived; ++i)
+            {
+                var frame = trip.Step(1f / 60);
+                var pose = frame.Pose;
+                var point = frame.Origin;
+                rested |= point.X is > 332 and < 782 && Math.Abs(point.Y - 628) < .1f;
+                if (pose.Travel != TravelMode.Ground)
+                {
+                    lower |= Math.Abs(point.X - 290) < 1 && point.Y is > 650 and < 880;
+                    upper |= Math.Abs(point.X - 668) < 1 && point.Y is > 280 and < 610;
+                    if (pose.Travel != TravelMode.Hop && previous.Pose.Travel == pose.Travel && pose.Lift > .99f)
+                    {
+                        float delta = MathF.IEEERemainder(pose.Phase - previous.Pose.Phase, MathF.Tau);
+                        Check(pose.Direction == 1 && Math.Abs(point.X - previous.Origin.X) < .01f, "sliding wall grip");
+                        reversed |= ascending ? delta > 0 : delta < 0;
+                    }
+                }
+                previous = frame;
+            }
+            Check(trip.Arrived && previous.Origin == b && lower && upper && rested,
+                $"ignored exposed window contacts for {pet} ascending={ascending}");
+            Check(pet == Species.Bean || reversed, "paw cycle did not follow vertical travel");
         }
-        Check(flight.Count > 40 && flight.Min(p => p.Y) < end.Y - 50, "no clearance above ledge");
-        for (int i = 2; i < flight.Count; i++)
-        {
-            Vector2 acceleration = flight[i] - 2 * flight[i - 1] + flight[i - 2];
-            Check(Math.Abs(acceleration.X) < .001f &&
-                Math.Abs(acceleration.Y - 2300f / (120 * 120)) < .001f, "flight is not ballistic");
-        }
-        Check(rebound is > 1 and < 8 && trip.Arrived && trip.Step(.5f).Origin == end, "impact failed to settle");
     }
 
     private static void Timing()
