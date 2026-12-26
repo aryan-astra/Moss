@@ -1,0 +1,55 @@
+using Moss.Windows;
+
+public static class MediaChecks
+{
+    // No native player, playback command, or audio stream is needed here.
+    public static void Run()
+    {
+        using var monitor = new MediaMonitor();
+        Require(monitor.Current == new MediaSnapshot(), "Media must start off");
+        monitor.SetEnabled(false);
+        monitor.Dispose();
+        monitor.SetEnabled(true);
+        Require(monitor.Current == new MediaSnapshot(), "Disposed monitor restarted");
+
+        Require(!AudioPeaks.Include(Environment.ProcessId, false), "Included Moss's own audio");
+        Require(!AudioPeaks.Include(0, false) && !AudioPeaks.Include(1002, true), "Included system sound");
+        Require(AudioPeaks.Include(Environment.ProcessId + 1, false), "Skipped external audio");
+        Require(MediaMonitor.SourceName(@"C:\Apps\chrome.exe") == "Chrome", "Browser process source");
+        Require(MediaMonitor.SourceName("Microsoft.ZuneMusic_123!Music") == "Media Player", "Packaged player source");
+        Require(MediaMonitor.SourceName("msedge.exe") == "Edge", "Browser media source");
+        Require(MediaMonitor.Clean("  Test\ntrack  ") == "Test track", "Multiline title");
+        Require(MediaMonitor.Clean(new string('x', 239) + "🐾").Length == 239, "Split Unicode title");
+
+        var paused = new MediaSnapshot(false, "Example", "Artist", "Player", true, true, false);
+        var playing = paused with { Playing = true };
+        Require(MediaMonitor.Matches(playing, playing with { Level = .76f }), "Meter changes blocked a valid click");
+        foreach (var changed in new[]
+        {
+            paused, playing with { Artist = "" }, playing with { Title = "Changed" },
+            playing with { Source = "Browser" }, playing with { CanNext = true },
+            playing with { CanPrevious = false }, playing with { CanToggle = false }
+        })
+            Require(!MediaMonitor.Matches(playing, changed), "Accepted stale transport state");
+        Require(MediaMonitor.Allows(paused, MediaAction.Previous) && MediaMonitor.Allows(paused, MediaAction.Toggle)
+            && !MediaMonitor.Allows(paused, MediaAction.Next) && !MediaMonitor.Allows(paused, (MediaAction)99),
+            "Ignored player capabilities");
+
+        var meter = new MediaLevels();
+        Require(meter.Combine(paused, 0, "", 1) == paused, "Lost paused playback controls");
+        var fallback = meter.Combine(paused, .25f, "Chrome", 100);
+        Require(fallback == new MediaSnapshot(true, Source: "Chrome", Level: .5f), "Browser inherited another player's controls or tags");
+        Require(!Enum.GetValues<MediaAction>().Any(a => MediaMonitor.Allows(fallback, a)), "Audio-only source can control a player");
+        var held = meter.Combine(paused, 0, "", 150);
+        Require(held.Playing && held.Level is > 0 and < .5f, "Abrupt drop between peaks");
+        Require(meter.Combine(paused, 0, "", 810) == paused, "Retained stale audio-only source");
+        Require(meter.Combine(playing, 4, "Chrome", 900) == playing with { Level = 1 }, "Lost transport metadata");
+        Require(meter.Combine(playing, float.NaN, "", 1000).Level is >= 0 and <= 1, "Invalid meter level");
+        Require(meter.Combine(paused, .35f, "Player", 1100) == paused, "Overrode explicit pause with residual audio");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+}
