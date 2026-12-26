@@ -24,7 +24,8 @@ internal static class StyleControlChecks
         var original = styles.Single(s => s.Text == "Original");
         var anime = styles.Single(s => s.Text == "Anime");
         Check(anime.Checked && anime.TabStop && !original.TabStop && changes.Count == 0, "Saved style lost");
-        Check(cards.Length == Enum.GetValues<Species>().Length, "Missing companion portrait");
+        Check(cards.Length == 18 && cards.Select(c => c.Text).Distinct().Count() == 18,
+            "Missing or duplicate companion portrait");
         int meadow = Pixels(scene);
         var portraits = cards.Select(Pixels).ToArray();
 
@@ -40,6 +41,40 @@ internal static class StyleControlChecks
         Check(changes.Count == 2 && changes.Last() == initial && scene.Action == Act.Wave && scene.Headphones
             && Pixels(scene) == meadow, "Style switch did not restore the preview");
         Check(cards.Select(Pixels).SequenceEqual(portraits), "Cached portraits did not switch back");
+
+        using var settings = studio.Controls.OfType<StudioPage>().Last();
+        studio.Controls.Remove(settings);
+        settings.Visible = true;
+        var sculpted = settings.Controls.OfType<StudioSwitch>().Single(s => s.Text == "Sculpted 3D");
+        Check(!sculpted.Checked && sculpted.Enabled, "Live 2D should be the default");
+        sculpted.AccessibilityObject.DoDefaultAction();
+        var model = initial with { Sculpted = true };
+        Check(changes.Last() == model && sculpted.Checked && Pixels(scene) != meadow,
+            "Changing renderer lost preferences or left a stale preview");
+        for (int i = 0; i < cards.Length; i++)
+            Check((Pixels(cards[i]) == portraits[i]) == Roster.Companions[i].Guest,
+                $"Unexpected renderer for {cards[i].Text}");
+
+        var midnight = cards.Single(c => c.Text == "Midnight");
+        midnight.PerformClick();
+        var guest = model with { Pet = Species.BlackCat, Guest = true };
+        Check(changes.Last() == guest && !sculpted.Enabled && !sculpted.Checked && coats.Enabled
+            && scene.AccessibleName!.StartsWith("Midnight,") && cards.Single(c => c.Checked) == midnight,
+            "Midnight did not select the live guest");
+        var up = Message.Create(midnight.Handle, 0x100, (nint)Keys.Up, 0);
+        Check(midnight.PreProcessMessage(ref up) && changes.Last() == model with { Pet = Species.BlackCat }
+            && sculpted.Enabled && sculpted.Checked && scene.AccessibleName!.StartsWith("Soot,"),
+            "Moving up one row from Midnight did not restore sculpted Soot");
+        cards.Single(c => c.Text == "Ducky").PerformClick();
+        Check(changes.Last() == guest with { Pet = Species.Aviator } && scene.AccessibleName!.StartsWith("Ducky,"),
+            "Ducky did not select the live guest");
+        cards.Single(c => c.Text == "Skipper").PerformClick();
+        Check(changes.Last() == model with { Pet = Species.Aviator } && scene.AccessibleName!.StartsWith("Skipper,"),
+            "Skipper did not restore the resident duck");
+        studio.Sync(initial);
+        Check(cards.Select(Pixels).SequenceEqual(portraits) && Pixels(scene) == meadow,
+            "Returning from 3D left stale live portraits");
+
         studio.Sync(initial with { Pet = Species.Finch, Anime = false });
         Check(original.Checked && !coats.Enabled && canary.Visible, "Finch coat or style out of sync");
         anime.PerformClick();
@@ -52,9 +87,9 @@ internal static class StyleControlChecks
         using var frame = new Bitmap(control.Width, control.Height);
         control.DrawToBitmap(frame, control.ClientRectangle);
         var hash = new HashCode();
-        // Sample the pet itself, excluding the tile's hover background and label.
-        for (int y = frame.Height / 3; y < frame.Height / 2; y++)
-        for (int x = frame.Width * 47 / 100; x < frame.Width * 53 / 100; x++)
+        // Capture both eyes and any accessories, avoiding the checkmark and label.
+        for (int y = frame.Height / 5; y < frame.Height * 2 / 3; y++)
+        for (int x = frame.Width / 4; x < frame.Width * 3 / 4; x++)
             hash.Add(frame.GetPixel(x, y).ToArgb());
         return hash.ToHashCode();
     }

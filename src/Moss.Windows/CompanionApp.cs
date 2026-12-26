@@ -59,13 +59,16 @@ internal sealed class CompanionApp : ApplicationContext
         toys.Sound += Cue;
         outing.Sound += Cue;
         menu.Items.Add("Open studio…", null, (_, _) => OpenStudio());
-        foreach (var pet in Enum.GetValues<Species>())
-            choose.DropDownItems.Add($"{Roster.Name(pet)}  ·  {Roster.Kind(pet)}", null,
-                (_, _) => Change(options with { Pet = pet }));
+        foreach (var pet in Roster.Companions)
+            choose.DropDownItems.Add($"{pet.Name}  ·  {pet.Kind}", null,
+                (_, _) => Change(pet.Select(options))).Tag = pet;
         menu.Items.Add(choose);
         var anime = new ToolStripMenuItem("Anime style");
         anime.Click += (_, _) => Change(options with { Anime = !options.Anime });
         menu.Items.Add(anime);
+        var sculpted = new ToolStripMenuItem("Sculpted 3D");
+        sculpted.Click += (_, _) => Change(options with { Sculpted = !options.Sculpted });
+        menu.Items.Add(sculpted);
         menu.Items.Add(nowPlaying);
         nowPlaying.Click += (_, _) =>
         {
@@ -89,10 +92,12 @@ internal sealed class CompanionApp : ApplicationContext
         {
             pause.Text = paused ? "Resume" : "Pause";
             anime.Checked = options.Anime;
+            sculpted.Enabled = !options.Guest;
+            sculpted.Checked = options.Sculpted && !options.Guest;
             var state = media.Current;
             nowPlaying.Enabled = options.Media && !paused && (state.Playing || state.CanToggle);
             foreach (ToolStripMenuItem item in choose.DropDownItems)
-                item.Checked = item == choose.DropDownItems[(int)options.Pet];
+                item.Checked = item.Tag is Companion pet && pet.Matches(options);
         };
         tray.ContextMenuStrip = menu;
         tray.Icon = icon;
@@ -112,7 +117,7 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add(group);
     }
 
-    void UpdateTray() => tray.Text = paused ? "Moss is paused" : $"Moss  ·  {Roster.Name(options.Pet)}  ·  Click to customize";
+    void UpdateTray() => tray.Text = paused ? "Moss is paused" : $"Moss  ·  {Roster.Current(options).Name}  ·  Click to customize";
 
     public void OpenStudio()
     {
@@ -147,11 +152,12 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Change(Preferences next)
     {
-        if (options.Pet != next.Pet || options.Size != next.Size || options.ReducedMotion != next.ReducedMotion)
-            Return(pack: options.Pet != next.Pet || options.Size != next.Size);
+        bool petChanged = options.Pet != next.Pet || options.Guest != next.Guest;
+        if (petChanged || options.Size != next.Size || options.ReducedMotion != next.ReducedMotion)
+            Return(pack: petChanged || options.Size != next.Size);
         else if (automatic && !next.Explore) Return();
-        if (options.Sound && (!next.Sound || options.Pet != next.Pet)) sounds.Stop();
-        if (!next.Media || next.Pet != options.Pet || next.Size != options.Size) ClearPlayer();
+        if (options.Sound && (!next.Sound || petChanged)) sounds.Stop();
+        if (!next.Media || petChanged || next.Size != options.Size) ClearPlayer();
         bool hello = next.Sound && !options.Sound;
         options = next;
         ConfigurePlay();

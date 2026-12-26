@@ -18,7 +18,7 @@ internal sealed class PetScene : Control
     private bool stale;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private double elapsed;
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 33 };
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
     private Bitmap? backdrop;
     private Preferences options = new();
     private float heading = InitialHeading;
@@ -52,19 +52,21 @@ internal sealed class PetScene : Control
     {
         set
         {
-            if (options.Pet != value.Pet)
+            bool petChanged = options.Pet != value.Pet || options.Guest != value.Guest;
+            if (petChanged)
             {
                 heading = InitialHeading;
                 ForgetBackdrop();
             }
-            if (options.Pet != value.Pet || options.ReducedMotion != value.ReducedMotion) ResetTouch();
+            if (petChanged || options.ReducedMotion != value.ReducedMotion) ResetTouch();
             if (options.Tempo != value.Tempo)
             {
                 // Accumulate at the old rate so scrubbing the tempo slider never jumps the pose.
                 elapsed += clock.Elapsed.TotalSeconds * options.Tempo / 100;
                 clock.Restart();
             }
-            bool redraw = options.Pet != value.Pet || options.Coat != value.Coat || options.Anime != value.Anime ||
+            bool redraw = petChanged || options.Sculpted != value.Sculpted ||
+                options.Coat != value.Coat || options.Anime != value.Anime ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
                 options.Effects != value.Effects;
             options = value;
@@ -98,8 +100,10 @@ internal sealed class PetScene : Control
 
     private void RefreshScene()
     {
-        AccessibleName = $"{Roster.Name(options.Pet)}, {Roster.Kind(options.Pet)}, " +
-            $"{Roster.Trait(options.Pet)}, {(options.Anime ? "Anime" : "Original")} style, {action} preview";
+        var pet = Roster.Current(options);
+        string look = options.Sculpted && !options.Guest ? "Sculpted 3D" : "Live 2D";
+        AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
+            $"{(options.Anime ? "Anime" : "Original")} style, {action} preview";
         timer.Enabled = Visible && (!options.ReducedMotion || affection.Active);
         frame = null;
         stale = true;
@@ -319,8 +323,9 @@ internal sealed class PetScene : Control
             using var art = Graphics.FromImage(backdrop);
             Prepare(art, ClientSize, SceneWidth, SceneHeight);
             Meadow.Draw(art);
-            Label(art, Roster.Name(options.Pet), new(0, 4, SceneWidth, 52), Pine, 36, Face.Title, StringAlignment.Center);
-            string description = $"{Roster.Kind(options.Pet)}  ·  {Roster.Trait(options.Pet)}";
+            var pet = Roster.Current(options);
+            Label(art, pet.Name, new(0, 4, SceneWidth, 52), Pine, 36, Face.Title, StringAlignment.Center);
+            string description = $"{pet.Kind}  ·  {pet.Trait}";
             Label(art, description, new(0, 52, SceneWidth, 22), Ink, 14.5f, Face.Strong, StringAlignment.Center);
         }
         g.DrawImageUnscaled(backdrop, 0, 0);

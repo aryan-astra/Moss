@@ -302,21 +302,26 @@ internal sealed class StyleChoice : StudioChoice
 
 internal sealed class ChoiceTile : StudioChoice
 {
-    private Bitmap? portrait, alternate;
+    public const int Columns = 6;
+    private readonly Dictionary<(bool Anime, bool Sculpted), Bitmap> portraits = [];
+    private Bitmap? portrait;
     private readonly Coat coat;
 
-    public ChoiceTile(string name, Bitmap portrait) : base(name, 4) => this.portrait = portrait;
+    public ChoiceTile(string name, Bitmap portrait) : base(name, Columns) => this.portrait = portrait;
 
     public ChoiceTile(string name, Coat coat) : base(name) => this.coat = coat;
 
-    public static Bitmap Portrait(PetRenderer renderer, Species pet, bool anime)
+    public static Bitmap Portrait(PetRenderer renderer, Preferences options)
     {
         // Preserve fine outlines and eye highlights on high-DPI displays.
         const float scale = 1.2f;
-        var frame = renderer.Render(new Preferences { Pet = pet, Anime = anime, Effects = false, Outline = false },
+        var frame = renderer.Render(options with { Coat = Coat.Natural, ReducedMotion = false, Effects = false, Outline = false },
             Choreography.Preview(Act.Idle, .35f, .44f), scale);
         // Copy the silhouette before the renderer reuses its frame for the next pet.
         var bounds = renderer.Bounds;
+        // Live bounds exclude the shadow on the ground beneath the idle pose.
+        if (renderer.LiveFrame)
+            bounds = RectangleF.Union(bounds, new RectangleF(66, 135, 88, 24));
         var crop = Rectangle.Ceiling(new RectangleF(bounds.X * scale, bounds.Y * scale,
             bounds.Width * scale, bounds.Height * scale));
         crop.Inflate(2, 2);
@@ -324,11 +329,14 @@ internal sealed class ChoiceTile : StudioChoice
         return frame.Clone(crop, frame.PixelFormat);
     }
 
-    public void SwitchPortrait(PetRenderer renderer, Species pet, bool anime)
+    public void SwitchPortrait(PetRenderer renderer, Companion pet, Preferences from, Preferences to)
     {
-        // Render the second style only when requested, then reuse both crops.
-        alternate ??= Portrait(renderer, pet, anime);
-        (portrait, alternate) = (alternate, portrait);
+        // Keep one crop per look, only rendering combinations the user tries.
+        var before = (from.Anime, from.Sculpted && !pet.Guest);
+        var after = (to.Anime, to.Sculpted && !pet.Guest);
+        if (before == after) return;
+        portraits.Add(before, portrait!);
+        portrait = portraits.Remove(after, out var cached) ? cached : Portrait(renderer, pet.Select(to));
         Invalidate();
     }
 
@@ -340,24 +348,24 @@ internal sealed class ChoiceTile : StudioChoice
         g.Clear(Paper);
         bool focus = Focused && ShowFocusCues;
         bool hot = Hover(this);
-        int h = portrait == null ? 63 : 81;
-        int width = portrait == null ? 75 : 119;
+        int h = portrait == null ? 63 : 110;
+        int width = portrait == null ? 75 : 80;
         Prepare(g, ClientSize, width, h);
         if (portrait != null)
         {
-            Round(g, new(1.5f, 1.5f, 116, 78), 12,
+            Round(g, new(1.5f, 1.5f, width - 3, h - 3), 12,
                 Checked ? Color.FromArgb(230, 239, 204) : hot ? Color.FromArgb(241, 240, 219) : Color.FromArgb(248, 244, 232),
                 Checked ? Leaf : hot ? Mint : Line, Checked ? 2 : 1);
-            float fit = Math.Min(83f / portrait.Width, 50f / portrait.Height);
+            float fit = Math.Min(68f / portrait.Width, 68f / portrait.Height);
             var w = fit * portrait.Width;
             var height = fit * portrait.Height;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(portrait, (119 - w) / 2, 30 - height / 2, w, height);
+            g.DrawImage(portrait, (width - w) / 2, 45 - height / 2, w, height);
             if (Checked)
             {
                 using var brush = new SolidBrush(Leaf);
-                g.FillEllipse(brush, 95, 7, 17, 17);
-                Tick(g, 103.5f, 15.5f, Paper);
+                g.FillEllipse(brush, 58, 5, 16, 16);
+                Tick(g, 66, 13, Paper);
             }
         }
         else
@@ -389,8 +397,7 @@ internal sealed class ChoiceTile : StudioChoice
                 if (Checked) Tick(g, 37.5f, 18.5f, color.GetBrightness() < .54f ? Paper : Ink);
             }
         }
-        Label(g, Text, new(0, h - 26, width, 22), Checked ? Pine : Ink,
-            portrait == null ? 14 : 15, Face.Strong, StringAlignment.Center);
+        Label(g, Text, new(0, h - 26, width, 22), Checked ? Pine : Ink, 14, Face.Strong, StringAlignment.Center);
         if (focus) Round(g, new(4, 4, width - 8, h - 8), 9, Color.Transparent, Ink, 1.5f);
     }
 
@@ -399,7 +406,7 @@ internal sealed class ChoiceTile : StudioChoice
         if (disposing)
         {
             portrait?.Dispose();
-            alternate?.Dispose();
+            foreach (var cached in portraits.Values) cached.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -420,10 +427,10 @@ internal sealed class StudioSwitch : CheckBox
         var g = e.Graphics;
         g.Clear(Paper);
         Prepare(g, ClientSize, 229, 40);
-        Label(g, Text, new(0, 0, 177, 40), Ink, 16);
+        Label(g, Text, new(0, 0, 177, 40), Enabled ? Ink : Muted, 16);
         g.TranslateTransform(0, 2);
-        bool hot = Hover(this);
-        var track = Checked ? (hot ? Pine : Leaf) : (hot ? Muted : Color.FromArgb(127, 134, 120));
+        bool hot = Enabled && Hover(this);
+        var track = !Enabled ? Line : Checked ? (hot ? Pine : Leaf) : (hot ? Muted : Color.FromArgb(127, 134, 120));
         Round(g, new(191, 8, 35, 20), 10, track);
         g.FillEllipse(Brushes.White, Checked ? 209 : 194, 11, 14, 14);
         if (Checked) Tick(g, 216, 18, Leaf);
