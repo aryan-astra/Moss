@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Windows.Foundation;
 using Windows.Media.Control;
 using Player = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 using Manager = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
@@ -65,9 +66,9 @@ internal sealed class MediaMonitor : IDisposable
     private void MonitorSessions(CancellationTokenSource owner)
     {
         using var peaks = new AudioPeaks();
-        var media = new Transport();
+        using var media = new Transport();
         var levels = new MediaLevels();
-        var selected = new Selection(null, new());
+        var selected = Selection.Empty;
         Task<Selection>? pending = null;
         long nextRefresh = 0;
         while (!owner.IsCancellationRequested)
@@ -77,11 +78,12 @@ internal sealed class MediaMonitor : IDisposable
             if (pending is { IsCompleted: true })
             {
                 selected = pending.GetAwaiter().GetResult();
+                media.Observe(selected.Player);
                 pending = null;
                 nextRefresh = now + (selected.Player == null ? 850 : 460);
             }
             if (pending == null && now >= nextRefresh)
-                pending = media.Refresh(owner.Token);
+                pending = media.Refresh(selected, owner.Token);
 
             var (peak, source) = peaks.Read(now);
             var state = levels.Combine(selected.State, peak, source, now);
@@ -131,7 +133,7 @@ internal sealed class MediaMonitor : IDisposable
                         MediaAction.Toggle when controls.IsPlayPauseToggleEnabled => player.TryTogglePlayPauseAsync(),
                         _ => null
                     };
-                    if (request != null) await request.AsTask().WaitAsync(TimeSpan.FromSeconds(2), token);
+                    if (request != null) await Complete(request, token);
                 }
                 catch (Exception e) when (Unavailable(e)) { } // Session disappeared or refused the request.
             });
@@ -166,17 +168,75 @@ internal sealed class MediaMonitor : IDisposable
         }
     }
 
-    private sealed record Selection(Player? Player, MediaSnapshot State);
+    // WaitAsync alone abandons the waiter. Tell WinRT to cancel the native
+    // operation as well, then release its resources once it is terminal.
+    internal static async Task<T> Complete<T>(IAsyncOperation<T> operation, CancellationToken token,
+        int timeoutMs = 2000)
+    {
+        var task = operation.AsTask();
+        try { return await task.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), token).ConfigureAwait(false); }
+        finally
+        {
+            if (task.IsCompleted) Close(operation);
+            else
+            {
+                try { operation.Cancel(); }
+                catch (Exception e) when (Unavailable(e)) { }
+                _ = task.ContinueWith(static (done, state) =>
+                {
+                    _ = done.Exception;
+                    Close((IAsyncInfo)state!);
+                }, operation, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+        }
+    }
 
-    private sealed class Transport
+    private static void Close(IAsyncInfo operation)
+    {
+        try { operation.Close(); }
+        catch (Exception e) when (Unavailable(e)) { }
+    }
+
+    private sealed record Selection(Player? Player, MediaSnapshot State)
+    {
+        public static readonly Selection Empty = new(null, new());
+    }
+
+    private sealed class Transport : IDisposable
     {
         private Manager? manager;
+        private Player? observed;
+        private readonly MetadataRefresh metadata = new();
 
-        public async Task<Selection> Refresh(CancellationToken token)
+        // Only the monitor thread changes subscriptions. A late completion
+        // after pause or shutdown cannot subscribe a retired monitor.
+        public void Observe(Player? player)
+        {
+            if (player == observed) return;
+            if (observed != null)
+            {
+                try { observed.MediaPropertiesChanged -= metadata.Changed; }
+                catch (Exception e) when (Unavailable(e)) { }
+                observed = null;
+            }
+            if (player == null) return;
+            try
+            {
+                player.MediaPropertiesChanged += metadata.Changed;
+                observed = player;
+                // Recheck once to close the gap between first read and subscription.
+                metadata.Invalidate();
+            }
+            catch (Exception e) when (Unavailable(e)) { } // Poll if events are unavailable.
+        }
+
+        public void Dispose() => Observe(null);
+
+        public async Task<Selection> Refresh(Selection previous, CancellationToken token)
         {
             try
             {
-                manager ??= await Manager.RequestAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), token);
+                manager ??= await Complete(Manager.RequestAsync(), token, 3000);
                 var player = manager.GetCurrentSession();
                 var info = player?.GetPlaybackInfo();
                 if (info?.PlaybackStatus != Status.Playing)
@@ -193,33 +253,61 @@ internal sealed class MediaMonitor : IDisposable
                         if (info.PlaybackStatus == Status.Playing) break;
                     }
                 }
-                if (player == null || info == null || info.PlaybackStatus == Status.Closed) return new(null, new());
+                if (player == null || info == null || info.PlaybackStatus == Status.Closed) return Selection.Empty;
+                // Continue polling controls, but avoid reacquiring the native
+                // media properties (which may include artwork) on each tick.
+                if (player == observed && player == previous.Player && !metadata.Due(Environment.TickCount64))
+                    return Describe(player, info, previous.State.Title, previous.State.Artist, previous.State.Source);
                 return await Inspect(player, info, token);
             }
             catch (Exception e) when (Unavailable(e))
             {
                 manager = null;
-                return new(null, new());
+                return Selection.Empty;
             }
         }
 
         public static async Task<Selection> Inspect(Player player,
             GlobalSystemMediaTransportControlsSessionPlaybackInfo info, CancellationToken token)
         {
-            var controls = info.Controls;
-            bool playing = info.PlaybackStatus == Status.Playing;
-            bool toggle = controls != null && (controls.IsPlayPauseToggleEnabled ||
-                (playing ? controls.IsPauseEnabled : controls.IsPlayEnabled));
             string title = "", artist = "";
             try
             {
-                var tags = await player.TryGetMediaPropertiesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2), token);
+                var tags = await Complete(player.TryGetMediaPropertiesAsync(), token);
                 title = Clean(tags?.Title);
                 artist = Clean(tags?.Artist);
             }
             catch (Exception e) when (Unavailable(e)) { } // Metadata can be withheld independently of transport.
-            return new(player, new(playing, title, artist, SourceName(player.SourceAppUserModelId),
+            return Describe(player, info, title, artist, SourceName(player.SourceAppUserModelId));
+        }
+
+        private static Selection Describe(Player player, GlobalSystemMediaTransportControlsSessionPlaybackInfo info,
+            string title, string artist, string source)
+        {
+            var controls = info.Controls;
+            bool playing = info.PlaybackStatus == Status.Playing;
+            bool toggle = controls != null && (controls.IsPlayPauseToggleEnabled ||
+                (playing ? controls.IsPauseEnabled : controls.IsPlayEnabled));
+            return new(player, new(playing, title, artist, source,
                 controls?.IsPreviousEnabled == true, toggle, controls?.IsNextEnabled == true));
+        }
+    }
+
+    // Never retain the event sender, media properties or thumbnails. Changes
+    // during an outstanding read are consumed by the following poll.
+    internal sealed class MetadataRefresh
+    {
+        private int dirty = 1;
+        private long fallbackAt;
+
+        public void Changed(Player sender, MediaPropertiesChangedEventArgs args) => Invalidate();
+        public void Invalidate() => Interlocked.Exchange(ref dirty, 1);
+
+        public bool Due(long now)
+        {
+            if (Interlocked.Exchange(ref dirty, 0) == 0 && now < fallbackAt) return false;
+            fallbackAt = now + 15000;
+            return true;
         }
     }
 
@@ -283,7 +371,7 @@ internal sealed class MediaLevels
         }
         level = Math.Max(MathF.Sqrt(input), level * .71f);
         if (level < .005f) level = 0;
-        if (media.Playing) return media with { Level = level };
+        if (media.Playing) return media.Level == level ? media : media with { Level = level };
         if (now < audibleUntil && (audibleApp != media.Source || secondStream))
             return new MediaSnapshot(true, Source: audibleApp, Level: level);
         return media;
