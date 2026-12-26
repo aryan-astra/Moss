@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 import org.json.JSONException;
 import org.json.JSONObject;
+import java.util.Locale;
 
 /** Only the small set of local preferences shared by Studio and the overlay. */
 final class PetSettings {
@@ -21,6 +22,8 @@ final class PetSettings {
     final boolean sound;
     final boolean reducedMotion;
     final boolean roam;
+    final String coatColor, eyeColor, earColor;
+    final double eyeSize, earSize;
 
     PetSettings(JSONObject data) {
         String id = data.optString("pet");
@@ -30,6 +33,20 @@ final class PetSettings {
         sound = data.optBoolean("sound", false);
         reducedMotion = data.optBoolean("reducedMotion", false);
         roam = data.optBoolean("roam", true);
+        coatColor = color(data, "coatColor");
+        eyeColor = color(data, "eyeColor");
+        earColor = color(data, "earColor");
+        eyeSize = scale(data.optDouble("eyeSize", 1));
+        earSize = scale(data.optDouble("earSize", 1));
+    }
+
+    private static String color(JSONObject data, String key) {
+        String hex = data.optString(key).trim();
+        return hex.matches("#[a-fA-F0-9]{6}") ? hex.toLowerCase(Locale.ROOT) : null;
+    }
+
+    private static double scale(double size) {
+        return Double.isFinite(size) ? Math.max(.75, Math.min(1.25, size)) : 1;
     }
 
     private static SharedPreferences store(Context context) {
@@ -53,6 +70,8 @@ final class PetSettings {
     JSONObject toObject() {
         try {
             return new JSONObject().put("pet", pet).put("variant", variant).put("size", size)
+                    .put("coatColor", coatColor).put("eyeColor", eyeColor).put("earColor", earColor)
+                    .put("eyeSize", eyeSize).put("earSize", earSize)
                     .put("sound", sound).put("reducedMotion", reducedMotion).put("roam", roam);
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);

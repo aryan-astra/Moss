@@ -1,4 +1,4 @@
-import { createFooting, petNames } from '../pet/art/companions.js';
+import { createFooting, normalizeLook, petNames } from '../pet/art/companions.js';
 import { createMotion } from '../pet/art/motion.js';
 import { createPainter } from '../pet/art/paint.js';
 import { createSounds } from '../pet/art/sound.js';
@@ -13,6 +13,7 @@ let previous, still, suspended = false;
 let idle = 0, pat = Infinity, spring = Infinity, impulse = 0;
 let lookX = 0, lookY = 0, gripSide = 1;
 let swivel = Infinity, turn = 1;
+let appearance;
 
 function suspend() {
   sounds.pause();
@@ -34,6 +35,9 @@ window.mossFrame = frame => {
   const variant = frame.variant === 'anime' ? 'anime' : 'original';
   const reduced = frame.reducedMotion || prefersStill.matches;
   const changed = !last || frame.pet !== last.pet || time < last.time;
+  const edited = changed || frame.coatColor !== last.coatColor || frame.eyeColor !== last.eyeColor
+    || frame.earColor !== last.earColor || frame.eyeSize !== last.eyeSize || frame.earSize !== last.earSize;
+  if (edited) appearance = normalizeLook(frame);
   if (changed || (last.sound && !sound)) sounds.pause();
   if (changed) {
     model.reset();
@@ -50,7 +54,7 @@ window.mossFrame = frame => {
     const pixels = Math.round(size * 1.55 * devicePixelRatio);
     canvas.width = canvas.height = pixels;
   }
-  if (freeze && !resize && frame.variant === last.variant) return;
+  if (freeze && !resize && !edited && frame.variant === last.variant) return;
   suspended = freeze;
 
   // Match the shared 69-unit artboard exactly. A change of size or a resume
@@ -85,7 +89,7 @@ window.mossFrame = frame => {
 
   const pose = model.pose;
   if (reduced) {
-    if (!resize && still === (pat < 1.2) && last.variant === frame.variant) return;
+    if (!resize && !edited && still === (pat < 1.2) && last.variant === frame.variant) return;
     still = pat < 1.2;
     model.reset();
     if (still) {
@@ -116,6 +120,7 @@ window.mossFrame = frame => {
   // On a phone the pet is picked up directly. Keep the paws under the
   // chin, with less of a forward bow than a pet chasing a desktop pointer.
   const drawing = pose.drag > .001 ? { ...pose, drag: pose.drag * .24 } : pose;
+  drawing.look = appearance;
   drawing.plant = footing(pet, drawing, x * units, y * units);
   paint(pet, drawing, variant);
 };
