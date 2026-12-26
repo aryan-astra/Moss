@@ -12,7 +12,7 @@ internal sealed class StudioForm : Form
     private readonly Action<Preferences> changed;
     private readonly StudioTab[] tabs = [new("Companions"), new("Play"), new("Settings")];
     private readonly StudioPage[] pages = [
-        new("Choose a companion", "Changes apply instantly"),
+        new("Choose a companion", "Style", subtitleRight: 290),
         new("Desktop adventures", "Playing minimizes the studio"),
         new("Desktop settings", "Changes apply instantly")
     ];
@@ -108,21 +108,43 @@ internal sealed class StudioForm : Form
 
     private void AddCompanions(StudioPage page)
     {
+        var styles = new Panel { AccessibleName = "Companion style", AccessibleRole = AccessibleRole.Grouping };
+        Place(page, styles, 300, 0, 200, 36);
+        foreach (bool anime in new[] { false, true })
+        {
+            var choice = new StyleChoice(anime);
+            Place(styles, choice, anime ? 100 : 0, 0, 100, 36);
+            choice.Click += (_, _) => Apply(options with { Anime = anime });
+            bindings.Add(value => choice.Checked = choice.TabStop = value.Anime == anime);
+        }
+
         var group = new Panel { AccessibleName = "Companion" };
         Place(page, group, 0, 44, Content, 348);
+        var portraits = new List<(Species Pet, ChoiceTile Tile)>();
+        bool portraitStyle = options.Anime;
         using var renderer = new PetRenderer();
         foreach (var pet in Enum.GetValues<Species>())
         {
             var name = $"{Roster.Name(pet)} · {Roster.Kind(pet)} · {Roster.Trait(pet)}";
-            var tile = new ChoiceTile(Roster.Name(pet), ChoiceTile.Portrait(renderer, pet))
+            var tile = new ChoiceTile(Roster.Name(pet), ChoiceTile.Portrait(renderer, pet, portraitStyle))
             {
                 AccessibleName = name
             };
+            portraits.Add((pet, tile));
             hints.SetToolTip(tile, $"{name}\n{Roster.Home(pet)}");
             Place(group, tile, (int)pet % 4 * 127, (int)pet / 4 * 89, 119, 81);
             tile.Click += (_, _) => Apply(options with { Pet = pet });
             bindings.Add(value => tile.Checked = tile.TabStop = value.Pet == pet);
         }
+        bindings.Add(value =>
+        {
+            if (portraitStyle == value.Anime) return;
+            using var art = new PetRenderer();
+            foreach (var (pet, tile) in portraits)
+                tile.SwitchPortrait(art, pet, value.Anime);
+            portraitStyle = value.Anime;
+        });
+
         page.Section("Coat", 405);
         var coats = new Panel { AccessibleName = "Coat" };
         Place(page, coats, 0, 438, Content, 63);

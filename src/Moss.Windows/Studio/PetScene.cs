@@ -64,7 +64,7 @@ internal sealed class PetScene : Control
                 elapsed += clock.Elapsed.TotalSeconds * options.Tempo / 100;
                 clock.Restart();
             }
-            bool redraw = options.Pet != value.Pet || options.Coat != value.Coat ||
+            bool redraw = options.Pet != value.Pet || options.Coat != value.Coat || options.Anime != value.Anime ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
                 options.Effects != value.Effects;
             options = value;
@@ -99,7 +99,7 @@ internal sealed class PetScene : Control
     private void RefreshScene()
     {
         AccessibleName = $"{Roster.Name(options.Pet)}, {Roster.Kind(options.Pet)}, " +
-            $"{Roster.Trait(options.Pet)}, {action} preview";
+            $"{Roster.Trait(options.Pet)}, {(options.Anime ? "Anime" : "Original")} style, {action} preview";
         timer.Enabled = Visible && (!options.ReducedMotion || affection.Active);
         frame = null;
         stale = true;

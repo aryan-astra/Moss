@@ -78,12 +78,14 @@ internal static class StudioArt
 internal sealed class StudioPage : Panel
 {
     private readonly string title, subtitle;
+    private readonly int subtitleRight;
     private readonly List<(string Text, int X, int Y, bool Heading, Func<string>? Detail)> labels = [];
 
-    public StudioPage(string title, string subtitle)
+    public StudioPage(string title, string subtitle, int subtitleRight = 495)
     {
         this.title = AccessibleName = title;
         this.subtitle = AccessibleDescription = subtitle;
+        this.subtitleRight = subtitleRight;
         DoubleBuffered = true;
         BackColor = Paper;
         AccessibleRole = AccessibleRole.PropertyPage;
@@ -103,7 +105,7 @@ internal sealed class StudioPage : Panel
         g.Clear(Paper);
         Prepare(g, ClientSize, 500, 509);
         Label(g, title, new(0, 0, 280, 34), Ink, 23, Face.Title);
-        Label(g, subtitle, new(274, 3, 221, 31), Muted, 14, align: StringAlignment.Far);
+        Label(g, subtitle, new(subtitleRight - 221, 3, 221, 31), Muted, 14, align: StringAlignment.Far);
         using var line = new Pen(Line);
         foreach (var (text, x, y, heading, detail) in labels)
         {
@@ -226,26 +228,92 @@ internal sealed class StudioTab : RadioButton
     }
 }
 
-internal sealed class ChoiceTile : RadioButton
+internal abstract class StudioChoice : RadioButton
 {
-    private readonly Bitmap? portrait;
-    private readonly Coat coat;
+    private readonly int columns;
 
-    public ChoiceTile(string name, Bitmap portrait) : this(name, Coat.Natural) => this.portrait = portrait;
-
-    public ChoiceTile(string name, Coat coat)
+    protected StudioChoice(string name, int columns = 1)
     {
-        this.coat = coat;
+        this.columns = columns;
         AutoSize = false;
         Cursor = Cursors.Hand;
         Text = AccessibleName = name;
         DoubleBuffered = true;
     }
 
-    public static Bitmap Portrait(PetRenderer renderer, Species pet)
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        const float scale = .65f;
-        var frame = renderer.Render(new Preferences { Pet = pet, Effects = false, Outline = false },
+        int step = keyData switch
+        {
+            Keys.Left => -1,
+            Keys.Right => 1,
+            Keys.Up => -columns,
+            Keys.Down => columns,
+            _ => 0
+        };
+        if (step == 0 || Parent == null) return base.ProcessCmdKey(ref msg, keyData);
+        var tiles = Parent.Controls;
+        var next = (StudioChoice)tiles[(TabIndex + step + tiles.Count) % tiles.Count];
+        next.Focus();
+        if (!next.Checked) next.PerformClick();
+        return true;
+    }
+}
+
+internal sealed class StyleChoice : StudioChoice
+{
+    private readonly bool anime;
+
+    public StyleChoice(bool anime) : base(anime ? "Anime" : "Original")
+    {
+        this.anime = anime;
+        AccessibleDescription = "Use the arrow keys to change the style of all companions.";
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Paper);
+        Prepare(g, ClientSize, 100, 36);
+        // Each button draws its half of the shared track, including at fractional DPI.
+        Round(g, new(anime ? -99 : 1, 1, 198, 34), 12, Color.FromArgb(245, 242, 227), Line);
+        if (Checked || Hover(this)) Round(g, new(3, 3, 94, 30), 10, Checked ? Pine : Mint);
+        using var ink = new SolidBrush(Checked ? Lime : Leaf);
+        if (anime)
+        {
+            g.FillPolygon(ink, new Point[] { new(22, 10), new(24, 16), new(29, 18), new(24, 20),
+                new(22, 26), new(20, 20), new(15, 18), new(20, 16) });
+            g.FillEllipse(ink, 28, 10, 4, 4);
+        }
+        else
+        {
+            using var leaf = new GraphicsPath();
+            leaf.AddBezier(15, 23, 12, 13, 21, 13, 28, 10);
+            leaf.AddBezier(28, 10, 27, 21, 24, 25, 15, 23);
+            g.FillPath(ink, leaf);
+            using var stem = new Pen(ink, 1.6f);
+            g.DrawLine(stem, 13, 26, 18, 20);
+        }
+        Label(g, Text, new(anime ? 37 : 33, 0, 65, 36), Checked ? Paper : Ink, 14.5f, Face.Strong);
+        if (Focused && ShowFocusCues)
+            Round(g, new(6, 6, 88, 24), 7, Color.Transparent, Checked ? Lime : Pine, 1.5f);
+    }
+}
+
+internal sealed class ChoiceTile : StudioChoice
+{
+    private Bitmap? portrait, alternate;
+    private readonly Coat coat;
+
+    public ChoiceTile(string name, Bitmap portrait) : base(name, 4) => this.portrait = portrait;
+
+    public ChoiceTile(string name, Coat coat) : base(name) => this.coat = coat;
+
+    public static Bitmap Portrait(PetRenderer renderer, Species pet, bool anime)
+    {
+        // Preserve fine outlines and eye highlights on high-DPI displays.
+        const float scale = 1.2f;
+        var frame = renderer.Render(new Preferences { Pet = pet, Anime = anime, Effects = false, Outline = false },
             Choreography.Preview(Act.Idle, .35f, .44f), scale);
         // Copy the silhouette before the renderer reuses its frame for the next pet.
         var bounds = renderer.Bounds;
@@ -256,22 +324,12 @@ internal sealed class ChoiceTile : RadioButton
         return frame.Clone(crop, frame.PixelFormat);
     }
 
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    public void SwitchPortrait(PetRenderer renderer, Species pet, bool anime)
     {
-        int step = keyData switch
-        {
-            Keys.Left => -1,
-            Keys.Right => 1,
-            Keys.Up => portrait == null ? -1 : -4,
-            Keys.Down => portrait == null ? 1 : 4,
-            _ => 0
-        };
-        if (step == 0 || Parent == null) return base.ProcessCmdKey(ref msg, keyData);
-        var tiles = Parent.Controls;
-        var next = (ChoiceTile)tiles[(TabIndex + step + tiles.Count) % tiles.Count];
-        next.Focus();
-        if (!next.Checked) next.PerformClick();
-        return true;
+        // Render the second style only when requested, then reuse both crops.
+        alternate ??= Portrait(renderer, pet, anime);
+        (portrait, alternate) = (alternate, portrait);
+        Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -338,7 +396,11 @@ internal sealed class ChoiceTile : RadioButton
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) portrait?.Dispose();
+        if (disposing)
+        {
+            portrait?.Dispose();
+            alternate?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
