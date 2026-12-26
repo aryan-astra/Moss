@@ -27,11 +27,13 @@ internal sealed class PetScene : Control
     private bool headphones;
     private readonly Affection affection = new();
     private readonly Stopwatch touchClock = Stopwatch.StartNew();
+    private double sampledAt, nextRub;
     private Pose? reaction;
     private Vector2 hand;
     private bool rotating, pressing;
 
     internal event Action<Act>? Gesture;
+    internal event Action? Rub;
     internal RectangleF FaceBounds { get; private set; }
     internal float Heading => heading;
 
@@ -185,15 +187,18 @@ internal sealed class PetScene : Control
         affection.Reset();
         reaction = null;
         pressing = rotating = false;
+        sampledAt = nextRub = 0;
         touchClock.Restart();
+        if (options.ReducedMotion) timer.Stop();
     }
 
     // Process every mouse movement, even when two reversals fall between
     // animation ticks. Touch overlays the chosen action without moving its camera.
-    private void UpdateTouch(bool down = false)
+    private void UpdateTouch(bool down = false, bool moved = false)
     {
-        float dt = (float)touchClock.Elapsed.TotalSeconds;
-        touchClock.Restart();
+        double now = touchClock.Elapsed.TotalSeconds;
+        float dt = (float)(now - sampledAt);
+        sampledAt = now;
         var sample = new PointerSample(hand, pressing ? Buttons.Left : Buttons.None,
             down ? Buttons.Left : Buttons.None);
         var rest = new FollowerFrame(default, new Pose(Heading: heading), 0);
@@ -201,17 +206,39 @@ internal sealed class PetScene : Control
         reaction = affection.TryStep(sample, FaceBounds, rest, options, Width / (float)SceneWidth, dt,
             out var next) && affection.Touching ? next.Pose : null;
         timer.Enabled = Visible && (!options.ReducedMotion || affection.Active);
-        if (reaction?.Action == previous) return;
-        RefreshScene();
-        // A held pat can renew itself or settle after a dizzy spell silently.
-        if (reaction is Pose pose && (previous == null || pose.Action == Act.Dizzy))
+        if (reaction?.Action != previous) RefreshScene();
+        if (affection.Started && reaction is Pose pose)
+        {
+            nextRub = now + .36;
             Gesture?.Invoke(pose.Action);
+        }
+        else if (moved && affection.Rubbing && now >= nextRub)
+        {
+            nextRub = now + .36;
+            Rub?.Invoke();
+        }
+    }
+
+    private void CancelHover()
+    {
+        // A stationary timer sample must not complete a brush that left the scene.
+        if (!pressing && !rotating && !affection.Touching) ResetTouch();
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        CancelHover();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left) return;
+        if (e.Button != MouseButtons.Left)
+        {
+            CancelHover();
+            return;
+        }
         Focus();
         Capture = true;
         bool wasTouching = reaction.HasValue;
@@ -227,7 +254,6 @@ internal sealed class PetScene : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        hand = new(e.X, e.Y);
         if (rotating)
         {
             heading += (e.X - dragX) * MathF.Tau / Width;
@@ -235,8 +261,21 @@ internal sealed class PetScene : Control
             if (options.ReducedMotion) RefreshScene();
             return;
         }
-        Cursor = Affection.Contains(FaceBounds, hand) ? Cursors.Hand : Cursors.SizeWE;
-        if (pressing || e.Button == MouseButtons.None) UpdateTouch();
+        if (!pressing && e.Button != MouseButtons.None)
+        {
+            CancelHover();
+            return;
+        }
+        var point = new Vector2(e.X, e.Y);
+        Cursor = Affection.Contains(FaceBounds, point) ? Cursors.Hand : Cursors.SizeWE;
+        // Let a quick tap finish even if the pointer leaves before the next
+        // paint. Still pass strokes that overshoot the cheeks to Affection.
+        float margin = Math.Min(FaceBounds.Width, FaceBounds.Height);
+        if (affection.Touching && !Affection.Contains(RectangleF.Inflate(FaceBounds, margin, margin), point))
+            return;
+        bool moved = point != hand;
+        hand = point;
+        UpdateTouch(moved: moved);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
@@ -244,11 +283,7 @@ internal sealed class PetScene : Control
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
         rotating = pressing = false;
-        if (affection.Active)
-        {
-            hand = new(e.X, e.Y);
-            UpdateTouch();
-        }
+        if (affection.Active) UpdateTouch();
     }
 
     protected override void OnMouseCaptureChanged(EventArgs e)

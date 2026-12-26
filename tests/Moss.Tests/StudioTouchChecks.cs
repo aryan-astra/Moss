@@ -9,8 +9,9 @@ internal static class StudioTouchChecks
     public static void Run()
     {
         var sounds = new List<Act>();
+        int rubs = 0;
         using var studio = new StudioForm(new(), _ => throw new Exception("Preview changed preferences"),
-            _ => throw new Exception("Preview sent to desktop"), _ => throw new Exception(), sounds.Add);
+            _ => throw new Exception("Preview sent to desktop"), _ => throw new Exception(), sounds.Add, () => rubs++);
         var scene = studio.Controls.OfType<PetScene>().Single();
         var picker = studio.Controls.OfType<ActionPicker>().Single();
         Check(sounds.Count == 0, "Opening the studio played a sound");
@@ -58,16 +59,57 @@ internal static class StudioTouchChecks
         int cx = (int)(face.Left + face.Width / 2), cy = (int)(face.Top + face.Height / 2);
         // WinForms can derive the held buttons for WM_MOUSEMOVE from the
         // real desktop. Give this button-free stroke explicit event arguments.
-        var hover = typeof(PetScene).GetMethod("OnMouseMove", System.Reflection.BindingFlags.NonPublic |
-            System.Reflection.BindingFlags.Instance)!.CreateDelegate<Action<MouseEventArgs>>(scene);
+        T Handler<T>(string method) where T : Delegate => typeof(PetScene).GetMethod(method,
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.CreateDelegate<T>(scene);
+        var hover = Handler<Action<MouseEventArgs>>("OnMouseMove");
+        var leave = Handler<Action<EventArgs>>("OnMouseLeave");
+        var tick = Handler<Action>("NextFrame");
+        var pose = Handler<Func<Pose>>("CurrentPose");
+        foreach (var button in new[] { MouseButtons.None, MouseButtons.Left, MouseButtons.Right })
+        {
+            scene.Action = Act.Idle;
+            hover(new(MouseButtons.None, 0, cx - 12, cy, 0));
+            hover(new(MouseButtons.None, 0, cx - 10, cy, 0));
+            if (button == MouseButtons.None) leave(EventArgs.Empty);
+            Thread.Sleep(80);
+            hover(new(button, 0, cx + 10, cy, 0));
+            tick();
+            Check(sounds.Count == 0, $"Interrupted hover became a pat with {button}");
+        }
+        rubs = 0;
+        scene.Action = Act.Idle;
         hover(new(MouseButtons.None, 0, cx - 12, cy, 0));
         hover(new(MouseButtons.None, 0, cx - 10, cy, 0));
         Thread.Sleep(80); // The recognizer waits for 45 ms of deliberate contact.
         hover(new(MouseButtons.None, 0, cx + 10, cy, 0));
         Check(sounds.SequenceEqual([Act.Pat]), $"Head rub on {face} emitted [{string.Join(", ", sounds)}]");
+        Thread.Sleep(380);
+        tick();
+        Check(rubs == 0, "A stationary hand played a rub");
+        hover(new(MouseButtons.None, 0, cx, cy, 0));
+        Check(rubs == 1, "Continuing to stroke the head did not play a rub");
+
+        foreach (bool reduced in new[] { false, true })
+        {
+            studio.Sync(new() { Pet = Species.Duck, ReducedMotion = reduced });
+            scene.Action = Act.Idle;
+            scene.DrawToBitmap(idle, scene.ClientRectangle);
+            var duck = scene.FaceBounds;
+            int x = (int)(duck.Left + duck.Width / 2), y = (int)(duck.Top + duck.Height / 2);
+            sounds.Clear();
+            Mouse(Down, x, y);
+            Mouse(Up, x, y);
+            hover(new(MouseButtons.None, 0, 4, 4, 0));
+            Check(pose().Action == Act.Pat, "A quick tap ended before the first paint");
+            picker.SelectAction(Act.Groom);
+            tick();
+            Check(pose().Action == Act.Groom && sounds.SequenceEqual([Act.Pat, Act.Groom]),
+                "Selecting a preview did not replace a live pat cleanly");
+        }
+        sounds.Clear();
         studio.Sync(new() { Sound = false });
         picker.SelectAction(Act.Pat);
-        Check(sounds.Count == 1, "Muted studio played a sound");
+        Check(sounds.Count == 0, "Muted studio played a sound");
     }
 
     private static void Check(bool ok, string error)

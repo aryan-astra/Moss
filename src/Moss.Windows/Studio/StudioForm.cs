@@ -23,7 +23,7 @@ internal sealed class StudioForm : Form
     private int currentTab;
 
     public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play, Action<Activity> activity,
-        Action<Act>? previewSound = null)
+        Action<Act>? previewSound = null, Action? rub = null)
     {
         this.changed = changed;
         options = initial;
@@ -58,6 +58,7 @@ internal sealed class StudioForm : Form
 
         Place(this, scene, 0, 0, LeftPane, 363);
         scene.Gesture += Sound;
+        scene.Rub += () => { if (options.Sound) rub?.Invoke(); };
         var headphones = new HeadphonePreview();
         headphones.CheckedChanged += (_, _) => scene.Headphones = headphones.Checked;
         hints.SetToolTip(headphones, headphones.AccessibleDescription);
