@@ -6,6 +6,7 @@ namespace Moss.Windows;
 internal sealed partial class VectorCanvas
 {
     float[] distance = [];
+    readonly BitmapData bitmapData = new();
 
     // Measure only the drawing. Changing sticker, lift or bedding never
     // moves the pointer target or the clamp against the monitor edge.
@@ -28,10 +29,10 @@ internal sealed partial class VectorCanvas
     unsafe void Finish(Bitmap image, float scale, Preferences options, Pose pose, float shelter, float inset)
     {
         int size = image.Width;
-        var data = image.LockBits(new(0, 0, size, size), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
+        image.LockBits(new(0, 0, size, size), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb, bitmapData);
         try
         {
-            var pixels = new Span<uint>((void*)data.Scan0, size * size);
+            var pixels = new Span<uint>((void*)bitmapData.Scan0, size * size);
             var body = Measure(pixels, size);
             Bounds = new(body.X / scale, body.Y / scale, body.Width / scale, body.Height / scale);
             if (body.IsEmpty) return;
@@ -115,7 +116,7 @@ internal sealed partial class VectorCanvas
                 }
             }
         }
-        finally { image.UnlockBits(data); }
+        finally { image.UnlockBits(bitmapData); }
     }
 
     // Each sole casts a small, denser shadow only while it bears weight.

@@ -25,6 +25,7 @@ internal sealed partial class Canvas3D
     float scale, shelter;
     float[] depth = [], shade = [], distance = [];
     int[] paint = [];
+    readonly BitmapData bitmapData = new();
     int left, top, right, bottom;
     int shadowLeft, shadowTop, shadowRight, shadowBottom;
     public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, right / scale, bottom / scale);
@@ -42,15 +43,16 @@ internal sealed partial class Canvas3D
         width = size * samples;
         scale = width / 220f;
         int n = width * width;
-        if (depth.Length != n)
+        // Moving between displays or settling into the cottage can change
+        // the scale every frame. Keep capacity and clear only active pixels.
+        if (depth.Length < n)
         {
             depth = new float[n];
             paint = new int[n];
             shade = new float[n];
-            distance = new float[n];
         }
-        Array.Fill(depth, Far);
-        Array.Clear(shade);
+        Array.Fill(depth, Far, 0, n);
+        Array.Clear(shade, 0, n);
         left = top = shadowLeft = shadowTop = width;
         right = bottom = shadowRight = shadowBottom = 0;
     }
@@ -181,7 +183,9 @@ internal sealed partial class Canvas3D
     {
         int a = Math.Max(1, left - padding), b = Math.Min(width - 2, right + padding);
         int c = Math.Max(1, top - padding), d = Math.Min(width - 2, bottom + padding);
-        Array.Fill(distance, 1000);
+        int n = width * width;
+        if (distance.Length < n) distance = new float[n];
+        Array.Fill(distance, 1000, 0, n);
         for (int row = c; row <= d; row++)
         {
             int i = row * width + a;
@@ -245,7 +249,7 @@ internal sealed partial class Canvas3D
             // sample toward the key light for a soft falloff under the chin.
             int t = Math.Max(1, (int)(2 * scale));
             int up = t * width;
-            if (i > up * 2 + t && i < depth.Length - up)
+            if (i > up * 2 + t && i < width * width - up)
             {
                 float occlusion = Max(0, depth[i - up] - d - 2) + Max(0, depth[i - t] - d - 2)
                     + Max(0, depth[i + t] - d - 2) + Max(0, depth[i + up] - d - 2);
@@ -303,7 +307,7 @@ internal sealed partial class Canvas3D
     {
         if (shelter == 1) outline = false;
         if (outline || shelter > 0) Silhouette((int)(7 * scale + 2));
-        var data = target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb, bitmapData);
         try
         {
             // The frame needs room for a tumble and a speech balloon, but most
@@ -313,10 +317,10 @@ internal sealed partial class Canvas3D
             int y0 = Math.Max(0, Math.Min(shadowTop, top - pad) / samples);
             int x1 = Math.Min(target.Width - 1, Math.Max(shadowRight, right + pad) / samples);
             int y1 = Math.Min(target.Height - 1, Math.Max(shadowBottom, bottom + pad) / samples);
-            new Span<byte>((void*)data.Scan0, data.Stride * target.Height).Clear();
+            new Span<byte>((void*)bitmapData.Scan0, bitmapData.Stride * target.Height).Clear();
             for (int row = y0; row <= y1; row++)
             {
-                var dst = (uint*)((byte*)data.Scan0 + row * data.Stride);
+                var dst = (uint*)((byte*)bitmapData.Scan0 + row * bitmapData.Stride);
                 int i = (row * width + x0) * samples;
                 for (int col = x0; col <= x1; col++, i += samples)
                 {
@@ -330,6 +334,6 @@ internal sealed partial class Canvas3D
                 }
             }
         }
-        finally { target.UnlockBits(data); }
+        finally { target.UnlockBits(bitmapData); }
     }
 }

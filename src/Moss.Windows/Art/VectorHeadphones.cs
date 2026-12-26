@@ -10,6 +10,7 @@ namespace Moss.Windows;
 internal sealed class VectorHeadphones : IDisposable
 {
     Bitmap? layer;
+    readonly BitmapData bitmapData = new();
     readonly SolidBrush brush = new(Color.Black);
     readonly Pen pen = new(Color.Black) { StartCap = LineCap.Round, EndCap = LineCap.Round };
 
@@ -117,13 +118,13 @@ internal sealed class VectorHeadphones : IDisposable
         pen.Width = width;
     }
 
-    static unsafe Rectangle Resolve(Bitmap image, HeadsetMask mask)
+    unsafe Rectangle Resolve(Bitmap image, HeadsetMask mask)
     {
         int size = image.Width;
-        var data = image.LockBits(new(0, 0, size, size), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        image.LockBits(new(0, 0, size, size), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb, bitmapData);
         try
         {
-            var pixels = new ReadOnlySpan<uint>((void*)data.Scan0, size * size);
+            var pixels = new ReadOnlySpan<uint>((void*)bitmapData.Scan0, size * size);
             var area = VectorCanvas.Measure(pixels, size);
             var hits = mask.Resize(area.Width, area.Height);
             int i = 0;
@@ -132,7 +133,7 @@ internal sealed class VectorHeadphones : IDisposable
                     hits[i++] = (pixel >> 24) != 0;
             return area;
         }
-        finally { image.UnlockBits(data); }
+        finally { image.UnlockBits(bitmapData); }
     }
 
     public void Dispose()

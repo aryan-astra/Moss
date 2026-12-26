@@ -6,6 +6,7 @@ public static class HeadphoneChecks
 {
     public static void Run()
     {
+        CheckScaleChanges();
         using var renderer = new PetRenderer();
         foreach (var pet in Enum.GetValues<Species>())
         {
@@ -44,6 +45,28 @@ public static class HeadphoneChecks
         if (Fingerprint(renderer.Render(prefs, profile, 1.75f)) !=
             Fingerprint(renderer.Render(prefs, profile with { Beat = 1 }, 1.75f)))
             throw new Exception("Headphone meters moved with reduced motion enabled");
+    }
+
+    static void CheckScaleChanges()
+    {
+        var options = new Preferences { Pet = Species.BlackCat, Sculpted = true, Effects = false, Outline = true };
+        var pose = new Pose(Heading: .4f, Listening: true, Beat: .87f);
+        // Cross the 264 px supersampling boundary in both directions.
+        float[] scales = [1.2f, .56f, 1.21f];
+        var expected = scales.Select(scale =>
+        {
+            using var fresh = new PetRenderer();
+            return Fingerprint(fresh.Render(options, pose, scale));
+        }).ToArray();
+        using var renderer = new PetRenderer();
+        foreach (var scale in scales) renderer.Render(options, pose, scale);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int round = 0; round < 3; round++)
+            for (int i = 0; i < scales.Length; i++)
+                if (Fingerprint(renderer.Render(options, pose, scales[i])) != expected[i])
+                    throw new Exception("A previous scale left stale pixels on the listening pet");
+        if (GC.GetAllocatedBytesForCurrentThread() - start >= 85_000)
+            throw new Exception("Changing headset scale reallocated large raster buffers after warm-up");
     }
 
     static void MaskChecks(PetRenderer renderer, Preferences options)
