@@ -38,6 +38,14 @@ export function Install() {
           angle={28 * t + i * 9}
         />
       ))}
+      <Burst
+        age={t - 2.44}
+        x={inkyX}
+        y={y - height * (tall ? 1.6 : 1.22)}
+        count={11}
+        r={tall ? 405 : 314}
+        palette={[milk, lemon, rose]}
+      />
       <Type
         name="For developers"
         x={x}
@@ -113,14 +121,6 @@ export function Install() {
       >
         Or copy the HTML embed.
       </Type>
-      <Burst
-        age={t - 2.44}
-        x={inkyX}
-        y={y - height * 0.95}
-        count={11}
-        r={tall ? 394 : 314}
-        palette={[milk, lemon, rose]}
-      />
       <div
         style={{
           ...center(w / 2, h * 1.11),
