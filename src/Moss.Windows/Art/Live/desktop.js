@@ -1,0 +1,72 @@
+// Pose adapter for the native follower. Keep these names in the order of
+// Species and Act in Moss.Core. Heading is measured from screen-down there.
+var mossBuffer = new Float64Array(65536);
+var mossFrame = (function () {
+  var c = createRecorder(mossBuffer);
+  var names = ['snorlax','moss','pip','lark','inky','clover','puck','waffle',
+    'maple','ember','boba','soot','skipper','ayush','pipkin','bramble','ducky','midnight'];
+  var actions = ['idle','walk','run','bound','sit','busy','lie','sleep','wake','stretch',
+    'left','right','both','drag','roll','purr','tumble','speak','dance','groom','sniff',
+    'wave','pounce','yawn','shake','build','jump','land','kick','pat','dizzy'];
+  var pi = Math.PI, sin = Math.sin, cos = Math.cos;
+  function clamp(t) { return Math.max(0, Math.min(1, t)); }
+  function ease(t) { return .5 - .5 * cos(pi * clamp(t)); }
+
+  return function () {
+    var b = mossBuffer, pet = names[b[0]], style = b[1] ? 'anime' : 'original';
+    var act = actions[b[2]], still = b[13], t = still ? 0 : b[3], u = clamp(b[4]);
+    var side = b[12] < 0 ? -1 : 1, phase = still ? 0 : b[6];
+    var yaw = pi / 2 - b[5], beat = still ? 0 : b[16];
+    var air = still ? 0 : clamp(b[14]), climb = b[15] === 1 || b[15] === 3 || b[15] === 5 ? air : 0;
+    var gait = act === 'walk' || act === 'run' || act === 'bound';
+    var travel = gait && !still ? Math.max(.24, ease(b[7] / 81), air) : 0;
+    var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
+    var tilt = .046 * sin(2 * t) + .16 * Math.tanh(b[8] * .12) - .05 * b[11];
+    var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
+    switch (act) {
+      case 'left': case 'right': case 'both':
+        side = act === 'left' ? -1 : act === 'right' ? 1 : 0;
+        paw = ease(u * 4) * ease((1 - u) * 2.8); break;
+      case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
+      case 'kick': case 'pounce': case 'jump':
+        stretch = pulse * .9; paw = pulse;
+        squash = .19 * sin(2 * pi * u) * cos(pi * u);
+        lift = act === 'pounce' ? 4 * pulse : 0; break;
+      case 'land': squash = .25 * pulse; break;
+      case 'dance':
+        phase = 16 * pi * u; yaw += .5 * sin(phase * .5); tilt += .17 * cos(phase * .5);
+        side = 0; paw = .5 - .5 * cos(phase); travel = still ? 0 : 1; break;
+      case 'sleep': sleep = 1; break;
+      case 'wake': sleep = 1 - ease(u * 2); stretch = pulse; break;
+      case 'lie': sleep = .72 * ease(u * 3); break;
+      case 'stretch': stretch = pulse; break;
+      case 'busy': gaze += .32 * cos(4 * pi * u); tilt += .11 * sin(4 * pi * u); break;
+      case 'roll': case 'tumble': spin = side * 2 * pi * ease(u); curl = pulse; break;
+      case 'pat': case 'purr': purr = pulse; tilt += .17 * side * pulse; squash = .1 * pulse; break;
+      case 'shake': sway = .24 * pulse * sin(10 * pi * u); yaw += sway; tilt -= sway; break;
+      case 'build': case 'groom':
+        paw = pulse * (.65 - .35 * cos(8 * pi * u)); tilt -= side * paw * .24; break;
+      case 'sniff': stretch = .36 * pulse; yaw += pulse * .3 * sin(4 * pi * u); break;
+      case 'speak': squash = .075 * sin(4 * pi * u); tilt += .17 * pulse; break;
+      case 'yawn': stretch = pulse; sleep = .42 * pulse; break;
+    }
+    if (climb) {
+      paw = Math.max(paw, climb * (.6 + .4 * cos(phase)));
+      tilt += .1 * climb * sin(phase);
+    }
+    var pose = {
+      action: act, time: t, facing: yaw, stride: phase, travel: travel,
+      sprint: travel * ease((b[7] - 65) / 190), lift: air, climb: climb, flying: b[15] === 2 && air > .1,
+      gazeX: cos(yaw) * .65 + .42 * gaze, gazeY: sin(yaw) * .3 - .26 * climb,
+      sleep: sleep, blink: act === 'yawn' ? pulse : b[10], tilt: tilt + .06 * beat,
+      paw: paw, side: side, sit: act === 'sit' || act === 'idle' || act === 'pat' ? 1 : 0,
+      stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
+      dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0, drag: act === 'drag' ? 1 : 0
+    };
+    c.reset();
+    c.translate(110, 145 - (still ? 0 : 2.3 * lift + 3 * beat));
+    c.scale(2.36 * (1 + squash * .5), 2.36 * (1 - squash));
+    mossArt.drawCompanion(c, pose, pet, style);
+    return c.finish();
+  };
+})();

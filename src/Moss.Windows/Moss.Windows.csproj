@@ -11,6 +11,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Art\Live\*.js" LogicalName="Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="app.ico" LogicalName="Moss.ico" />
     <EmbeddedResource Include="Voices\*.pcm" LogicalName="Voice.%(Filename)" />
     <ProjectReference Include="..\Moss.Core\Moss.Core.csproj" />
