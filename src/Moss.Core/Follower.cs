@@ -7,7 +7,6 @@ namespace Moss.Core;
 public sealed class Follower(int? seed = null)
 {
     private const float DrawingScale = 2.36f;
-    private const float DefaultTempo = .8f;
     private readonly Random _random = seed is int value ? new(value) : Random.Shared;
     // Body and velocity stay in screen space across DPI changes. Only strides and
     // pointer gestures are measured in model and logical units, respectively.

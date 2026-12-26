@@ -3,6 +3,11 @@ namespace Moss.Core;
 /// <summary>Shared timing for desktop reactions, the studio and tray demonstrations.</summary>
 public static class Choreography
 {
+    /// <summary>Peak height of an in-place jump in model units.</summary>
+    public const float JumpHeight = 40;
+    internal const float DefaultTempo = .8f;
+    internal const float JumpSeconds = .58f;
+
     /// <summary>Authored seconds, before the user's animation tempo is applied.</summary>
     public static float Duration(Act action) => action switch
     {
@@ -30,7 +35,7 @@ public static class Choreography
         Act.Yawn => 2.65f,
         Act.Shake => 1.45f,
         Act.Build => 2.4f,
-        Act.Jump => .86f,
+        Act.Jump => JumpSeconds * DefaultTempo,
         Act.Land => .48f,
         Act.Kick => .84f,
         Act.Pat => 1.6f,
@@ -54,11 +59,15 @@ public static class Choreography
         float phase = (progress * steps % 1) * MathF.Tau;
         float speed = steps * Stride(action) / Duration(action);
         float gaze = .22f * MathF.Sin(2.2f * t) + .13f * MathF.Sin(3.5f * t);
-        float flight = action == Act.Jump ? Math.Clamp((progress - .16f) / .84f, 0, 1) : 0;
+        // Keep the first 100 ms for crouching and the last 120 ms for
+        // absorbing the landing. Excursions use their own ballistic arcs.
+        float flight = action == Act.Jump ? JumpFlight(progress) : 0;
         return Animate(new Pose(action, t, progress, heading, phase, speed,
             Turn: steps == 0 ? 0 : gaze * .45f, Gaze: gaze, Direction: action == Act.Left ? -1 : 1,
             Lift: 4 * flight * (1 - flight)));
     }
+
+    internal static float JumpFlight(float progress) => Math.Clamp((progress * JumpSeconds - .1f) / .36f, 0, 1);
 
     internal static float Stride(Act gait) => gait switch
     {

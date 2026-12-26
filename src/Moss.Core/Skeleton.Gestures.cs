@@ -204,7 +204,12 @@ public sealed partial class Skeleton
                 tilt -= side * .14f * wind;
                 break;
             case Act.Jump:
-                Crouch(strength * Pulse(p, 0, .09f, .16f));
+                if (pose.Travel == TravelMode.Ground && pose.Speed == 0)
+                {
+                    float seconds = p * JumpSeconds;
+                    Crouch(strength * (Pulse(seconds, 0, .05f, .1f) + Pulse(seconds, .46f, .52f, JumpSeconds)));
+                }
+                else Crouch(strength * Pulse(p, 0, .09f, .16f));
                 break;
             case Act.Land:
                 float impact = strength * Pulse(p, 0, .23f, .66f);
@@ -236,7 +241,8 @@ public sealed partial class Skeleton
             Fly(pet, lift, pose.Progress * Tau * (pet is Species.Bird or Species.Finch ? 2 : 1), false, pose.ReducedMotion);
             return;
         }
-        float lead = lift * (pose.Progress - .58f);
+        float lead = lift * (pose.Travel == TravelMode.Ground && pose.Speed == 0
+            ? .84f * (JumpFlight(pose.Progress) - .5f) : pose.Progress - .58f);
         pitch += .64f * lead;
         Ear += .18f * lift;
         if (pet == Species.Rabbit)

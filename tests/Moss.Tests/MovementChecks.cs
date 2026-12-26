@@ -460,8 +460,15 @@ public static class MovementChecks
                 Check(p.Lift is >= 0 and <= 1 && (action == Act.Jump || p.Lift == 0), "unexpected flight");
             }
         }
-        float jump = Choreography.Duration(Act.Jump);
-        Check(Choreography.Preview(Act.Jump, .1f * jump, 0).Lift == 0 &&
-              Choreography.Preview(Act.Jump, .58f * jump, 0).Lift > .999f, "jump lift timing");
+        static Pose Jump(float seconds) => Choreography.Preview(Act.Jump, seconds * .8f, 0);
+        Check(MathF.Abs(Choreography.Duration(Act.Jump) / .8f - .58f) < .0001f &&
+            Jump(.09f).Lift == 0 && Jump(.28f).Lift > .999f && Jump(.47f).Lift == 0 &&
+            MathF.Abs(Jump(.19f).Lift - .75f) < .001f &&
+            MathF.Abs(Jump(.37f).Lift - .75f) < .001f, "jump lift timing");
+        var rig = new Skeleton();
+        rig.Solve(Species.Cat, Jump(.09f));
+        float ready = rig.Chest.Y;
+        rig.Solve(Species.Cat, Jump(.52f));
+        Check(rig.Chest.Y < ready - 6 && rig.Feet.All(v => v.Y == 6), "missing landing compression");
     }
 }
