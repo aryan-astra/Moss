@@ -20,6 +20,7 @@ internal sealed class CompanionView : IDisposable
     PointF paw;
     RectangleF bounds;
     Point position;
+    public nint Handle => shown ? window.Handle : 0;
 
     public void Invalidate()
     {
@@ -34,7 +35,7 @@ internal sealed class CompanionView : IDisposable
         Invalidate();
     }
 
-    public void Update(FollowerFrame next, Vector2 cursor, Rectangle work, float dpi, byte opacity,
+    public void Update(FollowerFrame next, Vector2 cursor, Rectangle work, float dpi,
         Preferences options, double now)
     {
         Bitmap? fresh = null;
@@ -57,7 +58,7 @@ internal sealed class CompanionView : IDisposable
             var point = Place(next, cursor, work, scale, paw, bounds);
             if (fresh != null)
             {
-                window.Show(fresh, point, opacity);
+                window.Show(fresh, point, 255);
                 shown = true;
             }
             else if (point != position) window.Move(point);
@@ -66,9 +67,9 @@ internal sealed class CompanionView : IDisposable
         var act = next.Pose.Action;
         if (job != null || (now < due && act == previous)) return;
         requestedScale = options.Size * .01f * dpi;
-        // Resolve thin whiskers and glints between output pixels without
-        // scaling rendering cost quadratically on a high-DPI screen.
-        float detail = Math.Clamp(requestedScale * 1.28f, 1.1f, 1.62f);
+        // Small frames resolve at double precision in Canvas3D. Avoid
+        // a second resampling pass over whiskers and the rims of goggles.
+        float detail = Math.Min(requestedScale, 1.62f);
         job = Task.Run(() => renderer.Render(options, next.Pose, detail));
         previous = act;
         due = now + (act switch
