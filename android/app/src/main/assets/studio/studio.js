@@ -126,7 +126,27 @@ function portrait(button, action) {
 const observer = new IntersectionObserver(entries => {
   for (const entry of entries) if (entry.isIntersecting) portrait(entry.target);
 });
+// Each picker takes one Tab stop, regardless of how many pets are visible.
+function browse(event) {
+  const area = event.currentTarget;
+  const items = [...area.children].filter(button => !button.hidden);
+  const index = items.indexOf(event.target);
+  if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  const moves = {ArrowLeft:index - 1, ArrowRight:index + 1, Home:0, End:items.length - 1};
+  if (area === roster) {
+    const columns = getComputedStyle(roster).gridTemplateColumns.split(' ').length;
+    moves.ArrowUp = index - columns;
+    moves.ArrowDown = index + columns;
+  }
+  if (!Object.hasOwn(moves, event.key)) return;
+  event.preventDefault();
+  const next = items[Math.max(0, Math.min(items.length - 1, moves[event.key]))];
+  event.target.tabIndex = -1;
+  next.tabIndex = 0;
+  next.focus();
+}
 for (const area of [quick, roster]) {
+  area.onkeydown = browse;
   for (const id of pets) {
     const button = document.createElement('button');
     button.dataset.pet = id;
@@ -149,8 +169,11 @@ function filter() {
     const id = button.dataset.pet;
     button.hidden = (group !== 'all' && !groups[group].includes(id)) ||
       (!id.includes(query) && !petLabels[id].toLowerCase().includes(query));
+    button.tabIndex = -1;
     if (!button.hidden) count++;
   }
+  const first = roster.querySelector('[aria-pressed=true]:not([hidden])') ?? roster.querySelector('button:not([hidden])');
+  if (first) first.tabIndex = 0;
   for (const button of all('[data-group]')) {
     button.setAttribute('aria-pressed', String(group === button.dataset.group));
   }
@@ -165,6 +188,12 @@ function clearFilter() {
   filter();
 }
 one('#query').oninput = filter;
+one('#query').onkeydown = event => {
+  if (event.key === 'ArrowDown' || event.key === 'Enter') {
+    event.preventDefault();
+    roster.querySelector('[tabindex="0"]')?.focus();
+  }
+};
 one('#clear').onclick = clearFilter;
 for (const button of all('[data-group]')) button.onclick = () => {
   group = button.dataset.group;
@@ -177,6 +206,7 @@ function syncMotion() {
   icon(toggle, paused ? 'play' : 'pause');
   toggle.setAttribute('aria-label', paused ? 'Resume playground' : 'Pause playground');
   one('#toss').disabled = reduced();
+  one('#ball-note').hidden = paused || reduced();
   one('#hint').textContent = paused ? 'Playground paused. Press play to resume.' :
     reduced() ? 'Use the buttons to try different poses.' :
     'Tap the grass to lead. Tap your pet for a pat.';
@@ -216,6 +246,7 @@ function render() {
   }
   for (const button of all('[data-pet]')) {
     button.setAttribute('aria-pressed', String(button.dataset.pet === id));
+    if (button.parentElement === quick) button.tabIndex = button.dataset.pet === id ? 0 : -1;
     if (button.querySelector('canvas')) portrait(button);
   }
   if (dialog()?.id === 'settings') portrait(one('.sample'));
@@ -233,6 +264,7 @@ function reveal() {
 function home() {
   clearTimeout(busy);
   pet.home();
+  one('#ball-note').classList.remove('played');
 }
 function play(action) {
   dialog()?.close();
@@ -253,7 +285,9 @@ pet.addEventListener('moss-sleep', event => {
   icon(nap, sleeping ? 'sun' : 'moon');
 });
 pet.addEventListener('moss-action', () => clearTimeout(busy));
+one('#meadow').addEventListener('pointerdown', () => one('#ball-note').classList.add('played'), {passive:true});
 pet.addEventListener('moss-yarn', event => {
+  one('#ball-note').classList.add('played');
   if (['grab','throw'].includes(event.detail.event)) clearTimeout(busy);
 });
 for (const button of all('[data-action]')) button.onclick = () => play(button.dataset.action);
