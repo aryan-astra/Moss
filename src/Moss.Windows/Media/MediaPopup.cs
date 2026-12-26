@@ -62,18 +62,21 @@ internal sealed class MediaPopup : IDisposable
         return (title, artist.Length > 0 ? artist : "Desktop audio");
     }
 
-    private static void DrawCard(Graphics g, Size size, int height, string title, string artist, int meter)
+    private static void DrawCard(PaintEventArgs e, Size size, int height, string title, string artist, int meter)
     {
+        var g = e.Graphics;
         g.Clear(Pine);
         Prepare(g, size, LogicalWidth, height);
-        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         Round(g, new(1.5f, 1.5f, LogicalWidth - 3, height - 3), 17, Paper);
         DrawRecord(g, meter);
-        using var format = new StringFormat(StringFormat.GenericTypographic)
-        {
-            FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter,
-            LineAlignment = StringAlignment.Center
-        };
+        // Meter ticks only repaint the record. Leave the two fonts and native
+        // text layout out of that path, even at fractional display scales.
+        if (e.ClipRectangle.Right <= size.Width * 67f / LogicalWidth) return;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        using var format = StringFormat.GenericTypographic;
+        format.FormatFlags = StringFormatFlags.NoWrap;
+        format.Trimming = StringTrimming.EllipsisCharacter;
+        format.LineAlignment = StringAlignment.Center;
         using var heading = new Font("Segoe UI Semibold", 16, GraphicsUnit.Pixel);
         using var body = new Font("Segoe UI", 13.5f, GraphicsUnit.Pixel);
         using var ink = new SolidBrush(Ink);
@@ -208,14 +211,33 @@ internal sealed class MediaPopup : IDisposable
                 using var shape = RoundPath(ClientRectangle, Math.Min(Width * 18f / LogicalWidth, Height / 2f));
                 Region = new Region(shape);
             }
-            if (resized || change) UpdateControls(state, bounds, interactive);
-            if (resized || change || level != meter)
+            if (resized || change)
             {
+                UpdateControls(state, bounds, interactive);
                 meter = level;
                 Invalidate();
             }
+            else if (level != meter)
+            {
+                meter = level;
+                // Include the rounded line caps and their antialiased edges.
+                float sx = ClientSize.Width / (float)LogicalWidth, sy = ClientSize.Height / (float)logicalHeight;
+                Invalidate(Rectangle.FromLTRB((int)(48 * sx), (int)(35 * sy),
+                    (int)MathF.Ceiling(64 * sx), (int)MathF.Ceiling(55 * sy)));
+            }
             last = state;
             if (!Visible) Show();
+        }
+
+        public void Dismiss()
+        {
+            if (last == null) return;
+            Hide();
+            last = null;
+            title = artist = "";
+            AccessibleName = null;
+            hint.SetToolTip(this, null);
+            foreach (var button in buttons) button.AccessibleDescription = null;
         }
 
         private void UpdateControls(MediaSnapshot state, Rectangle bounds, bool interactive)
@@ -247,7 +269,7 @@ internal sealed class MediaPopup : IDisposable
         }
 
         protected override void OnPaint(PaintEventArgs e) =>
-            DrawCard(e.Graphics, ClientSize, logicalHeight, title, artist, meter);
+            DrawCard(e, ClientSize, logicalHeight, title, artist, meter);
 
         protected override void Dispose(bool disposing)
         {
@@ -282,6 +304,6 @@ internal sealed class MediaPopup : IDisposable
         }
     }
 
-    public void Hide() => controls.Hide();
+    public void Hide() => controls.Dismiss();
     public void Dispose() => controls.Dispose();
 }
