@@ -13,7 +13,7 @@ public enum Act
 {
     Idle, Walk, Run, Bound, Sit, Busy, Lie, Sleep, Wake, Stretch,
     Left, Right, Both, Drag, Roll, Purr, Tumble, Speak, Dance,
-    Groom, Sniff, Wave, Pounce, Yawn, Shake, Build, Jump, Land, Kick
+    Groom, Sniff, Wave, Pounce, Yawn, Shake, Build, Jump, Land, Kick, Pat, Dizzy
 }
 
 public enum Activity
@@ -24,7 +24,8 @@ public enum Activity
 
 public enum SoundCue
 {
-    Toss, Bounce, Kick, Goal, Pop, Flutter, Jump, Land, Wood, Complete, Sparkle, Drag, Grab, Drop, Step
+    Toss, Bounce, Kick, Goal, Pop, Flutter, Jump, Land, Wood, Complete, Sparkle, Drag, Grab, Drop, Step,
+    ButterflyCatch, ButterflyRelease, YarnGrab, YarnRoll, YarnToss, BubbleBlow, Enter, Exit, Rub
 }
 
 public sealed record Preferences
