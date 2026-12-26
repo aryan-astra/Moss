@@ -91,7 +91,7 @@ var mossFrame = (function () {
     }
     var sit = act === 'sit' || act === 'idle' || act === 'pat' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0;
     if (following && b[22] >= 0) sit = clamp(b[22]);
-    if (following && b[23] >= 0 && act !== 'yawn') sleep = clamp(b[23]);
+    if (following && b[23] >= 0) sleep = clamp(b[23]);
     // During acceleration the follower already integrated this stride.
     // Deriving sprint from raw velocity again would let planted feet slide.
     var sprint = following ? clamp((b[19] - 24) / 24) : travel * ease((b[7] / 2.36 - 48) / 108);
@@ -102,7 +102,7 @@ var mossFrame = (function () {
       jump: act === 'jump' ? air : 0, climb: climb, flying: b[15] === 2 && air > .1,
       lift: swipe ? (paw - attack) * (side ? .72 : 1) : act === 'jump' ? 0 : air,
       gazeX: cos(yaw) * .65 + .42 * gaze, gazeY: sin(yaw) * .3 - .26 * climb,
-      sleep: sleep, blink: act === 'yawn' ? pulse : b[10], tilt: tilt + .06 * beat,
+      sleep: sleep, blink: act === 'yawn' ? Math.max(pulse, b[10]) : b[10], tilt: tilt + .06 * beat,
       aimX: ax, aimY: ay, attack: attack,
       paw: paw, side: side, sit: sit,
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
