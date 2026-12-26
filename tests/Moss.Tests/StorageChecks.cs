@@ -18,6 +18,7 @@ public static class StorageChecks
             {
                 Pet = Species.BlackCat,
                 Coat = Coat.Mist,
+                Anime = true,
                 Size = 160,
                 Speed = 40,
                 Gap = 80,
@@ -45,10 +46,10 @@ public static class StorageChecks
                 "Retired pet preserves other preferences");
             File.WriteAllText(path, """{"Volume":130,"Tempo":-1}""");
             Check(store.Load() == new Preferences { Volume = 100, Tempo = 50 }, "Playback ranges");
-            Check(new Preferences() is { Size: 56, Tempo: 80, Sound: true, Media: true }, "Startup defaults");
+            Check(new Preferences() is { Size: 56, Tempo: 80, Sound: true, Media: true, Anime: false }, "Startup defaults");
             File.WriteAllText(path, """{"Pet":"Finch","Coat":"Midnight","Sound":false}""");
             var migrated = store.Load();
-            Check(migrated is { Pet: Species.Finch, Coat: Coat.Midnight, Sound: false, Media: true }
+            Check(migrated is { Pet: Species.Finch, Coat: Coat.Midnight, Sound: false, Media: true, Anime: false }
                 && Roster.Name(migrated.Pet) == "Ayush" && Roster.Kind(migrated.Pet) == "Canary",
                 "Canary and preserved audio preference");
 

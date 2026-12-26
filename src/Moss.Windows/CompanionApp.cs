@@ -61,6 +61,9 @@ internal sealed class CompanionApp : ApplicationContext
             choose.DropDownItems.Add($"{Roster.Name(pet)}  ·  {Roster.Kind(pet)}", null,
                 (_, _) => Change(options with { Pet = pet }));
         menu.Items.Add(choose);
+        var anime = new ToolStripMenuItem("Anime style");
+        anime.Click += (_, _) => Change(options with { Anime = !options.Anime });
+        menu.Items.Add(anime);
         menu.Items.Add(nowPlaying);
         nowPlaying.Click += (_, _) =>
         {
@@ -83,6 +86,7 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Opening += (_, _) =>
         {
             pause.Text = paused ? "Resume" : "Pause";
+            anime.Checked = options.Anime;
             var state = media.Current;
             nowPlaying.Enabled = options.Media && !paused && (state.Playing || state.CanToggle);
             foreach (ToolStripMenuItem item in choose.DropDownItems)
