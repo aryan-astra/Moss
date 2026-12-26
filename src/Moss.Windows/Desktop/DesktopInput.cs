@@ -58,13 +58,31 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
 
         bool changed = volume.Changed(now);
         DetectTyping(now, changed);
-        var sample = new PointerSample(new Vector2(position.X, position.Y), held,
-            pressed | (held & ~previousHeld), wheel, busy, changed);
+        var buttons = LogicalButtons(held, previousHeld, pressed, SystemInformation.MouseButtonsSwapped);
+        var sample = new PointerSample(new Vector2(position.X, position.Y), buttons.Held,
+            buttons.Pressed, wheel, busy, changed);
         previousHeld = held;
         mouseActivity = false;
         pressed = Buttons.None;
         wheel = 0;
         return sample;
+    }
+
+    // Keep both physical streams in the same coordinate system until the
+    // edges are merged. PlayTarget receives logical WM_LBUTTONDOWN messages.
+    internal static (Buttons Held, Buttons Pressed) LogicalButtons(
+        Buttons held, Buttons previous, Buttons rawPressed, bool swapped)
+    {
+        Buttons edges = rawPressed | (held & ~previous);
+        return swapped ? (Swap(held), Swap(edges)) : (held, edges);
+
+        static Buttons Swap(Buttons physical)
+        {
+            Buttons logical = physical & ~(Buttons.Left | Buttons.Right);
+            if ((physical & Buttons.Left) != 0) logical |= Buttons.Right;
+            if ((physical & Buttons.Right) != 0) logical |= Buttons.Left;
+            return logical;
+        }
     }
 
     private void DetectTyping(long now, bool volumeChanged)

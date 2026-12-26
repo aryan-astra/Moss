@@ -14,6 +14,7 @@ internal static class Program
             Gallery.Export(directory);
             return;
         }
+        ButtonChecks.Run();
         MovementChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
         ExcursionChecks.Run();
