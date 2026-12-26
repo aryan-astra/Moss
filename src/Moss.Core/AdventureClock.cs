@@ -7,14 +7,14 @@ public sealed class AdventureClock(int? seed = null)
 {
     readonly Random random = seed is int value ? new(value) : Random.Shared;
     Vector2? anchor;
-    float seconds, delay;
+    float seconds, delay, launchAge;
     Activity previous;
     bool automatic, packed, resting;
 
     public void Reset()
     {
         anchor = null;
-        seconds = delay = 0;
+        seconds = delay = launchAge = 0;
         resting = false;
     }
 
@@ -30,10 +30,10 @@ public sealed class AdventureClock(int? seed = null)
 
     public bool Interrupted(PointerSample input, float dpi, float dt, bool settled, bool typing)
     {
-        if (dt > 0 && float.IsFinite(dt)) seconds += dt;
         if (automatic) return typing || Engaged(input) || Moved(input.Position, 5 * dpi);
         // Let the studio minimize and ignore the mouse release that started us.
-        if (seconds < .25f) return false;
+        if (dt > 0 && float.IsFinite(dt)) launchAge += dt;
+        if (launchAge < .25f) return false;
         if (input.Pressed != Buttons.None || input.Wheel != 0) return true;
         if (!settled) return false;
         if (!resting) anchor = input.Position;
