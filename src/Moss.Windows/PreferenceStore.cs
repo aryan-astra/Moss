@@ -92,13 +92,28 @@ internal sealed class PreferenceStore
     private static bool IsStorageError(Exception error) =>
         error is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException;
 
-    private static Preferences Normalize(Preferences value) => Roster.Current(value).Select(value) with
+    private static string? Color(string? value)
     {
-        Coat = Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
-        Size = Math.Clamp(value.Size, 36, 160),
-        Tempo = Math.Clamp(value.Tempo, 50, 150),
-        Volume = Math.Clamp(value.Volume, 0, 100),
-        Speed = Math.Clamp(value.Speed, 40, 200),
-        Gap = Math.Clamp(value.Gap, 0, 80)
-    };
+        string? hex = value?.Trim();
+        return hex is { Length: 7 } && hex[0] == '#' && hex.Skip(1).All(char.IsAsciiHexDigit)
+            ? hex.ToLowerInvariant() : null;
+    }
+
+    private static float Scale(float size) => float.IsFinite(size) ? Math.Clamp(size, .75f, 1.25f) : 1f;
+
+    private static Preferences Normalize(Preferences value)
+    {
+        var custom = Color(value.CoatColor);
+        return Roster.Current(value).Select(value) with
+        {
+            Coat = custom == null && Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
+            CoatColor = custom, EyeColor = Color(value.EyeColor), EarColor = Color(value.EarColor),
+            EyeSize = Scale(value.EyeSize), EarSize = Scale(value.EarSize),
+            Size = Math.Clamp(value.Size, 36, 160),
+            Tempo = Math.Clamp(value.Tempo, 50, 150),
+            Volume = Math.Clamp(value.Volume, 0, 100),
+            Speed = Math.Clamp(value.Speed, 40, 200),
+            Gap = Math.Clamp(value.Gap, 0, 80)
+        };
+    }
 }

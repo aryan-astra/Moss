@@ -74,6 +74,15 @@ public static class StorageChecks
             Check(File.ReadAllText(legacy) == "legacy", "Legacy settings untouched");
             Check(!Directory.EnumerateFiles(directory, "*.tmp").Any(), "No temporary files left");
 
+            var custom = first with { CoatColor = " #0023AD ", EarColor = "#FfB13B", EyeColor = "#000000",
+                EyeSize = 1.13f, EarSize = .75f };
+            Check(store.Save(custom) && store.Load() == (custom with
+                { Coat = Coat.Natural, CoatColor = "#0023ad", EarColor = "#ffb13b" }),
+                "Custom colors and dimensions survive restart without a second coat tint");
+            Check(store.Save(first with { CoatColor = "#xyz123", EyeColor = "#fff", EarColor = "teal",
+                    EarSize = float.NaN, EyeSize = 4 }) && store.Load() == (first with { EyeSize = 1.25f }),
+                "Invalid appearance values leave the selected palette and valid settings intact");
+
             var selected = first;
             var ids = new HashSet<string>();
             for (int i = 0; i < Roster.Companions.Count; i++)

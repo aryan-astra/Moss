@@ -36,6 +36,11 @@ public sealed record Preferences
     // home and skeleton. The first two guests predate this field.
     public string? Breed { get; init; }
     public Coat Coat { get; init; }
+    public string? CoatColor { get; init; }
+    public string? EyeColor { get; init; }
+    public string? EarColor { get; init; }
+    public float EyeSize { get; init; } = 1f;
+    public float EarSize { get; init; } = 1f;
     public bool Anime { get; init; }
     public bool Sculpted { get; init; }
     public int Size { get; init; } = 56;     // logical pixels per 100 model units
