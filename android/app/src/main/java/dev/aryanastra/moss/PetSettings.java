@@ -22,6 +22,7 @@ final class PetSettings {
     final boolean sound;
     final boolean reducedMotion;
     final boolean roam;
+    final boolean reactToTurns;
     final String coatColor, eyeColor, earColor;
     final double eyeSize, earSize;
 
@@ -33,6 +34,7 @@ final class PetSettings {
         sound = data.optBoolean("sound", false);
         reducedMotion = data.optBoolean("reducedMotion", false);
         roam = data.optBoolean("roam", true);
+        reactToTurns = data.optBoolean("reactToTurns", true);
         coatColor = color(data, "coatColor");
         eyeColor = color(data, "eyeColor");
         earColor = color(data, "earColor");
@@ -72,7 +74,8 @@ final class PetSettings {
             return new JSONObject().put("pet", pet).put("variant", variant).put("size", size)
                     .put("coatColor", coatColor).put("eyeColor", eyeColor).put("earColor", earColor)
                     .put("eyeSize", eyeSize).put("earSize", earSize)
-                    .put("sound", sound).put("reducedMotion", reducedMotion).put("roam", roam);
+                    .put("sound", sound).put("reducedMotion", reducedMotion).put("roam", roam)
+                    .put("reactToTurns", reactToTurns);
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }

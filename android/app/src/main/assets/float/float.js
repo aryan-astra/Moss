@@ -49,6 +49,8 @@ window.mossFrame = frame => {
   const elapsed = changed || suspended ? 0 : time - last.time;
   const resize = changed || size !== last.size;
   const rotated = !changed && frame.rotation !== last.rotation;
+  const turned = !changed && frame.reactToTurns !== false &&
+    (rotated || frame.deviceTurn !== last.deviceTurn);
   if (resize || suspended || rotated) footing = createFooting();
   if (resize) {
     const pixels = Math.round(size * 1.55 * devicePixelRatio);
@@ -68,8 +70,10 @@ window.mossFrame = frame => {
   const dropped = !freeze && !changed && !dragging && last.dragging;
   // A display rotation changes the coordinate system under the pet. Look
   // into the turn instead of running across the new screen in one frame.
-  if (rotated && !freeze && !reduced) {
-    turn = (frame.rotation - last.rotation + 4) % 4 === 3 ? -1 : 1;
+  // Physical rotation and the subsequent display layout can arrive in
+  // adjacent frames. Give each gesture just one head tilt.
+  if (turned && !freeze && !reduced && !dragging && swivel > .48) {
+    turn = rotated ? ((frame.rotation - last.rotation + 4) % 4 === 3 ? -1 : 1) : Math.sign(frame.deviceTurn);
     swivel = 0;
     lookX = .62 * turn;
     lookY = .7;
@@ -79,7 +83,7 @@ window.mossFrame = frame => {
     lookY = vy / speed;
   }
   if (grabbed) gripSide = lookX < 0 ? -1 : 1;
-  idle = moving || dragging || tapped || dropped || rotated ? 0 : idle + elapsed;
+  idle = moving || dragging || tapped || dropped || turned ? 0 : idle + elapsed;
   pat = dragging ? Infinity : tapped ? 0 : pat + elapsed;
   if (tapped || grabbed || dropped) {
     impulse = grabbed ? -.1 : dropped ? .18 : .14;

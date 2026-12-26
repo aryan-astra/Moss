@@ -20,6 +20,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.hardware.SensorManager;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
@@ -32,6 +33,7 @@ import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
@@ -83,11 +85,15 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             service.settings = PetSettings.read(service);
             service.options = service.settings.json();
             service.fit();
+            service.watchTurns();
         }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Roam route = new Roam(new Random());
+    private final TurnGesture gesture = new TurnGesture();
+    private OrientationEventListener orientation;
+    private int deviceTurn;
     private final Runnable frame = this::draw;
     private final Runnable resize = this::fit;
     private Display display;
@@ -309,6 +315,28 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             }
             wake();
         }
+        watchTurns();
+    }
+
+    private void watchTurns() {
+        // Use Android's slow orientation rate only while the pet is visible.
+        // A single signed turn reaches the painter, never raw motion data.
+        if (!active || !attached || paused || settings.reducedMotion || !settings.reactToTurns) {
+            if (orientation != null) orientation.disable();
+            orientation = null;
+            gesture.sample(OrientationEventListener.ORIENTATION_UNKNOWN);
+        } else if (orientation == null) {
+            orientation = new OrientationEventListener(this, SensorManager.SENSOR_DELAY_NORMAL) {
+                @Override public void onOrientationChanged(int degrees) {
+                    if (orientation != this || paused || !attached) return;
+                    int direction = gesture.sample(degrees);
+                    if (direction == 0 || handle.down) return;
+                    deviceTurn = (Math.abs(deviceTurn) + 1) * direction;
+                    wake();
+                }
+            };
+            if (orientation.canDetectOrientation()) orientation.enable();
+        }
     }
 
     private void wake() {
@@ -343,7 +371,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         String js = "window.mossFrame && (window.mossFrame(Object.assign(" + options
             + ",{x:" + x + ",y:" + y + ",vx:" + route.vx() + ",vy:" + route.vy()
             + ",time:" + now * .001 + ",rotation:" + rotation + ",dragging:" + handle.dragging
-            + ",tap:" + tap + ",paused:" + paused + "})),true)";
+            + ",deviceTurn:" + deviceTurn + ",tap:" + tap + ",paused:" + paused + "})),true)";
         submitting = true;
         web.evaluateJavascript(js, result -> {
             submitting = false;
@@ -369,6 +397,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             sendFrame(SystemClock.uptimeMillis());
         }
         active = false;
+        watchTurns();
         main.removeCallbacksAndMessages(null);
         if (listening) unregisterReceiver(screen);
         getSystemService(DisplayManager.class).unregisterDisplayListener(this);

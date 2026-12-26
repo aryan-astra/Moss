@@ -10,7 +10,7 @@ const roster = one('#roster');
 const media = matchMedia('(prefers-reduced-motion: reduce)');
 const bridge = window.MossAndroid;
 const preferences = {
-  pet:'midnight', variant:'original', size:80, sound:false, reducedMotion:false, roam:true,
+  pet:'midnight', variant:'original', size:80, sound:false, reducedMotion:false, roam:true, reactToTurns:true,
 };
 const featured = ['midnight','ducky','snorlax','pip','tiger','axolotl','moss','puck'];
 const pets = [...new Set([...featured.filter(id => petNames.includes(id)), ...petNames])];
@@ -41,7 +41,7 @@ function readState(value) {
   if (petNames.includes(value.pet)) preferences.pet = value.pet;
   if (['original','anime'].includes(value.variant)) preferences.variant = value.variant;
   if (Number.isFinite(value.size)) preferences.size = Math.max(48, Math.min(120, Math.round(value.size)));
-  for (const key of ['sound','reducedMotion','roam']) {
+  for (const key of ['sound','reducedMotion','roam','reactToTurns']) {
     if (typeof value[key] === 'boolean') preferences[key] = value[key];
   }
   if (Object.keys(normalizeLook()).some(key => key in value)) Object.assign(preferences, savedLook(value));
@@ -381,6 +381,8 @@ function render() {
     'Use still poses and pause roaming.';
   one('#roam').checked = roam;
   one('#roam').disabled = reducedMotion;
+  one('#turns').checked = preferences.reactToTurns;
+  one('#turns').disabled = reducedMotion;
   one('#roam-note').textContent = reducedMotion ? 'Paused while Reduce motion is on.' :
     'Walk around while floating over apps.';
   for (const button of all('[data-style]')) {
@@ -445,6 +447,7 @@ one('#size').oninput = previewSize;
 one('#size').onchange = event => change({size:Number(event.target.value)});
 one('#reduced').onchange = event => change({reducedMotion:event.target.checked});
 one('#roam').onchange = event => change({roam:event.target.checked});
+one('#turns').onchange = event => change({reactToTurns:event.target.checked});
 
 function openSheet(id) {
   const sheet = one('#' + id);
