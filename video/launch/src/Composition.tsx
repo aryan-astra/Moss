@@ -1,3 +1,5 @@
+import { Cast } from "./Cast";
+import { Looks } from "./Looks";
 import { Tide, Splash } from "./Tide";
 import { Chase } from "./Chase";
 import { AbsoluteFill, Track, Sequence } from "remotion";
@@ -15,6 +17,12 @@ export const Launch = () => (
       </Sequence>
       <Sequence name="Inky in the lagoon" from={960} durationInFrames={270}>
         <Tide />
+      </Sequence>
+      <Sequence name="All forty companions" from={1230} durationInFrames={210}>
+        <Cast />
+      </Sequence>
+      <Sequence name="A custom coat" from={1440} durationInFrames={270}>
+        <Looks />
       </Sequence>
     </Track>
     <Iris at={6.27} duration={0.46} color={milk} />
