@@ -7,10 +7,24 @@ using Moss.Windows;
 internal static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args is ["--gallery", var directory])
+        {
+            Gallery.Export(directory);
+            return;
+        }
         MovementChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
+        ExcursionChecks.Run();
+        OutingChecks.Run();
+        AdventureClockChecks.Run();
+        CottageChecks.Run();
+        Console.WriteLine("Leaps, ledges and cottage construction passed");
+        ToyChecks.Run();
+        Console.WriteLine("Toy physics, play and scoring passed");
+        AudioChecks.Run();
+        Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
