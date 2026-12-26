@@ -1,3 +1,4 @@
+import { Phone } from "./Phone";
 import { Desktop } from "./Desktop";
 import { Cast } from "./Cast";
 import { Looks } from "./Looks";
@@ -31,6 +32,13 @@ export const Launch = () => (
         durationInFrames={300}
       >
         <Desktop />
+      </Sequence>
+      <Sequence
+        name="Android roaming and rotation"
+        from={2010}
+        durationInFrames={390}
+      >
+        <Phone />
       </Sequence>
     </Track>
     <Iris at={6.27} duration={0.46} color={milk} />
