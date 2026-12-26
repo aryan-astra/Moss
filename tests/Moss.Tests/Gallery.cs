@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Moss.Core;
 using Moss.Windows;
@@ -17,6 +18,8 @@ internal static class Gallery
         using var renderer = new PetRenderer();
         Portraits(directory, renderer);
         Habitats(directory, renderer);
+        Homecoming(directory, renderer);
+        Reactions(directory, renderer);
         Playtime(directory, renderer, false);
         Playtime(directory, renderer, true);
     }
@@ -28,8 +31,6 @@ internal static class Gallery
         using var g = Graphics.FromImage(sheet);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        using var house = new Bitmap(576, 528);
-        using var livedIn = new Bitmap(576, 528);
         using var star = new SolidBrush(Color.FromArgb(175, 255, 235, 176));
         var rng = new Random(63);
         Species[] cast = [
@@ -54,14 +55,94 @@ internal static class Gallery
                     float d = rng.Next(1, 4);
                     g.FillEllipse(star, x + rng.Next(7, side - 7), y + rng.Next(7, height - 52), d, d);
                 }
-            CottageArt.Build(house, pet, 1, false);
-            CottageArt.Occupy(livedIn, house, 3.1f + i * .53f, false);
-            g.DrawImage(livedIn, x + 20, y + 6, 288, 264);
+            using var home = new Habitat(pet);
             var pose = Choreography.Preview(night ? Act.Sleep : Act.Sit, 2.6f, i % 2 == 0 ? .2f : -.2f);
-            var frame = renderer.Render(new Preferences { Pet = pet }, pose, 2.5f);
-            g.DrawImage(frame, x + 54, y + 99, 220, 220);
+            home.Paint(g, renderer, new(x + 20, y + 6, 288, 264), 3.1f + i * .53f, pose,
+                new(0, -Outing.BedHeight(pet)), 1);
         }
         sheet.Save(Path.Combine(directory, "homes.png"), ImageFormat.Png);
+    }
+
+    sealed class Habitat : IDisposable
+    {
+        readonly Bitmap house = new(576, 528, PixelFormat.Format32bppPArgb);
+        readonly Bitmap livedIn = new(576, 528, PixelFormat.Format32bppPArgb);
+        readonly Bitmap front = new(576, 528, PixelFormat.Format32bppPArgb);
+        readonly Preferences options;
+
+        public Habitat(Species pet)
+        {
+            options = new() { Pet = pet };
+            CottageArt.Front(front, pet);
+            CottageArt.Build(house, pet, 1, false, front);
+        }
+
+        public void Paint(Graphics g, PetRenderer renderer, RectangleF bounds, float time, Pose pose,
+            Vector2 offset, float inside)
+        {
+            CottageArt.Occupy(livedIn, house, time, false);
+            g.DrawImage(livedIn, bounds);
+            var frame = renderer.Render(options, pose, 2, inside);
+            float unit = bounds.Width / 288, scale = unit * (1 - .08f * inside);
+            g.DrawImage(frame, bounds.X + (144 + offset.X) * unit - 110 * scale,
+                bounds.Y + (244 + offset.Y) * unit - 145 * scale, 220 * scale, 220 * scale);
+            CottageArt.ComposeFront(g, front, bounds, inside);
+        }
+
+        public void Dispose()
+        {
+            front.Dispose();
+            livedIn.Dispose();
+            house.Dispose();
+        }
+    }
+
+    // Drive the same entrance, peek, nap and exit as the desktop. Start on
+    // the doorstep and end at the same outside contact for a seamless loop.
+    static void Homecoming(string directory, PetRenderer renderer)
+    {
+        Species[] cast = [Species.Bird, Species.BlackCat, Species.Aviator, Species.Rabbit];
+        var visits = new Outing[cast.Length];
+        var rooms = new Habitat[cast.Length];
+        const int count = 165;
+        try
+        {
+            for (int i = 0; i < cast.Length; i++)
+            {
+                rooms[i] = new(cast[i]);
+                var trip = visits[i] = new Outing();
+                trip.Start(Moss.Core.Activity.Build, new(i % 2 == 0 ? 1000 : 280, 500),
+                    new(0, 0, 1280, 720), 1, false, pet: cast[i]);
+                bool Doorstep() => trip.Current == Moss.Core.Activity.Home && Abs(trip.Ground.X - trip.Door.X) < 44;
+                for (int j = 0; j < 2400 && !Doorstep(); j++) trip.Step(.02f);
+                if (!Doorstep()) throw new Exception("Pet never reached its doorway.");
+            }
+            Movie(directory, "homecoming.gif", 960, 236, count, (g, index) =>
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.Clear(Color.FromArgb(29, 41, 65));
+                using var sky = new LinearGradientBrush(new Rectangle(0, 0, 960, 236),
+                    Color.FromArgb(29, 41, 65), Color.FromArgb(64, 93, 98), 90);
+                g.FillRectangle(sky, 0, 0, 960, 236);
+                var rng = new Random(17);
+                using var stars = new SolidBrush(Color.FromArgb(162, 255, 238, 185));
+                for (int j = 0; j < 100; j++)
+                {
+                    int d = rng.Next(1, 4);
+                    g.FillEllipse(stars, rng.Next(0, 960), rng.Next(5, 178), d, d);
+                }
+                for (int i = 0; i < cast.Length; i++)
+                {
+                    var trip = visits[i];
+                    if (index == 121 + 3 * i) trip.LeaveHome();
+                    var frame = trip.Active ? trip.Step(.04f) : new FollowerFrame(trip.Ground, new(), 0);
+                    rooms[i].Paint(g, renderer, new(240 * i + 2, 6, 236, 216.33f),
+                        index * .04f, frame.Pose, frame.Origin - trip.Door, trip.Inside);
+                }
+            });
+        }
+        finally { foreach (var room in rooms) room?.Dispose(); }
     }
 
     static void Portraits(string directory, PetRenderer renderer)
@@ -106,7 +187,45 @@ internal static class Gallery
 
     const int Width = 960, Height = 192;
 
-    static void Playtime(string directory, PetRenderer renderer, bool listening)
+    static void Reactions(string directory, PetRenderer renderer)
+    {
+        Movie(directory, "reactions.gif", 880, 242, 75, (g, i) =>
+        {
+            g.Clear(Color.FromArgb(255, 249, 227));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            float u = i / 75f, t = Tau * u;
+            using var stem = new Pen(Color.FromArgb(87, 137, 93), 6);
+            using var leaf = new SolidBrush(Color.FromArgb(141, 184, 93));
+            g.DrawLine(stem, 162, 0, 162, 242);
+            for (int j = -2; j < 5; j++)
+            {
+                float y = (j + 2 * u) * 73;
+                g.FillEllipse(leaf, 163, y, 20, 10);
+                g.DrawLine(stem, 162, y + 12, 167, y + 8);
+            }
+            void Draw(Species pet, Pose pose, float center, float baseline, float scale)
+            {
+                var image = renderer.Render(new() { Pet = pet }, pose, 2.5f);
+                g.DrawImage(image, center - 110 * scale, baseline - 145 * scale, 220 * scale, 220 * scale);
+            }
+            Draw(Species.Octopus, new(Act.Walk, 3 * u, u, .95f, 2 * t, 100,
+                Direction: 1, Lift: 1, Travel: TravelMode.Grip), 90, 179, 2.18f);
+            Draw(Species.Duck, Choreography.Preview(Act.Pat, u * Choreography.Duration(Act.Pat), .15f), 313, 204, 1.52f);
+            Draw(Species.Bean, Choreography.Preview(Act.Dizzy, u * Choreography.Duration(Act.Dizzy), -.18f), 528, 204, 1.56f);
+            Draw(Species.BlackCat, Choreography.Preview(Act.Wave, u * Choreography.Duration(Act.Wave), .4f),
+                727, 204, 1.48f);
+            g.TranslateTransform(815 + 21 * Cos(t), 68 + 23 * Sin(2 * t));
+            g.ScaleTransform(1.36f, 1.36f);
+            ToyArt.Paint(g, new(Moss.Core.Activity.Butterfly, u * 2.8f, .45f * Sin(t), 1, 1, 0, 1, false, true));
+        });
+    }
+
+    static void Playtime(string directory, PetRenderer renderer, bool listening) =>
+        Movie(directory, listening ? "listening.gif" : "playtime.gif", Width, Height, 75,
+            (g, i) => Parade(g, renderer, i / 75f, listening));
+
+    static void Movie(string directory, string filename, int width, int height, int frames, Action<Graphics, int> draw)
     {
         // Stream the uncompressed frames directly to a single deterministic palette pass.
         using var video = Process.Start(new ProcessStartInfo("ffmpeg")
@@ -118,19 +237,18 @@ internal static class Gallery
             ArgumentList =
             {
                 "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
-                "-s", $"{Width}x{Height}", "-framerate", "25", "-i", "pipe:0",
+                "-s", $"{width}x{height}", "-framerate", "25", "-i", "pipe:0",
                 "-filter_complex", "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
-                "-loop", "0", "-y", listening ? "listening.gif" : "playtime.gif"
+                "-loop", "0", "-y", filename
             }
         }) ?? throw new InvalidOperationException("Could not start FFmpeg.");
-        using var frame = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
-        var pixels = new byte[Width * Height * 4];
-        const int frames = 75;
+        using var frame = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        var pixels = new byte[width * height * 4];
         using (var pipe = video.StandardInput.BaseStream)
         {
             for (int i = 0; i < frames; i++)
             {
-                using (var g = Graphics.FromImage(frame)) Parade(g, renderer, i / (float)frames, listening);
+                using (var g = Graphics.FromImage(frame)) draw(g, i);
                 var bits = frame.LockBits(new(Point.Empty, frame.Size), ImageLockMode.ReadOnly, frame.PixelFormat);
                 try { Marshal.Copy(bits.Scan0, pixels, 0, pixels.Length); }
                 finally { frame.UnlockBits(bits); }
