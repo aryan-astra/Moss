@@ -18,6 +18,7 @@ public static class RigChecks
         CheckGestures(rig);
         CheckTravel(rig);
         CheckWallContacts(rig);
+        CheckGripTransitions(rig);
         CheckListening(rig);
         CheckPetting(rig);
     }
@@ -287,6 +288,55 @@ public static class RigChecks
                 rig.Solve(Species.Octopus, grip with { Phase = Tau * .25f });
                 Check(Abs(start - ProjectedHeight(rig.Tips[0]) - 53 * .15f) < .01f, "Inky's planted grip slipped");
             }
+        }
+    }
+
+    static void CheckGripTransitions(Skeleton rig)
+    {
+        var walk = new Pose(Act.Walk, Time: .5f, Heading: .22f, Phase: Tau / 4, Speed: 80);
+        rig.Solve(Species.Octopus, walk);
+        var tips = rig.Tips.ToArray();
+        var head = rig.Head;
+        rig.Solve(Species.Octopus, walk with { Travel = TravelMode.Grip, Lift = .001f });
+        Check(Distance(head, rig.Head) < .01f, "grip entry dropped mantle sway");
+        for (int i = 0; i < tips.Length; i++)
+            Check(Distance(tips[i], rig.Tips[i]) < .01f, "grip entry dropped a paddle stroke");
+
+        // A fast upward flick followed by a complete stop triggers a sniff.
+        // It must wait for the last hold to release, even at low frame rates.
+        var options = new Preferences { Pet = Species.Octopus, Size = 100 };
+        foreach (int fps in new[] { 30, 60, 120 })
+        {
+            var follower = new Follower(53);
+            var previous = new Pose();
+            bool climbed = false, sniffed = false;
+            for (int i = 0; i < 3 * fps; i++)
+            {
+                float t = Math.Clamp((float)i / fps - 1, 0, .65f);
+                var pointer = new PointerSample(new(500, 920 - 1100 * t));
+                var pose = follower.Step(pointer, options, 1f / fps).Pose;
+                climbed |= pose.Travel == TravelMode.Grip && pose.Lift == 1;
+                sniffed |= pose.Action == Act.Sniff;
+                rig.Solve(Species.Octopus, pose);
+                if (pose.Travel == TravelMode.Grip || previous.Travel == TravelMode.Grip)
+                {
+                    Check(Abs(pose.Lift - previous.Lift) <= 6.01f / fps, "grip changed abruptly");
+                    Check(Abs(IEEERemainder(pose.Heading - previous.Heading, Tau)) <= 12.01f / fps,
+                        "grip snapped around");
+                    Check(Abs(IEEERemainder(pose.Phase - previous.Phase, Tau)) <= 3.21f * Tau / fps,
+                        "paddles lost the grip phase");
+                    for (int arm = 0; arm < tips.Length; arm++)
+                    {
+                        if (pose.Travel != previous.Travel)
+                            Check(Distance(tips[arm], rig.Tips[arm]) < 400f / fps, "grip skipped a stroke");
+                        if (pose.Lift == 1 && pose.Speed > 800)
+                            Check(Distance(rig.Head, rig.Tips[arm]) < 36, "fast pursuit should tuck the arms");
+                    }
+                }
+                rig.Tips.CopyTo(tips, 0);
+                previous = pose;
+            }
+            Check(climbed && sniffed, "flick should climb then sniff");
         }
     }
 

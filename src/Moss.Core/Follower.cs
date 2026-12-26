@@ -142,14 +142,22 @@ public sealed class Follower(int? seed = null)
             }
         }
 
-        float progress = _age / Duration(_action);
+        // A flick can stop while Inky is still catching up. Keep the sniff
+        // interruptible, but let the arms release and turn before it starts.
+        Act visible = _action;
+        if (_steering && pet.Travel == TravelMode.Grip && _action == Act.Sniff && !_demo && !options.ReducedMotion)
+        {
+            visible = _gait;
+            _age = 0;
+        }
+        float progress = _age / Duration(visible);
         if (_action is Act.Sit or Act.Lie or Act.Sleep || _timed)
             progress = MathF.Min(progress, 1);
         else
             progress -= MathF.Floor(progress);
 
         Pose pose = _demo ? Preview(_action, _age, _heading) :
-            new Pose(_action, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction);
+            new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction);
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
         pose = Elevation(pose, pet, dt, (startY - _body.Y) / scale);
         float contact = _action switch
@@ -180,20 +188,29 @@ public sealed class Follower(int? seed = null)
         bool grip = pet.Travel == TravelMode.Grip;
         bool ascent = rise > MathF.Max(75, .72f * _speed) * dt;
         bool lifting = _speed > 0 && (ascent || bird && _speed > 245 * pet.Speed);
-        if (_air == 0 && lifting)
+        bool entering = _air == 0 && lifting;
+        if (entering)
         {
             _travelSide = MathF.Sin(_heading) < 0 ? -1 : 1;
             _travelPhase = _phase;
         }
-        _air = Math.Clamp(_air + (lifting ? 6 : -9) * dt, 0, 1);
+        _air = Math.Clamp(_air + (lifting ? 6 : grip ? -6 : -9) * dt, 0, 1);
         if (!_steering) _facing = _heading;
         if (_air == 0 && !_steering) return pose;
         float angle = _heading;
-        if (_air > 0 && pose.Action != Act.Idle)
+        if (_air > 0 && (pose.Action != Act.Idle || grip))
         {
             float cycle = bird ? 4.4f * pet.Speed * dt :
                 grip ? Math.Clamp(rise / 53, -2.4f * dt, 2.4f * dt) : Math.Clamp(rise / 72, -6 * dt, 6 * dt);
-            _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
+            // The first paddle step already advanced on the ground. Keep
+            // the same phase for the first ground step after letting go.
+            if (!grip || !entering)
+                _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
+            if (grip)
+            {
+                _phase = _travelPhase;
+                if (pose.Action == Act.Idle) pose = pose with { Action = Act.Walk };
+            }
             float side = _travelSide * (grip ? .95f : 1.32f);
             if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
             pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };

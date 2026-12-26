@@ -10,7 +10,7 @@ public sealed partial class Skeleton
     void SoftBody(Species pet, Pose pose, float time, float breath)
     {
         bool sprout = pet == Species.Bean;
-        bool moving = pose.Travel == TravelMode.Ground && pose.Action is Act.Walk or Act.Run or Act.Bound;
+        bool moving = pose.Action is Act.Walk or Act.Run or Act.Bound;
         float weight = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
         Vector3 lean = Head - new Vector3(0, 61, 22);
         float stretch = 1 + .014f * breath + Math.Clamp(.009f * lean.Y, -.23f, .09f);
@@ -31,11 +31,14 @@ public sealed partial class Skeleton
         }
         else if (!sprout && moving)
         {
-            float wave = weight * Sin(2 * pose.Phase);
+            // Start from the same paddle stroke on both sides of a grip
+            // transition. Grip blends the arm tips and head separately.
+            float paddle = weight * (1 - wall);
+            float wave = paddle * Sin(2 * pose.Phase);
             stretch += .05f * wave;
             lean.X += 3 * weight * Sin(pose.Phase);
             tilt += .08f * wave;
-            pitch -= .10f;
+            pitch -= .10f * paddle;
         }
         if (pose.Action == Act.Pounce)
         {
@@ -124,7 +127,7 @@ public sealed partial class Skeleton
         Vector3 ray = new(Sin(angle), 0, Cos(angle));
         float wave = pose.ReducedMotion ? 0 : Sin(3 * time + angle);
         var tip = ray * (30 + 1.4f * wave - 5 * curl) + UnitY * ((i < 2 ? 16 : 10) + 1.6f * wave);
-        if (pose.Travel == TravelMode.Ground && pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag)
+        if (pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag)
         {
             // A low ripple passes under the mantle. The short curls paddle
             // in sequence without splaying out as the cursor accelerates.
@@ -145,8 +148,9 @@ public sealed partial class Skeleton
         float phase = pose.ReducedMotion ? 0 : pose.Phase;
         int side = pose.Direction < 0 ? -1 : 1;
         float tug = Sin(2 * phase);
-        Head = Lerp(Head, new(0, 43 + 2 * tug, -4 + tug), wall);
-        Chest = Head - 10 * UnitY;
+        Vector3 raised = new(0, 43 + 2 * tug, -4 + tug);
+        Head = Lerp(Head, raised, wall);
+        Chest = Lerp(Chest, raised - 10 * UnitY, wall);
         Hip = Chest - 5 * UnitZ;
         yaw += wall * (-pose.Heading - .14f * side - yaw);
         pitch -= wall * .13f;
@@ -157,7 +161,7 @@ public sealed partial class Skeleton
             float a = ArmAngle(i);
             float bob = pose.ReducedMotion ? 0 : Sin(phase + a);
             var tucked = Head + new Vector3(23 * Sin(a), -23 + 2 * bob, 23 * Cos(a));
-            float hold = Grasp(i, phase, out float u);
+            float hold = Grasp(i, pose, out float u);
             float y = (i < 2 ? 42 : 25) + (.15f - u) * 53 / .927f;
             // Even the far arm curls around the near lip, leaving its pad
             // visible beside the cheek as the other arm lets go.
@@ -168,11 +172,17 @@ public sealed partial class Skeleton
         }
     }
 
-    static float Grasp(int i, float phase, out float u)
+    static float Grasp(int i, in Pose pose, out float u)
     {
+        float phase = pose.ReducedMotion ? 0 : pose.Phase;
         u = phase / Tau + (i & 1) * .5f + (i >= 4 ? .25f : 0);
-        u -= Floor(u + .11f);
-        return i is 0 or 1 or 4 or 5 ? Ease(1 + u / .11f) * Ease((.41f - u) / .11f) : 0;
+        const float reach = .16f;
+        u -= Floor(u + reach);
+        if (i is not (0 or 1 or 4 or 5)) return 0;
+        // On quick cursor chases the pads trail in short swimming strokes.
+        // A planned wall climb keeps its full .30-cycle stationary hold.
+        float extension = 1 - .8f * Ease((pose.Speed - 250) / 400);
+        return extension * Ease(1 + u / reach) * Ease(1 + (.30f - u) / reach);
     }
 
     void Tentacles(Pose pose, float time, float support)
@@ -191,7 +201,7 @@ public sealed partial class Skeleton
             Wrists[i] = Lerp(Arms[i], Tips[i], .83f) + (9 + bend) * down - 4 * tangent + 3 * radial;
             if (wall > 0)
             {
-                float reach = wall * Grasp(i, pose.ReducedMotion ? 0 : pose.Phase, out _);
+                float reach = wall * Grasp(i, pose, out _);
                 var side = (pose.Direction < 0 ? -1 : 1) * UnitX;
                 var wrist = Tips[i] - 3 * side - 8 * UnitY;
                 Elbows[i] = Lerp(Elbows[i], Lerp(Arms[i], wrist, .6f) - 4 * UnitY, reach);
