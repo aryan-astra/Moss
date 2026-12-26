@@ -129,8 +129,8 @@ internal static class StudioTouchChecks
         }
         sounds.Clear();
         studio.Sync(new() { Sound = false });
-        var space = Message.Create(scene.Handle, 0x100, (nint)Keys.Space, 0);
-        Check(scene.PreProcessMessage(ref space) && pose().Action == Act.Left && scene.Action == Act.Wave,
+        StudioKey.Press(scene, Keys.Space);
+        Check(pose().Action == Act.Left && scene.Action == Act.Wave,
             "Space did not preview a paw without changing the selected action");
         picker.SelectAction(Act.Pat);
         Check(pose().Action == Act.Pat && sounds.Count == 0, "Muted studio did not switch silently");

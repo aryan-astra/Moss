@@ -44,8 +44,8 @@ internal static class StyleControlChecks
         int meadow = Pixels(scene);
         var portraits = cards.Select(Pixels).ToArray();
 
-        var left = Message.Create(anime.Handle, 0x100, (nint)Keys.Left, 0);
-        Check(anime.PreProcessMessage(ref left) && original.Checked && original.TabStop && !anime.TabStop,
+        StudioKey.Press(anime, Keys.Left);
+        Check(original.Checked && original.TabStop && !anime.TabStop,
             "Style arrow key or tab order failed");
         Check(changes.Single() == initial with { Anime = false }, "Style selection modified other preferences");
         Check(Pixels(scene) != meadow, "Reduced motion kept the old style");
@@ -77,8 +77,8 @@ internal static class StyleControlChecks
         Check(changes.Last() == guest && !sculpted.Enabled && !sculpted.Checked && coats.Enabled
             && scene.AccessibleName!.StartsWith("Midnight,") && cards.Single(c => c.Checked) == midnight,
             "Midnight did not select the live guest");
-        var leftCat = Message.Create(midnight.Handle, 0x100, (nint)Keys.Left, 0);
-        Check(midnight.PreProcessMessage(ref leftCat) && changes.Last() == model with { Pet = Species.BlackCat }
+        StudioKey.Press(midnight, Keys.Left);
+        Check(changes.Last() == model with { Pet = Species.BlackCat }
             && sculpted.Enabled && sculpted.Checked && scene.AccessibleName!.StartsWith("Soot,"),
             "Moving left from Midnight did not restore sculpted Soot");
         groups.Single(group => group.Text == "Birds").PerformClick();
