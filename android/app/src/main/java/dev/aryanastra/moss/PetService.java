@@ -1,0 +1,448 @@
+package dev.aryanastra.moss;
+
+import android.annotation.SuppressLint;
+import android.app.AppOpsManager;
+import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.PixelFormat;
+import android.graphics.Point;
+import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.view.WindowManager.LayoutParams;
+import android.view.WindowMetrics;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+
+import java.util.Random;
+
+/** One opt-in, pet-sized window. Its lifetime is independent of the studio task. */
+public final class PetService extends Service implements DisplayManager.DisplayListener {
+    private static final String START = "dev.aryanastra.moss.START";
+    private static final String STOP = "dev.aryanastra.moss.STOP";
+    private static final String UPDATE = "dev.aryanastra.moss.UPDATE";
+    private static final String CHANNEL = "floating_pet";
+    private static final int NOTIFICATION = 27;
+    private static volatile boolean active;
+    private static Runnable stateListener;
+
+    static boolean running() { return active; }
+
+    /** Main thread only. The studio clears its listener in onStop. */
+    static void setStateListener(Runnable listener) { stateListener = listener; }
+
+    /** Called by the visible studio after the user grants overlay access. */
+    static boolean start(Context context) {
+        if (!Settings.canDrawOverlays(context)) return false;
+        try {
+            return context.startForegroundService(new Intent(context, PetService.class).setAction(START)) != null;
+        } catch (SecurityException | IllegalStateException denied) {
+            return false;
+        }
+    }
+
+    static void stop(Context context) {
+        context.stopService(new Intent(context, PetService.class));
+    }
+
+    static void refresh(Context context) {
+        if (active) context.startService(new Intent(context, PetService.class).setAction(UPDATE));
+    }
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Roam route = new Roam(new Random());
+    private final Runnable frame = this::draw;
+    private final Runnable resize = this::fit;
+    private Display display;
+    private WindowManager windows;
+    private LayoutParams layout;
+    private FrameLayout overlay;
+    private WebView web;
+    private Handle handle;
+    private PetSettings settings;
+    private String options;
+    private float density;
+    private int rotation, tap, insetLeft, insetTop;
+    private boolean listening, attached, paused, submitting;
+    private long started, lastMotion;
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        if (!START.equals(action) && !(UPDATE.equals(action) && attached)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        try {
+            if (!attached) foreground();
+            if (!Settings.canDrawOverlays(this)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            settings = PetSettings.read(this);
+            options = settings.json();
+            if (!attached) attach();
+            else fit();
+            screenState();
+        } catch (RuntimeException failure) {
+            // Permission may be revoked between checking it and adding
+            // the window. Never leave an invisible foreground service.
+            Log.w("Moss", "Unable to show the floating pet", failure);
+            stopSelf();
+        }
+        return START_NOT_STICKY;
+    }
+
+    private Intent studio() {
+        return new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
+            Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
+    private void foreground() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Floating pet",
+            NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this, 0, studio(), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 1,
+            new Intent(this, PetService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder note = new Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_paw).setContentTitle("Moss is floating")
+            .setContentText("Drag your pet to move it. Hold to open the studio.")
+            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+            .addAction(new Notification.Action.Builder(null, "Stop", stop).build());
+        if (Build.VERSION.SDK_INT >= 31)
+            note.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        if (Build.VERSION.SDK_INT >= 34)
+            startForeground(NOTIFICATION, note.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(NOTIFICATION, note.build());
+    }
+
+    private void attach() {
+        DisplayManager displays = getSystemService(DisplayManager.class);
+        display = displays.getDisplay(Display.DEFAULT_DISPLAY);
+        Context host = Build.VERSION.SDK_INT >= 30
+            ? createDisplayContext(display).createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null) : this;
+        windows = host.getSystemService(WindowManager.class);
+        overlay = new FrameLayout(host);
+        web = PetWebView.create(host);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        overlay.addView(web);
+        handle = new Handle(host);
+        overlay.addView(handle);
+
+        // No focus, outside touch subscription or full-screen surface. Until
+        // the local page can paint, let taps pass through even this square.
+        layout = new LayoutParams(1, 1, LayoutParams.TYPE_APPLICATION_OVERLAY,
+            LayoutParams.FLAG_NOT_FOCUSABLE | LayoutParams.FLAG_NOT_TOUCH_MODAL |
+            LayoutParams.FLAG_HARDWARE_ACCELERATED | LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT);
+        // MotionEvent.getRawX() and the safe frame share a physical left edge in all locales.
+        @SuppressLint("RtlHardcoded") int origin = Gravity.TOP | Gravity.LEFT;
+        layout.gravity = origin;
+        layout.alpha = 0;
+        layout.setTitle("Moss pet");
+        fit();
+        windows.addView(overlay, layout);
+        attached = true;
+        started = SystemClock.uptimeMillis();
+        web.loadUrl(PetWebView.ORIGIN + "/float/index.html");
+        displays.registerDisplayListener(this, main);
+        getSystemService(AppOpsManager.class).startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
+            getPackageName(), permission);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(screen, filter);
+        listening = true;
+        if (Build.VERSION.SDK_INT < 30) main.post(resize);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void fit() {
+        if (overlay == null) return;
+        int w, h;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowMetrics metrics = windows.getCurrentWindowMetrics();
+            Rect screen = metrics.getBounds();
+            int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout();
+            Insets insets = metrics.getWindowInsets().getInsetsIgnoringVisibility(types);
+            // x/y are offsets from the fitted frame, not the physical display.
+            layout.setFitInsetsTypes(types);
+            layout.setFitInsetsIgnoringVisibility(true);
+            w = screen.width() - insets.left - insets.right;
+            h = screen.height() - insets.top - insets.bottom;
+            insetLeft = insets.left;
+            insetTop = insets.top;
+        } else {
+            Point usable = new Point();
+            display.getSize(usable);
+            Rect visible = new Rect();
+            if (attached) overlay.getWindowVisibleDisplayFrame(visible);
+            w = visible.isEmpty() ? usable.x : Math.min(usable.x, visible.width());
+            h = visible.isEmpty() ? usable.y : Math.min(usable.y, visible.height());
+            insetLeft = visible.left;
+            insetTop = visible.top;
+        }
+        long now = SystemClock.uptimeMillis();
+        density = overlay.getResources().getDisplayMetrics().density;
+        rotation = display.getRotation();
+        int side = Math.min(Math.min(w, h), Math.round(settings.size * 1.55f * density));
+        layout.width = layout.height = Math.max(1, side);
+        handle.cancel();
+        route.fit((w - side) / density, (h - side) / density, now);
+        route.enable(settings.roam && !settings.reducedMotion && !paused, now);
+        position(true);
+        if (attached) wake();
+    }
+
+    private void position(boolean force) {
+        int x = (int) Math.round(route.x() * density);
+        int y = (int) Math.round(route.y() * density);
+        if (!force && layout.x == x && layout.y == y) return;
+        layout.x = x;
+        layout.y = y;
+        if (attached) {
+            try {
+                windows.updateViewLayout(overlay, layout);
+            } catch (SecurityException | IllegalArgumentException | WindowManager.BadTokenException denied) {
+                stopSelf();
+            }
+        }
+    }
+
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (attached) refit();
+    }
+
+    @Override public void onDisplayChanged(int id) {
+        // A 180° turn can leave the Configuration unchanged.
+        if (attached && id == display.getDisplayId() && rotation != display.getRotation()) refit();
+    }
+
+    @Override public void onDisplayAdded(int id) {}
+
+    @Override public void onDisplayRemoved(int id) {
+        if (display.getDisplayId() == id) stopSelf();
+    }
+
+    private void refit() {
+        main.removeCallbacks(resize);
+        main.post(resize);
+        // Some devices publish the rotated bar insets one pass later.
+        main.postDelayed(resize, 120);
+    }
+
+    private final AppOpsManager.OnOpChangedListener permission = (op, name) ->
+        main.post(() -> {
+            if (attached && !Settings.canDrawOverlays(this)) stopSelf();
+        });
+
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (attached) screenState();
+        }
+    };
+
+    private void screenState() {
+        boolean off = !getSystemService(PowerManager.class).isInteractive()
+            || getSystemService(KeyguardManager.class).isKeyguardLocked();
+        if (off && !paused) {
+            paused = true;
+            handle.cancel();
+            route.enable(false, SystemClock.uptimeMillis());
+            main.removeCallbacks(frame);
+            sendFrame(SystemClock.uptimeMillis());
+            overlay.setVisibility(View.INVISIBLE);
+            web.onPause();
+        } else if (!off) {
+            if (paused) {
+                paused = false;
+                overlay.setVisibility(View.VISIBLE);
+                web.onResume();
+                started = SystemClock.uptimeMillis();
+                fit();
+            }
+            wake();
+        }
+    }
+
+    private void wake() {
+        lastMotion = SystemClock.uptimeMillis();
+        main.removeCallbacks(frame);
+        if (!paused && attached) main.post(frame);
+    }
+
+    private void draw() {
+        if (!attached || paused) return;
+        long now = SystemClock.uptimeMillis();
+        if (!active && now - started > 12000) {
+            stopSelf();
+            return;
+        }
+        if (active) route.advance(now);
+        position(false);
+        boolean sent = !submitting;
+        if (sent) sendFrame(now);
+        if (route.walking() || handle.dragging) lastMotion = now;
+        long idle = now - lastMotion;
+        // In reduced motion the last pose is static. Input, configuration
+        // changes and screen events wake us without an idle polling loop.
+        if (sent && active && settings.reducedMotion && idle > 1300) return;
+        long delay = idle < 1300 ? 33 : idle > 17000 ? 500 : 100;
+        main.postDelayed(frame, delay);
+    }
+
+    private void sendFrame(long now) {
+        double x = (insetLeft + layout.x + layout.width * .5) / density;
+        double y = (insetTop + layout.y + layout.height * .8) / density;
+        String js = "window.mossFrame && (window.mossFrame(Object.assign(" + options
+            + ",{x:" + x + ",y:" + y + ",vx:" + route.vx() + ",vy:" + route.vy()
+            + ",time:" + now * .001 + ",rotation:" + rotation + ",dragging:" + handle.dragging
+            + ",tap:" + tap + ",paused:" + paused + "})),true)";
+        submitting = true;
+        web.evaluateJavascript(js, result -> {
+            submitting = false;
+            if (attached && !active && !paused && "true".equals(result)) {
+                layout.flags &= ~LayoutParams.FLAG_NOT_TOUCHABLE;
+                layout.alpha = 1;
+                position(true);
+                active = true;
+                announce();
+            }
+        });
+    }
+
+    private void announce() {
+        if (stateListener != null) stateListener.run();
+    }
+
+    @Override public void onDestroy() {
+        if (active && !paused) {
+            paused = true;
+            sendFrame(SystemClock.uptimeMillis());
+        }
+        active = false;
+        main.removeCallbacksAndMessages(null);
+        if (listening) unregisterReceiver(screen);
+        getSystemService(DisplayManager.class).unregisterDisplayListener(this);
+        getSystemService(AppOpsManager.class).stopWatchingMode(permission);
+        if (attached) {
+            attached = false;
+            windows.removeViewImmediate(overlay);
+        }
+        if (web != null) {
+            overlay.removeView(web);
+            web.destroy();
+        }
+        overlay = null;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        announce();
+        super.onDestroy();
+    }
+
+    /** Raw coordinates remain stable as the window follows the finger. */
+    private final class Handle extends View {
+        private final int slop;
+        private float downX, downY;
+        private double left, top;
+        private boolean down, dragging, opened;
+        private final Runnable longPress = () -> {
+            if (down && !dragging) opened = performLongClick();
+        };
+
+        Handle(Context context) {
+            super(context);
+            slop = ViewConfiguration.get(context).getScaledTouchSlop();
+            setContentDescription("Moss pet. Tap to pet, drag to move, hold to open studio.");
+            setClickable(true);
+            setOnLongClickListener(v -> {
+                startActivity(studio());
+                return true;
+            });
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            ++tap;
+            wake();
+            return true;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            long now = SystemClock.uptimeMillis();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    down = true;
+                    opened = dragging = false;
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    left = route.x();
+                    top = route.y();
+                    route.hold(now);
+                    main.postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
+                    wake();
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                case MotionEvent.ACTION_UP:
+                    if (!down) break;
+                    float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
+                    if (!opened && (dragging || dx * dx + dy * dy > slop * slop)) {
+                        boolean starting = !dragging;
+                        dragging = true;
+                        main.removeCallbacks(longPress);
+                        route.dragTo(left + dx / density, top + dy / density, now);
+                        position(false);
+                        if (starting && !submitting) sendFrame(now);
+                    }
+                    if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                        if (!dragging && !opened) performClick();
+                        cancel();
+                    }
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                case MotionEvent.ACTION_CANCEL:
+                    cancel();
+                    break;
+            }
+            return true;
+        }
+
+        void cancel() {
+            if (!down) return;
+            main.removeCallbacks(longPress);
+            down = dragging = false;
+            route.release(SystemClock.uptimeMillis());
+            wake();
+        }
+    }
+}
