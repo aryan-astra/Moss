@@ -1,70 +1,86 @@
-# Moss local/CI build: restore, build, test, publish, package.
-# Same steps run inside GitHub Actions; keep them in sync.
+# Run the same tests and Windows x64 packaging checks locally and in CI.
 [CmdletBinding()]
 param(
-	[string]$Configuration = 'Release',
-	[string]$Runtime = 'win-x64'
+    [ValidateSet('Release', 'Debug')]
+    [string]$Configuration = 'Release'
 )
+
 $ErrorActionPreference = 'Stop'
-$root = (Get-Item $PSScriptRoot).Parent.FullName
-Set-Location $root
 
-[xml]$props = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props')
-$version = $props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
-Write-Host "Moss $version ($Configuration, $Runtime)"
+function Invoke-MossSmokeTest([string]$Executable) {
+    Write-Host "Testing $Executable"
+    $process = Start-Process -FilePath $Executable -ArgumentList '--smoke-test' -PassThru `
+        -WorkingDirectory (Split-Path -Parent $Executable) -WindowStyle Hidden
+    try {
+        if (-not $process.WaitForExit(60000)) {
+            $process.Kill()
+            $process.WaitForExit()
+            throw "Smoke test timed out for $Executable"
+        }
+        if ($process.ExitCode -ne 0) {
+            throw "Smoke test failed for $Executable (exit $($process.ExitCode))"
+        }
+    } finally {
+        $process.Dispose()
+    }
+}
 
-dotnet restore Moss.sln
-if ($LASTEXITCODE -ne 0) { throw 'restore failed' }
-dotnet build Moss.sln -c $Configuration --no-restore
-if ($LASTEXITCODE -ne 0) { throw 'build failed' }
-dotnet run --project tests/Moss.Tests -c $Configuration --no-build
-if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
-
+$root = Split-Path -Parent $PSScriptRoot
 $artifacts = Join-Path $root 'artifacts'
-$portable = Join-Path $artifacts 'Moss-win-x64'
-$single = Join-Path $artifacts 'Moss-single'
-$dist = Join-Path $artifacts 'Moss-dist'
-foreach ($directory in @($artifacts, $portable, $single, $dist)) {
-	if (-not (Test-Path -LiteralPath $directory)) {
-		New-Item -ItemType Directory -Path $directory | Out-Null
-	}
+$stage = Join-Path $artifacts ('.stage-' + [guid]::NewGuid().ToString('N'))
+$previousExtractPath = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
+Push-Location -LiteralPath $root
+try {
+    [xml]$props = Get-Content -LiteralPath 'Directory.Build.props' -Raw
+    $version = $props.Project.PropertyGroup.Version.Trim()
+    if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid Moss version '$version'" }
+    $name = "Moss-$version-windows-x64"
+
+    dotnet restore Moss.sln
+    if ($LASTEXITCODE -ne 0) { throw 'Restore failed' }
+    dotnet build Moss.sln -c $Configuration --no-restore
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    dotnet run --project tests/Moss.Tests -c $Configuration --no-build
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+
+    # Keep staged files separate from previous releases and any loose DLLs at the repo root.
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    $portable = Join-Path $stage 'portable'
+    $single = Join-Path $stage 'single'
+    $zip = Join-Path $stage "$name.zip"
+    $exe = Join-Path $stage "$name.exe"
+    $sums = Join-Path $stage "$name.sha256"
+    $publish = @('publish', 'src/Moss.Windows', '-c', $Configuration, '-r', 'win-x64',
+        '--self-contained', 'true', '-p:DebugType=None', '-p:DebugSymbols=false')
+
+    dotnet @publish -o $portable
+    if ($LASTEXITCODE -ne 0) { throw 'Portable publish failed' }
+    Copy-Item -LiteralPath 'README.md', 'LICENSE', 'licenses', 'assets' -Destination $portable -Recurse
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($portable, $zip)
+
+    dotnet @publish -o $single -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true
+    if ($LASTEXITCODE -ne 0) { throw 'Single-file publish failed' }
+    Copy-Item -LiteralPath (Join-Path $single 'Moss.exe') -Destination $exe
+
+    # Exercise the actual distribution files, including native extraction into an empty cache.
+    $extracted = Join-Path $stage 'extracted'
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $extracted)
+    Invoke-MossSmokeTest (Join-Path $extracted 'Moss.exe')
+    $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $stage 'bundle'
+    Invoke-MossSmokeTest $exe
+
+    $lines = foreach ($file in $zip, $exe) {
+        (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash + '  ' + (Split-Path -Leaf $file)
+    }
+    $lines | Set-Content -LiteralPath $sums -Encoding ascii
+    Move-Item -LiteralPath $zip, $exe, $sums -Destination $artifacts -Force
+    Write-Host "Built $name.zip, $name.exe and $name.sha256 in $artifacts"
+} finally {
+    $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousExtractPath
+    Pop-Location
+    if ((Test-Path -LiteralPath $stage) -and (Resolve-Path -LiteralPath $stage).Path -eq $stage) {
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
 }
-
-dotnet publish src/Moss.Windows -c $Configuration -r $Runtime --self-contained true -p:DebugType=None -o $portable
-if ($LASTEXITCODE -ne 0) { throw 'portable publish failed' }
-dotnet publish src/Moss.Windows -c $Configuration -r $Runtime --self-contained true -p:PublishSingleFile=true -p:DebugType=None -o $single
-if ($LASTEXITCODE -ne 0) { throw 'single-file publish failed' }
-
-# Portable distribution: published runtime + content + docs (verification
-# media under docs/evidence stays in the repository only).
-Copy-Item (Join-Path $portable '*') $dist -Recurse -Force
-foreach ($item in @('characters', 'README.md', 'LICENSE', 'licenses', 'uninstall-portable.ps1')) {
-	Copy-Item (Join-Path $root $item) $dist -Recurse -Force
-}
-$brandDist = Join-Path (Join-Path $dist 'assets') 'branding'
-New-Item -ItemType Directory -Path $brandDist -Force | Out-Null
-Copy-Item (Join-Path (Join-Path (Join-Path $root 'assets') 'branding') '*') $brandDist -Force
-$docsDist = Join-Path $dist 'docs'
-New-Item -ItemType Directory -Path $docsDist -Force | Out-Null
-Get-ChildItem -LiteralPath (Join-Path $root 'docs') | Where-Object { $_.Name -ne 'evidence' } | ForEach-Object { Copy-Item $_.FullName $docsDist -Recurse -Force }
-
-$zip = Join-Path $artifacts "Moss-$version-windows-x64.zip"
-Compress-Archive (Join-Path $dist '*') $zip -Force
-$exe = Join-Path $artifacts "Moss-$version-windows-x64.exe"
-Copy-Item (Join-Path $single 'Moss.exe') $exe -Force
-
-$sums = Join-Path $artifacts 'SHA256SUMS.txt'
-$lines = foreach ($file in @($zip, $exe)) {
-	(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash + '  ' + (Split-Path $file -Leaf)
-}
-$lines | Out-File $sums -Encoding ascii
-Write-Host "Artifacts:"
-Write-Host "  $zip"
-Write-Host "  $exe"
-Write-Host "  $sums"
-
-# Remove intermediate publish trees so the only runnable copies left are
-# the versioned distribution artifacts above. They are recreated by every
-# build, and leaving them around only invites running an incomplete copy.
-Remove-Item -LiteralPath $portable -Recurse -Force
-Remove-Item -LiteralPath $single -Recurse -Force
