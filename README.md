@@ -1,102 +1,66 @@
-![Moss — a living creature whose world is Windows](assets/branding/moss-banner.png)
+![Moss, a little sprout peeking over a laptop](assets/branding/moss-banner.png)
 
 # Moss
 
-**A living creature whose world is Windows.**
+Miso trots after your pointer, catches a drag with both paws and falls asleep when you stop. Keep the cat or choose another of twelve companions. Moss runs locally on **Windows 10 and 11, x64**.
 
-Moss is a tiny companion that lives on your desktop. It perches on your window ledges, watches your cursor go by, lets you grab it and throw it, dances when your music plays, and keeps a little notebook so you don't forget things. It asks for nothing — no account, no cloud, no setup beyond running one file.
+<p align="center"><img src="assets/miso.gif" width="640" alt="Miso chases the pointer, swats, rolls and settles down"></p>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![CI](https://github.com/aryan-astra/Moss/actions/workflows/ci.yml/badge.svg)](https://github.com/aryan-astra/Moss/actions/workflows/ci.yml)
-[![Windows](https://img.shields.io/badge/Windows-10%2F11_x64-blue.svg)](https://github.com/aryan-astra/Moss/releases)
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/8.0)
-[![C#](https://img.shields.io/badge/C%23-239120.svg?logo=c-sharp&logoColor=white)](src/Moss.Windows)
-[![WinForms](https://img.shields.io/badge/WinForms-GDI%2B-lightgrey.svg)](src/Moss.Windows)
+## Start with Miso
 
-## Moss in numbers
+Run **Moss-2.0.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both packages include the .NET runtime. You can also build them from this checkout.
 
-| 7 | hand-tuned characters | 23 | motion states | 120 | physics steps every second |
-| 18 | automated checks, green | 700 | ms notebook autosave | 0 | accounts, cloud calls, ads |
+- **Left-click the sprout** in the notification area to open the studio. Launching Moss a second time opens the same studio.
+- **Right-click the sprout** to switch pets, toss yarn, dance, say hello, pause or exit. The sprout may be under the hidden icons arrow.
+- **Ctrl + Alt + Shift + M** pauses and resumes Moss when the shortcut is available.
 
-## Get going in a minute
+The studio lets you rotate the preview by dragging, try 19 actions and play them on the desktop. Set the coat, size, pointer gap and response speed. Changes apply immediately. Sound starts off.
 
-1. Grab `Moss-1.2.0-windows-x64.zip` from the [Releases page](https://github.com/aryan-astra/Moss/releases) and unzip it anywhere. One file more your style? `Moss-1.2.0-windows-x64.exe` is the same build, ready to run.
-2. Double-click **Moss.exe**. Say hi.
-3. Drag it around. Rub its head. Right-click it. Open the **Notebook** and type `@timer 25m`, put the caret on the line, hit **Ctrl+Enter**.
-4. Done with it? Tray → **Exit Moss**. To remove it entirely, run `uninstall-portable.ps1` and delete the folder.
+![Miso, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba and Peach](assets/residents.png)
 
-## What a day with Moss looks like
+## Play
 
-- **Morning.** Moss wakes on a window ledge, stretches through a few of its 23 motion states, and watches your cursor while you work.
-- **Afternoon.** You grab it mid-wander and toss it across the screen. It lands, rebounds, shakes it off. You pull its twig toy; it pulls back.
-- **Evening.** Music comes on. Moss notices — really notices, from the actual playback session — climbs down, and dances. Hearts optional; petting helps.
-- **Night.** You jot tomorrow's plan in the notebook, set `@remind tomorrow 9am call home`, confirm the preview, close the lid. Moss sleeps at 5 frames a second and sips almost nothing.
+| What you do | What your companion does |
+| --- | --- |
+| Move, sweep or change direction | Walks, runs or bounds after the pointer, with a trailing tail |
+| Left, right or middle click | Swats with the corresponding paw or both paws |
+| Hold and drag | Grips the pointer while the hind legs keep moving |
+| Scroll | Rolls in the wheel direction |
+| Wiggle slowly or quickly | Purrs or takes a tumble |
+| Change the output volume or mute | Speaks in its own voice bubble |
+| Wait on a busy pointer | Watches the loading dots |
+| Leave the pointer alone | Looks up, sits, stretches, lies down and sleeps |
+| Toss yarn from the tray | Chases the ball until it settles or you move away |
 
-## Meet the residents
+**Your regular pointer stays active.** Both the pet and yarn pass input through to the application underneath. Nudge the yarn with a quick sweep, or drag it over empty desktop space. Choose *Reduce motion* to quiet the activity, or turn off the outline and particles separately.
 
-| | Who | Vibe |
-|---|---|---|
-| Moss | Woodland bean | Leaf ears, soft breathing, the original |
-| Miso | Cat | Pointed ears, whiskers, curling tail, does things on her own terms |
-| Pip | Dog | Floppy ears and collar, enthusiastic about everything, especially you |
-| Lark | Bird | Crest and wings, light on its feet, first to notice music |
-| Inky | Octopus | Eight waving arms, unbothered, excellent dancer |
-| Clover | Rabbit | Long ears, big feet, gentle and a little shy |
-| Puck | Penguin | Belly-first waddle, formal but friendly |
+## On your computer
 
-Everyone runs on the same engine with their own proportions, palette, personality mix and music player — headphones, CD, radio, cassette or turntable. Pick one in Customize; names, sizes and moods are remembered per pet.
+Moss uses a nonactivating Windows overlay. It follows the pointer across monitors, scales with the display, fades during typing and can hide over full-screen apps. It uses mouse events, the last-input timestamp, cursor state and the output volume level. It does not read typed text, capture the screen or record audio. Pet sounds are synthesized locally. No account, network connection or administrator access is required.
 
-## How Moss works
+Preferences live in `%LOCALAPPDATA%\Moss\companion.json` with a backup alongside it. The previous desktop world, notebook and reminder tools remain in the legacy version. Moss 2 leaves those files alone. To remove Moss 2, exit from the tray and delete the downloaded executable or its extracted folder. Keep the rest of the local data folder if you have older notes.
 
-```mermaid
-flowchart TB
-    subgraph core["Moss.Core — the mind"]
-        direction LR
-        world["World<br/>windows & ledges"] --> physics["Physics<br/>120 steps/sec"]
-        physics --> behavior["Behavior<br/>mood · energy · curiosity"]
-        behavior --> anim["Animation<br/>23 motion states"]
-        notes[("Notes<br/>& reminders")]
-    end
-    subgraph win["Moss.Windows — the body"]
-        direction LR
-        scan["Desktop scan<br/>DWM + Win32"] --> world
-        media["Media observers<br/>sessions · loopback"] --> behavior
-        anim --> render["Layered-window<br/>GDI+ renderer"]
-        render --> screen(["Your desktop"])
-        shell["Shell · Notebook · Tray"] --- notes
-    end
-    classDef leaf fill:#A9BB82,stroke:#263B32,stroke-width:2px,color:#263B32;
-    classDef cream fill:#F5F1DF,stroke:#A9BB82,stroke-width:2px,color:#263B32;
-    class world,physics,behavior,anim,notes leaf;
-    class scan,media,render,shell,screen cream;
-```
+## Build and test
 
-Two projects, one idea: `src/Moss.Core` simulates a physical little animal (gravity, springy grabs, ledge landings, moods, props, notes) with no idea what Windows is, and `src/Moss.Windows` plugs that animal into the real desktop — layered transparent windows, DWM geometry, media sessions, the task scheduler. `tests/Moss.Tests` keeps all 18 checks green.
-
-## Private by design
-
-- No accounts, no telemetry, no cloud inference, no ads.
-- No screenshots, no clipboard reading, no file scanning, no browser scraping.
-- No microphone recording — music awareness reads playback state and output levels, never records.
-- Notes live in `%LOCALAPPDATA%\Moss`, on your disk, in your control.
-- Media details and speaker analysis are opt-in and off by default.
-
-## For developers
+On Windows x64 with the .NET 8 SDK specified in [global.json](global.json), run PowerShell from the repository root.
 
 ```powershell
-git clone https://github.com/aryan-astra/Moss.git
-cd Moss
 ./scripts/build.ps1
 ```
 
-Needs the .NET 8 SDK (pinned in `global.json`). That one script restores, builds [`Moss.sln`](Moss.sln), runs the 18-check harness, and stages the portable ZIP, the single-file EXE and checksums under `artifacts/`. Releases are cut the same way by robots: push a `v1.*` tag matching `Directory.Build.props` and GitHub Actions does the rest. Bring your own creature too — a character is one validated `character.json` (see [`characters/character.schema.json`](characters/character.schema.json)).
+The script runs the tests, publishes both packages, launches each in smoke-test mode and writes the EXE, ZIP and SHA-256 checksums to `artifacts/`. To run just the tests or open the studio directly, use the following commands.
 
-## Simple outside, laboratory inside
+```powershell
+dotnet run --project tests/Moss.Tests -c Release
+dotnet run --project src/Moss.Windows -c Release -- --studio
+```
 
-Moss keeps two faces: the shell stays simple — Climbing, Construction, Animations and Mischief each offer Rare / Occasional / Frequent — while **Feature Lab** (tray → Feature Lab…) opens the workshop. Every behavior above has a manual trigger there (climb the left edge, build a house now, replay any of the 28 animations), plus exact timing, physics and behavior values, presets, a live event stream and a world inspector. Test Mode pauses autonomy so your triggers take priority, and every advanced value persists across restarts.
+### Inside Moss
 
-## Credits
+- [Moss.Core](src/Moss.Core) translates pointer samples into movement, expressions and a 3D skeleton. The simulation accepts elapsed time and has no Windows dependencies.
+- [Art](src/Moss.Windows/Art) projects the skeleton into a depth buffer. Coat patterns follow local body coordinates. Lighting, contact shadows, a shared silhouette and gesture marks finish each frame.
+- [Desktop](src/Moss.Windows/Desktop) reads Windows input and presents premultiplied pixels in a click-through layered window. The window can move independently of the rendering worker.
+- [Studio](src/Moss.Windows/Studio) uses the same renderer for the pet picker and the rotating preview.
+- [Tests](tests/Moss.Tests) cover movement, gesture recognition, poses, contact at screen edges, settings recovery and the rendered pixels.
 
-Built with .NET 8, WinForms, NAudio and Markdig — attributions in [`licenses/`](licenses/). Brand artwork lives in [`assets/branding/`](assets/branding/).
-
-MIT — see [LICENSE](LICENSE). Free forever, no strings attached.
+[MIT license](LICENSE) · [Runtime notices](licenses)
