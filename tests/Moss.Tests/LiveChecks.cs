@@ -30,6 +30,18 @@ internal static class LiveChecks
 
             var portrait = Frame(new());
             var restingPaw = art.Contact;
+            foreach (var styled in new[] {
+                options with { CoatColor = "#009cc6" }, options with { EarColor = "#f00079" },
+                options with { EyeColor = "#00cc22" }, options with { EyeSize = 1.25f },
+                options with { EarSize = .75f }
+            })
+            {
+                var edited = Copy(art.Render(styled, new(), .56f));
+                if (!art.LiveFrame || portrait.AsSpan().SequenceEqual(edited))
+                    throw new Exception($"Missing native appearance change for {label} {styled}. {LiveArt.Failure}");
+            }
+            if (!portrait.AsSpan().SequenceEqual(Frame(new())))
+                throw new Exception($"Failed to restore native appearance for {label}");
             if (options.Pet is Species.Cat or Species.BlackCat)
                 LiveCatChecks.Run(art, options, label);
             foreach (var act in new[] { Act.Left, Act.Right, Act.Both, Act.Drag })

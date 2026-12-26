@@ -11,6 +11,7 @@ var mossFrame = (function () {
   var pi = Math.PI, sin = Math.sin, cos = Math.cos;
   function clamp(t) { return Math.max(0, Math.min(1, t)); }
   function ease(t) { return .5 - .5 * cos(pi * clamp(t)); }
+  function hex(rgb) { return rgb < 0 ? undefined : '#' + (0x1000000 + rgb).toString(16).slice(1); }
 
   return function () {
     var b = mossBuffer, pet = names[b[0]], style = b[1] ? 'anime' : 'original';
@@ -115,6 +116,10 @@ var mossFrame = (function () {
     // This context is shared with independent Studio and gallery renders.
     // A preview must never release or replace a live paw contact.
     if (b[24] && !still) pose.plant = footing(pet, pose, b[25], b[26]);
+    if (b[32] === 1) pose.look = {
+      coatColor: hex(b[27]), eyeColor: hex(b[28]), earColor: hex(b[29]),
+      eyeSize: b[30], earSize: b[31]
+    };
     c.reset();
     c.translate(110, 145 - (still ? 0 : 2.3 * lift + 3 * beat));
     c.scale(2.36 * (1 + squash * .5), 2.36 * (1 - squash));

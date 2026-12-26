@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Moss.Core;
 
@@ -16,6 +17,11 @@ internal sealed class LiveArt
     internal static string? Failure { get; private set; }
     nint runtime, context, render, receiver, storage;
     readonly int[] artists = new int[Roster.Companions.Count];
+
+    // RGB 0 is a valid choice. A negative number preserves the pet's palette.
+    static int Pigment(string? color) => color is { Length: 7 } && color[0] == '#' &&
+        int.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)
+        ? rgb : -1;
 
     internal static unsafe int Record(Preferences options, Pose pose, ref double[] copy)
     {
@@ -60,6 +66,13 @@ internal sealed class LiveArt
                     args[24] = pose.Floor.HasValue ? 1 : 0;
                     args[25] = pose.Floor.GetValueOrDefault().X;
                     args[26] = pose.Floor.GetValueOrDefault().Y;
+                    args[27] = Pigment(options.CoatColor);
+                    args[28] = Pigment(options.EyeColor);
+                    args[29] = Pigment(options.EarColor);
+                    args[30] = options.EyeSize;
+                    args[31] = options.EarSize;
+                    args[32] = args[27] >= 0 || args[28] >= 0 || args[29] >= 0 ||
+                        args[30] != 1 || args[31] != 1 ? 1 : 0;
                     var self = js.receiver;
                     Check(JsCallFunction(js.render, ref self, 1, out var result));
                     Check(JsNumberToInt(result, out var count));
