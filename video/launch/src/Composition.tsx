@@ -1,3 +1,4 @@
+import { Desktop } from "./Desktop";
 import { Cast } from "./Cast";
 import { Looks } from "./Looks";
 import { Tide, Splash } from "./Tide";
@@ -23,6 +24,13 @@ export const Launch = () => (
       </Sequence>
       <Sequence name="A custom coat" from={1440} durationInFrames={270}>
         <Looks />
+      </Sequence>
+      <Sequence
+        name="Windows and headphones"
+        from={1710}
+        durationInFrames={300}
+      >
+        <Desktop />
       </Sequence>
     </Track>
     <Iris at={6.27} duration={0.46} color={milk} />

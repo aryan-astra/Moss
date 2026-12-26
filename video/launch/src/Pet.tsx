@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { createPainter } from "getmoss/art/paint.js";
 import { drawCompanion } from "getmoss/art/companions.js";
 import { perform, type Performance, useStage } from "./movement";
+import { headphones } from "./listen";
 
 type Art = Performance & { id: string; anime?: boolean };
 type PetProps = Art & {
@@ -12,6 +13,8 @@ type PetProps = Art & {
   lean?: number;
   quality?: number;
   opacity?: number;
+  listening?: number;
+  level?: number;
 };
 
 // Size is the projected height of a forty-unit resident. The published
@@ -26,10 +29,13 @@ export function Pet({
   quality = 1,
   opacity = 1,
   zoom = 1,
+  listening = 0,
+  level = 0,
   ...choreography
 }: PetProps) {
   const el = useRef<HTMLCanvasElement>(null);
   const paint = useRef<ReturnType<typeof createPainter> | null>(null);
+  const head = useRef({ x: 0, y: 0, radius: 0 });
   const p = perform(choreography);
   const rise = (p.jump * 0.4 * 69) / 1.65;
   const side = (size * 69) / 40;
@@ -37,8 +43,17 @@ export function Pet({
   const height = rise > 0 ? Math.ceil(backing * 1.2) : backing;
   useLayoutEffect(() => {
     const renderer =
-      paint.current ?? (paint.current = createPainter(el.current!));
+      paint.current ??
+      (paint.current = createPainter(el.current!, head.current));
     renderer(id, p, anime ? "anime" : "original", rise);
+    if (listening > 0 && head.current.radius)
+      headphones(
+        el.current!.getContext("2d")!,
+        head.current,
+        p.facing,
+        level,
+        listening,
+      );
   });
   return (
     <canvas
