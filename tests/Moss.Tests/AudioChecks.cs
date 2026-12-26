@@ -27,6 +27,7 @@ public static class AudioChecks
         CheckLevels();
         CheckCooldown();
         CheckFelineGestures();
+        CheckGuestVoices();
     }
 
     private static void CheckDefaults()
@@ -43,10 +44,24 @@ public static class AudioChecks
         Require(CompanionApp.EffectiveVolume(audible with { Volume = 0 }, true) == 0 &&
             CompanionApp.EffectiveVolume(audible with { Sound = false }, false) == 0, "Mute must override playback");
         foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch",
-            "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp" })
+            "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp", "Frog", "Capybara", "Shell" })
         {
             using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");
             Require(pcm is { Length: > 1000 and < 48000 } && pcm.Length % 2 == 0, $"Missing tactile layer {layer}");
+        }
+    }
+
+    private static void CheckGuestVoices()
+    {
+        foreach (var pet in Roster.Companions.Where(pet => pet.Breed != null))
+        {
+            foreach (var action in new[] { Act.Speak, Act.Pat, Act.Dizzy })
+            {
+                var guest = CheckRender(new(pet.Pet, action, pet.Breed));
+                var resident = SoundDesign.Render(new(pet.Pet, action), 41);
+                Require(!guest.SequenceEqual(resident), $"No distinct {action} for {pet.Id}");
+            }
+            CheckRender(new(pet.Pet, SoundCue.Land, pet.Breed));
         }
     }
 

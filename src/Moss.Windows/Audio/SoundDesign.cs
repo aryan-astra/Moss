@@ -33,21 +33,40 @@ internal sealed partial class SoundDesign
     private readonly Random random;
     private readonly Species species;
     private readonly Body body;
+    private readonly string? guestVoice;
+    private readonly double register;
     private readonly double pitch;
     private readonly double time;
 
-    private SoundDesign(Species pet, int seed)
+    private SoundDesign(Species pet, string? breed, int seed)
     {
         random = new Random(seed);
         species = pet;
         body = Profile(pet);
-        pitch = .956 + .088 * random.NextDouble();
+        guestVoice = breed switch
+        {
+            "frog" => "Frog", "capybara" => "Capybara", "hermit" => "Shell",
+            _ => null
+        };
+        // Give relatives their own register, independent of the small
+        // change in delivery from one interaction to the next.
+        register = breed switch
+        {
+            "lion" or "wolf" => .79,
+            "tiger" or "retriever" => .86, "hamster" => .87, "ragdoll" => .89,
+            "pug" => .91, "persian" => .92, "collie" => .94, "fold" => .95, "shorthair" => .97,
+            "bobtail" => 1.02, "bengal" => 1.04, "dachshund" => 1.06,
+            "sphynx" => 1.08, "spitz" => 1.1, "munchkin" or "terrier" => 1.14,
+            "axolotl" => 1.16,
+            _ => 1
+        };
+        pitch = register * (.956 + .088 * random.NextDouble());
         time = .94 + .12 * random.NextDouble();
     }
 
     internal static float[] Render(SoundEvent sound, int seed)
     {
-        var design = new SoundDesign(sound.Pet, seed);
+        var design = new SoundDesign(sound.Pet, sound.Breed, seed);
         double level = sound.Cue is { } cue ? design.Activity(cue) : design.Action(sound.Action!.Value);
         return design.Finish(level);
     }
@@ -132,6 +151,7 @@ internal sealed partial class SoundDesign
                 Brush(0, 1.21, .23 * h, .48, 23);
                 return .056;
             case Act.Speak:
+                if (guestVoice != null && Sample(guestVoice)) return .083;
                 bool black = species == Species.BlackCat;
                 bool alternate = Feline && random.Next(2) == 0 && Sample(black ? "Mrow" : "Mew", black ? .91 : 1.04);
                 if (!alternate && !Sample(species.ToString())) Voice(species);

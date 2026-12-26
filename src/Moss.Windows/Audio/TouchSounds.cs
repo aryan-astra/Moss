@@ -52,6 +52,7 @@ internal sealed partial class SoundDesign
     // Each touch gets a short inflection of the resident's greeting.
     private void Murmur(double at)
     {
+        if (guestVoice != null && Sample(guestVoice, 1.08, at, .46, length: .318)) return;
         switch (species)
         {
             case Species.Cat or Species.BlackCat:

@@ -25,7 +25,7 @@ internal sealed partial class SoundDesign
         double start = 0, double length = 3)
     {
         var pcm = clips.GetOrAdd(name, LoadClip);
-        speed *= 1 + .66 * (pitch - 1);
+        speed *= register + .66 * (pitch - register);
         int first = (int)(start * Rate);
         int count = (int)(Math.Min(pcm.Length - first - 1, length * Rate) / speed);
         if (count < 2) return false;

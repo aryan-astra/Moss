@@ -25,8 +25,8 @@ internal sealed class PetSounds : IDisposable
         }
     }
 
-    public void Play(Species pet, Act action) => Queue(new(pet, action));
-    public void Play(Species pet, SoundCue cue) => Queue(new(pet, cue));
+    public void Play(Species pet, Act action, string? breed = null) => Queue(new(pet, action, breed));
+    public void Play(Species pet, SoundCue cue, string? breed = null) => Queue(new(pet, cue, breed));
 
     private void Queue(SoundEvent sound)
     {
@@ -106,17 +106,17 @@ internal sealed class PetSounds : IDisposable
 
 // The simulation and the animal can report the same contact in one frame.
 // Canonicalize those contacts before applying cooldowns.
-internal readonly record struct SoundEvent(Species Pet, Act? Action, SoundCue? Cue)
+internal readonly record struct SoundEvent(Species Pet, Act? Action, SoundCue? Cue, string? Breed)
 {
-    public SoundEvent(Species pet, SoundCue cue) : this(pet, null, cue) { }
-    public SoundEvent(Species pet, Act action) : this(pet, action, action switch
+    public SoundEvent(Species pet, SoundCue cue, string? breed = null) : this(pet, null, cue, breed) { }
+    public SoundEvent(Species pet, Act action, string? breed = null) : this(pet, action, action switch
     {
         Act.Jump => SoundCue.Jump,
         Act.Land => SoundCue.Land,
         Act.Kick => SoundCue.Kick,
         Act.Drag => SoundCue.Drag,
         _ => null
-    }) { }
+    }, breed) { }
 }
 
 internal sealed class SoundCooldown
