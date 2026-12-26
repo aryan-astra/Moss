@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Moss.Core;
 
 [assembly: InternalsVisibleTo("Moss.Tests")]
 
@@ -23,10 +24,23 @@ internal static class Program
             signal.Set();
             return 0;
         }
-        using var app = new CompanionApp(signal, args.Contains("--anime"));
+        using var app = new CompanionApp(signal, args);
         if (args.Contains("--studio")) app.OpenStudio();
         Application.Run(app);
         return 0;
+    }
+
+    internal static Preferences Preview(Preferences saved, string[] args)
+    {
+        int index = Array.IndexOf(args, "--pet");
+        if (index >= 0 && index + 1 < args.Length)
+            foreach (var pet in Roster.Companions)
+                if (pet.Id.Equals(args[index + 1], StringComparison.OrdinalIgnoreCase))
+                {
+                    saved = pet.Select(saved);
+                    break;
+                }
+        return args.Contains("--anime") ? saved with { Anime = true } : saved;
     }
 
     internal static Icon LoadIcon(Size? size = null)

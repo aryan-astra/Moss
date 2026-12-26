@@ -12,7 +12,9 @@ public static class StorageChecks
             string path = Path.Combine(directory, "companion.json");
             string legacy = Path.Combine(directory, "settings.json");
             var store = new PreferenceStore(directory);
-            Check(store.Load() == new Preferences() && !Directory.Exists(directory), "Read-only first launch");
+            var initial = new Preferences { Pet = Species.BlackCat, Guest = true };
+            Check(store.Load() == initial && initial.Gap == 18 && Roster.Current(initial).Id == "midnight"
+                && !Directory.Exists(directory), "Read-only first launch with Midnight");
 
             var first = new Preferences
             {
@@ -66,9 +68,9 @@ public static class StorageChecks
             File.Delete(path);
             Check(store.Load() == first, "Backup with missing primary");
             File.WriteAllText(path + ".bak", "null");
-            Check(store.Load() == new Preferences(), "No valid copy");
+            Check(store.Load() == initial, "No valid copy");
             var blocked = new PreferenceStore(legacy);
-            Check(blocked.Load() == new Preferences() && !blocked.Save(first), "Inaccessible directory");
+            Check(blocked.Load() == initial && !blocked.Save(first), "Inaccessible directory");
             Check(File.ReadAllText(legacy) == "legacy", "Legacy settings untouched");
             Check(!Directory.EnumerateFiles(directory, "*.tmp").Any(), "No temporary files left");
 
@@ -81,7 +83,13 @@ public static class StorageChecks
                 Check(ids.Add(pet.Id) && Roster.ArtIndex(selected) == i, $"Unique renderer for {pet.Name}");
                 Check(store.Save(selected) && store.Load() == selected, $"Remember {pet.Name}");
                 Check(Roster.Companions.Count(c => c.Matches(selected)) == 1, $"Select only {pet.Name}");
+                Check(Moss.Windows.Program.Preview(first, ["--pet", pet.Id]) == selected, $"Launch {pet.Name}");
             }
+            Check(Moss.Windows.Program.Preview(first, ["--pet"]) == first
+                && Moss.Windows.Program.Preview(first, ["--pet", "unknown"]) == first
+                && Moss.Windows.Program.Preview(initial, ["--pet", "SOOT", "--anime"])
+                    == (initial with { Guest = false, Anime = true }), "Preview overrides");
+            Check(store.Load() == selected, "Preview leaves saved selection unchanged");
             var unknown = first with { Guest = true, Breed = "unknown" };
             Check(store.Save(unknown) && store.Load() == first, "Unknown guest recovers the base resident");
             File.WriteAllText(path, """{"Pet":"BlackCat","Guest":true}""");

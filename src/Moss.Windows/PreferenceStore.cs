@@ -40,7 +40,8 @@ internal sealed class PreferenceStore
         path = Path.Combine(this.directory, "companion.json");
     }
 
-    public Preferences Load() => Read(path) ?? Read(path + ".bak") ?? new Preferences();
+    public Preferences Load() => Read(path) ?? Read(path + ".bak")
+        ?? new Preferences { Pet = Species.BlackCat, Guest = true };
 
     public bool Save(Preferences value)
     {

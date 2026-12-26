@@ -39,7 +39,7 @@ public sealed record Preferences
     public bool Anime { get; init; }
     public bool Sculpted { get; init; }
     public int Size { get; init; } = 56;     // logical pixels per 100 model units
-    public int Gap { get; init; } = 26;      // logical pixels beyond the silhouette
+    public int Gap { get; init; } = 18;      // logical pixels beyond the silhouette
     public int Speed { get; init; } = 100;   // response percentage
     public bool Outline { get; init; } = true;
     public bool Effects { get; init; } = true;
