@@ -6,11 +6,13 @@ namespace Moss.Core;
 /// <summary>Advances the companion from physical screen coordinates and elapsed seconds.</summary>
 public sealed class Follower(int? seed = null)
 {
+    private const float DrawingScale = 2.36f;
     private readonly Random _random = seed is int value ? new(value) : Random.Shared;
     // Body and velocity stay in screen space across DPI changes. Only strides and
     // pointer gestures are measured in model and logical units, respectively.
     private Vector2 _body, _velocity, _previous, _restPoint, _pressPoint, _sinceStart;
     private float _heading, _turn, _gaze, _phase, _speed;
+    private float _drive, _travelWeight;
     private float _air, _travelSide, _travelPhase, _facing;
     private bool _steering;
     private bool _placed, _resuming, _ignoreHeld;
@@ -44,6 +46,7 @@ public sealed class Follower(int? seed = null)
         _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = _approach = 0;
         _velocity = default;
         _air = _travelPhase = 0;
+        _drive = _travelWeight = 0;
         _steering = false;
         _direction = 1;
         _action = _gait = Act.Idle;
@@ -145,7 +148,7 @@ public sealed class Follower(int? seed = null)
             _approach = .18f;
         else _approach = MathF.Max(0, _approach - dt);
 
-        float startY = _body.Y;
+        Vector2 start = _body;
         var previousGrip = GripPoint;
         float distance = Follow(travel, radius, scale, dpi, dt, options, pet);
         _previous = input.Position;
@@ -167,13 +170,39 @@ public sealed class Follower(int? seed = null)
         }
         // Once attached, measure the actual grip point. This includes
         // catch-up steps if the hand already stopped after a large jump.
-        float units = distance / scale;
+        Vector2 displacement = _body - start;
         if (dragging && _pulling)
-            units = (_grip == 1 ? Vector2.Distance(previousGrip, GripPoint) : travel.Length()) / scale;
+        {
+            displacement = _grip == 1 ? GripPoint - previousGrip : travel;
+            distance = displacement.Length();
+        }
+        float units = distance / scale;
         _speed = dt > 0 ? units / dt : 0;
         _gait = Gait(_speed, options, pet);
         float stride = Stride(dragging ? Act.Drag : _gait);
-        if (!options.Sculpted || options.Guest)
+        float drawingStride = 0, push = 0;
+        bool live = !options.Sculpted || options.Guest;
+        bool liveCat = live && options.Pet is Species.Cat or Species.BlackCat;
+        if (liveCat)
+        {
+            // The paws are drawn on a foreshortened floor. Undo that
+            // projection on the path itself, even as the shoulders turn.
+            const float depth = .62f;
+            displacement.Y /= depth;
+            units = displacement.Length() / (scale * DrawingScale);
+            drawingStride = stride = 24 + 24 * Ease((_speed / DrawingScale - 48) / 108);
+
+            // Compare current speed to a short trailing average. Saturate
+            // monitor jumps before averaging so landing doesn't leave a
+            // long braking pose. Weight the gait separately from cadence.
+            float drive = MathF.Min(700, _speed);
+            _drive += (drive - _drive) * (1 - MathF.Exp(-11 * dt));
+            push = options.ReducedMotion ? 0 : Math.Clamp((drive - _drive) / 210, -1, 1);
+            float walking = options.ReducedMotion ? 0 : Ease(_speed / 48);
+            float rate = walking > _travelWeight ? 20 : 17;
+            _travelWeight += (walking - _travelWeight) * (1 - MathF.Exp(-rate * dt));
+        }
+        else if (live)
         {
             // In the live drawings the swing grows continuously with speed.
             // Shorten the on-screen stride as it turns away from the viewer.
@@ -183,7 +212,8 @@ public sealed class Follower(int? seed = null)
         float strides = units / stride;
         // Keep each planted step matched to the rig's stride. Cap only
         // impossible cadences during catch-up or a rapid drag.
-        float cadence = dragging ? 6.5f : pet.Travel == TravelMode.Grip ? 3.2f : 3.5f + 2.7f * pet.Speed;
+        float cadence = dragging ? 6.5f : liveCat ? 5.5f :
+            pet.Travel == TravelMode.Grip ? 3.2f : 3.5f + 2.7f * pet.Speed;
         _phase = (_phase + MathF.Min(strides, cadence * dt) * MathF.Tau) % MathF.Tau;
 
         if (moved || _timed || dragging || input.Toy || input.Busy || _gait != Act.Idle) _idle = 0;
@@ -219,12 +249,13 @@ public sealed class Follower(int? seed = null)
         else
             progress -= MathF.Floor(progress);
 
-        Vector2 aim = (input.Position - _body) / (2.36f * scale);
+        Vector2 aim = (input.Position - _body) / (DrawingScale * scale);
         Pose pose = _demo ? Preview(_action, _age, _heading) :
             new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
-                AimX: aim.X, AimY: aim.Y);
+                AimX: aim.X, AimY: aim.Y, StrideDistance: drawingStride, Push: push,
+                TravelWeight: liveCat ? _travelWeight : -1);
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
-        pose = Elevation(pose, pet, dt, (startY - _body.Y) / scale);
+        pose = Elevation(pose, pet, dt, (start.Y - _body.Y) / scale);
         float contact = _action switch
         {
             Act.Drag => 1,

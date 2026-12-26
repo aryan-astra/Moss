@@ -12,6 +12,7 @@ public static class MovementChecks
         FollowAndBrake();
         FollowUpward();
         GaitsAndScale();
+        ChaseChecks.Run();
         PersonalitiesAndWarps();
         RestAndWake();
         PawsAndDrag();

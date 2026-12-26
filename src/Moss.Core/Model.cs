@@ -52,12 +52,17 @@ public sealed record Preferences
 // World axes are right, up and towards the viewer. Heading zero faces the
 // viewer, positive angles rotate towards screen right. All angles are radians.
 // Phase advances one turn per stride. Progress is normalized per action.
+// A positive StrideDistance is in Live drawing units before depth projection.
+// Push is signed acceleration (-1 braking to 1 driving). Negative blend
+// weights leave static poses and previews to the renderer.
 public readonly record struct Pose(
     Act Action = Act.Idle, float Time = 0, float Progress = 0,
     float Heading = 0, float Phase = 0, float Speed = 0, float Turn = 0,
     float Gaze = 0, float Blink = 0, float Twitch = 0, float Direction = 1,
     bool ReducedMotion = false, float Lift = 0, TravelMode Travel = TravelMode.Ground,
-    bool Listening = false, float Beat = 0, float AimX = 0, float AimY = 0);
+    bool Listening = false, float Beat = 0, float AimX = 0, float AimY = 0,
+    float StrideDistance = 0, float Push = 0, float TravelWeight = -1,
+    float Seated = -1, float Resting = -1);
 
 [Flags]
 public enum Buttons { None = 0, Left = 1, Right = 2, Middle = 4 }
