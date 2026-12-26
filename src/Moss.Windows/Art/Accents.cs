@@ -32,6 +32,15 @@ internal static class Accents
                 Heart(g, head, -1, p * 1.23f, 1);
                 Heart(g, head, 1, p * 1.23f - .23f, .76f);
                 break;
+            case Act.Pat:
+                int near = pose.Direction < 0 ? -1 : 1;
+                Heart(g, head, near, p * 1.46f, .94f);
+                Heart(g, head, -near, p * 1.34f - .26f, 1.07f);
+                Spark(g, head.X + 54 * near, Max(14, head.Y - 18 - 19 * p), .51f * Pulse(1.7f * p - .67f), p);
+                break;
+            case Act.Dizzy:
+                Stars(g, Math.Clamp(head.X, 64, 156), Max(27, bounds.Top - 13), p, pose.Direction);
+                break;
             case Act.Sleep:
                 float x = Min(179, head.X + 23);
                 Sleep(g, x, top + 9 + 2 * Sin(2 * t), .72f);
@@ -105,6 +114,49 @@ internal static class Accents
             case Act.Kick:
                 Impact(g, paw, pose.Heading, false, (p - .19f) * 1.65f);
                 break;
+        }
+    }
+
+    // Each little star swings closer on the lower arc. The glints stay on
+    // the lit edge while the amber rim turns with the star.
+    static void Stars(Graphics g, float x, float y, float p, float direction)
+    {
+        float size = Pulse(p);
+        if (size < .12f) return;
+        float spin = direction < 0 ? -1 : 1;
+        float phase = spin * (1.83f * Tau * p + .2f * Sin(p * Tau)) + .58f;
+        float width = 46 * (.46f + .54f * size);
+        using var tail = RoundPen(Color.FromArgb((int)(220 * size), Paper), 2.7f * size);
+        using var glint = RoundPen(Color.FromArgb(255, 250, 183), 2 * size);
+        using var amber = new SolidBrush(Color.FromArgb(247, 151, 51));
+        for (int i = 0; i < 3; i++)
+        {
+            float a = phase + i * Tau / 3;
+            float cx = x + width * Cos(a), cy = y + size * (9 * Sin(a) - 3 * Cos(a));
+            float k = (.86f + .18f * Sin(a)) * size;
+            PointF Trail(float back)
+            {
+                float b = a - spin * back;
+                return new(x + width * Cos(b), y + size * (9 * Sin(b) - 3 * Cos(b)));
+            }
+            g.DrawBezier(tail, Trail(.15f), Trail(.37f), Trail(.57f), Trail(.82f));
+            using var star = new GraphicsPath();
+            for (int j = 0; j < 5; j++)
+            {
+                float b = j * Tau / 5 - PI * .5f;
+                PointF Point(float turn, float r) => new(r * Cos(b + turn), r * Sin(b + turn));
+                star.AddBezier(Point(-PI / 5, 5.4f), Point(-.13f, 9), Point(-.14f, 11.2f), Point(0, 11.2f));
+                star.AddBezier(Point(0, 11.2f), Point(.14f, 11.2f), Point(.13f, 9), Point(PI / 5, 5.4f));
+            }
+            star.CloseFigure();
+            Place(star, cx, cy, k, a * .72f);
+            Sticker(g, star, Gold);
+            using var clip = new Region(star);
+            var state = g.Save();
+            g.SetClip(clip, CombineMode.Intersect);
+            g.FillEllipse(amber, cx - 10 * k, cy + 3.4f * k, 24 * k, 14 * k);
+            g.DrawLine(glint, cx - 3 * k, cy - 1.5f * k, cx - k, cy - 3 * k);
+            g.Restore(state);
         }
     }
 
