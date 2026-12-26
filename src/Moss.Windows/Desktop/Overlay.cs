@@ -62,6 +62,13 @@ internal sealed class Overlay : NativeWindow, IDisposable
         }
     }
 
+    public void Move(Point position)
+    {
+        const uint NoSize = 1, NoZOrder = 4, NoActivatePosition = 16;
+        if (visible)
+            SetWindowPos(Handle, 0, position.X, position.Y, 0, 0, NoSize | NoZOrder | NoActivatePosition);
+    }
+
     public void Hide()
     {
         if (!visible) return;
@@ -173,6 +180,8 @@ internal sealed class Overlay : NativeWindow, IDisposable
         in Size size, nint sourceDC, in Point source, uint color, in BlendFunction blend, int flags);
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(nint window, int command);
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("gdi32.dll", SetLastError = true)]
     private static extern nint CreateCompatibleDC(nint dc);
     [DllImport("gdi32.dll", SetLastError = true)]
