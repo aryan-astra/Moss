@@ -161,6 +161,7 @@ internal sealed class CompanionApp : ApplicationContext
     void Play(Act action)
     {
         if (paused) Toggle();
+        ClearPlayer();
         input.Read();
         if (!input.Available || input.WorkArea.IsEmpty) return;
         CheckDisplay();
@@ -172,6 +173,7 @@ internal sealed class CompanionApp : ApplicationContext
     void Begin(Activity activity)
     {
         if (paused) Toggle();
+        ClearPlayer();
         if (studio is { IsDisposed: false, Visible: true }) studio.WindowState = FormWindowState.Minimized;
         var sample = input.Read(); // discard the click that launched the activity
         if (!input.Available || input.WorkArea.IsEmpty) return;
@@ -334,10 +336,13 @@ internal sealed class CompanionApp : ApplicationContext
             if (!Ledges.StillValid(work, perch.Value, scale)) Return();
         }
 
-        if (outing.Active || (automatic && toys.Active))
+        if (outing.Active)
         {
             if (idle.Interrupted(sample, input.DpiScale, dt, outing.Resting, input.Typing)) Return();
         }
+        // Toys distinguish an approaching hand from retreat. Let a player
+        // catch a surprise ball instead of cancelling it on the first motion.
+        else if (automatic && toys.Active && input.Typing) Return();
         if ((!outing.Active || automatic && outing.Resting) &&
             idle.Next(sample, dt, input.DpiScale, input.Typing || toys.Active || follower.Playing,
             options, outing.Progress == 1) is Activity activity)

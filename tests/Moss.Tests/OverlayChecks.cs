@@ -12,6 +12,8 @@ internal static class OverlayChecks
         using var view = new CompanionView();
         using var house = new Cottage();
         using var toys = new Toys();
+        using var target = new HeadsetTarget();
+        using var player = new MediaPopup(_ => throw new Exception("Unexpected transport command"));
         var desktop = SystemInformation.VirtualScreen;
         Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
         var cursor = new Vector2(area.Left + 1200, area.Top + 600);
@@ -22,7 +24,7 @@ internal static class OverlayChecks
             var prefs = new Preferences { Pet = Species.BlackCat };
             float scale = prefs.Size * .01f * dpi;
             var visit = new Outing();
-            visit.Start(Moss.Core.Activity.Build, cursor, area, scale, false);
+            visit.Start(Moss.Core.Activity.Build, cursor, area, scale, false, pet: prefs.Pet);
             for (int i = 0; i <= 110; i++)
             {
                 var frame = visit.Step(.25f);
@@ -49,6 +51,22 @@ internal static class OverlayChecks
             const int required = clickThrough | noActivate | layered;
             if ((GetWindowLongPtrW(view.Handle, -20) & required) != required)
                 throw new Exception("Native pet can intercept focus or pointer");
+            var listening = new FollowerFrame(cursor, new Pose(Listening: true, Beat: .45f), 0);
+            for (int i = 0; i < 120 && view.Headphones.IsEmpty; ++i)
+            {
+                view.Update(listening, cursor, area, dpi, prefs, seconds += .04);
+                Thread.Sleep(4);
+            }
+            if (view.Headphones.IsEmpty || !area.Contains(view.Headphones) || !view.Silhouette.IntersectsWith(view.Headphones))
+                throw new Exception("Headphones do not track the rendered desktop frame");
+            nint active = GetActiveWindow();
+            target.Show(view.Headphones);
+            player.Present(new(true, "Test", "Fixture", "Local", true, true, true, .72f), view.Silhouette, area, dpi);
+            if (!player.Visible || !area.Contains(player.Bounds) || player.Bounds.IntersectsWith(view.Headphones) ||
+                active != GetActiveWindow())
+                throw new Exception("Player left the screen, covered the headset or took focus");
+            player.Hide();
+            target.Show(Rectangle.Empty);
             foreach (var item in new[] { Moss.Core.Activity.Football, Moss.Core.Activity.Yarn,
                 Moss.Core.Activity.Butterfly, Moss.Core.Activity.Bubble })
             {
@@ -65,6 +83,8 @@ internal static class OverlayChecks
 
     [StructLayout(LayoutKind.Sequential)]
     struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")]
+    static extern nint GetActiveWindow();
     [DllImport("user32.dll")]
     static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")]
