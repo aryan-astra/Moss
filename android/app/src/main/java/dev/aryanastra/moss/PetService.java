@@ -19,6 +19,7 @@ import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.Region;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
@@ -40,22 +41,27 @@ import android.view.WindowMetrics;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
+import java.lang.ref.WeakReference;
 import java.util.Random;
 
 /** One opt-in, pet-sized window. Its lifetime is independent of the studio task. */
 public final class PetService extends Service implements DisplayManager.DisplayListener {
     private static final String START = "dev.aryanastra.moss.START";
     private static final String STOP = "dev.aryanastra.moss.STOP";
-    private static final String UPDATE = "dev.aryanastra.moss.UPDATE";
     private static final String CHANNEL = "floating_pet";
     private static final int NOTIFICATION = 27;
     private static volatile boolean active;
     private static Runnable stateListener;
+    private static WeakReference<PetService> live = new WeakReference<>(null);
 
     static boolean running() { return active; }
 
     /** Main thread only. The studio clears its listener in onStop. */
-    static void setStateListener(Runnable listener) { stateListener = listener; }
+    static void setStateListener(Runnable listener) {
+        stateListener = listener;
+        PetService service = live.get();
+        if (service != null && service.attached) service.screenState();
+    }
 
     /** Called by the visible studio after the user grants overlay access. */
     static boolean start(Context context) {
@@ -71,8 +77,13 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         context.stopService(new Intent(context, PetService.class));
     }
 
-    static void refresh(Context context) {
-        if (active) context.startService(new Intent(context, PetService.class).setAction(UPDATE));
+    static void refresh() {
+        PetService service = live.get();
+        if (service != null && service.attached) {
+            service.settings = PetSettings.read(service);
+            service.options = service.settings.json();
+            service.fit();
+        }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -96,7 +107,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        if (!START.equals(action) && !(UPDATE.equals(action) && attached)) {
+        if (!START.equals(action)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -172,6 +183,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         fit();
         windows.addView(overlay, layout);
         attached = true;
+        live = new WeakReference<>(this);
         started = SystemClock.uptimeMillis();
         web.loadUrl(PetWebView.ORIGIN + "/float/index.html");
         displays.registerDisplayListener(this, main);
@@ -274,7 +286,10 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     };
 
     private void screenState() {
-        boolean off = !getSystemService(PowerManager.class).isInteractive()
+        // Studio already renders the selected pet. Keep the service alive
+        // without drawing a second copy over its controls, even in split view.
+        boolean off = (active && stateListener != null)
+            || !getSystemService(PowerManager.class).isInteractive()
             || getSystemService(KeyguardManager.class).isKeyguardLocked();
         if (off && !paused) {
             paused = true;
@@ -335,8 +350,9 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             if (attached && !active && !paused && "true".equals(result)) {
                 layout.flags &= ~LayoutParams.FLAG_NOT_TOUCHABLE;
                 layout.alpha = 1;
-                position(true);
                 active = true;
+                screenState();
+                position(true);
                 announce();
             }
         });
@@ -347,6 +363,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     }
 
     @Override public void onDestroy() {
+        live.clear();
         if (active && !paused) {
             paused = true;
             sendFrame(SystemClock.uptimeMillis());
@@ -389,6 +406,17 @@ public final class PetService extends Service implements DisplayManager.DisplayL
                 startActivity(studio());
                 return true;
             });
+        }
+
+        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight);
+            if (Build.VERSION.SDK_INT < 33 || getRootSurfaceControl() == null) return;
+            // Do not claim the transparent margin reserved for tail swings.
+            // Keep at least a 48dp touch target even for the smallest pet.
+            int edge = Math.max(0, Math.min(Math.round(width * .15f),
+                    (width - Math.round(48 * density)) / 2));
+            getRootSurfaceControl().setTouchableRegion(
+                    new Region(edge, edge, width - edge, height - edge));
         }
 
         @Override public boolean performClick() {

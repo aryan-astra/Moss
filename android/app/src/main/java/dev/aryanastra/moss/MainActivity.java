@@ -184,7 +184,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void save(String value) {
             try {
                 PetSettings.save(MainActivity.this, value);
-                runOnUiThread(() -> PetService.refresh(MainActivity.this));
+                runOnUiThread(PetService::refresh);
             } catch (JSONException invalid) {
                 runOnUiThread(MainActivity.this::showState);
             }

@@ -58,7 +58,7 @@ function renderFloating() {
   section.classList.toggle('running', running);
   one('#status').textContent = running ? 'Running' : 'Off';
   one('#overlay-info').textContent = running
-    ? 'Tap your pet for a pat, drag to move, or press and hold to open Moss.'
+    ? 'Leave Moss to see your pet. Tap to pat, drag to move or hold to come back.'
     : 'Keep your pet over other apps. It only responds when you touch it directly.';
   const toggle = one('#toggle-overlay');
   toggle.querySelector('span').textContent = running ? 'Stop floating pet' : 'Start floating pet';
