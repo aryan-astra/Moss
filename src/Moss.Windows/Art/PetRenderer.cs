@@ -46,7 +46,8 @@ internal sealed class PetRenderer : IDisposable
             _ => (rig.Feet[0] + rig.Feet[1]) * .5f
         };
         Contact = Canvas3D.Project(paw);
-        if (options.Effects && pose.Action is not (Act.Idle or Act.Sit or Act.Run or Act.Walk or Act.Drag))
+        if (options.Effects && pose.Action is not (Act.Idle or Act.Sit or Act.Walk or Act.Drag) &&
+            (pose.Action != Act.Run || options.Anime && !pose.ReducedMotion))
         {
             using var g = Graphics.FromImage(frame);
             g.ScaleTransform(size / 220f, size / 220f);
@@ -72,9 +73,11 @@ internal sealed partial class Canvas3D
     public void Paint(Skeleton rig, Preferences options, Pose pose)
     {
         pet = options.Pet;
+        anime = options.Anime;
         affection = rig.Blush;
         airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
         dye = Dyes(pet, options.Coat);
+        if (anime) dye = ComicPalette(pet, options.Coat, dye);
         if (shelter > 0)
         {
             // Sink the center of mass into the resting surface. This also

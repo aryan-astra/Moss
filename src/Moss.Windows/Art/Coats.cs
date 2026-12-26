@@ -64,7 +64,7 @@ internal sealed partial class Canvas3D
         int u = (int)(grain.X + 117), v = (int)(grain.Y + 113), w = (int)(grain.Z + 102);
         uint hash = unchecked((uint)(u * 374761393 + v * 668265263 + w * 134775813));
         hash = unchecked((hash ^ (hash >> 13)) * 1274126177u);
-        float noise = (hash >> 24) / 255f - .5f;
+        float noise = anime ? 0 : (hash >> 24) / 255f - .5f;
         float edge = noise * (fur ? .051f : .025f);
         float t = 0;
         if (mark == Mark.Head)
@@ -117,7 +117,7 @@ internal sealed partial class Canvas3D
                 if (r < .011f || (x - .49f) * (x - .49f) + (y - .58f) * (y - .58f) < .004f)
                     color = Blend(color, dye.Cream, .8f);
             }
-            if (z > .2f && pet is not (Species.Panda or Species.Penguin))
+            if (!anime && z > .2f && pet is not (Species.Panda or Species.Penguin))
             {
                 float blush = 1 - (x - .59f) * (x - .59f) * 34 - (y + .225f) * (y + .225f) * 90;
                 color = Blend(color, 0xfa8975, blush * (pet == Species.BlackCat ? .3f : .65f));
@@ -147,6 +147,7 @@ internal sealed partial class Canvas3D
         else if (mark == Mark.Haunch)
             t = (-y - .38f + edge) * 24;
         if (t > 0) color = Blend(color, dye.Cream, t);
+        if (anime) return mark == Mark.Head ? PaintedCheek(color, n) : color;
         if (affection > 0 && mark == Mark.Head && z > .2f && pet != Species.Octopus)
         {
             // As the eyes close, a little warmth spreads below each lid.

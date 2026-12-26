@@ -229,6 +229,7 @@ internal sealed partial class Canvas3D
         float dx = Slope(i, 1, d) * scale, dy = Slope(i, width, d) * scale;
         float nz = 1 / Sqrt(1 + dx * dx + dy * dy);
         float light = (.37f * dx + .64f * dy + .68f) * nz;
+        if (anime) return CelShade(i, d, c, light, nz);
         float rim = 1 - nz;
         float value = .85f + .19f * light;
         float edge = rim * rim;
