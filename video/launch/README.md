@@ -18,6 +18,14 @@ Each master contains 3,600 frames at 60 fps. The exporter checks the dimensions,
 
 To change only the sound, supply a matching **silent** picture master with `npm run render -- --from path/to/picture.mp4 --out out/remix.mp4`. Use `render:vertical` for the portrait composition. Pick a new output name for each render. Generated mixes, exports and dependency folders stay out of Git.
 
+### Smaller sharing copies
+
+This command keeps the original audio and frame rate. For the vertical cut, use the vertical master and a unique output filename. The scale expression preserves orientation.
+
+```sh
+ffmpeg -n -i out/Moss-Launch.mp4 -map 0:v:0 -map 0:a:0 -vf "scale=1280:1280:force_original_aspect_ratio=decrease:flags=lanczos" -c:v libx264 -profile:v high -preset fast -tune animation -crf 22 -threads:v 2 -maxrate 2750k -bufsize 4800k -g 120 -pix_fmt yuv420p -c:a copy -movflags +faststart out/Moss-Launch-share.mp4
+```
+
 ## Edit map
 
 The `Moss` and `Moss-Social` compositions share timing. Each scene chooses its own framing, sizes and motion for the active layout. The cover compositions are `Moss-Cover` and `Moss-Social-Cover`.
