@@ -91,10 +91,8 @@ internal sealed class PreferenceStore
     private static bool IsStorageError(Exception error) =>
         error is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException;
 
-    private static Preferences Normalize(Preferences value) => value with
+    private static Preferences Normalize(Preferences value) => Roster.Current(value).Select(value) with
     {
-        Pet = Enum.IsDefined(value.Pet) ? value.Pet : Species.Cat,
-        Guest = value.Guest && value.Pet is Species.Aviator or Species.BlackCat,
         Coat = Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
         Size = Math.Clamp(value.Size, 36, 160),
         Tempo = Math.Clamp(value.Tempo, 50, 150),

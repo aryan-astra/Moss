@@ -152,7 +152,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Change(Preferences next)
     {
-        bool petChanged = options.Pet != next.Pet || options.Guest != next.Guest;
+        bool petChanged = !Roster.Current(options).Matches(next);
         if (petChanged || options.Size != next.Size || options.ReducedMotion != next.ReducedMotion)
             Return(pack: petChanged || options.Size != next.Size);
         else if (automatic && !next.Explore) Return();

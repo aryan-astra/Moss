@@ -71,6 +71,21 @@ public static class StorageChecks
             Check(blocked.Load() == new Preferences() && !blocked.Save(first), "Inaccessible directory");
             Check(File.ReadAllText(legacy) == "legacy", "Legacy settings untouched");
             Check(!Directory.EnumerateFiles(directory, "*.tmp").Any(), "No temporary files left");
+
+            var selected = first;
+            var ids = new HashSet<string>();
+            for (int i = 0; i < Roster.Companions.Count; i++)
+            {
+                var pet = Roster.Companions[i];
+                selected = pet.Select(selected);
+                Check(ids.Add(pet.Id) && Roster.ArtIndex(selected) == i, $"Unique renderer for {pet.Name}");
+                Check(store.Save(selected) && store.Load() == selected, $"Remember {pet.Name}");
+                Check(Roster.Companions.Count(c => c.Matches(selected)) == 1, $"Select only {pet.Name}");
+            }
+            var unknown = first with { Guest = true, Breed = "unknown" };
+            Check(store.Save(unknown) && store.Load() == first, "Unknown guest recovers the base resident");
+            File.WriteAllText(path, """{"Pet":"BlackCat","Guest":true}""");
+            Check(Roster.Current(store.Load()).Id == "midnight", "Legacy Midnight selection");
         }
         finally
         {

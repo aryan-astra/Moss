@@ -58,7 +58,7 @@ internal sealed class PetScene : Control
     {
         set
         {
-            bool petChanged = options.Pet != value.Pet || options.Guest != value.Guest;
+            bool petChanged = !Roster.Current(options).Matches(value);
             if (petChanged)
             {
                 heading = InitialHeading;

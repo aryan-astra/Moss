@@ -1,10 +1,15 @@
 namespace Moss.Core;
 
 // Guests have their own artwork but share a resident's voice, movement and home.
-public readonly record struct Companion(Species Pet, string Name, string Kind, string Trait, bool Guest = false)
+public readonly record struct Companion(Species Pet, string Name, string Kind, string Trait,
+    bool Guest = false, string? Breed = null)
 {
-    public bool Matches(Preferences options) => Pet == options.Pet && Guest == options.Guest;
-    public Preferences Select(Preferences options) => options with { Pet = Pet, Guest = Guest };
+    public bool Matches(Preferences options) =>
+        Pet == options.Pet && Guest == options.Guest && Breed == options.Breed;
+
+    public Preferences Select(Preferences options) => options with { Pet = Pet, Guest = Guest, Breed = Breed };
+
+    public string Id => Breed ?? Name.ToLowerInvariant();
 }
 
 public static class Roster
@@ -36,7 +41,17 @@ public static class Roster
         new(Species.BlackCat, "Midnight", "Black cat", "Golden-eyed prowler", Guest: true)
     ];
 
-    public static Companion Current(Preferences options) => Companions.First(pet => pet.Matches(options));
+    // The renderer receives the numeric index on each frame. Settings always
+    // store a stable identity, so reordering the gallery cannot change a pet.
+    private static readonly Dictionary<(Species, bool, string?), int> Artwork =
+        Companions.Select((pet, index) => (pet, index))
+            .ToDictionary(item => (item.pet.Pet, item.pet.Guest, item.pet.Breed), item => item.index);
+
+    public static int ArtIndex(Preferences options) =>
+        Artwork.TryGetValue((options.Pet, options.Guest, options.Breed), out int index) ? index :
+        Enum.IsDefined(options.Pet) ? (int)options.Pet : 0;
+
+    public static Companion Current(Preferences options) => Companions[ArtIndex(options)];
 
     public static string Name(Species pet) => Residents[(int)pet].Name;
     public static string Kind(Species pet) => Residents[(int)pet].Kind;

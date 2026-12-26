@@ -32,6 +32,9 @@ public sealed record Preferences
 {
     public Species Pet { get; init; } = Species.Cat;
     public bool Guest { get; init; }
+    // Stable web identifier for alternate companions sharing a resident's
+    // home and skeleton. The first two guests predate this field.
+    public string? Breed { get; init; }
     public Coat Coat { get; init; }
     public bool Anime { get; init; }
     public bool Sculpted { get; init; }
