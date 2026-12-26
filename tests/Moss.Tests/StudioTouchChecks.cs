@@ -50,13 +50,21 @@ internal static class StudioTouchChecks
         }
 
         scene.Action = Act.Idle;
+        // Repaint after the last rotation. FaceBounds belongs to the last
+        // painted pose and will move with the selected action and heading.
+        using var idle = new Bitmap(scene.Width, scene.Height);
+        scene.DrawToBitmap(idle, scene.ClientRectangle);
         var face = scene.FaceBounds;
         int cx = (int)(face.Left + face.Width / 2), cy = (int)(face.Top + face.Height / 2);
-        Mouse(Move, cx - 12, cy);
-        Mouse(Move, cx - 10, cy);
+        // WinForms can derive the held buttons for WM_MOUSEMOVE from the
+        // real desktop. Give this button-free stroke explicit event arguments.
+        var hover = typeof(PetScene).GetMethod("OnMouseMove", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance)!.CreateDelegate<Action<MouseEventArgs>>(scene);
+        hover(new(MouseButtons.None, 0, cx - 12, cy, 0));
+        hover(new(MouseButtons.None, 0, cx - 10, cy, 0));
         Thread.Sleep(80); // The recognizer waits for 45 ms of deliberate contact.
-        Mouse(Move, cx + 10, cy);
-        Check(sounds.SequenceEqual([Act.Pat]), "Rubbing the head without clicking failed");
+        hover(new(MouseButtons.None, 0, cx + 10, cy, 0));
+        Check(sounds.SequenceEqual([Act.Pat]), $"Head rub on {face} emitted [{string.Join(", ", sounds)}]");
         studio.Sync(new() { Sound = false });
         picker.SelectAction(Act.Pat);
         Check(sounds.Count == 1, "Muted studio played a sound");
