@@ -43,16 +43,22 @@ internal static class StudioArt
         g.DrawString(text, font, fill, rect, format);
     }
 
-    public static void Round(Graphics g, RectangleF box, float radius, Color fill,
-        Color edge = default, float weight = 1)
+    public static GraphicsPath RoundPath(RectangleF box, float radius)
     {
-        using var path = new GraphicsPath();
+        var path = new GraphicsPath();
         float d = radius * 2;
         path.AddArc(box.Left, box.Top, d, d, 180, 90);
         path.AddArc(box.Right - d, box.Top, d, d, 270, 90);
         path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
         path.AddArc(box.Left, box.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
+        return path;
+    }
+
+    public static void Round(Graphics g, RectangleF box, float radius, Color fill,
+        Color edge = default, float weight = 1)
+    {
+        using var path = RoundPath(box, radius);
         using var brush = new SolidBrush(fill);
         g.FillPath(brush, path);
         if (edge.IsEmpty) return;
@@ -72,7 +78,7 @@ internal static class StudioArt
 internal sealed class StudioPage : Panel
 {
     private readonly string title, subtitle;
-    private readonly List<(string Text, int Y, bool Heading)> labels = [];
+    private readonly List<(string Text, int X, int Y, bool Heading, Func<string>? Detail)> labels = [];
 
     public StudioPage(string title, string subtitle)
     {
@@ -83,11 +89,11 @@ internal sealed class StudioPage : Panel
         AccessibleRole = AccessibleRole.PropertyPage;
     }
 
-    public void Section(string title, int y) => labels.Add((title, y, true));
+    public void Section(string title, int y, Func<string>? detail = null) => labels.Add((title, 0, y, true, detail));
 
-    public void Note(string text, int y)
+    public void Note(string text, int y, int x = 0)
     {
-        labels.Add((text, y, false));
+        labels.Add((text, x, y, false, null));
         AccessibleDescription += ". " + text;
     }
 
@@ -99,17 +105,77 @@ internal sealed class StudioPage : Panel
         Label(g, title, new(0, 0, 280, 34), Ink, 23, Face.Title);
         Label(g, subtitle, new(274, 3, 221, 31), Muted, 14, align: StringAlignment.Far);
         using var line = new Pen(Line);
-        foreach (var (text, y, heading) in labels)
+        foreach (var (text, x, y, heading, detail) in labels)
         {
             if (heading)
             {
                 Label(g, text, new(0, y, 145, 26), Ink, 17, Face.Strong);
                 using var font = new Font("Segoe UI Semibold", 17, GraphicsUnit.Pixel);
                 float left = g.MeasureString(text, font).Width + 10;
-                g.DrawLine(line, left, y + 14, 500, y + 14);
+                float right = 500;
+                if (detail != null)
+                {
+                    var description = detail();
+                    Label(g, description, new(200, y, 295, 26), Leaf, 15, Face.Strong, StringAlignment.Far);
+                    right -= g.MeasureString(description, font).Width + 10;
+                }
+                g.DrawLine(line, left, y + 14, right, y + 14);
             }
-            else Label(g, text, new(0, y, 500, 26), Muted, 14);
+            else Label(g, text, new(x, y, 500 - x, 26), Muted, 14);
         }
+    }
+}
+
+internal sealed class CanaryCoat : Control
+{
+    public CanaryCoat()
+    {
+        AccessibleName = "Canary yellow. Ayush keeps these golden feathers.";
+        AccessibleRole = AccessibleRole.StaticText;
+        TabStop = false;
+        DoubleBuffered = true;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Paper);
+        Prepare(g, ClientSize, 500, 63);
+        Round(g, new(1, 1, 498, 58), 12, Color.FromArgb(255, 244, 204), Color.FromArgb(234, 212, 151));
+        using var gold = new SolidBrush(Color.FromArgb(255, 208, 66));
+        g.FillEllipse(gold, 15, 13, 34, 34);
+        Tick(g, 32, 30, Pine);
+        Label(g, "Canary yellow", new(62, 6, 400, 23), Ink, 16, Face.Strong);
+        Label(g, "Ayush keeps these golden feathers.", new(62, 28, 420, 23), Ink, 14);
+    }
+}
+
+internal sealed class HeadphonePreview : CheckBox
+{
+    public HeadphonePreview()
+    {
+        Text = "Headphones";
+        AccessibleName = "Preview headphones";
+        AccessibleDescription = "Try headphones in the studio. Desktop playback controls are in Settings.";
+        Cursor = Cursors.Hand;
+        DoubleBuffered = true;
+        AutoSize = false;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Pine);
+        Prepare(g, ClientSize, 139, 28);
+        Color ink = Checked ? Pine : Paper;
+        var fill = Checked ? Lime : Hover(this) ? Color.FromArgb(40, Paper) : Pine;
+        Round(g, new(1, 1, 137, 26), 13, fill, Focused && ShowFocusCues ? Paper : Mint,
+            Focused && ShowFocusCues ? 2 : 1);
+        using var pen = new Pen(ink, 1.8f);
+        g.DrawArc(pen, 13, 8, 14, 15, 180, 180);
+        Round(g, new(12, 14, 5, 8), 2, ink);
+        Round(g, new(23, 14, 5, 8), 2, ink);
+        Label(g, Text, new(36, 0, 99, 28), ink, 14, Face.Strong);
     }
 }
 

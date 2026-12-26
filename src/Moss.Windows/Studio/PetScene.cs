@@ -23,6 +23,7 @@ internal sealed class PetScene : Control
     private float heading = InitialHeading;
     private int dragX;
     private Act action;
+    private bool headphones;
 
     public PetScene()
     {
@@ -70,9 +71,20 @@ internal sealed class PetScene : Control
         }
     }
 
+    public bool Headphones
+    {
+        get => headphones;
+        set
+        {
+            headphones = value;
+            RefreshScene();
+        }
+    }
+
     private void RefreshScene()
     {
-        AccessibleName = $"{Roster.Name(options.Pet)}, {Roster.Kind(options.Pet)}, {action} preview";
+        AccessibleName = $"{Roster.Name(options.Pet)}, {Roster.Kind(options.Pet)}, " +
+            $"{Roster.Trait(options.Pet)}, {action} preview";
         timer.Enabled = Visible && !options.ReducedMotion;
         frame = null;
         stale = true;
@@ -83,7 +95,10 @@ internal sealed class PetScene : Control
     {
         float time = options.ReducedMotion ? Choreography.Duration(action) * .38f
             : (float)(elapsed + clock.Elapsed.TotalSeconds * options.Tempo / 100);
-        return Choreography.Preview(action, time, heading);
+        var pose = Choreography.Preview(action, time, heading);
+        if (!headphones) return pose;
+        float beat = options.ReducedMotion ? 0 : MathF.Pow(.5f + .5f * MathF.Cos(time * MathF.Tau * 1.8f), 4);
+        return pose with { Listening = true, Beat = beat };
     }
 
     // Only one frame may be in flight. Each renderer owns its bitmap, so
@@ -125,6 +140,7 @@ internal sealed class PetScene : Control
         if (action == Act.Jump) height = 155;
         if (action == Act.Pounce) height = 145;
         if (action == Act.Bound && options.Pet == Species.Bean) height = 128;
+        if (headphones && action is Act.Roll or Act.Tumble) height = Math.Max(height, 118);
         if (options.Effects)
         {
             height = action switch
@@ -188,7 +204,8 @@ internal sealed class PetScene : Control
             Prepare(art, ClientSize, SceneWidth, SceneHeight);
             Meadow.Draw(art);
             Label(art, Roster.Name(options.Pet), new(0, 11, SceneWidth, 52), Pine, 36, Face.Title, StringAlignment.Center);
-            Label(art, Roster.Kind(options.Pet), new(0, 59, SceneWidth, 22), Ink, 15, Face.Strong, StringAlignment.Center);
+            string description = $"{Roster.Kind(options.Pet)}  ·  {Roster.Trait(options.Pet)}";
+            Label(art, description, new(0, 59, SceneWidth, 22), Ink, 14.5f, Face.Strong, StringAlignment.Center);
         }
         g.DrawImageUnscaled(backdrop, 0, 0);
         float scale = Width / (float)SceneWidth;

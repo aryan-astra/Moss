@@ -56,6 +56,10 @@ internal sealed class StudioForm : Form
         SelectPage(0);
 
         Place(this, scene, 0, 0, LeftPane, 363);
+        var headphones = new HeadphonePreview();
+        headphones.CheckedChanged += (_, _) => scene.Headphones = headphones.Checked;
+        hints.SetToolTip(headphones, headphones.AccessibleDescription);
+        Place(this, headphones, 161, 363, 139, 28);
         var actions = new ActionPicker(action => scene.Action = action);
         Place(this, actions, 24, 395, 118, 41);
         var send = new StudioButton("Play on desktop") { Primary = true };
@@ -86,12 +90,12 @@ internal sealed class StudioForm : Form
         using var renderer = new PetRenderer();
         foreach (var pet in Enum.GetValues<Species>())
         {
-            var name = $"{Roster.Name(pet)} · {Roster.Kind(pet)}";
+            var name = $"{Roster.Name(pet)} · {Roster.Kind(pet)} · {Roster.Trait(pet)}";
             var tile = new ChoiceTile(Roster.Name(pet), ChoiceTile.Portrait(renderer, pet))
             {
                 AccessibleName = name
             };
-            hints.SetToolTip(tile, name);
+            hints.SetToolTip(tile, $"{name}\n{Roster.Home(pet)}");
             Place(group, tile, (int)pet % 4 * 127, (int)pet / 4 * 89, 119, 81);
             tile.Click += (_, _) => Apply(options with { Pet = pet });
             bindings.Add(value => tile.Checked = tile.TabStop = value.Pet == pet);
@@ -99,6 +103,13 @@ internal sealed class StudioForm : Form
         page.Section("Coat", 405);
         var coats = new Panel { AccessibleName = "Coat" };
         Place(page, coats, 0, 438, Content, 63);
+        var canary = new CanaryCoat();
+        Place(page, canary, 0, 438, Content, 63);
+        bindings.Add(value =>
+        {
+            canary.Visible = value.Pet == Species.Finch;
+            coats.Visible = coats.Enabled = value.Pet != Species.Finch;
+        });
         foreach (var coat in Enum.GetValues<Coat>())
         {
             var swatch = new ChoiceTile(coat.ToString(), coat);
@@ -115,7 +126,7 @@ internal sealed class StudioForm : Form
         Row(168, 80, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly);
         page.Section("Visit a corner", 261);
         Row(292, 50, Activity.TopLeft, Activity.TopRight, Activity.BottomLeft, Activity.BottomRight);
-        page.Section("Cottage", 355);
+        page.Section("Home", 355, () => Roster.Home(options.Pet));
         Row(386, 78, Activity.Build, Activity.Home, Activity.ClearHouse);
         page.Note("Ctrl+Alt+Shift+M pauses or resumes Moss when available.", 477);
 
@@ -138,18 +149,27 @@ internal sealed class StudioForm : Form
 
     private void AddSettings(StudioPage page)
     {
-        AddSlider("Size", 36, 160, " px", 53, p => p.Size, n => options with { Size = n });
-        AddSlider("Cursor gap", 0, 80, " px", 105, p => p.Gap, n => options with { Gap = n });
-        AddSlider("Response", 40, 200, "%", 157, p => p.Speed, n => options with { Speed = n });
-        AddSlider("Tempo", 50, 150, "%", 209, p => p.Tempo, n => options with { Tempo = n });
-        AddSlider("Volume", 0, 100, "%", 261, p => p.Volume, n => options with { Volume = n });
-        page.Section("Behavior", 327);
+        AddSlider("Size", 36, 160, " px", 44, p => p.Size, n => options with { Size = n });
+        AddSlider("Cursor gap", 0, 80, " px", 87, p => p.Gap, n => options with { Gap = n });
+        AddSlider("Response", 40, 200, "%", 130, p => p.Speed, n => options with { Speed = n });
+        AddSlider("Tempo", 50, 150, "%", 173, p => p.Tempo, n => options with { Tempo = n });
+        AddSlider("Volume", 0, 100, "%", 216, p => p.Volume, n => options with { Volume = n });
+        page.Section("Behavior", 270);
         AddSwitch("Outline", 0, 0, p => p.Outline, b => options with { Outline = b });
         AddSwitch("Particles", 0, 1, p => p.Effects, b => options with { Effects = b });
         AddSwitch("Sound", 0, 2, p => p.Sound, b => options with { Sound = b });
         AddSwitch("Idle adventures", 1, 0, p => p.Explore, b => options with { Explore = b });
         AddSwitch("Reduce motion", 1, 1, p => p.ReducedMotion, b => options with { ReducedMotion = b });
         AddSwitch("Hide in full screen", 1, 2, p => p.HideFullscreen, b => options with { HideFullscreen = b });
+        page.Section("Media", 431);
+        var media = new StudioSwitch("Headphones");
+        media.AccessibleDescription = "Show headphones during playback. Hover over them for media controls.";
+        hints.SetToolTip(media, media.AccessibleDescription);
+        media.Click += (_, _) => Apply(options with { Media = media.Checked });
+        bindings.Add(value => media.Checked = value.Media);
+        Place(page, media, 0, 463, 229, 40);
+        page.Note("Hover over the headphones", 460, 271);
+        page.Note("for playback controls.", 480, 271);
     }
 
     private void AddSlider(string name, int min, int max, string unit, int y,
@@ -165,7 +185,7 @@ internal sealed class StudioForm : Form
     {
         var toggle = new StudioSwitch(name);
         toggle.Click += (_, _) => Apply(write(toggle.Checked));
-        Place(pages[2], toggle, column * 271, 358 + row * 50, 229, 40);
+        Place(pages[2], toggle, column * 271, 299 + row * 42, 229, 40);
         bindings.Add(value => toggle.Checked = read(value));
     }
 
@@ -173,6 +193,7 @@ internal sealed class StudioForm : Form
     {
         options = value;
         foreach (var update in bindings) update(value);
+        pages[1].Invalidate();
         scene.Options = value;
     }
 
