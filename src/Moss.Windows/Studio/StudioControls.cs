@@ -69,6 +69,97 @@ internal static class StudioArt
     public static bool Hover(Control c) => c.ClientRectangle.Contains(c.PointToClient(Cursor.Position));
 }
 
+internal sealed class StudioPage : Panel
+{
+    private readonly string title, subtitle;
+    private readonly List<(string Text, int Y, bool Heading)> labels = [];
+
+    public StudioPage(string title, string subtitle)
+    {
+        this.title = AccessibleName = title;
+        this.subtitle = AccessibleDescription = subtitle;
+        DoubleBuffered = true;
+        BackColor = Paper;
+        AccessibleRole = AccessibleRole.PropertyPage;
+    }
+
+    public void Section(string title, int y) => labels.Add((title, y, true));
+
+    public void Note(string text, int y)
+    {
+        labels.Add((text, y, false));
+        AccessibleDescription += ". " + text;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Paper);
+        Prepare(g, ClientSize, 500, 509);
+        Label(g, title, new(0, 0, 280, 34), Ink, 23, Face.Title);
+        Label(g, subtitle, new(274, 3, 221, 31), Muted, 14, align: StringAlignment.Far);
+        using var line = new Pen(Line);
+        foreach (var (text, y, heading) in labels)
+        {
+            if (heading)
+            {
+                Label(g, text, new(0, y, 145, 26), Ink, 17, Face.Strong);
+                using var font = new Font("Segoe UI Semibold", 17, GraphicsUnit.Pixel);
+                float left = g.MeasureString(text, font).Width + 10;
+                g.DrawLine(line, left, y + 14, 500, y + 14);
+            }
+            else Label(g, text, new(0, y, 500, 26), Muted, 14);
+        }
+    }
+}
+
+internal sealed class StudioTab : RadioButton
+{
+    public StudioTab(string title)
+    {
+        Text = AccessibleName = title;
+        AccessibleRole = AccessibleRole.PageTab;
+        AutoSize = false;
+        DoubleBuffered = true;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Paper);
+        Prepare(g, ClientSize, 160, 43);
+        bool hot = Hover(this);
+        Color color = Checked ? Paper : Pine;
+        Round(g, new(1, 1, 158, 41), 10, Checked ? Pine : hot ? Mint : Color.FromArgb(245, 242, 227),
+            Checked ? Pine : hot ? Leaf : Line);
+        using var brush = new SolidBrush(color);
+        using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        if (TabIndex == 0)
+        {
+            g.FillEllipse(brush, 19, 20, 14, 10);
+            g.FillEllipse(brush, 15, 17, 4, 6);
+            g.FillEllipse(brush, 20, 12, 5, 7);
+            g.FillEllipse(brush, 27, 12, 5, 7);
+            g.FillEllipse(brush, 33, 17, 4, 6);
+        }
+        else if (TabIndex == 1)
+        {
+            g.FillPolygon(brush, new Point[] { new(53, 14), new(65, 21), new(53, 28) });
+        }
+        else
+        {
+            g.DrawLine(pen, 36, 17, 52, 17);
+            g.DrawLine(pen, 36, 26, 52, 26);
+            g.FillEllipse(brush, 37, 14, 6, 6);
+            g.FillEllipse(brush, 45, 23, 6, 6);
+        }
+        int x = TabIndex switch { 0 => 44, 1 => 74, _ => 62 };
+        Label(g, Text, new(x, 0, 157 - x, 43), color, 16, Face.Strong);
+        if (Focused && ShowFocusCues) Round(g, new(5, 5, 150, 33), 7, Color.Transparent, color, 1.5f);
+    }
+}
+
 internal sealed class ChoiceTile : RadioButton
 {
     private readonly Bitmap? portrait;
@@ -105,8 +196,8 @@ internal sealed class ChoiceTile : RadioButton
         {
             Keys.Left => -1,
             Keys.Right => 1,
-            Keys.Up => portrait == null ? -1 : -6,
-            Keys.Down => portrait == null ? 1 : 6,
+            Keys.Up => portrait == null ? -1 : -4,
+            Keys.Down => portrait == null ? 1 : 4,
             _ => 0
         };
         if (step == 0 || Parent == null) return base.ProcessCmdKey(ref msg, keyData);
@@ -125,23 +216,24 @@ internal sealed class ChoiceTile : RadioButton
         g.Clear(Paper);
         bool focus = Focused && ShowFocusCues;
         bool hot = Hover(this);
-        int h = portrait == null ? 57 : 82;
-        Prepare(g, ClientSize, 75, h);
+        int h = portrait == null ? 63 : 81;
+        int width = portrait == null ? 75 : 119;
+        Prepare(g, ClientSize, width, h);
         if (portrait != null)
         {
-            Round(g, new(1.5f, 1.5f, 72, 79), 12,
+            Round(g, new(1.5f, 1.5f, 116, 78), 12,
                 Checked ? Color.FromArgb(230, 239, 204) : hot ? Color.FromArgb(241, 240, 219) : Color.FromArgb(248, 244, 232),
                 Checked ? Leaf : hot ? Mint : Line, Checked ? 2 : 1);
-            float fit = Math.Min(58f / portrait.Width, 49f / portrait.Height);
+            float fit = Math.Min(83f / portrait.Width, 50f / portrait.Height);
             var w = fit * portrait.Width;
             var height = fit * portrait.Height;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(portrait, (75 - w) / 2, 31 - height / 2, w, height);
+            g.DrawImage(portrait, (119 - w) / 2, 30 - height / 2, w, height);
             if (Checked)
             {
                 using var brush = new SolidBrush(Leaf);
-                g.FillEllipse(brush, 55, 5, 15, 15);
-                Tick(g, 62.5f, 12.5f, Paper);
+                g.FillEllipse(brush, 95, 7, 17, 17);
+                Tick(g, 103.5f, 15.5f, Paper);
             }
         }
         else
@@ -173,9 +265,9 @@ internal sealed class ChoiceTile : RadioButton
                 if (Checked) Tick(g, 37.5f, 18.5f, color.GetBrightness() < .54f ? Paper : Ink);
             }
         }
-        Label(g, Text, new(0, h - 23, 75, 19), Checked ? Pine : Ink,
-            13, Checked || portrait != null ? Face.Strong : Face.Body, StringAlignment.Center);
-        if (focus) Round(g, new(4, 4, 67, h - 8), 9, Color.Transparent, Ink, 1.5f);
+        Label(g, Text, new(0, h - 26, width, 22), Checked ? Pine : Ink,
+            portrait == null ? 14 : 15, Face.Strong, StringAlignment.Center);
+        if (focus) Round(g, new(4, 4, width - 8, h - 8), 9, Color.Transparent, Ink, 1.5f);
     }
 
     protected override void Dispose(bool disposing)
@@ -199,10 +291,11 @@ internal sealed class StudioSwitch : CheckBox
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 229, 36);
-        Label(g, Text, new(0, 0, 177, 36), Ink, 14.5f);
+        Prepare(g, ClientSize, 229, 40);
+        Label(g, Text, new(0, 0, 177, 40), Ink, 16);
+        g.TranslateTransform(0, 2);
         bool hot = Hover(this);
-        var track = Checked ? (hot ? Pine : Leaf) : (hot ? Muted : Color.FromArgb(146, 150, 136));
+        var track = Checked ? (hot ? Pine : Leaf) : (hot ? Muted : Color.FromArgb(127, 134, 120));
         Round(g, new(191, 8, 35, 20), 10, track);
         g.FillEllipse(Brushes.White, Checked ? 209 : 194, 11, 14, 14);
         if (Checked) Tick(g, 216, 18, Leaf);
@@ -311,9 +404,10 @@ internal sealed class StudioSlider : Control
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 500, 36);
-        Label(g, Text, new(0, 0, 102, 36), Ink, 14.5f);
-        Label(g, $"{Value}{unit}", new(441, 0, 59, 36), Pine, 14, Face.Strong, StringAlignment.Far);
+        Prepare(g, ClientSize, 500, 40);
+        Label(g, Text, new(0, 0, 102, 40), Ink, 16);
+        Label(g, $"{Value}{unit}", new(441, 0, 59, 40), Pine, 15, Face.Strong, StringAlignment.Far);
+        g.TranslateTransform(0, 2);
         float x = Start + (End - Start) * (float)(Value - min) / (max - min);
         using var bed = new Pen(Line, 5) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var bar = new Pen(Leaf, 5) { StartCap = LineCap.Round };

@@ -13,8 +13,10 @@ internal sealed class PetScene : Control
     private PetRenderer front = new(), back = new();
     private Task<Bitmap>? pending;
     private Bitmap? frame;
+    private float lift, nextLift;
     private bool stale;
     private readonly Stopwatch clock = Stopwatch.StartNew();
+    private double elapsed;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 33 };
     private Bitmap? backdrop;
     private Preferences options = new();
@@ -41,6 +43,12 @@ internal sealed class PetScene : Control
                 heading = InitialHeading;
                 ForgetBackdrop();
             }
+            if (options.Tempo != value.Tempo)
+            {
+                // Accumulate at the old rate so scrubbing the tempo slider never jumps the pose.
+                elapsed += clock.Elapsed.TotalSeconds * options.Tempo / 100;
+                clock.Restart();
+            }
             bool redraw = options.Pet != value.Pet || options.Coat != value.Coat ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
                 options.Effects != value.Effects;
@@ -56,6 +64,7 @@ internal sealed class PetScene : Control
         set
         {
             action = value;
+            elapsed = 0;
             clock.Restart();
             RefreshScene();
         }
@@ -72,7 +81,8 @@ internal sealed class PetScene : Control
 
     private Pose CurrentPose()
     {
-        float time = options.ReducedMotion ? Choreography.Duration(action) * .38f : (float)clock.Elapsed.TotalSeconds;
+        float time = options.ReducedMotion ? Choreography.Duration(action) * .38f
+            : (float)(elapsed + clock.Elapsed.TotalSeconds * options.Tempo / 100);
         return Choreography.Preview(action, time, heading);
     }
 
@@ -90,12 +100,14 @@ internal sealed class PetScene : Control
             {
                 (front, back) = (back, front);
                 frame = next;
+                lift = nextLift;
                 Invalidate();
             }
         }
 
         var snapshot = options;
         var pose = CurrentPose();
+        nextLift = pose.Lift;
         stale = false;
         pending = Task.Run(() => back.Render(snapshot, pose, Resolution));
     }
@@ -107,19 +119,22 @@ internal sealed class PetScene : Control
         float height = options.Pet switch
         {
             Species.Rabbit => 126,
-            Species.Cat or Species.Bean or Species.Fox => 114,
+            Species.Cat or Species.Bean or Species.Fox or Species.BlackCat or Species.Aviator or Species.Mouse => 116,
             _ => 102
         };
+        if (action == Act.Jump) height = 155;
+        if (action == Act.Pounce) height = 145;
+        if (action == Act.Bound && options.Pet == Species.Bean) height = 128;
         if (options.Effects)
         {
             height = action switch
             {
                 Act.Speak or Act.Purr or Act.Busy or Act.Wake or Act.Tumble => 145,
-                Act.Dance or Act.Sleep => 130,
+                Act.Dance or Act.Sleep or Act.Shake => 130,
                 _ => height
             };
         }
-        return (165f / height) * (.78f + .22f * (options.Size - 48) / 112);
+        return (165f / height) * (.84f + .16f * (options.Size - 36) / 124);
     }
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -177,9 +192,15 @@ internal sealed class PetScene : Control
         }
         g.DrawImageUnscaled(backdrop, 0, 0);
         float scale = Width / (float)SceneWidth;
-        frame ??= front.Render(options, CurrentPose(), Resolution);
+        if (frame == null)
+        {
+            var pose = CurrentPose();
+            frame = front.Render(options, pose, Resolution);
+            lift = pose.Lift;
+        }
         int size = (int)MathF.Round(220 * scale * Magnification());
-        int ground = (int)MathF.Round(250 * scale - size * (145f / 220f));
+        float rise = options.ReducedMotion ? 0 : 28 * lift;
+        int ground = (int)MathF.Round((250 - rise) * scale - size * (145f / 220f));
         g.InterpolationMode = InterpolationMode.HighQualityBilinear;
         g.DrawImage(frame, (Width - size) / 2, ground, size, size);
 

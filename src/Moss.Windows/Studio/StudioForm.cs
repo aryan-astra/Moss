@@ -10,12 +10,19 @@ internal sealed class StudioForm : Form
     private readonly List<(Control Control, Rectangle Bounds)> positions = [];
     private readonly List<Action<Preferences>> bindings = [];
     private readonly Action<Preferences> changed;
+    private readonly StudioTab[] tabs = [new("Companions"), new("Play"), new("Settings")];
+    private readonly StudioPage[] pages = [
+        new("Choose a companion", "Changes apply instantly"),
+        new("Desktop adventures", "Playing minimizes the studio"),
+        new("Desktop settings", "Changes apply instantly")
+    ];
     private readonly PetScene scene = new();
     private readonly ToolTip hints = new() { ShowAlways = true };
     private readonly Icon icon;
     private Preferences options;
+    private int currentTab;
 
-    public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play)
+    public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play, Action<Activity> activity)
     {
         this.changed = changed;
         options = initial;
@@ -32,17 +39,21 @@ internal sealed class StudioForm : Form
         DoubleBuffered = true;
         SuspendLayout();
 
-        AddCompanions();
-        AddCoats();
-        AddSlider("Size", 48, 160, " px", 341, p => p.Size, n => options with { Size = n });
-        AddSlider("Cursor gap", 0, 80, " px", 379, p => p.Gap, n => options with { Gap = n });
-        AddSlider("Response", 40, 200, "%", 417, p => p.Speed, n => options with { Speed = n });
-        AddSwitch("Outline", 0, 0, p => p.Outline, b => options with { Outline = b });
-        AddSwitch("Particles", 0, 1, p => p.Effects, b => options with { Effects = b });
-        AddSwitch("Sound", 0, 2, p => p.Sound, b => options with { Sound = b });
-        AddSwitch("Reduce motion", 1, 0, p => p.ReducedMotion, b => options with { ReducedMotion = b });
-        AddSwitch("Hide in full screen", 1, 1, p => p.HideFullscreen, b => options with { HideFullscreen = b });
-        AddSwitch("Fade while typing", 1, 2, p => p.FadeTyping, b => options with { FadeTyping = b });
+        var bar = new Panel { AccessibleName = "Studio sections", AccessibleRole = AccessibleRole.PageTabList };
+        Place(this, bar, X, 19, Content, 43);
+        foreach (var tab in tabs)
+        {
+            int index = Array.IndexOf(tabs, tab);
+            Place(bar, tab, index * 170, 0, 160, 43);
+            tab.AccessibleDescription = $"Ctrl+{index + 1}";
+            hints.SetToolTip(tab, $"{tab.Text}    Ctrl+{index + 1}");
+            tab.Click += (_, _) => SelectPage(index);
+        }
+        foreach (var page in pages) Place(this, page, X, 77, Content, 509);
+        AddCompanions(pages[0]);
+        AddActivities(pages[1], activity);
+        AddSettings(pages[2]);
+        SelectPage(0);
 
         Place(this, scene, 0, 0, LeftPane, 363);
         var actions = new ActionPicker(action => scene.Action = action);
@@ -58,10 +69,20 @@ internal sealed class StudioForm : Form
         ResumeLayout();
     }
 
-    private void AddCompanions()
+    private void SelectPage(int index)
+    {
+        currentTab = index;
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            tabs[i].Checked = tabs[i].TabStop = i == index;
+            pages[i].Visible = i == index;
+        }
+    }
+
+    private void AddCompanions(StudioPage page)
     {
         var group = new Panel { AccessibleName = "Companion" };
-        Place(this, group, X, 61, Content, 171);
+        Place(page, group, 0, 44, Content, 348);
         using var renderer = new PetRenderer();
         foreach (var pet in Enum.GetValues<Species>())
         {
@@ -71,30 +92,71 @@ internal sealed class StudioForm : Form
                 AccessibleName = name
             };
             hints.SetToolTip(tile, name);
-            Place(group, tile, (int)pet % 6 * 85, (int)pet / 6 * 89, 75, 82);
+            Place(group, tile, (int)pet % 4 * 127, (int)pet / 4 * 89, 119, 81);
             tile.Click += (_, _) => Apply(options with { Pet = pet });
             bindings.Add(value => tile.Checked = tile.TabStop = value.Pet == pet);
         }
-    }
-
-    private void AddCoats()
-    {
-        var group = new Panel { AccessibleName = "Coat" };
-        Place(this, group, X, 265, Content, 57);
+        page.Section("Coat", 405);
+        var coats = new Panel { AccessibleName = "Coat" };
+        Place(page, coats, 0, 438, Content, 63);
         foreach (var coat in Enum.GetValues<Coat>())
         {
             var swatch = new ChoiceTile(coat.ToString(), coat);
-            Place(group, swatch, (int)coat * 85, 0, 75, 57);
+            Place(coats, swatch, (int)coat * 85, 0, 75, 63);
             swatch.Click += (_, _) => Apply(options with { Coat = coat });
             bindings.Add(value => swatch.Checked = swatch.TabStop = value.Coat == coat);
         }
+    }
+
+    private void AddActivities(StudioPage page, Action<Activity> trigger)
+    {
+        Row(46, 78, Activity.Follow, Activity.Roam, Activity.Perch);
+        page.Section("Toys", 137);
+        Row(168, 80, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly);
+        page.Section("Visit a corner", 261);
+        Row(292, 50, Activity.TopLeft, Activity.TopRight, Activity.BottomLeft, Activity.BottomRight);
+        page.Section("Cottage", 355);
+        Row(386, 78, Activity.Build, Activity.Home, Activity.ClearHouse);
+        page.Note("Ctrl+Alt+Shift+M pauses or resumes Moss when available.", 477);
+
+        void Row(int y, int h, params Activity[] activities)
+        {
+            int stride = activities.Length == 3 ? 170 : 127;
+            int width = Content - stride * (activities.Length - 1);
+            for (int i = 0; i < activities.Length; i++)
+            {
+                var kind = activities[i];
+                string title = kind is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly
+                    ? kind.ToString() : Roster.Label(kind);
+                var button = new ActivityButton(kind, title, width, h);
+                hints.SetToolTip(button, Roster.Label(kind));
+                button.Click += (_, _) => trigger(kind);
+                Place(page, button, i * stride, y, width, h);
+            }
+        }
+    }
+
+    private void AddSettings(StudioPage page)
+    {
+        AddSlider("Size", 36, 160, " px", 53, p => p.Size, n => options with { Size = n });
+        AddSlider("Cursor gap", 0, 80, " px", 105, p => p.Gap, n => options with { Gap = n });
+        AddSlider("Response", 40, 200, "%", 157, p => p.Speed, n => options with { Speed = n });
+        AddSlider("Tempo", 50, 150, "%", 209, p => p.Tempo, n => options with { Tempo = n });
+        AddSlider("Volume", 0, 100, "%", 261, p => p.Volume, n => options with { Volume = n });
+        page.Section("Behavior", 327);
+        AddSwitch("Outline", 0, 0, p => p.Outline, b => options with { Outline = b });
+        AddSwitch("Particles", 0, 1, p => p.Effects, b => options with { Effects = b });
+        AddSwitch("Sound", 0, 2, p => p.Sound, b => options with { Sound = b });
+        AddSwitch("Idle adventures", 1, 0, p => p.Explore, b => options with { Explore = b });
+        AddSwitch("Reduce motion", 1, 1, p => p.ReducedMotion, b => options with { ReducedMotion = b });
+        AddSwitch("Hide in full screen", 1, 2, p => p.HideFullscreen, b => options with { HideFullscreen = b });
     }
 
     private void AddSlider(string name, int min, int max, string unit, int y,
         Func<Preferences, int> read, Func<int, Preferences> write)
     {
         var slider = new StudioSlider(name, min, max, unit, n => Apply(write(n)));
-        Place(this, slider, X, y, Content, 36);
+        Place(pages[2], slider, 0, y, Content, 40);
         bindings.Add(value => slider.Value = read(value));
     }
 
@@ -103,7 +165,7 @@ internal sealed class StudioForm : Form
     {
         var toggle = new StudioSwitch(name);
         toggle.Click += (_, _) => Apply(write(toggle.Checked));
-        Place(this, toggle, X + column * 271, 473 + row * 36, 229, 36);
+        Place(pages[2], toggle, column * 271, 358 + row * 50, 229, 40);
         bindings.Add(value => toggle.Checked = read(value));
     }
 
@@ -139,8 +201,14 @@ internal sealed class StudioForm : Form
         int P(int v) => (int)MathF.Round(v * scale);
         SuspendLayout();
         ClientSize = new Size(P(CanvasWidth), P(CanvasHeight));
+        // Scale edges instead of rounding the origin and size separately. At
+        // fractional DPI that sum can put the last row a pixel outside its panel.
         foreach (var (control, rect) in positions)
-            control.SetBounds(P(rect.X), P(rect.Y), P(rect.Width), P(rect.Height));
+        {
+            var parent = control.Parent!.ClientSize;
+            control.Bounds = Rectangle.FromLTRB(P(rect.Left), P(rect.Top),
+                Math.Min(parent.Width, P(rect.Right)), Math.Min(parent.Height, P(rect.Bottom)));
+        }
         ResumeLayout();
         Invalidate(true);
     }
@@ -160,6 +228,24 @@ internal sealed class StudioForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        bool inTabs = tabs[currentTab].Focused;
+        int next = keyData switch
+        {
+            Keys.Control | Keys.D1 => 0,
+            Keys.Control | Keys.D2 => 1,
+            Keys.Control | Keys.D3 => 2,
+            Keys.Control | Keys.Tab => (currentTab + 1) % tabs.Length,
+            Keys.Control | Keys.Shift | Keys.Tab => (currentTab + tabs.Length - 1) % tabs.Length,
+            Keys.Right when inTabs => (currentTab + 1) % tabs.Length,
+            Keys.Left when inTabs => (currentTab + tabs.Length - 1) % tabs.Length,
+            _ => -1
+        };
+        if (next >= 0)
+        {
+            SelectPage(next);
+            tabs[next].Focus();
+            return true;
+        }
         if (keyData != Keys.Escape) return base.ProcessCmdKey(ref msg, keyData);
         Close();
         return true;
@@ -169,29 +255,24 @@ internal sealed class StudioForm : Form
     {
         base.OnPaint(e);
         var g = e.Graphics;
+        g.Clear(Paper);
         Prepare(g, ClientSize, CanvasWidth, CanvasHeight);
         using var pine = new SolidBrush(Pine);
         g.FillRectangle(pine, 0, 0, LeftPane, CanvasHeight);
-        Label(g, "Choose a companion", new(X, 13, 310, 40), Ink, 23, Face.Title);
-        Label(g, "Changes apply instantly", new(X + 320, 17, 180, 37), Muted, 13, align: StringAlignment.Far);
-        Label(g, "Coat", new(X, 238, 150, 26), Ink, 16, Face.Strong);
-        using var rule = new Pen(Line);
-        g.DrawLine(rule, X, 332, X + Content, 332);
-        g.DrawLine(rule, X, 462, X + Content, 462);
-
         Label(g, "Preview action", new(24, 362, 260, 25), Paper, 15, Face.Strong);
         using var separator = new Pen(Color.FromArgb(65, Paper));
         g.DrawLine(separator, 24, 457, 300, 457);
-        Label(g, "Desktop gestures", new(24, 470, 260, 24), Paper, 15, Face.Strong);
-        Gesture(g, 499, "Click / drag", "Paw / grab");
-        Gesture(g, 525, "Scroll", "Roll over");
-        Gesture(g, 551, "Slow / quick wiggle", "Purr / tumble");
+        Label(g, "Gestures & shortcuts", new(24, 466, 260, 24), Paper, 16, Face.Strong);
+        Gesture(g, 494, "Click / drag", "Paw / grab");
+        Gesture(g, 518, "Scroll", "Roll over");
+        Gesture(g, 542, "Slow / quick wiggle", "Purr / tumble");
+        Gesture(g, 566, "Ctrl + Tab", "Switch tabs");
     }
 
     private static void Gesture(Graphics g, int y, string input, string action)
     {
-        Label(g, input, new(24, y, 155, 22), Mint, 13.5f);
-        Label(g, action, new(183, y, 117, 22), Paper, 13.5f, align: StringAlignment.Far);
+        Label(g, input, new(24, y, 155, 22), Mint, 14.5f);
+        Label(g, action, new(183, y, 117, 22), Paper, 14.5f, align: StringAlignment.Far);
     }
 
     protected override void Dispose(bool disposing)

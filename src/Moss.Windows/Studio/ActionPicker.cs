@@ -46,6 +46,7 @@ internal class StudioButton : Button
 internal sealed class ActionPicker : StudioButton
 {
     private readonly ContextMenuStrip menu = new() { ShowImageMargin = false, ShowCheckMargin = true };
+    private readonly Dictionary<Act, ToolStripMenuItem> actions = [];
     private readonly Action<Act> choose;
     private Act current;
 
@@ -54,8 +55,22 @@ internal sealed class ActionPicker : StudioButton
         this.choose = choose;
         AccessibleRole = AccessibleRole.ButtonDropDown;
         AccessibleDescription = "Open to choose a preview action. Use the up and down arrows to browse.";
+        // Short submenus also fit a compact desktop at high scaling.
         foreach (var action in Enum.GetValues<Act>())
         {
+            string groupName = action switch
+            {
+                Act.Idle or Act.Sit or Act.Lie or Act.Sleep or Act.Wake or Act.Yawn or Act.Stretch => "Rest",
+                Act.Walk or Act.Run or Act.Bound or Act.Jump or Act.Land or Act.Pounce => "Move",
+                Act.Left or Act.Right or Act.Both or Act.Drag or Act.Kick or Act.Wave => "Paws",
+                Act.Groom or Act.Sniff or Act.Purr or Act.Speak or Act.Shake or Act.Busy => "Expressions",
+                _ => "Play"
+            };
+            if (menu.Items[groupName] is not ToolStripMenuItem group)
+            {
+                group = new ToolStripMenuItem(groupName) { Name = groupName };
+                menu.Items.Add(group);
+            }
             var item = new ToolStripMenuItem(action switch
             {
                 Act.Left => "Left paw",
@@ -66,17 +81,20 @@ internal sealed class ActionPicker : StudioButton
                 _ => action.ToString()
             });
             item.Click += (_, _) => SelectAction(action);
-            menu.Items.Add(item);
+            group.DropDownItems.Add(item);
+            actions.Add(action, item);
         }
         SelectAction(Act.Idle);
     }
 
     private void SelectAction(Act action)
     {
-        ((ToolStripMenuItem)menu.Items[(int)current]).Checked = false;
+        actions[current].Checked = false;
+        ((ToolStripMenuItem)actions[current].OwnerItem!).Checked = false;
         current = action;
-        var item = (ToolStripMenuItem)menu.Items[(int)action];
+        var item = actions[action];
         item.Checked = true;
+        ((ToolStripMenuItem)item.OwnerItem!).Checked = true;
         Text = item.Text;
         AccessibleName = $"Preview action, {Text}";
         choose(action);
@@ -86,7 +104,7 @@ internal sealed class ActionPicker : StudioButton
     {
         base.OnClick(e);
         menu.Show(this, new Point(0, Height));
-        menu.Items[(int)current].Select();
+        actions[current].OwnerItem!.Select();
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -94,7 +112,7 @@ internal sealed class ActionPicker : StudioButton
         if (keyData is Keys.Down or Keys.Up)
         {
             int step = keyData == Keys.Down ? 1 : -1;
-            SelectAction((Act)(((int)current + step + menu.Items.Count) % menu.Items.Count));
+            SelectAction((Act)(((int)current + step + actions.Count) % actions.Count));
             return true;
         }
         if (keyData != Keys.F4 && keyData != (Keys.Alt | Keys.Down))
