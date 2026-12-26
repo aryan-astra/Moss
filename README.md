@@ -8,7 +8,7 @@ Snorlax, a little orange cat, follows your pointer across the Windows desktop. T
 
 ## Start with Snorlax
 
-Run **Moss-2.3.1-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
+Run **Moss-2.4.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
 
 - **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
@@ -21,6 +21,14 @@ The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn
 ![Inky climbs with alternating arms, Waffle leans into a pat and Moss sees stars](assets/reactions.gif)
 
 ![Snorlax, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba, Soot, Skipper, Ayush, Pipkin and Bramble](assets/residents.png)
+
+## Try the Anime style
+
+Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 16 pets switch together, keeping your coat choice, home and activities. Look for Soot’s golden crescent, Clover’s bow and Inky’s star clip. Choose **Original** to switch back.
+
+![Snorlax waves, Inky sees stars, Soot dances, Skipper gets a pat and Moss listens to music](assets/spring.gif)
+
+[See all 16 anime portraits](assets/anime.png). To preview them on a fresh launch, run `Moss.exe --studio --anime`. This starts in Anime without saving a change until you adjust a setting.
 
 ## Play on the desktop
 
@@ -108,7 +116,7 @@ dotnet run --project tests/Moss.Tests -c Release
 dotnet run --project src/Moss.Windows -c Release -- --studio
 ```
 
-The optional gallery exporter needs FFmpeg on PATH. Run `dotnet run --project tests/Moss.Tests -c Release -- --gallery assets` to regenerate the portraits, habitat gallery and animation loops.
+The optional gallery exporter needs FFmpeg on PATH. Run `dotnet run --project tests/Moss.Tests -c Release -- --gallery assets` to regenerate the portraits, habitat gallery and animation loops. Use `--anime-gallery assets` for just the anime portraits and spring animation.
 
 ### Inside Moss
 
