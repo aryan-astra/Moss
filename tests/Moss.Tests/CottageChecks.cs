@@ -14,6 +14,7 @@ public static class CottageChecks
         var small = new Rectangle(0, 0, 180, 140);
         Check(small.Contains(Cottage.Placement(PointF.Empty, small, 2)), "Small work area");
         Check(Cottage.Placement(door, monitor, float.NaN).IsEmpty, "Invalid scale");
+        CheckLip();
 
         using var still = Frame(161, 148);
         using var live = Frame(161, 148);
@@ -63,6 +64,32 @@ public static class CottageChecks
 
     private static Bitmap Frame(int w, int h) => new(w, h, PixelFormat.Format32bppPArgb);
 
+    private static void CheckLip()
+    {
+        using var front = Frame(3, 2);
+        front.SetPixel(0, 0, Color.White);
+        front.SetPixel(1, 0, Color.FromArgb(199, Color.White));
+        front.SetPixel(2, 1, Color.FromArgb(200, Color.White));
+        var location = new Point(-410, -98);
+        var edge = new Point(-408, -97);
+        var mask = new CottageLip(front);
+        var lip = mask.At(location, 255);
+        Check(!default(CottageLip).Contains(Point.Empty) && mask.At(location, 0) == default, "Hidden rim");
+        Check(lip.Contains(location) && lip.Contains(edge), "Opaque furniture on negative monitor");
+        Check(!lip.Contains(new(-409, -98)) && !lip.Contains(new(-410, -97)), "Soft edges and gaps");
+        Check(!lip.Contains(new(-411, -98)) && !lip.Contains(new(-407, -98)) &&
+            !lip.Contains(new(-410, -99)) && !lip.Contains(new(-410, -96)), "Rim bounds");
+        var fading = mask.At(location, 200);
+        Check(fading.Contains(location) && !fading.Contains(edge) && !mask.At(location, 199).Contains(location),
+            "Rim opacity combines with furniture alpha");
+        var moved = mask.At(Point.Empty, 255);
+        Check(moved.Contains(Point.Empty) && !moved.Contains(location), "Rim follows the home");
+        Check(lip == mask.At(location, 255) && lip != fading && lip != moved, "Hit mask refresh on fade or move");
+        front.SetPixel(0, 0, Color.Transparent);
+        var replaced = new CottageLip(front).At(location, 255);
+        Check(lip != replaced && lip.Contains(location) && !replaced.Contains(location), "Independent rim snapshots");
+    }
+
     private static void CheckSeating(Species pet, Bitmap front, PetRenderer renderer)
     {
         // At the default desktop scale the rim must actually intersect the
@@ -72,13 +99,18 @@ public static class CottageChecks
             new Pose(Act.Sleep, Time: 2, Progress: 1, Heading: .12f), scale * .92f, 1);
         int x0 = (int)MathF.Round((front.Width - sleeper.Width) * .5f);
         int y0 = (int)MathF.Round((244 - Outing.BedHeight(pet)) * scale - sleeper.Width * 145f / 220);
+        var lip = new CottageLip(front);
         int occupied = 0, hidden = 0;
         for (int y = 0; y < sleeper.Height && y + y0 < front.Height; y++)
         for (int x = 0; x < sleeper.Width; x++)
         {
             if (sleeper.GetPixel(x, y).A < 191) continue;
             occupied++;
-            if (front.GetPixel(x + x0, y + y0).A > 200) hidden++;
+            var point = new Point(x + x0, y + y0);
+            bool blocked = lip.Contains(point);
+            if (blocked != (front.GetPixel(point.X, point.Y).A >= 200))
+                throw new InvalidOperationException($"{pet} hit mask differs from rim at {point}");
+            if (blocked) hidden++;
         }
         Check(hidden > 0 && hidden < occupied * .45f, $"{pet} tucked behind home rim");
 

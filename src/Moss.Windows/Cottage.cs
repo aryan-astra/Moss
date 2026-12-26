@@ -9,6 +9,7 @@ internal sealed class Cottage : IDisposable
     private readonly Overlay overlay = new();
     private Overlay? rim;
     private Bitmap? frame, house, foreground;
+    private CottageLip lip;
     private byte rimOpacity;
     private Species lastPet;
     private Point position;
@@ -17,6 +18,7 @@ internal sealed class Cottage : IDisposable
     private nint above;
 
     public bool Visible { get; private set; }
+    public CottageLip Lip => lip.At(position, rimOpacity);
 
     public void Show(Species pet, PointF ground, Rectangle area, float scale, float progress, float time,
         bool reducedMotion, float inside = 0)
@@ -54,12 +56,14 @@ internal sealed class Cottage : IDisposable
             house?.Dispose();
             foreground?.Dispose();
             house = foreground = null;
+            lip = default;
             HideRim();
         }
         if (ready && house is null)
         {
             foreground = NewFrame(bounds.Size);
             CottageArt.Front(foreground, pet);
+            lip = new CottageLip(foreground);
             house = NewFrame(bounds.Size);
             CottageArt.Build(house, pet, 1, reducedMotion, foreground);
         }
@@ -139,6 +143,7 @@ internal sealed class Cottage : IDisposable
         frame?.Dispose();
         foreground?.Dispose();
         house = frame = foreground = null;
+        lip = default;
     }
 
     public void Dispose()
