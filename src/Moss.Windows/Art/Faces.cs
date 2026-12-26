@@ -110,6 +110,11 @@ internal sealed partial class Canvas3D
 
     void Eye(Skeleton rig, Pose pose, Vector3 radii, int side)
     {
+        if (anime)
+        {
+            AnimeEye(rig, pose, rig.Head, radii, side);
+            return;
+        }
         bool gold = pet == Species.BlackCat;
         bool canary = pet == Species.Finch;
         float x = radii.X * (gold ? .425f : canary ? .44f : .4f);

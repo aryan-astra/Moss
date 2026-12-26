@@ -113,10 +113,15 @@ internal sealed partial class Canvas3D
         {
             var rot = q * Quaternion.CreateFromAxisAngle(UnitY, side * .38f);
             float blush = rig.Blush;
-            if (bean || blush > 0)
+            if (bean || !anime && blush > 0)
                 Oval(At((bean ? 17.4f : 18) * side, bean ? -3.8f : -7, .35f),
                     new Vector3(4.7f + blush, 2.3f + blush, 1) * s, rot,
                     Blend(bean ? 0xffaa82 : dye.Fur, 0xff8096, blush));
+            if (anime)
+            {
+                AnimeEye(rig, pose, center, radii, side);
+                continue;
+            }
             float x = side * eye + 1.4f * pose.Gaze;
             float half = (bean ? 5.1f : 6.3f) * open * s.Y;
             if (half < 1.2f)

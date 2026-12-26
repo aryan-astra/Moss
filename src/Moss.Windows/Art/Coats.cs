@@ -6,7 +6,7 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    enum Mark { None, Head, Hood, Body, Haunch, Ear, Foot, Fur }
+    enum Mark { None, Head, Hood, Body, Haunch, Ear, Foot, Fur, Iris }
     readonly record struct Palette(int Fur, int Stripe, int Cream, int Iris);
 
     static Palette Dyes(Species pet, Coat coat)
@@ -52,6 +52,7 @@ internal sealed partial class Canvas3D
     // mottling follow the model through turns, blinks and tumbles.
     int Pattern(Vector3 n, int color, Mark mark)
     {
+        if (mark == Mark.Iris) return Iris(n) | Shine;
         if (pet == Species.Finch) return color;
         float x = Abs(n.X), y = n.Y, z = n.Z;
         // Longer strands fan down from the brow and sweep along the back.
