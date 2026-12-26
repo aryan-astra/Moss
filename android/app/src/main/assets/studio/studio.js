@@ -1,5 +1,4 @@
-import '../pet/moss-pet.js';
-import {petNames, petLabels} from '../pet/art/companions.js';
+import {petNames, petLabels, petGroups as groups} from '../pet/moss-pet.js';
 import {createPainter} from '../pet/art/paint.js';
 import {createMotion} from '../pet/art/motion.js';
 
@@ -12,13 +11,6 @@ const media = matchMedia('(prefers-reduced-motion: reduce)');
 const bridge = window.MossAndroid;
 const preferences = {
   pet:'midnight', variant:'original', size:80, sound:false, reducedMotion:false, roam:true,
-};
-const groups = {
-  cats:['midnight','snorlax','soot','persian','sphynx','bengal','ragdoll','munchkin','shorthair','bobtail','fold'],
-  dogs:['pip','spitz','collie','terrier','pug','dachshund','retriever'],
-  birds:['ducky','ayush','puck','waffle','skipper','lark'],
-  wild:['tiger','lion','wolf','capybara','maple','ember','boba'],
-  small:['moss','clover','inky','pipkin','bramble','hermit','frog','axolotl','hamster'],
 };
 const featured = ['midnight','ducky','snorlax','pip','tiger','axolotl','moss','puck'];
 const pets = [...new Set([...featured.filter(id => petNames.includes(id)), ...petNames])];
