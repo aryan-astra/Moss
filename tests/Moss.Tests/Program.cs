@@ -14,6 +14,7 @@ internal static class Program
             Directory.CreateDirectory(folder);
             using var renderer = new PetRenderer();
             Gallery.Portraits(folder, renderer, anime: true);
+            Gallery.Spring(folder, renderer);
             return;
         }
         if (args is ["--gallery", var directory])

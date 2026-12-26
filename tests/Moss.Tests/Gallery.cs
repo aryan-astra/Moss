@@ -18,6 +18,7 @@ internal static class Gallery
         using var renderer = new PetRenderer();
         Portraits(directory, renderer);
         Portraits(directory, renderer, anime: true);
+        Spring(directory, renderer);
         Habitats(directory, renderer);
         Homecoming(directory, renderer);
         Reactions(directory, renderer);
@@ -190,6 +191,54 @@ internal static class Gallery
 
     const int Width = 960, Height = 192;
 
+    public static void Spring(string directory, PetRenderer renderer)
+    {
+        const int length = 96, w = 960, h = 232;
+        using var sky = new LinearGradientBrush(new Rectangle(0, 0, w, h),
+            Color.FromArgb(255, 213, 215), Color.FromArgb(255, 246, 215), 90);
+        using var sun = new SolidBrush(Color.FromArgb(255, 248, 209));
+        using var far = new SolidBrush(Color.FromArgb(235, 180, 189));
+        using var near = new SolidBrush(Color.FromArgb(181, 200, 170));
+        using var lawn = new SolidBrush(Color.FromArgb(228, 230, 181));
+        using var petal = new SolidBrush(Color.FromArgb(242, 137, 164));
+        Movie(directory, "spring.gif", w, h, length, (g, i) =>
+        {
+            float u = i / (float)length;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.FillRectangle(sky, 0, 0, w, h);
+            g.FillEllipse(sun, 685, 25, 106, 106);
+            for (int j = 0; j < 7; j++)
+                g.FillEllipse(far, j * 168 - 105, 100 + 30 * Sin(2 * j), 275, 226);
+            for (int j = 0; j < 13; j++)
+                g.FillEllipse(near, j * 86 - 75, 123 - 17 * Cos(j), 164, 170);
+            g.FillEllipse(lawn, -260, 143, 1500, 285);
+            for (int j = 0; j < 30; j++)
+            {
+                float t = (u + j * .618f) % 1, a = Tau * t + j;
+                var state = g.Save();
+                g.TranslateTransform(j * 34 - 11 + 30 * Sin(a), t * (h + 26) - 13);
+                g.RotateTransform(65 * Sin(a) + 30);
+                g.FillEllipse(j % 3 == 0 ? sun : petal, -5, -2, 10, 2 + 3 * Abs(Sin(2 * a)));
+                g.Restore(state);
+            }
+            void Draw(Species pet, Act action, int x, float scale, float offset, float heading)
+            {
+                float t = (u + offset) % 1;
+                float angle = heading + .19f * Sin(Tau * t);
+                var pose = Choreography.Preview(action, t * Choreography.Duration(action), angle);
+                if (action == Act.Sit) pose = pose with { Listening = true, Beat = .5f + .5f * Sin(Tau * 6 * t) };
+                var frame = renderer.Render(new() { Pet = pet, Anime = true }, pose, 2.4f);
+                g.DrawImage(frame, x - 110 * scale, 192 - 145 * scale, 220 * scale, 220 * scale);
+            }
+            Draw(Species.Cat, Act.Wave, 89, 1.32f, .25f, .42f);
+            Draw(Species.Octopus, Act.Dizzy, 292, 1.54f, .88f, .17f);
+            Draw(Species.BlackCat, Act.Dance, 485, 1.36f, .09f, -.25f);
+            Draw(Species.Aviator, Act.Pat, 678, 1.38f, .37f, -.36f);
+            Draw(Species.Bean, Act.Sit, 862, 1.55f, .1f, -.33f);
+        });
+    }
+
     static void Reactions(string directory, PetRenderer renderer)
     {
         Movie(directory, "reactions.gif", 880, 242, 75, (g, i) =>
@@ -241,8 +290,10 @@ internal static class Gallery
             {
                 "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
                 "-s", $"{width}x{height}", "-framerate", "25", "-i", "pipe:0",
-                "-filter_complex", "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
-                "-loop", "0", "-y", filename
+                // Gallery scenes have a full, opaque backdrop. Never depend
+                // on a viewer retaining pixels from the preceding GIF frame.
+                "-filter_complex", "split[a][b];[a]palettegen=reserve_transparent=0[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
+                "-gifflags", "-transdiff", "-loop", "0", "-y", filename
             }
         }) ?? throw new InvalidOperationException("Could not start FFmpeg.");
         using var frame = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
