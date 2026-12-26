@@ -3,14 +3,16 @@ using static Moss.Windows.StudioArt;
 
 namespace Moss.Windows;
 
-internal sealed class StudioForm : Form
+internal sealed partial class StudioForm : Form
 {
     private const int CanvasWidth = 880, CanvasHeight = 600, LeftPane = 324;
     private const int X = LeftPane + 28, Content = CanvasWidth - X - 28;
     private readonly List<(Control Control, Rectangle Bounds)> positions = [];
     private readonly List<Action<Preferences>> bindings = [];
     private readonly Action<Preferences> changed;
-    private readonly StudioTab[] tabs = [new("Companions"), new("Play"), new("Settings")];
+    private readonly StudioTab[] tabs = [
+        new("Companions", 151), new("Play", 90), new("Settings", 117), new("Looks", 118)
+    ];
     private readonly StudioPage[] pages = [
         new("Choose a pet", "Style", subtitleRight: 290),
         new("Desktop adventures", "Playing minimizes the studio"),
@@ -44,15 +46,15 @@ internal sealed class StudioForm : Form
         var donate = new StudioLink("Donate", "https://buymeacoffee.com/ryanlovescaffeine", donate: true);
         hints.SetToolTip(star, "Open Moss on GitHub");
         hints.SetToolTip(donate, "Support Moss on Buy Me a Coffee");
-        Place(this, star, X + 248, 5, 145, 30);
-        Place(this, donate, X + 401, 5, 99, 30);
 
         var bar = new Panel { AccessibleName = "Studio sections", AccessibleRole = AccessibleRole.PageTabList };
         Place(this, bar, X, 41, Content, 36);
+        int x = 0;
         foreach (var tab in tabs)
         {
             int index = Array.IndexOf(tabs, tab);
-            Place(bar, tab, index * 170, 0, 160, 36);
+            Place(bar, tab, x, 0, tab.DesignWidth, 36);
+            x += tab.DesignWidth + 8;
             tab.AccessibleDescription = $"Ctrl+{index + 1}";
             hints.SetToolTip(tab, $"{tab.Text}    Ctrl+{index + 1}");
             tab.Click += (_, _) => SelectPage(index);
@@ -61,6 +63,7 @@ internal sealed class StudioForm : Form
         AddCompanions(pages[0]);
         AddActivities(pages[1], activity);
         AddSettings(pages[2]);
+        AddLooks();
         SelectPage(0);
 
         Place(this, scene, 0, 0, LeftPane, 363);
@@ -84,6 +87,9 @@ internal sealed class StudioForm : Form
         AccessibleDescription = "Click to paw, drag to grab and scroll to roll. " +
             "Wiggle the pointer slowly to purr or quickly to tumble.";
         hints.SetToolTip(actions, AccessibleDescription);
+        // Keep keyboard focus on the currently selected tab when opening.
+        Place(this, star, X + 248, 5, 145, 30);
+        Place(this, donate, X + 401, 5, 99, 30);
 
         Sync(initial);
         Fit(Screen.FromPoint(Cursor.Position).WorkingArea);
@@ -109,8 +115,9 @@ internal sealed class StudioForm : Form
         for (int i = 0; i < tabs.Length; i++)
         {
             tabs[i].Checked = tabs[i].TabStop = i == index;
-            pages[i].Visible = i == index;
         }
+        for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == index;
+        looks.Visible = index == 3;
     }
 
     private void AddCompanions(StudioPage page)
@@ -182,7 +189,8 @@ internal sealed class StudioForm : Form
                 grid.Visible = filter.Checked = filter.TabStop = filter.Text == group.ToString();
         }
 
-        page.Section("Coat", 405);
+        page.Section("Coat", 405, () => options.Sculpted && !options.Guest ? "Presets" :
+            options.CoatColor is { } color ? $"Custom {color}  ·  Edit in Looks" : "More colors in Looks");
         var coats = new Panel { AccessibleName = "Coat" };
         Place(page, coats, 0, 438, Content, 63);
         var canary = new CanaryCoat();
@@ -190,14 +198,19 @@ internal sealed class StudioForm : Form
         bindings.Add(value =>
         {
             canary.Visible = value.Pet == Species.Finch;
+            canary.SetColor(value.Sculpted && !value.Guest ? null : value.CoatColor);
             coats.Visible = coats.Enabled = value.Pet != Species.Finch;
         });
         foreach (var coat in Enum.GetValues<Coat>())
         {
             var swatch = new ChoiceTile(coat.ToString(), coat);
             Place(coats, swatch, (int)coat * 85, 0, 75, 63);
-            swatch.Click += (_, _) => Apply(options with { Coat = coat });
-            bindings.Add(value => swatch.Checked = swatch.TabStop = value.Coat == coat);
+            swatch.Click += (_, _) => Apply(options with { Coat = coat, CoatColor = null });
+            bindings.Add(value =>
+            {
+                swatch.Checked = value.Coat == coat && (value.CoatColor == null || value.Sculpted && !value.Guest);
+                swatch.TabStop = value.Coat == coat;
+            });
         }
     }
 
@@ -289,8 +302,7 @@ internal sealed class StudioForm : Form
     {
         options = value;
         foreach (var update in bindings) update(value);
-        pages[1].Invalidate();
-        pages[2].Invalidate();
+        foreach (var page in pages) page.Invalidate();
         scene.Options = value;
     }
 
@@ -352,6 +364,7 @@ internal sealed class StudioForm : Form
             Keys.Control | Keys.D1 => 0,
             Keys.Control | Keys.D2 => 1,
             Keys.Control | Keys.D3 => 2,
+            Keys.Control | Keys.D4 => 3,
             Keys.Control | Keys.Tab => (currentTab + 1) % tabs.Length,
             Keys.Control | Keys.Shift | Keys.Tab => (currentTab + tabs.Length - 1) % tabs.Length,
             Keys.Right when inTabs => (currentTab + 1) % tabs.Length,

@@ -71,9 +71,12 @@ internal sealed class PetScene : Control
                 elapsed += clock.Elapsed.TotalSeconds * options.Tempo / 100;
                 clock.Restart();
             }
-            bool newLook = petChanged || options.Sculpted != value.Sculpted || options.Anime != value.Anime;
+            bool newLook = petChanged || options.Sculpted != value.Sculpted || options.Anime != value.Anime ||
+                options.EyeSize != value.EyeSize || options.EarSize != value.EarSize;
             if (newLook) restBounds = RectangleF.Empty;
             bool redraw = newLook || options.Coat != value.Coat ||
+                options.CoatColor != value.CoatColor || options.EyeColor != value.EyeColor ||
+                options.EarColor != value.EarColor ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
                 options.Effects != value.Effects;
             options = value;

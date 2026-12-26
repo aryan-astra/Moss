@@ -133,12 +133,22 @@ internal sealed class StudioPage : Panel
 
 internal sealed class CanaryCoat : Control
 {
+    private string? color;
+
     public CanaryCoat()
     {
-        AccessibleName = "Canary yellow. Ayush keeps these golden feathers.";
+        SetColor(null);
         AccessibleRole = AccessibleRole.StaticText;
         TabStop = false;
         DoubleBuffered = true;
+    }
+
+    public void SetColor(string? hex)
+    {
+        color = hex;
+        AccessibleName = hex == null ? "Canary yellow. Change Ayush's feathers in Looks."
+            : $"Custom feathers {hex}. Change the color in Looks.";
+        Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -147,11 +157,11 @@ internal sealed class CanaryCoat : Control
         g.Clear(Paper);
         Prepare(g, ClientSize, 500, 63);
         Round(g, new(1, 1, 498, 58), 12, Color.FromArgb(255, 244, 204), Color.FromArgb(234, 212, 151));
-        using var gold = new SolidBrush(Color.FromArgb(255, 208, 66));
-        g.FillEllipse(gold, 15, 13, 34, 34);
-        Tick(g, 32, 30, Pine);
-        Label(g, "Canary yellow", new(62, 6, 400, 23), Ink, 16, Face.Strong);
-        Label(g, "Ayush keeps these golden feathers.", new(62, 28, 420, 23), Ink, 14);
+        using var coat = new SolidBrush(color == null ? Color.FromArgb(255, 208, 66) : ColorTranslator.FromHtml(color));
+        g.FillEllipse(coat, 15, 13, 34, 34);
+        Tick(g, 32, 30, coat.Color.GetBrightness() < .5f ? Paper : Pine);
+        Label(g, color == null ? "Canary yellow" : "Custom feathers", new(62, 6, 400, 23), Ink, 16, Face.Strong);
+        Label(g, "Ayush uses feather colors from Looks in Live 2D.", new(62, 28, 420, 23), Ink, 14);
     }
 }
 
@@ -186,8 +196,11 @@ internal sealed class HeadphonePreview : CheckBox
 
 internal sealed class StudioTab : RadioButton
 {
-    public StudioTab(string title)
+    public int DesignWidth { get; }
+
+    public StudioTab(string title, int width)
     {
+        DesignWidth = width;
         Text = AccessibleName = title;
         AccessibleRole = AccessibleRole.PageTab;
         AutoSize = false;
@@ -199,35 +212,47 @@ internal sealed class StudioTab : RadioButton
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 160, 43);
+        Prepare(g, ClientSize, DesignWidth, 36);
         bool hot = Hover(this);
         Color color = Checked ? Paper : Pine;
-        Round(g, new(1, 1, 158, 41), 10, Checked ? Pine : hot ? Mint : Color.FromArgb(245, 242, 227),
+        Round(g, new(1, 1, DesignWidth - 2, 34), 10, Checked ? Pine : hot ? Mint : Color.FromArgb(245, 242, 227),
             Checked ? Pine : hot ? Leaf : Line);
         using var brush = new SolidBrush(color);
         using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var state = g.Save();
+        int x = TabIndex switch { 0 => 38, 1 => 34, 2 => 39, _ => 46 };
+        g.TranslateTransform(x - 27, -3);
         if (TabIndex == 0)
         {
-            g.FillEllipse(brush, 19, 20, 14, 10);
-            g.FillEllipse(brush, 15, 17, 4, 6);
-            g.FillEllipse(brush, 20, 12, 5, 7);
-            g.FillEllipse(brush, 27, 12, 5, 7);
-            g.FillEllipse(brush, 33, 17, 4, 6);
+            g.FillEllipse(brush, 4, 20, 14, 10);
+            g.FillEllipse(brush, 0, 17, 4, 6);
+            g.FillEllipse(brush, 5, 12, 5, 7);
+            g.FillEllipse(brush, 12, 12, 5, 7);
+            g.FillEllipse(brush, 18, 17, 4, 6);
         }
         else if (TabIndex == 1)
         {
-            g.FillPolygon(brush, new Point[] { new(53, 14), new(65, 21), new(53, 28) });
+            g.FillPolygon(brush, new Point[] { new(7, 14), new(19, 21), new(7, 28) });
+        }
+        else if (TabIndex == 2)
+        {
+            g.DrawLine(pen, 3, 17, 19, 17);
+            g.DrawLine(pen, 3, 26, 19, 26);
+            g.FillEllipse(brush, 4, 14, 6, 6);
+            g.FillEllipse(brush, 12, 23, 6, 6);
         }
         else
         {
-            g.DrawLine(pen, 36, 17, 52, 17);
-            g.DrawLine(pen, 36, 26, 52, 26);
-            g.FillEllipse(brush, 37, 14, 6, 6);
-            g.FillEllipse(brush, 45, 23, 6, 6);
+            // A paintbrush with a curved bristle tip.
+            g.FillPolygon(brush, new Point[] { new(6, 22), new(17, 11), new(20, 13), new(10, 25) });
+            using var tip = new GraphicsPath();
+            tip.AddBezier(1, 30, 5, 28, 2, 20, 8, 26);
+            tip.AddBezier(8, 26, 11, 30, 5, 31, 1, 30);
+            g.FillPath(brush, tip);
         }
-        int x = TabIndex switch { 0 => 44, 1 => 74, _ => 62 };
-        Label(g, Text, new(x, 0, 157 - x, 43), color, 16, Face.Strong);
-        if (Focused && ShowFocusCues) Round(g, new(5, 5, 150, 33), 7, Color.Transparent, color, 1.5f);
+        g.Restore(state);
+        Label(g, Text, new(x, 0, DesignWidth - x, 36), color, 16, Face.Strong);
+        if (Focused && ShowFocusCues) Round(g, new(5, 5, DesignWidth - 10, 26), 7, Color.Transparent, color, 1.5f);
     }
 }
 
@@ -357,7 +382,10 @@ internal sealed class ChoiceTile : StudioChoice
                 Choreography.Preview(Act.Idle, .35f, PetScene.InitialHeading),
             _ => Choreography.Preview(Act.Idle, .35f, .44f)
         };
-        var frame = renderer.Render(options with { Coat = Coat.Natural, ReducedMotion = false, Effects = false, Outline = false },
+        // Gallery cards always show each pet's own palette. Custom looks are
+        // previewed in the meadow and should never enter the style cache.
+        var frame = renderer.Render(options with { Coat = Coat.Natural, CoatColor = null, EyeColor = null,
+            EarColor = null, EarSize = 1, EyeSize = 1, ReducedMotion = false, Effects = false, Outline = false },
             pose, scale);
         // Copy the silhouette before the renderer reuses its frame for the next pet.
         var bounds = renderer.Bounds;
@@ -529,6 +557,7 @@ internal sealed class StudioSlider : Control
 
     private void SetValue(int n)
     {
+        if (!Enabled) return;
         var next = Math.Clamp(n, min, max);
         if (next != Value) changed(next);
     }
@@ -584,20 +613,20 @@ internal sealed class StudioSlider : Control
         var g = e.Graphics;
         g.Clear(Paper);
         Prepare(g, ClientSize, 500, 40);
-        Label(g, Text, new(0, 0, 102, 40), Ink, 16);
-        Label(g, $"{Value}{unit}", new(441, 0, 59, 40), Pine, 15, Face.Strong, StringAlignment.Far);
+        Label(g, Text, new(0, 0, 102, 40), Enabled ? Ink : Muted, 16);
+        Label(g, $"{Value}{unit}", new(441, 0, 59, 40), Enabled ? Pine : Muted, 15, Face.Strong, StringAlignment.Far);
         g.TranslateTransform(0, 2);
         float x = Start + (End - Start) * (float)(Value - min) / (max - min);
         using var bed = new Pen(Line, 5) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var bar = new Pen(Leaf, 5) { StartCap = LineCap.Round };
+        using var bar = new Pen(Enabled ? Leaf : Line, 5) { StartCap = LineCap.Round };
         g.DrawLine(bed, Start, 18, End, 18);
         g.DrawLine(bar, Start, 18, x, 18);
-        if (Hover(this) || Focused)
+        if (Enabled && (Hover(this) || Focused))
         {
             using var halo = new SolidBrush(Color.FromArgb(44, Leaf));
             g.FillEllipse(halo, x - 13, 5, 26, 26);
         }
-        using var pen = new Pen(Leaf, 3);
+        using var pen = new Pen(Enabled ? Leaf : Line, 3);
         g.FillEllipse(Brushes.White, x - 7, 11, 14, 14);
         g.DrawEllipse(pen, x - 7, 11, 14, 14);
         if (Focused && ShowFocusCues)
