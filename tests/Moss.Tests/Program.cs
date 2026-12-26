@@ -1,0 +1,107 @@
+using System.Drawing.Imaging;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Moss.Core;
+using Moss.Windows;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        MovementChecks.Run();
+        Console.WriteLine("Movement, gestures and timing passed");
+        RigChecks.Run();
+        Console.WriteLine("Anatomy, stride and expression checks passed");
+        StorageChecks.Run();
+        Console.WriteLine("Storage and recovery checks passed");
+        RasterChecks();
+        Console.WriteLine("All residents, actions, coats and frame reuse passed");
+        ContactChecks();
+        Console.WriteLine("Pointer contact and display edge checks passed");
+    }
+
+    static void RasterChecks()
+    {
+        using var art = new PetRenderer();
+        var fingerprints = new HashSet<int>();
+        var prefs = new Preferences();
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            var options = prefs with { Pet = pet };
+            int id = Inspect(art.Render(options, new Pose(Heading:.3f), .64f));
+            if (!fingerprints.Add(id)) throw new Exception($"Identical residents: {pet}");
+            foreach (var a in Enum.GetValues<Act>())
+            {
+                var pose = Choreography.Preview(a,.43f*Choreography.Duration(a),-.75f);
+                Inspect(art.Render(options,pose,.64f));
+            }
+            int replay = Inspect(art.Render(options, new Pose(Heading:.3f), .64f));
+            if (replay != id) throw new Exception($"Stale pixels after rendering {pet}");
+        }
+
+        fingerprints.Clear();
+        foreach (var coat in Enum.GetValues<Coat>())
+        {
+            int id = Inspect(art.Render(prefs with { Coat = coat }, new Pose(), 1.55f));
+            if (!fingerprints.Add(id)) throw new Exception($"Identical coats: {coat}");
+        }
+        var noOutline = prefs with { Outline = false };
+        if (Inspect(art.Render(noOutline,new Pose(),1)) == Inspect(art.Render(prefs,new Pose(),1)))
+            throw new Exception("Outline setting had no effect");
+    }
+
+    static int Inspect(Bitmap bitmap)
+    {
+        int w = bitmap.Width;
+        int[] pixels = new int[w*w];
+        var data = bitmap.LockBits(new(0,0,w,w),ImageLockMode.ReadOnly,PixelFormat.Format32bppPArgb);
+        try { Marshal.Copy(data.Scan0,pixels,0,pixels.Length); }
+        finally { bitmap.UnlockBits(data); }
+
+        int solid = 0, soft = 0;
+        var hash = new HashCode();
+        for (int i=0; i<pixels.Length; i++)
+        {
+            int c = pixels[i];
+            if (c == 0) continue;
+            if (i < w || i >= pixels.Length-w || i%w == 0 || i%w == w-1)
+                throw new Exception("Clipped frame");
+            int a = c >>> 24;
+            if ((c&255) > a || ((c>>8)&255) > a || ((c>>16)&255) > a)
+                throw new Exception("Invalid premultiplied pixel");
+            if (a == 255) solid++;
+            else soft++;
+            hash.Add(c);
+        }
+        if (solid < w*w*.025f || soft < 15) throw new Exception("Missing body or soft shadow");
+        return hash.ToHashCode();
+    }
+
+    static void ContactChecks()
+    {
+        using var art = new PetRenderer();
+        var area = new Rectangle(-1920,-110,1920,1040);
+        foreach (var a in new[] { Act.Drag, Act.Left, Act.Right, Act.Both })
+        foreach (float heading in new[] { -MathF.PI,.37f,1.4f })
+        {
+            var pose = Choreography.Preview(a,.4f*Choreography.Duration(a),heading);
+            art.Render(new(),pose,1);
+            var contact = art.Contact;
+            foreach (float scale in new[] { .48f,.96f,1.5f,2.4f })
+            foreach (Vector2 point in new Vector2[] { new(-1919,-100),new(-960,600),new(-1,929) })
+            {
+                Vector2 origin = point-new Vector2(85,50);
+                var position = CompanionView.Place(new(origin,pose,1),point,area,scale,contact,art.Bounds);
+                var projected = new Vector2(position.X+scale*contact.X,position.Y+scale*contact.Y);
+                if (Vector2.Distance(point,projected) > .72f)
+                    throw new Exception($"Missed pointer at {point}");
+                var free = CompanionView.Place(new(origin,pose,0),point,area,scale,contact,art.Bounds);
+                var b = art.Bounds;
+                if (free.X+b.Left*scale < area.Left || free.X+b.Right*scale > area.Right ||
+                    free.Y+b.Top*scale < area.Top || free.Y+b.Bottom*scale > area.Bottom)
+                    throw new Exception($"Outside work area at {point}");
+            }
+        }
+    }
+}
