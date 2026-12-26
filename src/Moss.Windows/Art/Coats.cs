@@ -16,7 +16,7 @@ internal sealed partial class Canvas3D
             return coat switch
             {
                 Coat.Midnight => new(0x343046, 0x211e33, 0x635971, 0xffcb51),
-                Coat.Ginger => new(0xf4a246, 0xb75a29, Milk, 0x7cbd9c),
+                Coat.Ginger => new(0xe47833, 0x91362a, 0xffcc89, 0xe7c057),
                 Coat.Snow => new(0xf3eade, 0xbfa899, 0xfffaf1, 0x76bbe1),
                 Coat.Cocoa => new(0x986047, 0x60342c, 0xffd49f, 0x9cd0aa),
                 _ => new(0x94afbc, 0x56687d, 0xf1f4ec, 0xebb657)

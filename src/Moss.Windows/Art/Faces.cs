@@ -93,7 +93,7 @@ internal sealed partial class Canvas3D
             if (ey < 1.1f)
             {
                 float curve = pose.Action==Act.Purr ? 1.6f : -1.5f;
-                int line = optionsDark() ? 0xfac15a : Nose;
+                int line = DarkFur() ? 0xfac15a : Nose;
                 Stroke(Eye(-4.5f,0,1),Eye(0,curve,1),.94f,1.2f,line);
                 Stroke(Eye(0,curve,1),Eye(4.5f,0,1),1.2f,.94f,line);
             }
@@ -120,7 +120,7 @@ internal sealed partial class Canvas3D
         bool muzzle = pet is Species.Bear or Species.Dog or Species.Fox or Species.Panda;
         float snout = muzzle ? 30 : 26.4f;
         if (muzzle) Oval(At(0,-8,22),new(12,9,9),q,dye.Cream);
-        int lip = optionsDark() ? 0xf4b896 : Nose;
+        int lip = DarkFur() ? 0xf4b896 : Nose;
         if (!small)
         {
             int nose = pet is Species.Cat or Species.Rabbit ? 0xa8564a : Nose;
@@ -143,12 +143,12 @@ internal sealed partial class Canvas3D
         }
         if (pet == Species.Cat)
         {
-            int whisker = optionsDark() ? 0xf9d4b8 : 0x784439;
+            int whisker = DarkFur() ? 0xf9d4b8 : 0x784439;
             for(int s=-1;s<=1;s+=2)
                 for(int j=0;j<2;j++)
                     Stroke(At(s*17,-9-j*3,20),At(s*35,-7-j*9,18),.72f,.44f,whisker);
         }
 
-        bool optionsDark() => ((fur>>8)&255)<90;
+        bool DarkFur() => ((fur>>8)&255)<90;
     }
 }

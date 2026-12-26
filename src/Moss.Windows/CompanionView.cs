@@ -66,7 +66,9 @@ internal sealed class CompanionView : IDisposable
         var act = next.Pose.Action;
         if (job != null || (now < due && act == previous)) return;
         requestedScale = options.Size*.01f*dpi;
-        float detail = MathF.Min(requestedScale,1.62f);
+        // Resolve thin whiskers and glints between output pixels without
+        // scaling rendering cost quadratically on a high-DPI screen.
+        float detail = Math.Clamp(requestedScale*1.28f,1.1f,1.62f);
         job = Task.Run(() => renderer.Render(options,next.Pose,detail));
         previous = act;
         due = now + (act switch
@@ -88,7 +90,8 @@ internal sealed class CompanionView : IDisposable
         }
         using var g = Graphics.FromImage(enlarged);
         g.CompositingMode = CompositingMode.SourceCopy;
-        g.InterpolationMode = InterpolationMode.Bilinear;
+        g.InterpolationMode = frame.Width > size ? InterpolationMode.HighQualityBilinear : InterpolationMode.Bilinear;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
         g.DrawImage(frame,0,0,size,size);
         return enlarged;
     }
