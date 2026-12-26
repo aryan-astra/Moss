@@ -1,0 +1,142 @@
+using System.Numerics;
+using static Moss.Core.Choreography;
+using static System.MathF;
+using static System.Numerics.Vector3;
+
+namespace Moss.Core;
+
+public sealed partial class Skeleton
+{
+    static float Pulse(float p, float start, float peak, float end)
+        => Ease((p - start) / (peak - start)) * Ease((end - p) / (end - peak));
+
+    void Gesture(Pose pose, float p, float breath)
+    {
+        int side = pose.Direction < 0 ? -1 : 1;
+        int paw = side < 0 ? 0 : 1;
+        float strength = pose.ReducedMotion ? .18f : 1;
+        float hold = Ease(p * 5) * Ease((1 - p) * 5);
+        switch (pose.Action)
+        {
+            case Act.Groom:
+                Sit(1, breath);
+                // Lick the paw low, then brush it over the cheek.
+                float brush = (.5f - .5f * Cos(3 * Tau * p)) * hold;
+                Head += new Vector3(side * 5, -9, -2) * hold;
+                Feet[paw] = Lerp(Feet[paw], new(side * (7 + 14 * brush), 37 + 18 * brush, 31), hold);
+                pitch += .43f * hold;
+                yaw += side * .16f * hold;
+                tilt += side * .23f * brush;
+                Mouth = .58f * (hold - brush);
+                Lid = Max(Lid, hold);
+                break;
+            case Act.Sniff:
+                float sniff = hold * Sin(5 * Tau * p);
+                float scan = hold * Sin(Tau * p);
+                Chest += new Vector3(4 * scan, -10 * hold, 4 * hold);
+                Head += new Vector3(13 * scan, -26 * hold + 1.6f * sniff, 16 * hold + 2 * sniff);
+                pitch += .68f * hold + .055f * sniff;
+                yaw += .27f * scan;
+                Ear += .16f * sniff;
+                break;
+            case Act.Wave:
+                Sit(1, breath);
+                float wave = strength * Sin(3 * Tau * p);
+                Feet[paw] = Lerp(Feet[paw], new(side * (31 + 8 * wave), 49 + 5 * wave, 21), hold);
+                Head -= side * 5 * hold * UnitX;
+                tilt += side * .21f * hold;
+                break;
+            case Act.Yawn:
+                Rest(Act.Lie, 1, breath);
+                Mouth = Ease((p - .08f) / .32f) * Ease((.89f - p) / .27f);
+                Head += UnitY * (9 * Mouth);
+                pitch -= .46f * Mouth;
+                Lid = Max(Lid, hold);
+                Ear -= .19f * hold;
+                break;
+            case Act.Shake:
+                float shake = strength * hold;
+                // The twist arrives at the shoulders after the head and at
+                // the hips last. The four planted paws carry the reaction.
+                float beat = 5 * Tau * p;
+                yaw += .56f * shake * Sin(beat);
+                tilt += .18f * shake * Cos(beat);
+                Head += UnitX * (6 * shake * Sin(beat));
+                Chest += UnitX * (4 * shake * Sin(beat - 1.1f));
+                Hip += UnitX * (3 * shake * Sin(beat - 2.2f));
+                Ear += .41f * shake * Cos(beat - .8f);
+                Lid = Max(Lid, shake);
+                break;
+            case Act.Pounce:
+                float ready = strength * Pulse(p, 0, .22f, .33f);
+                float t = Math.Clamp((p - .31f) / .37f, 0, 1);
+                float flight = strength * 4 * t * (1 - t);
+                float reach = Ease((p - .31f) / .32f) * Ease((1 - p) / .24f);
+                float catchWeight = Pulse(p, .65f, .73f, 1);
+                Crouch(ready + catchWeight);
+                Hip += ready * new Vector3(4 * Sin(5 * Tau * p), 7, -5) + new Vector3(0, 20 * flight, 8 * reach);
+                Chest += new Vector3(0, 15 * flight, 12 * reach);
+                Head += new Vector3(0, 10 * flight - 8 * reach, 14 * reach);
+                pitch += .24f * reach;
+                for (int i = 0; i < 2; i++)
+                {
+                    Feet[i] = Lerp(Feet[i], new(Side(i) * 10, 6, 51), reach) + UnitY * (18 * flight);
+                    Feet[i + 2] += new Vector3(0, 13, -12) * flight;
+                }
+                contact = reach;
+                break;
+            case Act.Kick:
+                float pull = Pulse(p, 0, .21f, .38f);
+                contact = Pulse(p, .21f, .38f, .9f);
+                Feet[paw] = Lerp(Feet[paw], new(side * 23, 24, 3), pull);
+                Feet[paw] = Lerp(Feet[paw], new(side * 14, 14, 53), contact);
+                Chest += new Vector3(side * -4, -4, 9) * contact;
+                Head += new Vector3(side * -6, -6, 9) * contact;
+                tilt += side * .2f * (pull - contact);
+                break;
+            case Act.Build:
+                float wind = Pulse(p, 0, .22f, .35f) + Pulse(p, .42f, .67f, .8f);
+                contact = Pulse(p, .22f, .35f, .52f) + Pulse(p, .67f, .8f, 1);
+                Feet[paw] = Lerp(Feet[paw], new(side * 25, 46, 24), wind);
+                Feet[paw] = Lerp(Feet[paw], new(side * 18, 9, 46), contact);
+                Crouch(.58f * contact);
+                pitch += .32f * contact;
+                tilt -= side * .14f * wind;
+                break;
+            case Act.Jump:
+                Crouch(strength * Pulse(p, 0, .09f, .16f));
+                break;
+            case Act.Land:
+                Crouch(strength * (Pulse(p, 0, .23f, .66f) - .24f * Pulse(p, .5f, .72f, 1)));
+                break;
+        }
+    }
+
+    void Crouch(float amount)
+    {
+        Head -= amount * 13 * UnitY;
+        Chest -= amount * 10 * UnitY;
+        Hip -= amount * 8 * UnitY;
+        Ear -= amount * .21f;
+    }
+
+    void Tuck(Species pet, Pose pose)
+    {
+        // The desktop moves the origin through the jump arc.
+        float lift = Math.Clamp(pose.Lift, 0, 1);
+        if (wings && pet != Species.Penguin)
+        {
+            Fly(pet, lift, pose.Progress * Tau, false);
+            return;
+        }
+        float lead = lift * (pose.Progress - .58f);
+        pitch += .64f * lead;
+        Ear += .18f * lift;
+        for (int i = 0; i < 4; i++)
+        {
+            bool fore = i < 2;
+            Vector3 folded = new(Side(i) * (fore ? 11 : 16), fore ? 21 : 17, fore ? 26 : -17);
+            Feet[i] = Lerp(Feet[i], folded, lift) + UnitZ * (29 * lead);
+        }
+    }
+}

@@ -10,7 +10,7 @@ namespace Moss.Core;
 /// pose, so the inspector can scrub it and a slow frame cannot change it.
 /// Limb order is front left, front right, rear left, rear right (left = -X).
 /// </summary>
-public sealed class Skeleton
+public sealed partial class Skeleton
 {
     public Vector3 Head { get; private set; }
     public Vector3 Chest { get; private set; }
@@ -21,23 +21,37 @@ public sealed class Skeleton
     public Vector3[] Knees { get; } = new Vector3[4];
     public Vector3[] Roots { get; } = new Vector3[4];
     public Vector3[] Tail { get; } = new Vector3[15];
+    public Vector3 Squash { get; private set; } = One;
+
+    // Inky's eight arms, from the mantle to the curled tips. The first four
+    // tips double as the usual paw targets for cursor and prop interactions.
+    public Vector3[] Arms { get; } = new Vector3[8];
+    public Vector3[] Elbows { get; } = new Vector3[8];
+    public Vector3[] Wrists { get; } = new Vector3[8];
+    public Vector3[] Tips { get; } = new Vector3[8];
     public float Lid { get; private set; }
     public float Mouth { get; private set; }
     public float Ear { get; private set; }
 
-    float yaw, pitch, tilt, roll, curl;
+    float yaw, pitch, tilt, roll, curl, wingBend, contact;
     bool wings;
 
     public void Solve(Species pet, Pose pose)
     {
-        wings = pet is Species.Bird or Species.Duck or Species.Penguin;
+        wings = pet is Species.Bird or Species.Finch or Species.Duck or Species.Aviator or Species.Penguin;
         float time = pose.ReducedMotion ? 0 : pose.Time;
-        float breath = Sin(2.5f * time);
+        float breath = Sin((pet switch
+        {
+            Species.Mouse or Species.Finch => 4.8f,
+            Species.Dog or Species.Rabbit => 3.5f,
+            Species.Panda or Species.Bear => 1.85f,
+            _ => 2.5f
+        }) * time);
         float height = pet switch
         {
-            Species.Octopus or Species.Axolotl => -10,
-            Species.Bean or Species.Panda or Species.Bear => -5,
+            Species.Panda or Species.Bear => -5,
             Species.Rabbit => -3,
+            Species.Fox => 2,
             _ => 0
         };
         Head = new(0, 61 + height + breath, wings ? 8 : 22);
@@ -52,7 +66,8 @@ public sealed class Skeleton
         yaw = .45f * pose.Gaze;
         pitch = -.22f + .026f * breath;
         tilt = -.12f * pose.Gaze + .045f * Sin(1.6f * time);
-        roll = curl = 0;
+        roll = curl = wingBend = contact = 0;
+        Squash = One;
         Lid = Math.Clamp(pose.Blink, 0, 1);
         Ear = pose.ReducedMotion ? 0 : .35f * pose.Twitch;
         Mouth = 0;
@@ -60,8 +75,13 @@ public sealed class Skeleton
         float p = Math.Clamp(pose.Progress, 0, 1);
         switch (pose.Action)
         {
+            case Act.Idle:
+                if (!pose.ReducedMotion) Idle(pet, time);
+                break;
             case Act.Walk or Act.Run or Act.Bound:
-                StrideCycle(pet, pose);
+                if (pet == Species.Rabbit) Hop(pose);
+                else if (wings) Waddle(pet, pose);
+                else if (pet is not (Species.Bean or Species.Octopus)) StrideCycle(pet, pose);
                 break;
             case Act.Sit:
                 Sit(Ease(p / .12f), breath);
@@ -74,6 +94,10 @@ public sealed class Skeleton
                 break;
             case Act.Roll or Act.Tumble:
                 Fall(pose, p);
+                break;
+            case Act.Groom or Act.Sniff or Act.Wave or Act.Pounce or Act.Yawn
+                or Act.Shake or Act.Build or Act.Jump or Act.Land or Act.Kick:
+                Gesture(pose, p, breath);
                 break;
             case Act.Busy:
                 yaw += .32f * Sin(3.5f * time);
@@ -108,27 +132,59 @@ public sealed class Skeleton
                 break;
         }
 
-        ResolveLimbs();
+        if (pose.Lift > 0) Tuck(pet, pose);
+        if (pet is Species.Bean or Species.Octopus)
+            SoftBody(pet, pose, time, breath);
+        else if (pet is Species.Mouse or Species.Hedgehog or Species.Finch)
+            SmallBody(pet, pose);
+        ResolveLimbs(pet);
         BodyRotation = Quaternion.CreateFromYawPitchRoll(pose.Heading, 0, roll);
         HeadRotation = BodyRotation * Quaternion.CreateFromYawPitchRoll(yaw, pitch, tilt);
-        Orient();
+        float support = Orient();
+        if (pet == Species.Octopus) Tentacles(pose, time, support);
+        else if (Arms[0] != Zero)
+        {
+            Array.Clear(Arms);
+            Array.Clear(Elbows);
+            Array.Clear(Wrists);
+            Array.Clear(Tips);
+        }
         SweepTail(pet, time, pose);
     }
 
     static int Side(int index) => (index & 1) == 0 ? -1 : 1;
 
+    float ContactWeight(int index, Pose pose) => pose.Action switch
+    {
+        Act.Left => index == 0 ? contact : 0,
+        Act.Right => index == 1 ? contact : 0,
+        Act.Build or Act.Kick => index == (pose.Direction < 0 ? 0 : 1) ? contact : 0,
+        _ => index < 2 ? contact : 0
+    };
+
     void StrideCycle(Species pet, Pose pose)
     {
         // Gradually synchronize diagonals for a trot, then gather each pair
-        // for the airborne part of a bound. Rabbits hop even at low speed.
+        // for the airborne part of a bound.
         float speed = pose.Speed;
         float trot = Ease((speed - 100) / 155);
-        float bound = pet == Species.Rabbit ? 1 : Ease((speed - 290) / 155);
+        float bound = Ease((speed - 290) / 155);
         float weight = pose.ReducedMotion ? .16f : Ease(speed / 50);
-        float phase = pose.Phase;
-        float rock = (wings ? 5 : 2) * Sin(phase) + 5 * pose.Turn;
+        int cycles = pet is Species.Mouse or Species.Hedgehog ? 2 : 1;
+        float phase = cycles * pose.Phase;
+        bool heavy = pet is Species.Bear or Species.Panda;
+        float rock = (pet switch
+        {
+            Species.Panda => 6,
+            Species.Bear => 4,
+            Species.Fox or Species.Mouse => 1,
+            _ => 2
+        }) * Sin(phase) + 5 * pose.Turn;
         float rise = (1.55f + trot) * Sin(2 * phase - .55f);
         float arc = 6 * bound * Sin(phase - .4f);
+        if (heavy) { arc *= .45f; rise *= .65f; }
+        if (pet == Species.Dog) rise *= 1.5f;
+        if (pet == Species.Fox) arc += 2 * trot * Sin(phase);
         Head += weight * new Vector3(rock, rise + arc - 6 * trot, 6 * trot);
         Chest += weight * new Vector3(rock, rise + arc, 2 * trot);
         Hip += weight * new Vector3(-rock * .45f, rise - arc, -3 * trot);
@@ -136,22 +192,20 @@ public sealed class Skeleton
         pitch += weight * (.016f * arc + .12f * trot);
         Ear += weight * .07f * (rise - .45f * arc);
         if (pet == Species.Dog) Mouth = .65f * weight;
+        if (pet == Species.BlackCat)
+        {
+            Head += weight * new Vector3(0, -5, 4);
+            Chest -= UnitY * (3 * weight);
+        }
 
         float stance = .57f - .21f * trot - .13f * bound;
         for (int i = 0; i < 4; i++)
         {
             bool fore = i < 2;
-            if (fore && wings)
-            {
-                float flap = 12 * Sin(2 * phase);
-                Feet[i] += weight * new Vector3(Side(i) * (6 + 15 * trot), flap * trot, 6 * Sin(phase) * Side(i));
-                continue;
-            }
-
-            float lag = (i & 1) * (wings ? .5f : .5f - .41f * bound);
-            float u = phase / Tau + lag + (fore || wings ? 0 : .75f - .25f * trot);
-            Feet[i] += weight * Step(u, stance, 9 + 6 * trot, Stride(pose.Action));
-            if (wings) continue;
+            float lag = (i & 1) * (.5f - .41f * bound);
+            float u = phase / Tau + lag + (fore ? 0 : .75f - .25f * trot);
+            float clearance = heavy ? 7 : pet == Species.BlackCat ? 6 : 9;
+            Feet[i] += weight * Step(u, stance, clearance + 6 * trot, Stride(pose.Action) / cycles);
             Feet[i].X += weight * Side(i) * (fore ? -2 : 2) * trot;
             if (!fore)
             {
@@ -240,6 +294,7 @@ public sealed class Skeleton
         int side = pose.Action == Act.Left ? -1 : pose.Action == Act.Right ? 1 : 0;
         float up = drag ? 0 : Ease(p / .125f) * (1 - Ease((p - .125f) / .125f));
         float hit = drag ? 1 : Ease((p - .125f) / .125f) * Ease((.95f - p) / .4f);
+        contact = hit;
         Chest = Lerp(Chest, new(side * 4, 29, 25), hit);
         Head = Lerp(Head, new(side * 5, 54, 34), hit) + UnitY * (3 * up);
         Hip += new Vector3(-4 * side * hit, 3 * hit, 7 * hit);
@@ -283,11 +338,11 @@ public sealed class Skeleton
         curl = fold;
     }
 
-    void ResolveLimbs()
+    void ResolveLimbs(Species pet)
     {
         for (int i = 0; i < 4; i++)
         {
-            int side = (i & 1) == 0 ? -1 : 1;
+            int side = Side(i);
             bool fore = i < 2;
             Roots[i] = fore ? Chest + new Vector3(side * (wings ? 16 : 12), -2, 2)
                 : Hip + new Vector3(side * 12, -2, 0);
@@ -299,11 +354,15 @@ public sealed class Skeleton
             pole -= span * (Dot(span, pole) / Max(.01f, d2));
             float bend = .34f * Sqrt(Max(0, (fore ? 1024 : 900) - d2));
             Knees[i] = Lerp(Roots[i], Feet[i], .5f) + pole * bend;
+            if (wings && fore)
+                Knees[i] += UnitY * wingBend;
+            if (pet == Species.Rabbit && !fore)
+                Knees[i] += new Vector3(side * 4, 3, 5);
             Knees[i].Y = Max(6, Knees[i].Y);
         }
     }
 
-    void Orient()
+    float Orient()
     {
         Head = Transform(Head, BodyRotation);
         Chest = Transform(Chest, BodyRotation);
@@ -314,7 +373,7 @@ public sealed class Skeleton
             Knees[i] = Transform(Knees[i], BodyRotation);
             Feet[i] = Transform(Feet[i], BodyRotation);
         }
-        if (roll == 0) return;
+        if (roll == 0) return 0;
         // Support the entire rolling animal on its lowest contact.
         float height = Min(Head.Y - 28, Min(Chest.Y - 20, Hip.Y - 21));
         for (int i = 0; i < 4; i++)
@@ -328,6 +387,7 @@ public sealed class Skeleton
             Knees[i].Y -= height;
             Feet[i].Y -= height;
         }
+        return -height;
     }
 
     void SweepTail(Species pet, float time, Pose pose)
@@ -335,9 +395,10 @@ public sealed class Skeleton
         // Integrate directions along the chain. A travelling bend trails the
         // hips, with a hooked tip when standing and a low wrap during rest.
         bool dog = pet == Species.Dog;
+        bool mouse = pet == Species.Mouse;
         float run = Ease(pose.Speed / 390);
-        float pace = dog ? 11 : 1.9f;
-        float step = dog ? 3.55f : 5;
+        float pace = dog ? 11 : mouse ? 4.5f : pet == Species.BlackCat ? 2.6f : 1.9f;
+        float step = dog ? 3.55f : mouse || pet == Species.Fox ? 4 : 5;
         Tail[0] = Hip + Transform(new Vector3(-10 * curl, 3 - 8 * curl, -12), BodyRotation);
         for (int i = 1; i < Tail.Length; i++)
         {
@@ -347,6 +408,13 @@ public sealed class Skeleton
             angle = angle * (1 - run) + run * (-.42f + .29f * wag - .6f * pose.Turn);
             float lift = .08f + (dog ? 1.25f : 2.65f) * u * u + .13f * wag;
             lift *= 1 - .46f * run;
+            if (mouse)
+            {
+                angle = .65f * Sin(pace * time - 6 * u) - .17f;
+                lift = -.72f + 1.1f * u;
+            }
+            if (pet == Species.Fox) lift = .52f * lift - .3f;
+            if (pet == Species.BlackCat) angle += .18f * Sin(time * 3 - 5 * u);
             angle += curl * (-1.23f - 3.26f * u - .12f * u * wag - angle);
             lift += curl * (-.51f * (1 - Ease(u * 1.8f)) - lift);
             var axis = new Vector3(Sin(angle) * Cos(lift), Sin(lift), -Cos(angle) * Cos(lift));

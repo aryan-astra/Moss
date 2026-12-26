@@ -1,0 +1,144 @@
+using System.Numerics;
+using static Moss.Core.Choreography;
+using static System.MathF;
+using static System.Numerics.Vector3;
+
+namespace Moss.Core;
+
+public sealed partial class Skeleton
+{
+    void Idle(Species pet, float time)
+    {
+        // A short burst of attention separated by a longer quiet interval.
+        float listen = Ease((Sin(time * 1.17f - 1) - .4f) / .6f);
+        switch (pet)
+        {
+            case Species.Bird or Species.Finch:
+                yaw += listen * .35f * Math.Clamp(6 * Sin(5 * time), -1, 1);
+                tilt -= .21f * listen;
+                break;
+            case Species.Mouse or Species.Rabbit or Species.Hedgehog:
+                float nose = listen * Sin((pet == Species.Hedgehog ? 9 : 18) * time);
+                Head += new Vector3(0, .4f, 1.4f) * nose;
+                pitch += .055f * nose;
+                Ear += .12f * listen;
+                break;
+            case Species.Dog:
+                tilt += .32f * listen;
+                Mouth = listen * (.45f + .08f * Sin(time * 11));
+                break;
+            case Species.Duck or Species.Aviator:
+                pitch += .18f * listen;
+                Head -= UnitY * (3 * listen);
+                break;
+            case Species.Fox or Species.BlackCat:
+                yaw -= .32f * listen;
+                Ear += .21f * listen;
+                break;
+        }
+    }
+
+    void SmallBody(Species pet, Pose pose)
+    {
+        // Scale about the floor. Preserve stride distances and explicit paw
+        // targets, which are measurements in the desktop's coordinate system.
+        bool mouse = pet == Species.Mouse, finch = pet == Species.Finch;
+        var scale = mouse ? new Vector3(.8f, .6f, .8f) :
+            finch ? new Vector3(.86f, .82f, .86f) : new Vector3(1, .7f, .83f);
+        var floor = UnitY * 6;
+        Head = (Head - floor) * new Vector3(1, mouse ? .68f : finch ? .82f : .62f, mouse ? .82f : 1) + floor;
+        Chest = (Chest - floor) * scale + floor;
+        Hip = (Hip - floor) * scale + floor;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 small = (Feet[i] - floor) * new Vector3(scale.X, scale.Y, 1) + floor;
+            small.Z -= (1 - scale.Z) * (i < 2 ? 18 : -13);
+            Feet[i] = Lerp(small, Feet[i], ContactWeight(i, pose));
+        }
+    }
+
+    // The forefeet catch the body, then the hind pair tuck underneath and
+    // push together. Only after push-off do all four feet leave the ground.
+    void Hop(Pose pose)
+    {
+        float u = pose.Phase / Tau;
+        u -= Floor(u);
+        float drive = Ease((pose.Speed - 100) / 330);
+        float amount = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
+        float reach = Stride(pose.Action);
+        float push = .46f - .12f * drive;
+        float t = Math.Clamp((u - push) / (1 - push), 0, 1);
+        float arc = 4 * t * (1 - t);
+        float load = Sin(PI * Min(1, u / push));
+        float rise = (11 + 3 * drive) * arc - 6 * load;
+        float rock = Sin(Tau * (u - .24f));
+        Head += amount * new Vector3(3 * pose.Turn, rise + 2 * rock, 4 * arc);
+        Chest += amount * new Vector3(2 * pose.Turn, rise + 3 * rock, 3 * arc);
+        Hip += amount * new Vector3(0, rise - 4 * rock, 4 * load - 4 * arc);
+        pitch -= amount * .18f * rock;
+        Ear += amount * (.29f * Sin(Tau * (u - .27f)) - .12f * arc);
+        for (int i = 0; i < 4; i++)
+        {
+            bool fore = i < 2;
+            var step = fore ? Step(u, .33f - .13f * drive, 14, reach)
+                : Step(u - .12f, push - .12f, 17, reach);
+            step.X = Side(i) * (fore ? -2 : 6);
+            step.Y += 6 * arc;
+            step.Z += fore ? 5 * arc : 8 * (1 - arc);
+            Feet[i] += amount * step;
+        }
+    }
+
+    void Waddle(Species pet, Pose pose)
+    {
+        bool penguin = pet == Species.Penguin;
+        bool duck = pet is Species.Duck or Species.Aviator;
+        float phase = pose.Phase;
+        float weight = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
+        float fly = penguin ? 0 : Ease((pose.Speed - (pet switch
+        {
+            Species.Finch => 100,
+            Species.Bird => 145,
+            Species.Aviator => 195,
+            _ => 280
+        })) / 125);
+        float walk = weight * (1 - fly);
+        float lean = -Sin(phase) * (penguin ? 8 : duck ? 5 : 2);
+        float bob = (penguin ? 2 : duck ? 2.7f : 4) * -Cos(2 * phase);
+        float nod = (duck ? 4 : penguin ? 1 : 3) * Sin(2 * phase);
+        Chest += walk * new Vector3(lean, bob, 0);
+        Hip += walk * new Vector3(.66f * lean, .7f * bob, -nod * .4f);
+        Head += walk * new Vector3(lean, .66f * bob, nod);
+        tilt -= walk * .029f * lean;
+        pitch += walk * .035f * nod;
+        float length = Stride(pose.Action);
+        for (int i = 0; i < 2; i++)
+        {
+            int s = Side(i);
+            Feet[i + 2] += walk * Step(phase / Tau + i * .5f, Min(.57f, 35 / length), penguin ? 7 : 11, length);
+            Feet[i] += walk * new Vector3(s * (penguin ? 11 : 5), s * lean, s * 7 * Cos(phase));
+        }
+        if (fly > 0) Fly(pet, weight * fly, phase, true);
+    }
+
+    void Fly(Species pet, float amount, float phase, bool rise)
+    {
+        bool small = pet is Species.Bird or Species.Finch;
+        float beat = phase * (small ? 2 : 1);
+        float stroke = Sin(beat - .48f);
+        float up = rise ? 10 - 4 * Sin(beat - 1.1f) : 0;
+        Chest += amount * new Vector3(0, up, 5);
+        Hip += amount * new Vector3(0, up + 4, -5);
+        Head += amount * new Vector3(0, up - 5, 11);
+        wingBend = amount * (6 + 6 * Cos(beat));
+        pitch += amount * .16f;
+        for (int i = 0; i < 2; i++)
+        {
+            int s = Side(i);
+            // The elbow leads. The wrist folds on the return stroke.
+            float span = 56 - 12 * stroke * stroke - 6 * Max(0, Cos(beat));
+            Feet[i] = Lerp(Feet[i], new(s * span, 41 + up + 29 * stroke, -7 + 9 * Cos(beat)), amount);
+            Feet[i + 2] = Lerp(Feet[i + 2], new(s * 11, 18 + up, -18), amount);
+        }
+    }
+}
