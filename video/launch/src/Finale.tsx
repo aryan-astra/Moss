@@ -286,7 +286,7 @@ export function End() {
           face={sans}
           weight={725}
           tracking={-0.022}
-          enter={pop(t, 0.83, 0.49)}
+          enter={pop(t, tall ? 0.83 : 1.45, 0.49)}
         >
           Windows · Android · Web · npm
         </Type>
@@ -335,7 +335,7 @@ export function End() {
         id="midnight"
         x={w * (tall ? 0.237 : 0.424)}
         floor={petY}
-        size={tall ? 336 : 291}
+        size={tall ? 336 : 275}
         age={t}
         act={t < 1.45 ? "wave" : "idle"}
         angle={FRONT - 0.44 * ease(t, 2.38, 3.28)}

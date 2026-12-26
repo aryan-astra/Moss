@@ -362,7 +362,7 @@ export function Desktop() {
           stroke={milk}
           lift="#20203b2d"
           rot={-5}
-          enter={pop(t, 2.02, 0.49)}
+          enter={pop(t, tall ? 2.02 : 2.44, 0.49)}
         >
           {"Listen\ntogether."}
         </Type>
