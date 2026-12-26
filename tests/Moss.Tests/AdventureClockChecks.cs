@@ -5,7 +5,7 @@ public static class AdventureClockChecks
 {
     public static void Run()
     {
-        var clock = new AdventureClock();
+        var clock = new AdventureClock(71);
         var cursor = new PointerSample(new(-1111, -12));
         var prefs = new Preferences { Pet = Species.BlackCat };
         var drag = cursor with { Held = Buttons.Left };
@@ -17,27 +17,52 @@ public static class AdventureClockChecks
             Check(clock.Next(cursor, 1, 1, false, prefs with { ReducedMotion = true }, false) == null, "Reduced");
         }
 
-        Activity? Wait(bool home, int tempo)
+        (int Delay, Activity Choice) Wait(AdventureClock timer, Preferences options, bool home)
         {
-            for (int i = 0; i < 41; ++i)
-                Check(clock.Next(cursor, 1, 1, false, prefs with { Tempo = tempo }, home) == null, "Started too early");
-            return clock.Next(cursor, 1, 1, false, prefs with { Tempo = tempo }, home);
+            for (int second = 1; second <= 58; ++second)
+            {
+                if (timer.Next(cursor, 1, 1, false, options, home) is not Activity choice) continue;
+                Check(second >= 32, "Started too early");
+                return (second, choice);
+            }
+            throw new Exception("Never started an adventure");
         }
 
-        Check(Wait(false, 50) == Activity.Yarn, "Soot lost the yarn");
+        foreach (Species pet in Enum.GetValues<Species>())
+        {
+            var slow = new AdventureClock(240 + (int)pet);
+            var fast = new AdventureClock(240 + (int)pet);
+            var delays = new HashSet<int>();
+            var choices = new List<Activity>();
+            for (int i = 0; i < 160; ++i)
+            {
+                bool home = i % 2 == 0;
+                var next = Wait(slow, prefs with { Pet = pet, Tempo = 50 }, home);
+                Check(next == Wait(fast, prefs with { Pet = pet, Tempo = 150 }, home), "Seed or tempo drift");
+                Check(next.Choice != (home ? Activity.Build : Activity.Home), "Ignored cottage state");
+                delays.Add(next.Delay);
+                choices.Add(next.Choice);
+            }
+            Check(delays.Count > 10, "Fixed idle timer");
+            foreach (var goal in new[] { Personality.For(pet).Favorite, Activity.Yarn, Activity.Football,
+                         Activity.Perch, Activity.Roam, Activity.Build, Activity.Home })
+                Check(choices.Contains(goal), $"{pet} never selected {goal}");
+        }
+
+        Check(clock.Next(cursor, 31, 1, false, prefs, false) == null, "Premature exploration");
+        Check(clock.Next(drag, 1, 1, false, prefs, false) == null, "Ignored new drag");
+        Check(clock.Next(cursor, 31, 1, false, prefs, false) == null, "Stale inactivity");
         clock.Begin(cursor.Position, Activity.Yarn, true);
         Check(!clock.Interrupted(cursor, 1, 1, false, false), "Stopped while idle");
         var motion = cursor with { Position = cursor.Position + new Vector2(10, 0) };
         Check(clock.Interrupted(motion, 1, 1, false, false), "Ignored a returning user");
         clock.Reset();
-        Check(Wait(false, 150) == Activity.Build, "Build a first house");
         clock.Begin(cursor.Position, Activity.Build, true);
         Check(clock.Interrupted(cursor, 1, 1, false, true), "Ignored typing during an auto build");
         clock.Reset();
-        Check(Wait(true, 80) == Activity.Perch && Wait(true, 80) == Activity.Roam, "Explore the screen");
-        Check(Wait(true, 80) == Activity.Yarn && Wait(true, 80) == Activity.Home, "Return to cottage");
         clock.Begin(cursor.Position, Activity.ClearHouse, false);
-        for (int i = 0; i < 8; i++) Check(Wait(false, 80) is not (Activity.Home or Activity.Build), "Rebuilt after packing");
+        for (int i = 0; i < 80; i++)
+            Check(Wait(clock, prefs, false).Choice is not (Activity.Home or Activity.Build), "Rebuilt after packing");
 
         var click = cursor with { Pressed = Buttons.Left };
         clock.Begin(cursor.Position, Activity.Roam, false);

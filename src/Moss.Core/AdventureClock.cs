@@ -3,17 +3,18 @@ using System.Numerics;
 namespace Moss.Core;
 
 /// <summary>Uses wall time for inactivity, independently of animation tempo.</summary>
-public sealed class AdventureClock
+public sealed class AdventureClock(int? seed = null)
 {
+    readonly Random random = seed is int value ? new(value) : Random.Shared;
     Vector2? anchor;
-    float seconds;
-    int turn;
+    float seconds, delay;
+    Activity previous;
     bool automatic, packed, resting;
 
     public void Reset()
     {
         anchor = null;
-        seconds = 0;
+        seconds = delay = 0;
         resting = false;
     }
 
@@ -21,6 +22,7 @@ public sealed class AdventureClock
     {
         Reset();
         automatic = byItself;
+        previous = activity;
         anchor = pointer;
         if (activity == Activity.ClearHouse) packed = true;
         if (activity is Activity.Build or Activity.Home) packed = false;
@@ -28,7 +30,7 @@ public sealed class AdventureClock
 
     public bool Interrupted(PointerSample input, float dpi, float dt, bool settled, bool typing)
     {
-        seconds += dt;
+        if (dt > 0 && float.IsFinite(dt)) seconds += dt;
         if (automatic) return typing || Engaged(input) || Moved(input.Position, 5 * dpi);
         // Let the studio minimize and ignore the mouse release that started us.
         if (seconds < .25f) return false;
@@ -48,21 +50,26 @@ public sealed class AdventureClock
             return null;
         }
         anchor ??= input.Position;
-        seconds += dt;
-        if (seconds < 42) return null;
+        // Draw once per quiet spell. Frame rate and animation tempo should
+        // have no bearing on the odds of starting an adventure.
+        if (delay == 0) delay = random.Next(32, 59);
+        if (dt > 0 && float.IsFinite(dt)) seconds += dt;
+        if (seconds < delay) return null;
         Reset();
-        var toy = prefs.Pet switch
+
+        Activity favorite = Personality.For(prefs.Pet).Favorite;
+        Activity choice = Draw();
+        if (choice == previous) choice = Draw();
+        previous = choice;
+        return choice;
+
+        Activity Draw() => random.Next(100) switch
         {
-            Species.Cat or Species.BlackCat or Species.Mouse => Activity.Yarn,
-            Species.Dog or Species.Bear or Species.Penguin => Activity.Football,
-            Species.Octopus or Species.Duck or Species.Aviator or Species.Panda => Activity.Bubble,
-            _ => Activity.Butterfly
-        };
-        return (turn++ % 4) switch
-        {
-            0 => toy,
-            1 when !packed => hasHome ? Activity.Home : Activity.Build,
-            2 => Activity.Perch,
+            < 26 => favorite,
+            < 34 => Activity.Football,
+            < 42 => Activity.Yarn,
+            < 65 => Activity.Perch,
+            < 82 when !packed => hasHome ? Activity.Home : Activity.Build,
             _ => Activity.Roam
         };
     }
@@ -71,5 +78,6 @@ public sealed class AdventureClock
         anchor is Vector2 start && Vector2.DistanceSquared(start, point) > radius * radius;
 
     static bool Engaged(PointerSample sample) =>
-        sample.Busy || sample.Volume || sample.Held != Buttons.None || sample.Pressed != Buttons.None || sample.Wheel != 0;
+        sample.Busy || sample.Volume || sample.Toy || sample.Held != Buttons.None ||
+        sample.Pressed != Buttons.None || sample.Wheel != 0;
 }
