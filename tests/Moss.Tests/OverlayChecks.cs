@@ -1,0 +1,74 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Moss.Core;
+using Moss.Windows;
+
+// Exercise live layered windows outside every monitor, without moving the
+// user's pointer, registering hotkeys or changing saved studio preferences.
+internal static class OverlayChecks
+{
+    public static void Run()
+    {
+        using var view = new CompanionView();
+        using var house = new Cottage();
+        using var toys = new Toys();
+        var desktop = SystemInformation.VirtualScreen;
+        Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
+        var cursor = new Vector2(area.Left + 1200, area.Top + 600);
+        var sample = new PointerSample(cursor);
+        double seconds = 0;
+        foreach (float dpi in new[] { 1f, 1.25f, 2f })
+        {
+            var prefs = new Preferences { Pet = Species.BlackCat };
+            float scale = prefs.Size * .01f * dpi;
+            var visit = new Outing();
+            visit.Start(Moss.Core.Activity.Build, cursor, area, scale, false);
+            for (int i = 0; i <= 110; i++)
+            {
+                var frame = visit.Step(.25f);
+                seconds += .25;
+                view.Update(frame, cursor, area, dpi, prefs, seconds);
+                if (visit.Progress > 0)
+                {
+                    house.Show(prefs.Pet, new(visit.Door.X, visit.Door.Y), area, scale, visit.Progress, (float)seconds, false);
+                    house.PlaceBehind(view.Handle);
+                }
+            }
+            // Give the single-slot worker a real scheduling opportunity.
+            for (int i = 0; i < 120 && view.Handle == 0; i++)
+            {
+                Thread.Sleep(5);
+                view.Update(visit.Step(.01f), cursor, area, dpi, prefs, seconds += .01);
+            }
+            if (!house.Visible || !IsWindowVisible(view.Handle) || visit.Progress != 1)
+                throw new Exception("Native cottage or pet failed to appear");
+            if (!GetWindowRect(view.Handle, out var bounds) || !area.Contains(
+                (bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2))
+                throw new Exception("Desktop placement did not use the active work area");
+            const int clickThrough = 0x20, noActivate = 0x08000000, layered = 0x80000;
+            const int required = clickThrough | noActivate | layered;
+            if ((GetWindowLongPtrW(view.Handle, -20) & required) != required)
+                throw new Exception("Native pet can intercept focus or pointer");
+            foreach (var item in new[] { Moss.Core.Activity.Football, Moss.Core.Activity.Yarn,
+                Moss.Core.Activity.Butterfly, Moss.Core.Activity.Bubble })
+            {
+                toys.Toss(item, new((int)cursor.X, (int)cursor.Y), area, dpi);
+                for (int i = 0; i < 12; i++) toys.Update(sample, .025f, area, dpi, cursor, scale);
+                toys.Hide();
+            }
+            nint handle = view.Handle;
+            view.Hide();
+            house.Hide();
+            if (IsWindowVisible(handle) || house.Visible || toys.Active) throw new Exception("Overlay remained visible");
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")]
+    static extern bool GetWindowRect(nint window, out Rect rect);
+    [DllImport("user32.dll")]
+    static extern nint GetWindowLongPtrW(nint window, int index);
+}

@@ -35,6 +35,11 @@ internal static class Program
         Console.WriteLine("Pointer contact and display edge checks passed");
         ControlPaintChecks();
         Console.WriteLine("Studio control repaint checks passed");
+        if (Environment.UserInteractive)
+        {
+            OverlayChecks.Run();
+            Console.WriteLine("Native layered windows, toy overlays and scaling passed");
+        }
     }
 
     static void ControlPaintChecks()
