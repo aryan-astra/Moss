@@ -18,10 +18,11 @@ public sealed class Affection
     public bool Active { get; private set; }
     public bool Touching => gesture.HasValue;
     public bool Rubbing => gesture == Act.Pat && rubTime > 0;
+    public bool Started { get; private set; }
 
     public void Reset()
     {
-        Active = tracked = pressedHere = onFur = false;
+        Active = Started = tracked = pressedHere = onFur = false;
         gesture = null;
         turns = 0;
         stroke = default;
@@ -40,11 +41,23 @@ public sealed class Affection
         return ((point - Center(head)) / radius).LengthSquared() <= 1;
     }
 
+    // A quick rub can cross both cheeks between ticks. Test the segment in
+    // unit-circle coordinates only after a sample has landed on the head.
+    static bool Crossed(RectangleF head, Vector2 point, Vector2 delta)
+    {
+        var radius = new Vector2(head.Width, head.Height) * .5f;
+        var end = (point - Center(head)) / radius;
+        var span = delta / radius;
+        float t = Math.Clamp(Vector2.Dot(end, span) / span.LengthSquared(), 0, 1);
+        return (end - span * t).LengthSquared() <= 1;
+    }
+
     // A caller supplies the visible head from the last completed render.
     // This accounts for short pets, foreshortening and display-edge clamping.
     public bool TryStep(PointerSample sample, RectangleF head, FollowerFrame previous,
         Preferences options, float dpi, float dt, out FollowerFrame next)
     {
+        Started = false;
         next = previous;
         bool down = sample.Pressed == Buttons.Left;
         bool held = sample.Held == Buttons.Left;
@@ -63,19 +76,24 @@ public sealed class Affection
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         dpi = float.IsFinite(dpi) ? Math.Clamp(dpi, .5f, 8) : 1;
         var delta = tracked ? sample.Position - last : Vector2.Zero;
+        bool fromHead = tracked && Contains(head, last);
         last = sample.Position;
         tracked = true;
         float radius = MathF.Min(head.Width, head.Height) * .5f;
         float pad = Math.Clamp(radius, 12 * dpi, 34 * dpi);
         bool nearby = Inside(head, last, pad);
+        float overshoot = 2.5f * MathF.Max(10 * dpi, radius);
+        bool close = Inside(head, last, overshoot) || Active && Inside(restingHead, last, overshoot);
+        bool crossed = !hit && close && delta != Vector2.Zero && (fromHead || Touching || onFur) &&
+            (Crossed(head, last, delta) || Active && Crossed(restingHead, last, delta));
         if (!Active)
         {
             if (!down)
             {
                 if (delta == Vector2.Zero || previous.Pose.Speed > 400) return false;
                 Vector2 to = Center(head) - last;
-                if (!hit && Vector2.Dot(delta, to) < .55f * delta.Length() * to.Length()) return false;
-                if (!nearby)
+                if (!hit && !crossed && Vector2.Dot(delta, to) < .55f * delta.Length() * to.Length()) return false;
+                if (!nearby && !crossed)
                 {
                     // Waking changes the height of a sleeping head by a full
                     // face. Stop that transition before a slow hand reaches it.
@@ -96,16 +114,14 @@ public sealed class Affection
 
         // Sitting up can move the projected target. Give a continuing rub
         // some room around the original spot, without expanding the click area.
-        bool touching = hit || Touching && (Inside(restingHead, last, .45f * pad) || Inside(head, last, .45f * pad));
+        bool touching = hit || crossed || Touching && (Inside(restingHead, last, .45f * pad) || Inside(head, last, .45f * pad));
         outside = touching ? 0 : outside + dt;
         still = delta == Vector2.Zero && !held ? still + dt : 0;
         float distance = Vector2.Distance(Center(restingHead), last);
         nearest = MathF.Min(nearest, distance);
-        bool approaching = !Touching && distance <= nearest + 4 * dpi;
+        bool approaching = !Touching && (distance <= nearest + 4 * dpi || crossed || onFur && close && outside < .15f);
         // A vigorous stroke often ends a little beyond the far cheek. Let
         // the response read there, but yield instantly to a deliberate exit.
-        float overshoot = 2.5f * MathF.Max(10 * dpi, radius);
-        bool close = Inside(head, last, overshoot) || Inside(restingHead, last, overshoot);
         bool finishing = Touching && close && (age < (gesture == Act.Dizzy ? .95f : .42f) || outside < .22f);
         if (!finishing && (!nearby && !approaching && !Inside(restingHead, last, pad) ||
             !Touching && still > .38f || !touching && (Touching || outside > 2.5f)))
@@ -119,23 +135,33 @@ public sealed class Affection
         clock += tick;
         pressedHere = held;
         rubTime = MathF.Max(0, rubTime - dt);
-        if (gesture != Act.Dizzy)
+        if (down)
+        {
+            // A tap belongs to this frame even if the prior petting cycle
+            // expires on the same tick. Don't inherit its stroke velocity.
+            stroke = default;
+            strokeTime = rubbing = rubTime = 0;
+            turns = 0;
+            Begin(Act.Pat);
+        }
+        else if (gesture != Act.Dizzy)
         {
             if (delta.X != 0) direction = MathF.Sign(delta.X);
             float unit = Math.Clamp(radius, 8 * dpi, 36 * dpi);
-            if (touching && onFur)
+            if (touching && (onFur || Touching || crossed))
             {
                 rubbing += delta.Length();
-                if (delta.LengthSquared() >= .5f * dpi * dpi) rubTime = .16f;
+                if (delta != Vector2.Zero && rubbing >= .27f * unit) rubTime = .16f;
                 if (!options.ReducedMotion && Wiggle(delta, dt, unit)) Begin(Act.Dizzy);
             }
-            if (!Touching && (down || touching && rubbing >= .27f * unit && age >= .045f))
+            if (!Touching && hit && rubbing >= .27f * unit && age >= .045f)
                 Begin(Act.Pat);
         }
-        onFur = touching;
+        onFur = touching || onFur && close && outside < .15f;
         if (gesture is Act live && age >= Duration(live))
         {
-            if (held || live == Act.Pat && still < .2f) Begin(Act.Pat);
+            // The cycle can end between the outward and return strokes.
+            if (held || still < .2f && close && outside < .15f) Begin(Act.Pat, renewal: true);
             else
             {
                 Reset();
@@ -156,9 +182,10 @@ public sealed class Affection
         return true;
     }
 
-    void Begin(Act act)
+    void Begin(Act act, bool renewal = false)
     {
         gesture = act;
+        Started = !renewal;
         age = 0;
         if (act == Act.Dizzy)
         {

@@ -16,6 +16,7 @@ public static class MovementChecks
         RestAndWake();
         PawsAndDrag();
         PatsAndWiggles();
+        ContinuedPetting();
         Gestures();
         TempoAndInterruption();
         ToyAndResume();
@@ -282,6 +283,54 @@ public static class MovementChecks
             var wiggle = new PointerSample(center + Vector2.UnitX * (i % 2 == 0 ? 8 : -8));
             pet.TryStep(wiggle, area, still, Options with { ReducedMotion = true }, 1, .04f, out var calm);
             Check(calm.Pose.Action != Act.Dizzy, "reduced motion ignored");
+        }
+    }
+
+    private static void ContinuedPetting()
+    {
+        Vector2 center = new(-210, 256);
+        var head = new RectangleF(center.X - 15, center.Y - 12, 30, 24);
+        var origin = center + Vector2.UnitY * 54;
+        var frame = new FollowerFrame(origin, new Pose(Act.Walk, Speed: 100), 0);
+        var touch = new Affection();
+        var slow = Options with { Pet = Species.Duck, Tempo = 50 };
+        bool TickPet(float x, float dt, Buttons held = Buttons.None, Buttons pressed = Buttons.None)
+        {
+            var input = new PointerSample(center + Vector2.UnitX * x, held, pressed);
+            return touch.TryStep(input, head, frame, slow, 2, dt, out frame);
+        }
+
+        Check(TickPet(0, .01f, pressed: Buttons.Left) && touch.Started, "missed a walking pet");
+        for (int i = 0; i < 319; i++)
+            Check(TickPet(0, .01f) && !touch.Started && frame.Origin == origin, "retriggered first tap");
+        Check(frame.Pose.Progress > .99f && TickPet(0, .02f, pressed: Buttons.Left) && touch.Started &&
+              frame.Pose.Progress == 0, "lost a fresh tap as the previous stroke expired");
+
+        // At 200% DPI a slow hand can advance one physical pixel per sample.
+        int rubs = 0;
+        for (int i = 0; i < 800; i++)
+        {
+            float x = MathF.Round(7 * MathF.Sin(.035f * i));
+            Check(TickPet(x, .01f) && frame.Pose.Action == Act.Pat && !touch.Started, "interrupted gentle rub");
+            if (touch.Rubbing) ++rubs;
+        }
+        Check(rubs > 500, "missed one-pixel strokes");
+
+        // Both endpoints miss the face, but each segment crosses it. Keep
+        // recognizing new bursts even when a cycle ends between strokes.
+        foreach (var held in new[] { Buttons.None, Buttons.Left })
+        {
+            touch.Reset();
+            Check(TickPet(0, .05f, held, Buttons.Left) && touch.Started, "missed press");
+            int dizzy = 0;
+            for (int i = 0; i < 240; i++)
+            {
+                Check(TickPet(i % 2 == 0 ? 30 : -30, .05f, held), "lost fast stroke");
+                if (!touch.Started) continue;
+                Check(frame.Pose.Action == Act.Dizzy, "loop restarted tap feedback");
+                ++dizzy;
+            }
+            Check(dizzy >= 2, "missed repeated fast strokes");
         }
     }
 
