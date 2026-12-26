@@ -9,14 +9,15 @@ internal static class OverlayChecks
 {
     public static void Run()
     {
+        var desktop = SystemInformation.VirtualScreen;
+        Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
+        var cursor = new Vector2(area.Left + 1200, area.Top + 600);
+        CheckPresentation(area, cursor);
         using var view = new CompanionView();
         using var house = new Cottage();
         using var toys = new Toys();
         using var target = new PlayTarget((_, _) => throw new Exception("Unexpected headset click"));
         using var player = new MediaPopup(_ => throw new Exception("Unexpected transport command"));
-        var desktop = SystemInformation.VirtualScreen;
-        Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
-        var cursor = new Vector2(area.Left + 1200, area.Top + 600);
         var sample = new PointerSample(cursor);
         double seconds = 0;
         foreach (float dpi in new[] { 1f, 1.25f, 2f })
@@ -84,6 +85,75 @@ internal static class OverlayChecks
             view.Hide();
             house.Hide();
             if (IsWindowVisible(handle) || house.Visible || toys.Active) throw new Exception("Overlay remained visible");
+        }
+    }
+
+    static void CheckPresentation(Rectangle area, Vector2 cursor)
+    {
+        using var pump = new ApplicationContext();
+        Exception? failure = null;
+        Application.Idle += Start;
+        Application.Run(pump);
+        if (failure != null) throw new Exception("Asynchronous overlay presentation failed", failure);
+
+        async void Start(object? sender, EventArgs args)
+        {
+            Application.Idle -= Start;
+            try { await CheckFrames(area, cursor); }
+            catch (Exception error) { failure = error; }
+            finally { pump.ExitThread(); }
+        }
+    }
+
+    static async Task CheckFrames(Rectangle area, Vector2 cursor)
+    {
+        var owner = Thread.CurrentThread;
+        var prefs = new Preferences { Pet = Species.BlackCat };
+        var idle = new FollowerFrame(cursor, new Pose(Act.Idle, Listening: true), 0);
+        var running = idle with { Pose = new Pose(Act.Run, Listening: true, StrideDistance: 36) };
+        var frames = new List<(Rectangle Head, int Revision)>();
+        using (var view = new CompanionView())
+        {
+            view.Presented += () => frames.Add((view.Head, Thread.CurrentThread == owner ? view.Headset.Revision : -1));
+
+            // No more input until the initial frame and hit mask reach the UI.
+            view.Update(idle, cursor, area, 1, prefs, 0);
+            await WaitFor(1);
+            if (!IsWindowVisible(view.Handle) || !area.Contains(frames[0].Head) || frames[0].Revision != 1)
+                throw new Exception("First frame and headset must arrive together on the owning thread");
+
+            // Several samples before dispatch must produce just one follow-up
+            // and neither completion may move back to an abandoned position.
+            for (int i = 0; i <= 10; ++i)
+                view.Update(running with { Origin = cursor + new Vector2(i * 50, 0) }, cursor, area, 1, prefs, .01 + i * .001);
+            await WaitFor(3);
+            if (frames.Skip(1).Any(frame => frame.Head.Left < cursor.X + 400) || frames[2].Revision != 3)
+                throw new Exception("Late frames did not keep the newest origin");
+
+            view.Update(running, cursor, area, 1, prefs, .021);
+            view.Invalidate();
+            view.Update(idle, cursor, area, 2, prefs, .022);
+            await WaitFor(4);
+            if (frames[3].Revision != 4 || frames[3].Head.Width < frames[0].Head.Width * 1.8)
+                throw new Exception("Stale frame survived display invalidation");
+
+            view.Update(running, cursor, area, 2, prefs, .023);
+            view.Update(idle, cursor, area, 2, prefs, .024);
+            view.Hide();
+            await Task.Delay(50);
+            if (view.Handle != 0 || !view.Head.IsEmpty || frames.Count != 4)
+                throw new Exception("A pending render reopened the hidden pet");
+            view.Update(idle, cursor, area, 1, prefs, .025);
+            await WaitFor(5);
+            view.Update(running, cursor, area, 1, prefs, .026);
+        }
+        await Task.Delay(30);
+        if (frames.Count != 5) throw new Exception("A disposed pet presented a frame");
+
+        async Task WaitFor(int count)
+        {
+            for (int i = 0; i < 250 && frames.Count < count; i++) await Task.Delay(10);
+            if (frames.Count != count) throw new Exception($"Expected {count} frames, saw {frames.Count}");
         }
     }
 

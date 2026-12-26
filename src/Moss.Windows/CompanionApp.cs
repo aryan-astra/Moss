@@ -36,6 +36,7 @@ internal sealed class CompanionApp : ApplicationContext
     private Rectangle work;
     private Vector2? ground, perch;
     private FollowerFrame lastFrame;
+    private PointerSample lastSample;
     private Vector2 target;
     private MediaSnapshot? displayed;
     private Act previous;
@@ -113,6 +114,7 @@ internal sealed class CompanionApp : ApplicationContext
         UpdateTray();
         tray.Visible = true;
         input.ToggleRequested += Toggle;
+        view.Presented += UpdateTargets;
         timer.Tick += Tick;
         timer.Start();
     }
@@ -358,6 +360,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
         ground = next.Origin;
+        lastSample = sample;
         // A tap reaches from where the pet is standing. Pin the rendered paw
         // to the pointer only while a drag eases in or out, or for a toy hit.
         bool paw = next.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
@@ -367,17 +370,24 @@ internal sealed class CompanionApp : ApplicationContext
         {
             cottage.Show(options.Pet, new(outing.Door.X, outing.Door.Y), work, scale,
                 outing.Progress, worldTime, options.ReducedMotion, outing.Inside);
-            cottage.PlaceBehind(view.Handle);
         }
         else if (cottage.Visible) cottage.Hide();
-        bool available = listening.Wearing && (listening.Holding || next.Contact == 0);
-        play.Show(view.Head, sample, CanPet(next), listening.Open, available ? view.Headset : default, cottage.Lip);
+        UpdateTargets();
         if (listening.Open)
         {
             player.Present(state, listening.Anchor, work, input.DpiScale);
             displayed = state;
         }
         timer.Interval = next.Pose.Action == Act.Sleep && !toys.Active && !listening.Wearing ? 45 : 15;
+    }
+
+    // Input can change between poses, and a new pose can move the hit
+    // surfaces between input ticks. Keep both aligned with the visible DIB.
+    void UpdateTargets()
+    {
+        if (cottage.Visible) cottage.PlaceBehind(view.Handle);
+        bool available = listening.Wearing && (listening.Holding || lastFrame.Contact == 0);
+        play.Show(view.Head, lastSample, CanPet(lastFrame), listening.Open, available ? view.Headset : default, cottage.Lip);
     }
 
     void ClearPlayer()
@@ -507,6 +517,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (disposing)
         {
             timer.Stop();
+            view.Presented -= UpdateTargets;
             Save();
             tray.Visible = false;
             timer.Dispose();

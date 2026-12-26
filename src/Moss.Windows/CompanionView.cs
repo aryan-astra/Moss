@@ -5,23 +5,28 @@ using Moss.Core;
 
 namespace Moss.Windows;
 
-// Windows retains the last DIB. Position it at input rate while a single
-// background job paints the next pose. Never enqueue a backlog of frames.
+// The renderer lends out its bitmap and contact points until the next
+// render. Only the UI thread may present them and release that slot.
 internal sealed class CompanionView : IDisposable
 {
+    readonly record struct Sample(FollowerFrame Frame, Vector2 Cursor, Rectangle Work,
+        float Dpi, Preferences Options, double Time, float Inside);
+
     readonly Overlay window = new();
     readonly PetRenderer renderer = new();
     readonly HeadsetMask headset = new();
     int revision;
     Task<Bitmap>? job;
     Bitmap? enlarged;
-    double due;
-    bool stale, shown;
-    float scale, requestedScale;
+    Sample latest;
+    double submitted = double.NegativeInfinity;
+    bool stale, shown, queued, dispatched;
+    float scale;
     Act previous;
     PointF paw;
     RectangleF bounds, headphones, head;
     Point position;
+    public event Action? Presented;
     public nint Handle => shown ? window.Handle : 0;
     public Rectangle Headphones => HitBounds(headphones);
     public HeadsetTarget Headset => Headphones.IsEmpty ? default : new(Headphones, headset, revision);
@@ -45,7 +50,8 @@ internal sealed class CompanionView : IDisposable
     public void Invalidate()
     {
         stale = job != null;
-        due = 0;
+        queued = false;
+        submitted = double.NegativeInfinity;
     }
 
     public void Hide()
@@ -58,60 +64,96 @@ internal sealed class CompanionView : IDisposable
     public void Update(FollowerFrame next, Vector2 cursor, Rectangle work, float dpi,
         Preferences options, double now, float inside = 0)
     {
-        Bitmap? fresh = null;
-        if (job is { IsCompleted: true })
+        latest = new(next, cursor, work, dpi, options, now, inside);
+        if (job != null)
         {
-            var frame = job.GetAwaiter().GetResult();
-            job = null;
-            if (!stale)
-            {
-                int size = (int)MathF.Round(requestedScale * 220);
-                scale = size / 220f;
-                paw = renderer.Contact;
-                bounds = renderer.Bounds;
-                head = renderer.HeadBounds;
-                headphones = renderer.Headphones;
-                headset.CopyFrom(renderer.Headset);
-                revision++;
-                fresh = Fit(frame, size);
-            }
-            stale = false;
+            // A slow render may span several input ticks. Keep just the
+            // newest sample and never rewind to an older pointer position.
+            queued = true;
+            if (!dispatched && job.IsCompleted) Complete(job);
+            else Move();
+            return;
         }
-        if (shown || fresh != null)
+
+        // Normally the new pose and its origin move together. Dragging
+        // stays pinned even while the next paw is being drawn.
+        if (!TryRender() || next.Contact > 0) Move();
+    }
+
+    void Move()
+    {
+        if (!shown) return;
+        var point = Place(latest.Frame, latest.Cursor, latest.Work, scale, paw, bounds);
+        if (point != position) window.Move(point);
+        position = point;
+    }
+
+    bool TryRender()
+    {
+        var (next, _, work, dpi, options, now, inside) = latest;
+        var pose = next.Pose;
+        // Animate movement on every input tick, including short ticks
+        // around the nominal 15 ms cadence. Throttle only settled poses.
+        double interval = pose.Action switch
         {
-            var point = Place(next, cursor, work, scale, paw, bounds);
-            if (fresh != null)
-            {
-                window.Show(fresh, point, 255);
-                shown = true;
-            }
-            else if (point != position) window.Move(point);
-            position = point;
-        }
-        var act = next.Pose.Action;
-        if (job != null || (now < due && act == previous)) return;
+            Act.Sleep => .16,
+            Act.Lie or Act.Sit when pose.Progress > .4f => .066,
+            Act.Idle when MathF.Abs(pose.Turn) < .05f && pose.TravelWeight <= .02f => .05,
+            _ => 0
+        };
+        if (pose.Listening && !options.ReducedMotion) interval = Math.Min(interval, .026);
+        if (pose.Action == previous && now < submitted + interval) return false;
+
         float worldScale = options.Size * .01f * dpi;
         float roomScale = Math.Min(worldScale, Math.Min(work.Width / 288f, work.Height / 264f));
-        requestedScale = worldScale + inside * (.92f * roomScale - worldScale);
+        float requestedScale = worldScale + inside * (.92f * roomScale - worldScale);
+        int size = (int)MathF.Round(requestedScale * 220);
         // Small frames resolve at double precision in Canvas3D. Avoid
         // a second resampling pass over whiskers and the rims of goggles.
         float detail = Math.Min(requestedScale, 1.62f);
-        var pose = next.Pose;
         if (pose.StrideDistance > 0 && !options.ReducedMotion && inside == 0)
         {
-            float units = MathF.Round(requestedScale * 220) / 220f * 2.36f;
+            float units = size / 220f * 2.36f;
             pose = pose with { Floor = next.Origin / units };
         }
-        job = Task.Run(() => renderer.Render(options, pose, detail, inside));
-        previous = act;
-        due = now + (act switch
+        previous = pose.Action;
+        submitted = now;
+        var render = Task.Run(() => Fit(renderer.Render(options, pose, detail, inside), size));
+        job = render;
+        // Capture the running WinForms context. Hosts without a message
+        // pump still collect the result on their next Update.
+        dispatched = Application.MessageLoop && SynchronizationContext.Current is WindowsFormsSynchronizationContext;
+        if (dispatched) render.GetAwaiter().OnCompleted(() => Complete(render));
+        return true;
+    }
+
+    void Complete(Task<Bitmap> render)
+    {
+        // A completion already posted before Dispose must do nothing.
+        if (job != render) return;
+        var frame = render.GetAwaiter().GetResult();
+        job = null;
+        if (!stale)
         {
-            _ when next.Pose.Listening && !options.ReducedMotion => .026,
-            Act.Sleep => .16,
-            Act.Lie or Act.Sit when next.Pose.Progress > .4f => .066,
-            Act.Idle when MathF.Abs(next.Pose.Turn) < .05f => .05,
-            _ => .014
-        });
+            scale = frame.Width / 220f;
+            paw = renderer.Contact;
+            bounds = renderer.Bounds;
+            head = renderer.HeadBounds;
+            headphones = renderer.Headphones;
+            headset.CopyFrom(renderer.Headset);
+            position = Place(latest.Frame, latest.Cursor, latest.Work, scale, paw, bounds);
+            window.Show(frame, position, 255);
+            shown = true;
+            revision++;
+        }
+        bool presented = !stale;
+        stale = false;
+        if (queued)
+        {
+            queued = false;
+            TryRender();
+        }
+        if (presented) Presented?.Invoke();
     }
 
     Bitmap Fit(Bitmap frame, int size)
@@ -175,8 +217,11 @@ internal sealed class CompanionView : IDisposable
 
     public void Dispose()
     {
+        var pending = job;
+        job = null;
+        shown = false;
         window.Dispose();
-        job?.GetAwaiter().GetResult();
+        pending?.GetAwaiter().GetResult();
         renderer.Dispose();
         enlarged?.Dispose();
     }
