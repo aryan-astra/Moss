@@ -83,15 +83,52 @@ internal sealed partial class Canvas3D
         }
     }
 
-    // Sweep overlapping cross sections along a varying-radius spine. The step
-    // is bounded by local thickness, including at a pointed ear or whisker.
+    // A tapered capsule is the envelope of spheres along a line. Solve for
+    // the nearest surface on the continuous side, or either rounded end.
     void Stroke(Vector3 a, Vector3 b, float start, float end, int color)
     {
-        int n = Math.Max(1, (int)Ceiling((b - a).Length() / Math.Max(.45f, (start + end) * .245f)));
-        for (int j = 0; j <= n; j++)
+        PointF p = Project(a), q = Project(b);
+        int x0 = Math.Max(1, (int)(Math.Min(p.X-start,q.X-end)*scale));
+        int x1 = Math.Min(width-2, (int)(Math.Max(p.X+start,q.X+end)*scale));
+        int y0 = Math.Max(1, (int)(Math.Min(p.Y-start,q.Y-end)*scale));
+        int y1 = Math.Min(width-2, (int)(Math.Max(p.Y+start,q.Y+end)*scale));
+        float bias = Dot(a,Toward), vx = q.X-p.X, vy = q.Y-p.Y, vz = Dot(b-a,Toward);
+        float dr = end-start;
+        float planar = vx*vx+vy*vy-dr*dr, total = planar + vz*vz;
+        float step = 1/scale;
+        for(int row=y0; row<=y1; row++)
         {
-            float u = (float)j / n;
-            Oval(Lerp(a,b,u), new(start + (end - start) * u), Quaternion.Identity, color);
+            float y = (row+.5f)*step-p.Y, x = (x0+.5f)*step-p.X;
+            int i = row*width+x0;
+            for(int col=x0; col<=x1; col++,i++,x+=step)
+            {
+                float h = start*start - x*x - y*y;
+                float k = vx*x + vy*y + dr*start;
+                float det = k*k + h*planar;
+                float z;
+                if (planar > .0001f && det > 0)
+                {
+                    float u = k + vz*Sqrt(det/total);
+                    if (u >= 0 && u <= planar)
+                        z = (k*vz + Sqrt(det*total))/planar;
+                    else if (u < 0 && h > 0) z = Sqrt(h);
+                    else if (u > planar && h+2*k-planar > 0) z = vz+Sqrt(h+2*k-planar);
+                    else continue;
+                }
+                else
+                {
+                    float h2 = h+2*k-planar;
+                    if (h <= 0 && h2 <= 0) continue;
+                    z = Math.Max(h>0 ? Sqrt(h) : Far,h2>0 ? vz+Sqrt(h2) : Far);
+                }
+                if (bias+z <= depth[i]) continue;
+                depth[i] = bias+z;
+                paint[i] = color;
+                left = Math.Min(left,col);
+                right = Math.Max(right,col);
+                top = Math.Min(top,row);
+                bottom = Math.Max(bottom,row);
+            }
         }
     }
 
