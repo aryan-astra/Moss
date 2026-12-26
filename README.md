@@ -8,7 +8,7 @@ Snorlax, a little orange cat, follows your pointer across the Windows desktop. T
 
 ## Start with Snorlax
 
-Run **Moss-2.3.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
+Run **Moss-2.3.1-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
 
 - **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
@@ -36,7 +36,7 @@ Open **Play** and pick an activity. The studio minimizes so you can watch. Choos
 | Visit a window | Climb, hop or fly to a clear ledge. If none is available, the pet heads to the top of the display. |
 | Home | Build a home, go back for a nap, or pack it up. Your companion gathers and arranges its own materials. |
 
-The hand cursor marks a touchable area. A press on a toy or pet's head stays with Moss. The rest of the scene lets clicks through. Click away to leave an outing, or move away once your pet has settled.
+Look for the hand cursor over a toy or your companion's head. Use your primary mouse button, including if you’ve swapped buttons in Windows. A drag that starts in another window passes through Moss. Click away to leave an outing, or move away once your pet has settled.
 
 ## A home for every pet
 
@@ -45,6 +45,8 @@ Snorlax kneads a velvet cushion. Soot curls up in a moonlit basket. Ayush, the y
 ![Lark, Soot, Skipper and Clover step inside, curl up to sleep and come back out](assets/homecoming.gif)
 
 ![All sixteen companions at home, from a forest burrow to a coral reef](assets/homes.png)
+
+You can pat a sleeping pet on the exposed part of its head. The front of a bed or doorway lets clicks through to the desktop.
 
 Homes last for the current session. Switching pets, size or displays clears the home. Packing it up stops automatic building until you choose **Build a home** or **Go home** again.
 
@@ -56,8 +58,8 @@ Start a song or video in a Windows player or browser. Hover over the headphones 
 
 - Previous, play or pause, and next depend on the commands the active player provides to Windows. Moss rechecks the session before each command.
 - For audio without a media session, the pet can respond to sound on the default output. The panel shows the available source. It cannot provide missing titles or transport controls.
-- While listening, aim at an earcup or the band for controls and the middle of the face for pats. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
-- Moss lowers its own effects while you listen. Your Windows volume stays unchanged.
+- Aim at an earcup or the band for controls. Pat the visible cheek, especially when your pet turns sideways. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
+- Moss lowers its own effects during playback and restores them when you pause, even while the headphones are still visible. Your Windows volume stays unchanged.
 
 ## Everyday gestures
 
@@ -97,7 +99,9 @@ Use PowerShell on Windows x64 with the .NET 8 SDK specified in [global.json](glo
 ./scripts/build.ps1
 ```
 
-The script tests the app, publishes both packages, smoke-tests each distribution and writes the EXE, ZIP and SHA-256 checksums to `artifacts/`. Pass `-OutputDirectory` to choose another location. To run just the tests or open the studio from source, use the following commands.
+The script runs the tests and writes the EXE, ZIP and SHA-256 checksums to `artifacts/`. Pass `-OutputDirectory` to choose another location. Both packages run `--smoke-test` to check the pets, habitat layers, toys and audio in memory without opening the studio or playing a sound.
+
+To run just the tests or open the studio from source, use the following commands.
 
 ```powershell
 dotnet run --project tests/Moss.Tests -c Release
