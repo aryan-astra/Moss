@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Moss.Core;
+using Velopack;
 
 [assembly: InternalsVisibleTo("Moss.Tests")]
 
@@ -8,8 +9,15 @@ namespace Moss.Windows;
 internal static class Program
 {
     [STAThread]
-    private static int Main(string[] args) =>
-        args.Contains("--smoke-test") ? SmokeCheck.Run() : RunDesktop(args);
+    private static int Main(string[] args)
+    {
+        if (args.Contains("--smoke-test")) return SmokeCheck.Run();
+
+        // Installer hooks must finish before single-instance activation or any UI.
+        // A second launch should open Studio, never restart a pet already at work.
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        return RunDesktop(args);
+    }
 
     private static int RunDesktop(string[] args)
     {

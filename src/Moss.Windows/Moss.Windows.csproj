@@ -14,6 +14,7 @@
     <EmbeddedResource Include="Art\Live\*.js" LogicalName="Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="app.ico" LogicalName="Moss.ico" />
     <EmbeddedResource Include="Voices\*.pcm" LogicalName="Voice.%(Filename)" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="..\Moss.Core\Moss.Core.csproj" />
   </ItemGroup>
 </Project>
