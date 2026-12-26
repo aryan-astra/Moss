@@ -2,13 +2,13 @@
 
 # Moss
 
-Snorlax, a little orange cat, follows your pointer across the Windows desktop. Toss a ball of yarn for Soot, watch Inky walk on eight arms or see how high Moss can bounce. Choose from **16 companions** on Windows 10 and 11 x64.
+Snorlax, a little orange cat, follows your pointer across the Windows desktop. Toss a ball of yarn for Soot, watch Inky walk on eight arms or see how high Moss can bounce. Choose from **16 companions** on Windows 10 (1809 or later) and Windows 11 x64.
 
-![Moss bounces, Inky crawls, Clover hops and Soot, Skipper and Sunny follow](assets/playtime.gif)
+![Moss bounces, Inky crawls, Clover hops and Soot, Skipper and Ayush follow](assets/playtime.gif)
 
 ## Start with Snorlax
 
-Run **Moss-2.1.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
+Run **Moss-2.2.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
 
 - **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
@@ -16,7 +16,7 @@ Run **Moss-2.1.0-windows-x64.exe** or extract the portable ZIP and run **Moss.ex
 
 The studio opens on **Companions**. Pick a pet and coat, drag to turn the preview, or select one of 29 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1**, **2** or **3**.
 
-![Snorlax, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba, Soot, Skipper, Sunny, Pipkin and Bramble](assets/residents.png)
+![Snorlax, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba, Soot, Skipper, Ayush, Pipkin and Bramble](assets/residents.png)
 
 ## Play on the desktop
 
@@ -24,18 +24,33 @@ Open **Play** and pick an activity. The studio minimizes so you can watch. Choos
 
 | Activity | What to try |
 | --- | --- |
-| Yarn | Sweep through the ball, or drag and release to toss it. Watch the pounce. |
+| Yarn | Drag and release to toss the ball. It bounces and rolls along window ledges. Move the window away to see it fall. |
 | Football | Help kick the ball into the net. The goal switches sides after a score. A match lasts three goals. |
 | Bubble and butterfly | Touch a bubble to pop it or nudge the butterfly into another flight. |
 | Explore desktop | Tour the four corners or send the pet to one corner to settle down. |
-| Jump to a window | Visit the nearest clear window ledge. With no suitable ledge, the pet heads to the top of the display. |
-| Cottage | Build a home, return to its doorstep for a nap, or pack it up. Each pet has its own roof and crest. |
+| Visit a window | Climb, hop or fly to a clear ledge. If none is available, the pet heads to the top of the display. |
+| Home | Build a home, go back for a nap, or pack it up. Your companion gathers and arranges its own materials. |
 
-![Soot lays a foundation, builds a cottage and sleeps in the doorway](assets/cottage.png)
+**The pet and toys pass clicks through to the app underneath.** Try dragging toys over empty desktop space. Click away to leave an outing, or move away once your pet has settled.
 
-The completed cottage stays up while your companion follows you on that display. Packing it up stops automatic building until you choose **Build a cottage** or **Go home** again. Changing pets, pet size or displays clears the current cottage. Desktop activities last for the session.
+## A home for every pet
 
-**The overlays pass clicks through to the app underneath.** Try dragging toys over empty desktop space. Click away to leave an outing, or move away once your pet has settled.
+Snorlax kneads a velvet cushion. Soot curls up in a moonlit basket. Ayush, the yellow canary, nests among blossoms. Pipkin shelters in a hollow branch, and Inky settles among corals. Each companion has a different pace, favorite toy and set of gestures.
+
+![All sixteen companions at home, from a forest burrow to a coral reef](assets/homes.png)
+
+Homes last for the current session. Switching pets, size or displays clears the home. Packing it up stops automatic building until you choose **Build a home** or **Go home** again.
+
+## Listen along
+
+![Six companions wearing headphones and nodding along](assets/listening.gif)
+
+Start a song or video in a Windows player or browser. Hover over the headphones for the title and controls, or click the headphones to keep the panel open while you move to it. You can also use **Now playing** in the tray menu. Preview the headphones in the studio without starting playback.
+
+- Previous, play or pause, and next depend on the commands the active player provides to Windows. Moss rechecks the session before each command.
+- For audio without a media session, the pet can respond to sound on the default output. The panel shows the available source. It cannot provide missing titles or transport controls.
+- The headphones and panel accept clicks while listening. The rest of the pet stays click-through. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
+- Moss lowers its own effects while you listen. Your Windows volume stays unchanged.
 
 ## Everyday gestures
 
@@ -54,15 +69,16 @@ The completed cottage stays up while your companion follows you on that display.
 
 ## Settings
 
-New companions start at **56 px** and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved sizes and coats carry over. Pets keep their full color while idle and while you type.
+New companions start at **56 px** and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved sizes and coats carry over. Ayush always wears yellow, leaving your chosen coat ready for other pets. Pets keep their full color while idle and while you type.
 
-- Turn on **Sound** to hear your pet say hello. Adjust **Volume** independently of the Windows volume. Voices, footfalls, toy impacts and construction sounds play locally. Sound starts off.
-- **Idle adventures** lets a pet pick a toy, visit a ledge or build a home after 42 seconds of quiet. Moving the pointer or typing ends an automatic outing.
+- **Sound** and **Headphones** start on. Existing sound preferences carry over. Use **Volume** for the pet's voices, footfalls, toys and building sounds.
+- **Idle adventures** chooses a favorite toy, a surprise ball, a ledge or a home after 32–58 seconds of quiet. Approach a ball to join in. A pet on an outing returns to the pointer when you resume work.
+- A bird uses its wings on long climbs. Cats plant their claws, Inky alternates tentacle holds and Moss springs up in small hops. On an empty screen the desktop itself provides support.
 - **Reduce motion** disables automatic outings, holds the preview still and replaces big leaps with gentle walks. Outline, particles and full-screen hiding have independent switches.
 
 ## On your computer
 
-Moss uses nonactivating, click-through Windows layers and adapts to each display's scale. It uses mouse events, last-input timestamps, cursor state and the output volume level. A perch request checks visible window bounds. Moss does not collect typed text, capture the screen or record audio. No account, network connection or administrator access is required.
+Moss uses nonactivating, click-through Windows layers and adapts to each display's scale. It uses mouse events, last-input timestamps, cursor state and the output volume level. To find perches and rolling surfaces, Moss checks window positions and exposed edges. It leaves a perch that moves or becomes covered. With headphones enabled it reads playback metadata, process names and numeric audio levels locally. Moss does not collect typed text, capture the screen or record audio. No account, network connection or administrator access is required.
 
 Preferences live in `%LOCALAPPDATA%\Moss\companion.json` with a backup alongside it. The previous desktop world, notebook and reminders remain in the legacy version. Moss 2 leaves those files alone. To remove Moss 2, exit from the tray and delete the executable or extracted folder. Keep the rest of the data folder if you have older notes.
 
@@ -74,20 +90,21 @@ Use PowerShell on Windows x64 with the .NET 8 SDK specified in [global.json](glo
 ./scripts/build.ps1
 ```
 
-The script runs the tests, publishes both packages, smoke-tests each distribution and writes the EXE, ZIP and SHA-256 checksums to `artifacts/`. To run just the tests or open the studio from source, use the following commands.
+The script tests the app, publishes both packages, smoke-tests each distribution and writes the EXE, ZIP and SHA-256 checksums to `artifacts/`. Pass `-OutputDirectory` to choose another location. To run just the tests or open the studio from source, use the following commands.
 
 ```powershell
 dotnet run --project tests/Moss.Tests -c Release
 dotnet run --project src/Moss.Windows -c Release -- --studio
 ```
 
-The optional gallery exporter needs FFmpeg on PATH. Run `dotnet run --project tests/Moss.Tests -c Release -- --gallery assets` to regenerate the portraits, playtime loop and cottage sequence.
+The optional gallery exporter needs FFmpeg on PATH. Run `dotnet run --project tests/Moss.Tests -c Release -- --gallery assets` to regenerate the portraits, habitat gallery and animation loops.
 
 ### Inside Moss
 
 - [Moss.Core](src/Moss.Core) translates pointer samples and elapsed time into motion, expressions, a 3D skeleton and trips across the desktop.
 - [Art](src/Moss.Windows/Art) projects the skeleton into a depth buffer with local coat patterns, lighting, contact shadows and a shared silhouette.
 - [Desktop](src/Moss.Windows/Desktop) reads Windows input, finds clear edges and presents premultiplied pixels without capturing input.
+- [Media](src/Moss.Windows/Media) reads Windows playback sessions, samples app-level peak meters and presents the compact player.
 - [Studio](src/Moss.Windows/Studio) uses the same renderer as the desktop for its portraits and rotating preview.
 - [Audio](src/Moss.Windows/Audio) mixes short mono voice clips and synthesized effects at 24 kHz.
 - [Tests](tests/Moss.Tests) exercise input, gestures, toys, trips, houses, display scaling, overlay windows, audio, settings recovery and rendered pixels.
