@@ -155,7 +155,7 @@ export function Dance() {
   );
 }
 
-function Border() {
+export function Meadow({ cover = false }: { cover?: boolean }) {
   const { t, w, h, tall } = useStage();
   return (
     <>
@@ -222,14 +222,14 @@ function Border() {
         color={melon}
       />
       <Spark
-        x={w * (tall ? 0.13 : 0.287)}
+        x={w * (tall ? 0.13 : 0.287) - (cover ? 36 : 0)}
         y={h * (tall ? 0.3 : 0.255)}
         size={73 + 18 * Math.sin(t * 3)}
         color={milk}
         angle={t * 15}
       />
       <Spark
-        x={w * (tall ? 0.83 : 0.714)}
+        x={w * (tall ? 0.83 : 0.714) + (cover ? (tall ? 67 : 24) : 0)}
         y={h * (tall ? 0.338 : 0.418)}
         size={88 + 18 * Math.sin(t * 3)}
         color={milk}
@@ -246,7 +246,7 @@ export function End() {
   const linkY = h * (tall ? 0.439 : 0.493);
   return (
     <Plate color={lemon}>
-      <Border />
+      <Meadow />
       <AbsoluteFill style={{ translate: "0px " + -35 * (1 - settle) + "px" }}>
         <Brand
           x={w * 0.5}
