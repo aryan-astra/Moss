@@ -51,6 +51,7 @@ internal static class Program
         AnimeChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
+        UpdateChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
         RasterChecks();
         Console.WriteLine("All residents, actions, coats and frame reuse passed");
@@ -65,6 +66,7 @@ internal static class Program
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
             StyleControlChecks.Run();
+            StudioLookChecks.Run();
             Console.WriteLine("Native layered windows, toy overlays and scaling passed");
         }
     }
