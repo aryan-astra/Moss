@@ -37,6 +37,7 @@
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
   <symbol id="north-east" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
   <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path stroke-width="3" d="m5 12 5 5 9-10"/></symbol>
 </defs></svg>
 <main>
   <section class="scene" aria-label="Play in the meadow">
@@ -91,11 +92,34 @@
 </dialog>
 
 <dialog id="settings" aria-labelledby="customize">
-  <div class="row"><h2 id="customize">Settings</h2><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+  <div class="row"><h2 id="customize">Settings</h2><button class="primary" data-close>Done<svg aria-hidden="true"><use href="#check"/></svg></button></div>
+  <div id="settings-body">
   <div class="sample">
-    <canvas id="portrait" width="260" height="260" aria-hidden="true"></canvas>
-    <div role="group" aria-label="Art style" class="styles"><button data-style="original">Original</button><button data-style="anime">Anime</button></div>
+    <canvas id="portrait" width="300" height="300" aria-hidden="true"></canvas>
+    <div><h3 id="preview-name"></h3>
+      <div role="group" aria-label="Art style" class="styles"><button data-style="original">Original</button><button data-style="anime">Anime</button></div>
+    </div>
   </div>
+  <div class="options">
+  <section id="appearance" aria-labelledby="look-title">
+    <div class="row"><h3 id="look-title">Appearance</h3>
+      <button id="reset-look"><svg aria-hidden="true"><use href="#reset"/></svg>Reset look</button>
+    </div>
+    <div class="features" role="group" aria-label="Choose a feature">
+      <button data-feature="coat">Coat</button><button data-feature="eye">Eyes</button><button data-feature="ear">Ears</button>
+    </div>
+    <div id="swatches" role="group" aria-label="Colors"></div>
+    <div class="row">
+      <button id="natural">Original color</button>
+      <label class="hex">Hex <input id="hex" type="text" placeholder="Default" maxlength="7"
+        autocapitalize="off" spellcheck="false" autocomplete="off" enterkeyhint="done" aria-describedby="hex-error"></label>
+    </div>
+    <p id="hex-error" role="alert" hidden>Enter six digits from 0–9 or A–F.</p>
+    <label id="scale" class="size" hidden><span id="scale-name"></span><span id="scale-value"></span>
+      <input id="feature-size" type="range" min=".75" max="1.25" step=".01" value="1">
+    </label>
+    <small id="ear-note" hidden>On some pets this changes a crest or tufts. Pets without these features keep their shape.</small>
+  </section>
   <label class="size">Floating pet size <output for="size"></output><input id="size" type="range" min="48" max="120" value="80"></label>
   <label class="switch"><span>Reduce motion<small id="motion-note">Use still poses and pause roaming.</small></span><input type="checkbox" id="reduced"></label>
   <label class="switch"><span>Let your pet roam<small id="roam-note">Walk around while floating over apps.</small></span><input type="checkbox" id="roam"></label>
@@ -103,7 +127,8 @@
     <div><h3 id="support-title">Support Moss</h3><p>Help more pets find their way to the meadow.</p></div>
     <button id="donate" aria-label="Donate on Buy Me a Coffee"><svg aria-hidden="true"><use href="#blossom"/></svg>Donate<svg aria-hidden="true"><use href="#north-east"/></svg></button>
   </section>
-  <button class="primary" data-close>Done</button>
+  </div>
+  </div>
 </dialog>
 
 <dialog id="trick-sheet" aria-labelledby="more">

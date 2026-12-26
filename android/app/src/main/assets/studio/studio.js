@@ -1,4 +1,4 @@
-import {petNames, petLabels, petGroups as groups} from '../pet/moss-pet.js';
+import {petNames, petLabels, petGroups as groups, normalizeLook} from '../pet/moss-pet.js';
 import {createPainter} from '../pet/art/paint.js';
 import {createMotion} from '../pet/art/motion.js';
 
@@ -37,6 +37,7 @@ function readState(value) {
   for (const key of ['sound','reducedMotion','roam']) {
     if (typeof value[key] === 'boolean') preferences[key] = value[key];
   }
+  if (Object.keys(normalizeLook()).some(key => key in value)) Object.assign(preferences, savedLook(value));
   canOverlay = value.canOverlay === true;
   running = value.running === true;
 }
@@ -51,6 +52,13 @@ function change(update) {
   } catch {
     notice('Your changes are active here but couldn’t be saved.');
   }
+}
+
+// Native storage needs explicit nulls when restoring the artist's palette.
+function savedLook(value) {
+  const look = normalizeLook(value);
+  for (const key of ['coatColor', 'eyeColor', 'earColor']) look[key] ??= null;
+  return look;
 }
 
 function renderFloating() {
@@ -98,10 +106,10 @@ const studio = document.createElement('canvas');
 studio.width = studio.height = 248;
 const paint = createPainter(studio);
 const still = createMotion().pose;
-function portrait(button, action) {
+function portrait(button, action, look = normalizeLook(preferences)) {
   const id = button.dataset.pet ?? preferences.pet;
   const style = preferences.variant;
-  const key = id + '/' + style;
+  const key = id + '/' + style + '/' + JSON.stringify(look);
   if (button.dataset.drawn === key) return;
   let pose = still;
   if (action) {
@@ -112,7 +120,7 @@ function portrait(button, action) {
     });
     pose = model.pose;
   }
-  paint(id, pose, style);
+  paint(id, {...pose, look}, style);
   let canvas = button.querySelector('canvas');
   if (!canvas) {
     canvas = document.createElement('canvas');
@@ -222,6 +230,78 @@ function previewSize() {
   one('#portrait').style.transform = 'scale(' + (.4 + size / 150) + ')';
 }
 
+let feature = 'coat';
+const palette = [
+  ['Cream','#ffe8bd'], ['Honey','#efb248'], ['Ginger','#ec8148'], ['Rose','#ef8296'],
+  ['Lilac','#b29af1'], ['Sky','#74c7e9'], ['Cocoa','#83523c'], ['Chestnut','#ad4c37'],
+  ['Plum','#773f80'], ['Ocean','#287496'], ['Fern','#489063'], ['Midnight','#212134'],
+];
+const swatches = one('#swatches');
+for (const [name, color] of palette) {
+  const button = document.createElement('button');
+  button.dataset.color = color;
+  button.setAttribute('aria-label', name);
+  button.style.setProperty('--color', color);
+  button.style.setProperty('--tick', swatches.childElementCount < 6 ? '#17382c' : '#fff');
+  button.onclick = () => edit({[feature + 'Color']:color});
+  swatches.append(button);
+}
+
+function edit(update) {
+  change(savedLook({...preferences,...update}));
+}
+
+function renderLook() {
+  const look = normalizeLook(preferences);
+  pet.look = look;
+  one('#preview-name').textContent = petLabels[preferences.pet];
+  const color = look[feature + 'Color'];
+  for (const button of all('[data-feature]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.feature === feature));
+  }
+  for (const button of swatches.children) {
+    button.setAttribute('aria-pressed', String(button.dataset.color === color));
+  }
+  one('#natural').setAttribute('aria-pressed', String(!color));
+  if (document.activeElement !== one('#hex')) one('#hex').value = color ?? '';
+  one('#hex-error').hidden = true;
+  one('#scale').hidden = feature === 'coat';
+  one('#ear-note').hidden = feature !== 'ear';
+  if (feature !== 'coat') {
+    const size = look[feature + 'Size'];
+    one('#scale-name').textContent = feature === 'eye' ? 'Eye size' : 'Ear size';
+    one('#feature-size').value = size;
+    one('#scale-value').textContent = Math.round(size * 100) + '%';
+  }
+}
+for (const button of all('[data-feature]')) button.onclick = () => {
+  feature = button.dataset.feature;
+  renderLook();
+};
+one('#natural').onclick = () => edit({[feature + 'Color']:null});
+one('#reset-look').onclick = () => change(savedLook());
+one('#hex').oninput = event => {
+  const text = event.target.value.trim().replace(/^#/, '');
+  const color = normalizeLook({coatColor:'#' + text}).coatColor;
+  if (color) edit({[feature + 'Color']:color});
+  one('#hex-error').hidden = !text || !!color || text.length < 6;
+};
+one('#hex').onblur = event => {
+  event.target.value = preferences[feature + 'Color'] ?? '';
+  one('#hex-error').hidden = true;
+};
+one('#hex').onkeydown = event => {
+  if (event.key === 'Enter') event.target.blur();
+};
+// Redraw only the preview as the thumb moves. Commit one native save and
+// refresh cached picker portraits when the user releases it.
+one('#feature-size').oninput = event => {
+  const size = event.target.valueAsNumber;
+  one('#scale-value').textContent = Math.round(size * 100) + '%';
+  portrait(one('.sample'), null, normalizeLook({...preferences,[feature + 'Size']:size}));
+};
+one('#feature-size').onchange = event => edit({[feature + 'Size']:event.target.valueAsNumber});
+
 function render() {
   const {pet:id, variant, sound, size, reducedMotion, roam} = preferences;
   const changed = pet.getAttribute('pet') !== id || pet.getAttribute('variant') !== variant;
@@ -229,6 +309,7 @@ function render() {
   pet.setAttribute('variant', variant);
   pet.toggleAttribute('sound', sound);
   pet.toggleAttribute('reduced-motion', reducedMotion);
+  renderLook();
   document.body.classList.toggle('reduced', reduced());
   if (changed) home();
   one('#name').textContent = petLabels[id];
@@ -314,6 +395,10 @@ function openSheet(id) {
   }
   sheet.showModal();
   sheet.scrollTop = 0;
+  if (id === 'settings') {
+    one('#settings-body').scrollTop = 0;
+    one('.options').scrollTop = 0;
+  }
   if (id === 'gallery') {
     clearFilter();
     roster.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
