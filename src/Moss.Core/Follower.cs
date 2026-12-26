@@ -21,7 +21,7 @@ public sealed class Follower(int? seed = null)
     private bool _timed, _demo;
     private Buttons _held;
     private int _nextRoll;
-    private float _flick, _sitAfter;
+    private float _flick, _sitAfter, _approach;
     private Act? _seated, _standing;
     private bool _yawn;
     private Shake _shake;
@@ -32,7 +32,7 @@ public sealed class Follower(int? seed = null)
     {
         _placed = _timed = _demo = _resuming = _ignoreHeld = false;
         _clock = _nextRoll = 0;
-        _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = 0;
+        _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = _approach = 0;
         _velocity = default;
         _air = _travelPhase = 0;
         _steering = false;
@@ -43,13 +43,14 @@ public sealed class Follower(int? seed = null)
     }
 
     /// <summary>Rejoin the cursor from the last rendered ground point of an excursion.</summary>
-    public void Resume(Vector2 ground, float scale)
+    public void Resume(Vector2 ground, float scale, bool ignoreHeld = true)
     {
         double time = _clock;
         Reset();
         _clock = time;
         _body = ground - Vector2.UnitY * (40 * scale);
-        _resuming = _ignoreHeld = true;
+        _resuming = true;
+        _ignoreHeld = ignoreHeld;
     }
 
     public void Play(Act action)
@@ -103,6 +104,13 @@ public sealed class Follower(int? seed = null)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         _still = moved || input.Toy || (input.Held | input.Pressed) != Buttons.None || _gait != Act.Idle ? 0 : _still + dt;
 
+        // A slow hand can arrive one pixel at a time with stationary frames
+        // between samples. Don't push the pet away during those brief gaps.
+        if (!input.Toy && !_timed && _held == Buttons.None &&
+            Vector2.Dot(travel, _previous - _body) < 0 && Vector2.Distance(_previous, _body) < radius * 1.1f)
+            _approach = .18f;
+        else _approach = MathF.Max(0, _approach - dt);
+
         float startY = _body.Y;
         float distance = Follow(travel, radius, scale, dpi, dt, options, pet);
         _previous = input.Position;
@@ -115,7 +123,7 @@ public sealed class Follower(int? seed = null)
         float strides = units / Stride(dragging ? Act.Drag : _gait);
         // Keep each planted step matched to the rig's stride. Cap only
         // impossible cadences during catch-up or a rapid drag.
-        float cadence = dragging ? 6.5f : 3.5f + 2.7f * pet.Speed;
+        float cadence = dragging ? 6.5f : pet.Travel == TravelMode.Grip ? 3.2f : 3.5f + 2.7f * pet.Speed;
         _phase = (_phase + MathF.Min(strides, cadence * dt) * MathF.Tau) % MathF.Tau;
 
         if (moved || _timed || dragging || input.Toy || input.Busy || _gait != Act.Idle) _idle = 0;
@@ -169,6 +177,7 @@ public sealed class Follower(int? seed = null)
             return pose;
         }
         bool bird = pet.Travel == TravelMode.Fly;
+        bool grip = pet.Travel == TravelMode.Grip;
         bool ascent = rise > MathF.Max(75, .72f * _speed) * dt;
         bool lifting = _speed > 0 && (ascent || bird && _speed > 245 * pet.Speed);
         if (_air == 0 && lifting)
@@ -183,9 +192,9 @@ public sealed class Follower(int? seed = null)
         if (_air > 0 && pose.Action != Act.Idle)
         {
             float cycle = bird ? 4.4f * pet.Speed * dt :
-                Math.Clamp(rise / (pet.Travel == TravelMode.Grip ? 82 : 72), -6 * dt, 6 * dt);
+                grip ? Math.Clamp(rise / 53, -2.4f * dt, 2.4f * dt) : Math.Clamp(rise / 72, -6 * dt, 6 * dt);
             _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
-            float side = _travelSide * 1.32f;
+            float side = _travelSide * (grip ? .95f : 1.32f);
             if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
             pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };
         }
@@ -271,7 +280,7 @@ public sealed class Follower(int? seed = null)
             float error = length - radius;
             // Let the pointer pass through on reversal instead of continually
             // backing away. Restore the full clearance when it comes to rest.
-            if (error < 0 && Vector2.Dot(travel, normal) < 0) error = 0;
+            if (error < 0 && (_approach > 0 || Vector2.Dot(travel, normal) < 0)) error = 0;
             if (MathF.Abs(error) < .015f * scale && _velocity.LengthSquared() < .04f * scale * scale)
             {
                 error = 0;
@@ -302,6 +311,10 @@ public sealed class Follower(int? seed = null)
             // Look up at the viewer before sitting. Interpolate angular errors
             // so directly upward travel stays continuous at the +/- pi seam.
             float aim = MathF.Atan2(normal.X, normal.Y);
+            // Inky glides in any direction without turning its face away or
+            // abruptly spinning its skirt when a vertical path crosses zero.
+            if (pet.Travel == TravelMode.Grip && !PawStrike && _action != Act.Drag)
+                aim = 1.18f * normal.X;
             float errorAngle = (1 - settle) * MathF.IEEERemainder(aim - _heading, MathF.Tau) - settle * _heading;
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);

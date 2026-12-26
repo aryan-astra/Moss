@@ -1,4 +1,5 @@
 using Moss.Core;
+using System.Drawing;
 using System.Numerics;
 
 public static class MovementChecks
@@ -14,6 +15,7 @@ public static class MovementChecks
         PersonalitiesAndWarps();
         RestAndWake();
         PawsAndDrag();
+        PatsAndWiggles();
         Gestures();
         TempoAndInterruption();
         ToyAndResume();
@@ -71,6 +73,13 @@ public static class MovementChecks
             var style = Personality.For(pet).Travel;
             if (style != TravelMode.Hop)
                 Check(frame.Pose.Travel == style && frame.Pose.Lift > .99f, $"missing ascent for {pet}");
+            if (style == TravelMode.Grip)
+            {
+                var rising = follower.Step(new(new Vector2(300, 495)), prefs, Tick);
+                float phase = MathF.IEEERemainder(rising.Pose.Phase - frame.Pose.Phase, MathF.Tau);
+                Check(MathF.Abs(rising.Pose.Heading) < 1 && MathF.Abs(phase) <= 2.401f * MathF.Tau * Tick,
+                    "octopus spun away or overran climbing cadence");
+            }
             for (int i = 0; i < 60; ++i)
                 frame = follower.Step(new(new Vector2(300, 500)), prefs, Tick);
             Check(frame.Pose is { Travel: TravelMode.Ground, Lift: 0 }, $"did not settle after ascent for {pet}");
@@ -215,6 +224,65 @@ public static class MovementChecks
         var held = new PointerSample(default, Buttons.Left);
         dragger.Step(held, fast, Tick);
         Check(dragger.Step(held, fast, .2f).Contact == 1, "fast tempo lifted a held paw");
+    }
+
+    private static void PatsAndWiggles()
+    {
+        Vector2 center = new(-1240, 240);
+        var still = new FollowerFrame(center + new Vector2(0, 54), new Pose(Act.Sit, Progress: 1), 0);
+        foreach (var species in Enum.GetValues<Species>())
+        foreach (float dpi in new[] { 1f, 1.75f })
+        foreach (int size in new[] { 36, 56, 160 })
+        {
+            var prefs = Options with { Pet = species, Size = size };
+            float r = size * .24f * dpi;
+            var head = new RectangleF(center.X - r, center.Y - r, 2 * r, 2 * r);
+            var touch = new Affection();
+            var frame = still;
+            bool Move(float x, float dt = Tick)
+            {
+                var cursor = new PointerSample(center + Vector2.UnitX * x * r);
+                return touch.TryStep(cursor, head, frame, prefs, dpi, dt, out frame);
+            }
+
+            Check(!Move(4) && Move(1.24f) && !touch.Touching, $"{species} did not wait on approach");
+            Check(Move(.55f) && Move(.3f, .075f) && Move(0, .075f), "lost a slow hand");
+            Check(frame.Pose.Action == Act.Pat && touch.Rubbing && frame.Origin == still.Origin, "slow rub");
+            for (int i = 0; i < 8; i++) Move(i % 2 == 0 ? .55f : -.55f, .045f);
+            Check(frame.Pose.Action == Act.Dizzy && !touch.Rubbing, "rapid strokes");
+            for (int i = 0; i < 7; ++i)
+                Check(Move(2.3f, .1f) && frame.Pose.Action == Act.Dizzy, "dizzy ended on small overshoot");
+            Check(!Move(8) && !touch.Active, "did not return to following");
+        }
+
+        var area = new RectangleF(center.X - 15, center.Y - 12, 30, 24);
+        var pet = new Affection();
+        var click = new PointerSample(center, Pressed: Buttons.Left);
+        var duck = Options with { Pet = Species.Duck, Size = 36 };
+        var nap = still with { Pose = new Pose(Act.Sleep, Progress: 1) };
+        pet.TryStep(new(center + Vector2.UnitX * 58), area, nap, duck, 1, Tick, out _);
+        for (int x = 57; x > 15; x--)
+            Check(pet.TryStep(new(center + Vector2.UnitX * x), area, nap, duck, 1, Tick, out var waiting)
+                  && waiting.Pose.Action == Act.Sleep, "approaching a sleeping duck moved the target");
+        pet.Reset();
+        bool Step(PointerSample sample, float dt = Tick) =>
+            pet.TryStep(sample, area, still, Options, 1, dt, out _);
+        Check(!Step(click with { Position = center + new Vector2(14, 11) }), "rectangle corner counted as head");
+        Check(!Step(click with { Toy = true }) && !Step(click with { Wheel = 1 }), "interfered with toy or wheel");
+        Check(!Step(new(center, Buttons.Left)), "acquired drag from another window");
+        Check(Step(click) && pet.Touching && !pet.Rubbing, "missed click between samples");
+        Check(Step(new(center + Vector2.UnitX * 32), .2f) && pet.Touching, "tap cancelled on release");
+        Check(!Step(click with { Position = center + Vector2.One * 90 }), "captured unrelated click");
+        Check(Step(click with { Held = Buttons.Left }), "missed hold");
+        for (int i = 0; i < 48; i++) Check(Step(new(center, Buttons.Left), .1f) && pet.Touching, "dropped hold");
+        for (int i = 0; i < 24; i++) Step(new(center), .1f);
+        Check(!pet.Active, "kept holding after release");
+        for (int i = 0; i < 12; i++)
+        {
+            var wiggle = new PointerSample(center + Vector2.UnitX * (i % 2 == 0 ? 8 : -8));
+            pet.TryStep(wiggle, area, still, Options with { ReducedMotion = true }, 1, .04f, out var calm);
+            Check(calm.Pose.Action != Act.Dizzy, "reduced motion ignored");
+        }
     }
 
     private static void Gestures()

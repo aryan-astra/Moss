@@ -33,6 +33,8 @@ public static class Choreography
         Act.Jump => .86f,
         Act.Land => .48f,
         Act.Kick => .84f,
+        Act.Pat => 1.6f,
+        Act.Dizzy => 2.65f,
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 
