@@ -19,14 +19,33 @@ var mossFrame = (function () {
     var yaw = pi / 2 - b[5], beat = still ? 0 : b[16];
     var air = still ? 0 : clamp(b[14]), climb = b[15] === 1 || b[15] === 3 || b[15] === 5 ? air : 0;
     var gait = act === 'walk' || act === 'run' || act === 'bound';
-    var travel = gait && !still ? Math.max(.24, ease(b[7] / 81), air) : 0;
+    // Keep the feet cycling under an independent forelimb stroke. Raw
+    // pointer distances may be several monitors long, so cap the reach.
+    var swipe = act === 'left' || act === 'right' || act === 'both';
+    var grip = act === 'drag';
+    var travel = !still && (gait || swipe || grip) ? Math.max(gait ? .24 : 0, ease(b[7] / 81), air) : 0;
+    var radius = Math.sqrt(b[17] * b[17] + b[18] * b[18]);
+    var limit = Math.max(1, radius / 23);
+    var ax = (swipe || grip) ? b[17] / limit : 0;
+    var ay = (swipe || grip) ? b[18] / limit : 0;
+    var attack = 0;
     var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
     var tilt = .046 * sin(2 * t) + .16 * Math.tanh(b[8] * .12) - .05 * b[11];
     var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
     switch (act) {
       case 'left': case 'right': case 'both':
         side = act === 'left' ? -1 : act === 'right' ? 1 : 0;
-        paw = ease(u * 4) * ease((1 - u) * 2.8); break;
+        // Lift, reach past the cheek and linger at contact before settling.
+        var release = ease((1 - u) / .47);
+        paw = ease(u / .19) * release;
+        attack = ease((u - .13) / .18) * release;
+        if (!still) {
+          tilt += .15 * (side || cos(yaw)) * (2 * attack - paw);
+          squash = .054 * (paw - attack) - .024 * attack;
+        }
+        break;
+      case 'drag':
+        side = 0; paw = attack = 1; break;
       case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
       case 'kick': case 'pounce': case 'jump':
         stretch = pulse * .9; paw = pulse;
@@ -54,12 +73,19 @@ var mossFrame = (function () {
       paw = Math.max(paw, climb * (.6 + .4 * cos(phase)));
       tilt += .1 * climb * sin(phase);
     }
+    if (radius > 0 && (swipe || grip)) {
+      // A high target still needs a three-quarter view for the reaching paw.
+      var look = Math.atan2(Math.max(ay, .45 * Math.min(radius, 23)), ax);
+      var arc = Math.atan2(sin(look - yaw), cos(look - yaw));
+      if (!still) yaw += Math.max(-.34, Math.min(.34, arc)) * attack;
+    }
     var pose = {
       action: act, time: t, facing: yaw, stride: phase, travel: travel,
       sprint: travel * ease((b[7] - 65) / 190), lift: air, climb: climb, flying: b[15] === 2 && air > .1,
       gazeX: cos(yaw) * .65 + .42 * gaze, gazeY: sin(yaw) * .3 - .26 * climb,
       sleep: sleep, blink: act === 'yawn' ? pulse : b[10], tilt: tilt + .06 * beat,
-      paw: paw, side: side, sit: act === 'sit' || act === 'idle' || act === 'pat' ? 1 : 0,
+      aimX: ax, aimY: ay, attack: attack,
+      paw: paw, side: side, sit: act === 'sit' || act === 'idle' || act === 'pat' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0,
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
       dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0, drag: act === 'drag' ? 1 : 0
     };

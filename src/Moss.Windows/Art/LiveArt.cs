@@ -50,6 +50,8 @@ internal sealed class LiveArt
                     args[14] = pose.Lift;
                     args[15] = (int)pose.Travel;
                     args[16] = pose.Listening ? pose.Beat : 0;
+                    args[17] = pose.AimX;
+                    args[18] = pose.AimY;
                     var self = js.receiver;
                     Check(JsCallFunction(js.render, ref self, 1, out var result));
                     Check(JsNumberToInt(result, out var count));
