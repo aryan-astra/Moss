@@ -18,11 +18,29 @@ internal sealed class CompanionView : IDisposable
     float scale, requestedScale;
     Act previous;
     PointF paw;
-    RectangleF bounds, headphones;
+    RectangleF bounds, headphones, head;
     Point position;
     public nint Handle => shown ? window.Handle : 0;
     public Rectangle Headphones => ScreenRect(headphones);
+    public Rectangle Head => ScreenRect(head);
     public Rectangle Silhouette => ScreenRect(bounds);
+
+    // Match the cranium, excluding ears, whiskers, tails and transparent
+    // padding. The projection is taken from the frame actually on screen.
+    internal static RectangleF Face(Species pet, PointF center, RectangleF body)
+    {
+        (float w, float h) = pet switch
+        {
+            Species.Bean => (36, 30),
+            Species.Octopus => (32, 29),
+            Species.Mouse or Species.Hedgehog => (22, 19),
+            Species.Finch => (24, 22),
+            Species.BlackCat => (28, 25),
+            Species.Fox => (30, 24),
+            _ => (30, 26)
+        };
+        return RectangleF.Intersect(body, new(center.X - w, center.Y - h, 2 * w, 2 * h));
+    }
 
     Rectangle ScreenRect(RectangleF box)
     {
@@ -47,7 +65,7 @@ internal sealed class CompanionView : IDisposable
     }
 
     public void Update(FollowerFrame next, Vector2 cursor, Rectangle work, float dpi,
-        Preferences options, double now)
+        Preferences options, double now, float inside = 0)
     {
         Bitmap? fresh = null;
         if (job is { IsCompleted: true })
@@ -60,6 +78,7 @@ internal sealed class CompanionView : IDisposable
                 scale = size / 220f;
                 paw = renderer.Contact;
                 bounds = renderer.Bounds;
+                head = Face(options.Pet, renderer.Head, bounds);
                 headphones = renderer.Headphones;
                 fresh = Fit(frame, size);
             }
@@ -78,11 +97,13 @@ internal sealed class CompanionView : IDisposable
         }
         var act = next.Pose.Action;
         if (job != null || (now < due && act == previous)) return;
-        requestedScale = options.Size * .01f * dpi;
+        float worldScale = options.Size * .01f * dpi;
+        float roomScale = Math.Min(worldScale, Math.Min(work.Width / 288f, work.Height / 264f));
+        requestedScale = worldScale + inside * (.92f * roomScale - worldScale);
         // Small frames resolve at double precision in Canvas3D. Avoid
         // a second resampling pass over whiskers and the rims of goggles.
         float detail = Math.Min(requestedScale, 1.62f);
-        job = Task.Run(() => renderer.Render(options, next.Pose, detail));
+        job = Task.Run(() => renderer.Render(options, next.Pose, detail, inside));
         previous = act;
         due = now + (act switch
         {

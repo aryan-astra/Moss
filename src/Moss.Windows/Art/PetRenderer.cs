@@ -13,11 +13,12 @@ internal sealed class PetRenderer : IDisposable
     readonly Canvas3D canvas = new();
     Bitmap? frame;
     public PointF Contact { get; private set; }
+    public PointF Head { get; private set; }
     public RectangleF Headphones { get; private set; }
     public RectangleF Bounds => canvas.Bounds;
 
     // The returned frame is borrowed until the next render.
-    public Bitmap Render(Preferences options, Pose pose, float scale)
+    public Bitmap Render(Preferences options, Pose pose, float scale, float inside = 0)
     {
         int size = Math.Clamp((int)Round(220 * scale), 32, 1536);
         if (frame?.Width != size)
@@ -27,7 +28,8 @@ internal sealed class PetRenderer : IDisposable
         }
         pose = pose with { ReducedMotion = options.ReducedMotion || pose.ReducedMotion };
         rig.Solve(options.Pet, pose);
-        canvas.Begin(size);
+        Head = Canvas3D.Project(rig.Head);
+        canvas.Begin(size, inside);
         canvas.Paint(rig, options, pose);
         Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose) : RectangleF.Empty;
         canvas.Finish(frame, options.Outline);
@@ -45,7 +47,7 @@ internal sealed class PetRenderer : IDisposable
             using var g = Graphics.FromImage(frame);
             g.ScaleTransform(size / 220f, size / 220f);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Accents.Draw(g, options, pose, Canvas3D.Project(rig.Head), Contact, canvas.Bounds);
+            Accents.Draw(g, options, pose, Head, Contact, canvas.Bounds);
         }
         return frame;
     }
@@ -66,8 +68,17 @@ internal sealed partial class Canvas3D
     public void Paint(Skeleton rig, Preferences options, Pose pose)
     {
         pet = options.Pet;
+        affection = rig.Blush;
         airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
         dye = Dyes(pet, options.Coat);
+        if (shelter > 0)
+        {
+            // Sink the center of mass into the resting surface. This also
+            // grounds the two soft bodies, whose feet follow separate rigs.
+            var seat = Lerp(rig.Chest, rig.Hip, .55f);
+            seat.Y = 4;
+            Shadow(seat, pet is Species.Mouse or Species.Finch ? 34 : 46, .38f * shelter);
+        }
         if (pet is Species.Bean or Species.Octopus)
         {
             SoftBody(rig, pose);
@@ -166,7 +177,7 @@ internal sealed partial class Canvas3D
         }
         // Rounded haunches and a narrower neck preserve the leg silhouette.
         Oval(rig.Hip, new(breadth, height, height), q, fur, Mark.Haunch);
-        float neck = breadth * .77f;
+        float neck = breadth * (pet is Species.Bear or Species.Panda ? .60f : .77f);
         int bib = pet switch
         {
             Species.Hedgehog or Species.Fox or Species.Dog => dye.Cream,

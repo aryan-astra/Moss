@@ -46,6 +46,7 @@ internal sealed partial class Canvas3D
 
     Palette dye;
     Species pet;
+    float affection;
 
     // Coat coordinates are local to each moving part. Pigment and fine
     // mottling follow the model through turns, blinks and tumbles.
@@ -146,6 +147,12 @@ internal sealed partial class Canvas3D
         else if (mark == Mark.Haunch)
             t = (-y - .38f + edge) * 24;
         if (t > 0) color = Blend(color, dye.Cream, t);
+        if (affection > 0 && mark == Mark.Head && z > .2f && pet != Species.Octopus)
+        {
+            // As the eyes close, a little warmth spreads below each lid.
+            float cheek = 1 - (x - .51f) * (x - .51f) * 16 - (y + .25f) * (y + .25f) * 51;
+            color = Blend(color, 0xff817d, cheek * affection * .90f);
+        }
         float ink = pet == Species.Bean ? .12f : fur ? .075f : .037f;
         return Blend(color, noise < 0 ? 0x301919 : 0xfff8de, Abs(noise) * ink);
     }

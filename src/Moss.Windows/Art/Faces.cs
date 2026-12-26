@@ -124,7 +124,7 @@ internal sealed partial class Canvas3D
         float ey = (1 - rig.Lid) * (gold ? 7.9f : ex * 1.13f);
         if (ey < 1.05f)
         {
-            bool smile = pose.Action is Act.Purr or Act.Groom or Act.Dance || pose.Listening && pose.Beat > .5f;
+            bool smile = pose.Action is Act.Purr or Act.Pat or Act.Groom or Act.Dance || pose.Listening && pose.Beat > .5f;
             float curve = smile ? 1.8f : -1.55f;
             int lid = pet is Species.Penguin or Species.Hedgehog ? dye.Cream : dye.Fur;
             int line = canary ? 0x08080b : gold || pet == Species.Panda || ((lid >> 8) & 255) < 90 ? 0xffcd74 : Nose;
@@ -139,6 +139,22 @@ internal sealed partial class Canvas3D
         // Shallow lenses tangent to the skull, with the pupil below the glints.
         int pupil = canary ? 0x070709 : 0x19141e;
         Oval(origin, new(ex + .8f, ey + .75f, 1.65f), rot, pupil | Enamel);
+        if (pose.Action == Act.Dizzy && pose.Progress is > .045f and < .77f && ey > 2)
+        {
+            // Draw a curl on the curved lens. Let the recovering blink
+            // hide the transition back to normal pupils and highlights.
+            var previous = At(0, 0, 1.8f);
+            float phase = pose.ReducedMotion ? 0 : -Tau * pose.Progress;
+            for (int j = 1; j <= 20; j++)
+            {
+                float radius = .042f * j;
+                float angle = .42f * j + phase;
+                var next = At(radius * ex * Cos(angle), radius * ey * Sin(angle), 1.8f - radius * radius);
+                Stroke(previous, next, 1, 1, (gold ? dye.Iris : 0xffefd4) | Shine);
+                previous = next;
+            }
+            return;
+        }
         Oval(At(0, -.19f, .48f), new(ex, ey, 1.8f), rot, dye.Iris | Enamel);
         float gaze = pose.Gaze * ex * .24f;
         float round = gold ? .58f + .14f * rig.Mouth : .77f;

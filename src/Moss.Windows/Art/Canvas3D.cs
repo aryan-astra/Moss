@@ -20,7 +20,7 @@ internal sealed partial class Canvas3D
     const int Enamel = 1 << 24;
     const int Shine = 2 << 24;
     int width, samples;
-    float scale;
+    float scale, shelter;
     float[] depth = [], shade = [], distance = [];
     int[] paint = [];
     int left, top, right, bottom;
@@ -28,8 +28,9 @@ internal sealed partial class Canvas3D
     public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, right / scale, bottom / scale);
     public static PointF Project(Vector3 p) => new(110 + p.X, 145 + Dot(p, Down));
 
-    public void Begin(int size)
+    public void Begin(int size, float inside = 0)
     {
+        shelter = float.IsFinite(inside) ? Math.Clamp(inside, 0, 1) : 0;
         // Resolve whiskers and glints at desktop size through 200% DPI.
         // Larger previews already have enough pixels to downsample in the UI.
         samples = size <= 264 ? 2 : 1;
@@ -239,6 +240,13 @@ internal sealed partial class Canvas3D
                 float overhead = Max(0, depth[i - 2 * up - t] - d - 5);
                 value -= Min(.14f, occlusion * .008f) + Min(.055f, overhead * .003f);
             }
+            if (shelter > 0)
+            {
+                // The front lip shades more of the lower body than the face.
+                float low = Math.Clamp((i / width / scale - 103) / 42, 0, 1);
+                value *= 1 - shelter * (.045f + .12f * low);
+                specular *= 1 - .3f * shelter;
+            }
             if (pet == Species.Finch && (c == dye.Fur || c is CanaryGold or CanaryShade))
             {
                 // Let yellow shift toward warm gold on the underside of
@@ -258,13 +266,19 @@ internal sealed partial class Canvas3D
     {
         float d = depth[i];
         if (d != Far) return 0xff000000u | (uint)Light(i, d);
-        float opacity = Math.Min(.42f, shade[i]);
+        float opacity = Math.Min(.42f + .21f * shelter, shade[i]);
         float paper = 0;
         if (outline)
         {
             float delta = distance[i] - 2.45f * scale;
-            paper = Math.Clamp(1 - delta, 0, 1);
-            opacity = Math.Max(opacity, .22f * Math.Clamp(1 - delta / (scale * 2.8f), 0, 1));
+            paper = (1 - shelter) * Math.Clamp(1 - delta, 0, 1);
+            opacity = Math.Max(opacity, .22f * (1 - shelter) * Math.Clamp(1 - delta / (scale * 2.8f), 0, 1));
+        }
+        if (shelter > 0)
+        {
+            // Replace the paper rim with soft contact against the recess.
+            float close = Math.Clamp(1 - distance[i] / (scale * 7), 0, 1);
+            opacity = Max(opacity, .28f * shelter * close * close);
         }
         if (paper + opacity == 0) return 0;
         opacity *= 1 - paper;
@@ -275,7 +289,8 @@ internal sealed partial class Canvas3D
 
     public unsafe void Finish(Bitmap target, bool outline)
     {
-        if (outline) Silhouette((int)(7 * scale + 2));
+        if (shelter == 1) outline = false;
+        if (outline || shelter > 0) Silhouette((int)(7 * scale + 2));
         var data = target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
         try
         {
