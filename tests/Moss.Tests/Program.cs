@@ -17,6 +17,7 @@ internal static class Program
         MovementChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
         ExcursionChecks.Run();
+        LedgeChecks.Run();
         OutingChecks.Run();
         AdventureClockChecks.Run();
         CottageChecks.Run();
@@ -24,8 +25,12 @@ internal static class Program
         ToyChecks.Run();
         Console.WriteLine("Toy physics, play and scoring passed");
         AudioChecks.Run();
+        MediaChecks.Run();
+        ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
+        HeadphoneChecks.Run();
+        PortraitChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
