@@ -18,14 +18,16 @@ internal sealed class Overlay : NativeWindow, IDisposable
     private nint dc, dib, original, bits;
     private Size size;
     private bool visible;
+    private readonly bool interactive;
 
-    public Overlay()
+    public Overlay(bool interactive = false)
     {
+        this.interactive = interactive;
         CreateHandle(new CreateParams
         {
             Caption = "Moss",
             Style = Popup,
-            ExStyle = Layered | Transparent | ToolWindow | NoActivate | Topmost,
+            ExStyle = Layered | (interactive ? 0 : Transparent) | ToolWindow | NoActivate | Topmost,
             Width = 1,
             Height = 1
         });
@@ -82,7 +84,11 @@ internal sealed class Overlay : NativeWindow, IDisposable
         switch (message.Msg)
         {
             case WmNcHitTest:
-                message.Result = -1; // HTTRANSPARENT
+                message.Result = interactive ? 1 : -1; // HTCLIENT or HTTRANSPARENT
+                return;
+            case 0x0020 when interactive: // WM_SETCURSOR
+                Cursor.Current = Cursors.Hand;
+                message.Result = 1;
                 return;
             case WmMouseActivate:
                 message.Result = 3; // MA_NOACTIVATE

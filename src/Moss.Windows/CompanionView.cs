@@ -18,9 +18,20 @@ internal sealed class CompanionView : IDisposable
     float scale, requestedScale;
     Act previous;
     PointF paw;
-    RectangleF bounds;
+    RectangleF bounds, headphones;
     Point position;
     public nint Handle => shown ? window.Handle : 0;
+    public Rectangle Headphones => ScreenRect(headphones);
+    public Rectangle Silhouette => ScreenRect(bounds);
+
+    Rectangle ScreenRect(RectangleF box)
+    {
+        if (!shown || box.IsEmpty) return Rectangle.Empty;
+        return Rectangle.FromLTRB(position.X + (int)MathF.Floor(box.Left * scale),
+            position.Y + (int)MathF.Floor(box.Top * scale),
+            position.X + (int)MathF.Ceiling(box.Right * scale),
+            position.Y + (int)MathF.Ceiling(box.Bottom * scale));
+    }
 
     public void Invalidate()
     {
@@ -49,6 +60,7 @@ internal sealed class CompanionView : IDisposable
                 scale = size / 220f;
                 paw = renderer.Contact;
                 bounds = renderer.Bounds;
+                headphones = renderer.Headphones;
                 fresh = Fit(frame, size);
             }
             stale = false;
@@ -74,6 +86,7 @@ internal sealed class CompanionView : IDisposable
         previous = act;
         due = now + (act switch
         {
+            _ when next.Pose.Listening && !options.ReducedMotion => .026,
             Act.Sleep => .16,
             Act.Lie or Act.Sit when next.Pose.Progress > .4f => .066,
             Act.Idle when MathF.Abs(next.Pose.Turn) < .05f => .05,
