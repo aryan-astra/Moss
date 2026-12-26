@@ -15,55 +15,62 @@ public static class CottageChecks
         Check(small.Contains(Cottage.Placement(PointF.Empty, small, 2)), "Small work area");
         Check(Cottage.Placement(door, monitor, float.NaN).IsEmpty, "Invalid scale");
 
-        using var still = Frame(288, 264);
-        using var live = Frame(288, 264);
-        int previous = 0;
-        foreach (float progress in new[] { .08f, .21f, .38f, .55f, .8f, 1f })
-        {
-            CottageArt.Build(still, Species.Cat, progress, true);
-            int coverage = 0;
-            for (int y = 0; y < still.Height; y += 4)
-                for (int x = 0; x < still.Width; x += 4)
-                    if (still.GetPixel(x, y).A > 200) coverage++;
-            Check(coverage > previous, "Construction stage " + progress);
-            previous = coverage;
-        }
-        Check(still.GetPixel(144, 189).GetBrightness() < .4f, "Recessed doorway");
-        Check(still.GetPixel(77, 198).GetBrightness() > .6f, "Window light");
-        foreach (bool reduced in new[] { false, true })
-        {
-            CottageArt.Occupy(live, still, 0, reduced);
-            byte[] first = Pixels(live);
-            CottageArt.Occupy(live, still, 1, reduced);
-            Check(first.SequenceEqual(Pixels(live)) == reduced, "Reduced motion and ambient animation");
-        }
-
-        // Track the silhouette while parts are in flight at the default pet size.
-        using var smallHouse = Frame(161, 148);
-        using var occupied = Frame(161, 148);
-        for (int i = 0; i <= 200; i++)
-        {
-            CottageArt.Build(smallHouse, Species.Cat, i / 200f, false);
-            CheckEdges(smallHouse);
-        }
-        var roofs = new HashSet<int>();
+        using var still = Frame(161, 148);
+        using var live = Frame(161, 148);
+        var designs = new HashSet<string>();
         foreach (var pet in Enum.GetValues<Species>())
         {
-            CottageArt.Build(smallHouse, pet, 1, false);
-            CottageArt.Occupy(occupied, smallHouse, (int)pet * .25f, false);
-            CheckEdges(occupied);
-            Check(roofs.Add(occupied.GetPixel(85, 30).ToArgb()), "Distinct roof for " + pet);
+            var stages = new HashSet<string>();
+            for (int i = 0; i <= 40; i++)
+            {
+                CottageArt.Build(still, pet, i / 40f, false);
+                CheckEdges(still, pet, i);
+                if (i % 4 == 0) stages.Add(Silhouette(still));
+            }
+            Check(stages.Count >= 5, $"{pet} independent assembly stages");
+            Check(designs.Add(Silhouette(still)), $"{pet} distinct home silhouette");
+            Check(still.GetPixel(80, 131).A > 200, $"{pet} has a resting surface at the origin");
+
+            foreach (bool reduced in new[] { false, true })
+            {
+                CottageArt.Build(still, pet, 1, reduced);
+                CottageArt.Occupy(live, still, 0, reduced);
+                byte[] first = Pixels(live);
+                CottageArt.Occupy(live, still, 1, reduced);
+                Check(first.SequenceEqual(Pixels(live)) == reduced, $"{pet} animation and reduced motion");
+                CheckEdges(live, pet, 41);
+            }
         }
+
+        // Preparing another preview must not change the original home's animation.
+        using var second = Frame(161, 148);
+        CottageArt.Build(still, Species.Cat, 1, false);
+        CottageArt.Occupy(live, still, .5f, false);
+        byte[] cushion = Pixels(live);
+        CottageArt.Build(second, Species.Dog, 1, false);
+        CottageArt.Occupy(live, still, .5f, false);
+        Check(cushion.SequenceEqual(Pixels(live)), "Independent cached homes");
     }
 
     private static Bitmap Frame(int w, int h) => new(w, h, PixelFormat.Format32bppPArgb);
 
-    private static void CheckEdges(Bitmap frame)
+    private static string Silhouette(Bitmap frame)
+    {
+        var mask = new System.Text.StringBuilder();
+        for (int y = 2; y < frame.Height; y += 4)
+            for (int x = 2; x < frame.Width; x += 4)
+                mask.Append(frame.GetPixel(x, y).A > 180 ? '#' : '.');
+        return mask.ToString();
+    }
+
+    private static void CheckEdges(Bitmap frame, Species pet, int stage)
     {
         for (int x = 0; x < frame.Width; x++)
-            Check(frame.GetPixel(x, 0).A + frame.GetPixel(x, frame.Height - 1).A == 0, "Vertical clipping");
+            if (frame.GetPixel(x, 0).A + frame.GetPixel(x, frame.Height - 1).A != 0)
+                throw new InvalidOperationException($"{pet} vertical clipping at stage {stage}, x={x}");
         for (int y = 0; y < frame.Height; y++)
-            Check(frame.GetPixel(0, y).A + frame.GetPixel(frame.Width - 1, y).A == 0, "Horizontal clipping");
+            if (frame.GetPixel(0, y).A + frame.GetPixel(frame.Width - 1, y).A != 0)
+                throw new InvalidOperationException($"{pet} horizontal clipping at stage {stage}, y={y}");
     }
 
     private static byte[] Pixels(Bitmap frame)

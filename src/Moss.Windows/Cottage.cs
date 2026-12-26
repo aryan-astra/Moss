@@ -29,7 +29,7 @@ internal sealed class Cottage : IDisposable
         bool changed = !Visible || pet != lastPet || frame?.Size != bounds.Size ||
             reducedMotion != lastReduced || ready != (lastProgress == 1) || progress < lastProgress;
 
-        // The occupied house only needs a few frames per second for its fire and flag.
+        // Only ambient details move once the home is complete.
         bool reuse = ready
             ? reducedMotion || time - lastTime < .1f
             : progress == lastProgress || (time - lastTime < .04f && progress - lastProgress < .005f);
