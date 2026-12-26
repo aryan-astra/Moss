@@ -27,6 +27,8 @@
     "mix": "node mix.mjs",
     "predev": "npm run mix",
     "dev": "remotion studio",
+    "render": "node render.mjs Moss",
+    "render:vertical": "node render.mjs Moss-Social",
     "prebuild": "npm run mix",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
