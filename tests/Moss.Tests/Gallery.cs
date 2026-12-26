@@ -16,59 +16,52 @@ internal static class Gallery
         Directory.CreateDirectory(directory);
         using var renderer = new PetRenderer();
         Portraits(directory, renderer);
-        Cottages(directory, renderer);
-        Playtime(directory, renderer);
+        Habitats(directory, renderer);
+        Playtime(directory, renderer, false);
+        Playtime(directory, renderer, true);
     }
 
-    static void Cottages(string directory, PetRenderer renderer)
+    static void Habitats(string directory, PetRenderer renderer)
     {
-        const int width = 1312, height = 288;
-        using var scene = new Bitmap(width, height);
-        using var g = Graphics.FromImage(scene);
+        const int side = 328, height = 284;
+        using var sheet = new Bitmap(4 * side, 4 * height);
+        using var g = Graphics.FromImage(sheet);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        using var sky = new LinearGradientBrush(new Rectangle(0, 0, width, height),
-            Color.FromArgb(25, 39, 64), Color.FromArgb(111, 110, 150), 90);
-        g.FillRectangle(sky, 0, 0, width, height);
-        using var distant = new SolidBrush(Color.FromArgb(50, 78, 84));
-        using var hill = new SolidBrush(Pine);
-        using var star = new SolidBrush(Color.FromArgb(230, 255, 236, 182));
-        var rng = new Random(24);
-        for (int i = 0; i < 165; i++)
-        {
-            int x = rng.Next(width), y = rng.Next(180), d = rng.Next(1, 4);
-            g.FillEllipse(star, x, y, d, d);
-        }
-        for (int i = 0; i < 8; i++)
-            g.FillEllipse(distant, i * 212 - 140, 150 + rng.Next(33), 400, 242);
-        for (int i = 0; i < 9; i++)
-            g.FillEllipse(hill, i * 165 - 90, 202 + rng.Next(16), 311, 169);
-
         using var house = new Bitmap(576, 528);
-        using var lit = new Bitmap(576, 528);
-        var options = new Preferences { Pet = Species.BlackCat };
-        var outing = new Outing();
-        outing.Start(Moss.Core.Activity.Build, new(344, 229), new(0, 0, 420, 260), 1, false);
-        float[] times = [1.92f, 5.3f, 11.75f, 22f];
-        int tick = 0;
-        FollowerFrame frame = default;
-        for (int i = 0; i < times.Length; i++)
+        using var livedIn = new Bitmap(576, 528);
+        using var star = new SolidBrush(Color.FromArgb(175, 255, 235, 176));
+        var rng = new Random(63);
+        Species[] cast = [
+            Species.Cat, Species.Bean, Species.Dog, Species.Bird,
+            Species.Octopus, Species.Rabbit, Species.Penguin, Species.Duck,
+            Species.Bear, Species.Fox, Species.Panda, Species.BlackCat,
+            Species.Aviator, Species.Finch, Species.Mouse, Species.Hedgehog
+        ];
+        for (int i = 0; i < cast.Length; i++)
         {
-            while (tick < times[i] * 60)
-            {
-                frame = outing.Step(1f / 60);
-                tick++;
-            }
-            const float scale = .9f;
-            float door = i * 322 + 199;
-            CottageArt.Build(house, options.Pet, outing.Progress, false);
-            if (outing.Progress >= 1) CottageArt.Occupy(lit, house, times[i], false);
-            g.DrawImage(outing.Progress >= 1 ? lit : house, door - 144 * scale, 241 - 244 * scale, 288 * scale, 264 * scale);
-            var pet = renderer.Render(options, frame.Pose, 2.5f);
-            var offset = frame.Origin - outing.Door;
-            g.DrawImage(pet, door + (offset.X - 110) * scale, 241 + (offset.Y - 145) * scale, 220 * scale, 220 * scale);
+            Species pet = cast[i];
+            int x = i % 4 * side, y = i / 4 * height;
+            bool night = (i % 4 + i / 4) % 2 == 1;
+            var box = new Rectangle(x, y, side, height);
+            using var sky = new LinearGradientBrush(box,
+                night ? Color.FromArgb(24, 41, 57) : Color.FromArgb(255, 248, 216),
+                night ? Color.FromArgb(62, 92, 95) : Color.FromArgb(233, 234, 189), 90);
+            g.FillRectangle(sky, box);
+            if (night)
+                for (int j = 0; j < 36; j++)
+                {
+                    float d = rng.Next(1, 4);
+                    g.FillEllipse(star, x + rng.Next(7, side - 7), y + rng.Next(7, height - 52), d, d);
+                }
+            CottageArt.Build(house, pet, 1, false);
+            CottageArt.Occupy(livedIn, house, 3.1f + i * .53f, false);
+            g.DrawImage(livedIn, x + 20, y + 6, 288, 264);
+            var pose = Choreography.Preview(night ? Act.Sleep : Act.Sit, 2.6f, i % 2 == 0 ? .2f : -.2f);
+            var frame = renderer.Render(new Preferences { Pet = pet }, pose, 2.5f);
+            g.DrawImage(frame, x + 54, y + 99, 220, 220);
         }
-        scene.Save(Path.Combine(directory, "cottage.png"), ImageFormat.Png);
+        sheet.Save(Path.Combine(directory, "homes.png"), ImageFormat.Png);
     }
 
     static void Portraits(string directory, PetRenderer renderer)
@@ -113,7 +106,7 @@ internal static class Gallery
 
     const int Width = 960, Height = 192;
 
-    static void Playtime(string directory, PetRenderer renderer)
+    static void Playtime(string directory, PetRenderer renderer, bool listening)
     {
         // Stream the uncompressed frames directly to a single deterministic palette pass.
         using var video = Process.Start(new ProcessStartInfo("ffmpeg")
@@ -127,7 +120,7 @@ internal static class Gallery
                 "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra",
                 "-s", $"{Width}x{Height}", "-framerate", "25", "-i", "pipe:0",
                 "-filter_complex", "split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
-                "-loop", "0", "-y", "playtime.gif"
+                "-loop", "0", "-y", listening ? "listening.gif" : "playtime.gif"
             }
         }) ?? throw new InvalidOperationException("Could not start FFmpeg.");
         using var frame = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
@@ -137,7 +130,7 @@ internal static class Gallery
         {
             for (int i = 0; i < frames; i++)
             {
-                using (var g = Graphics.FromImage(frame)) Parade(g, renderer, i / (float)frames);
+                using (var g = Graphics.FromImage(frame)) Parade(g, renderer, i / (float)frames, listening);
                 var bits = frame.LockBits(new(Point.Empty, frame.Size), ImageLockMode.ReadOnly, frame.PixelFormat);
                 try { Marshal.Copy(bits.Scan0, pixels, 0, pixels.Length); }
                 finally { frame.UnlockBits(bits); }
@@ -148,12 +141,13 @@ internal static class Gallery
         if (video.ExitCode != 0) throw new InvalidOperationException($"FFmpeg exited with code {video.ExitCode}.");
     }
 
-    static void Parade(Graphics g, PetRenderer renderer, float u)
+    static void Parade(Graphics g, PetRenderer renderer, float u, bool listening)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        MeadowStrip(g, u);
-        ReadOnlySpan<Species> cast = [Species.Bean, Species.Octopus, Species.Rabbit,
+        MeadowStrip(g, listening ? 0 : u);
+        ReadOnlySpan<Species> cast = listening ? [Species.Cat, Species.Finch, Species.BlackCat,
+            Species.Octopus, Species.Dog, Species.Bear] : [Species.Bean, Species.Octopus, Species.Rabbit,
             Species.BlackCat, Species.Aviator, Species.Finch];
         float previousRight = 0;
         for (int i = 0; i < cast.Length; i++)
@@ -167,6 +161,13 @@ internal static class Gallery
             // separate periodic clock so these also meet at the loop boundary.
             var pose = Choreography.Preview(action, 1 + .77f * Cos(Tau * t), heading)
                 with { Progress = gait.Progress, Phase = gait.Phase };
+            if (listening)
+            {
+                float pulse = .5f + .5f * Sin(Tau * (6 * u - i * .043f));
+                float angle = .34f * Cos(Tau * (u - i * .11f));
+                pose = Choreography.Preview(Act.Sit, 1.5f + .38f * Cos(Tau * t), angle)
+                    with { Listening = true, Beat = .12f + .88f * pulse * pulse };
+            }
             var image = renderer.Render(new() { Pet = pet, Effects = false }, pose, 2.6f);
             float s = pet switch
             {
