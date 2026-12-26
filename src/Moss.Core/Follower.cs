@@ -134,8 +134,8 @@ public sealed class Follower
             Act.Left or Act.Right or Act.Both => Ease(progress / .25f) * Ease((.95f - progress) / .4f),
             // Pin to the toy only over impact. The launch point stays still
             // while the object flies away and the paw finishes its follow-through.
-            Act.Kick when input.Toy => Ease((progress - .21f) / .15f) * Ease((.53f - progress) / .11f),
-            Act.Pounce when input.Toy => Ease((progress - .45f) / .2f) * Ease((.82f - progress) / .1f),
+            Act.Kick when input.Toy => Ease((progress - .21f) / .13f) * Ease((.61f - progress) / .13f),
+            Act.Pounce when input.Toy => Ease((progress - .45f) / .18f) * Ease((.86f - progress) / .1f),
             _ => 0
         };
         return new(_body + Vector2.UnitY * (40 * scale), pose, contact);

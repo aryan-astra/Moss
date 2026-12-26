@@ -236,6 +236,12 @@ public static class MovementChecks
                 if (i + 1 == MathF.Round(impact * 100)) Check(f.Contact == 1, $"missed {act} impact");
             }
             Check(f.Contact == 0, $"held on to toy after {act}");
+            follower.Play(act);
+            bool hit = false;
+            var fast = Options with { Tempo = 150 };
+            for (int i = 0; i < 16; i++)
+                hit |= follower.Step(toy, fast, .05f).Contact == 1;
+            Check(hit, $"20 fps skipped {act} contact at maximum tempo");
         }
 
         Vector2 ground = new(-580, 330);
