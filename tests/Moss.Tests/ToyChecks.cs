@@ -20,8 +20,103 @@ public static class ToyChecks
             foreach (var kind in Kinds) Chase(kind, options, (int)pet % 2 == 0 ? 1 : 1.75f);
         }
         CheckInput();
+        CheckCapture();
+        CheckStrand();
         CheckLedges();
         CheckArt();
+    }
+
+    static void CheckCapture()
+    {
+        var area = new Rectangle(-2400, -130, 2400, 1350);
+        var start = new Point(-1350, 540);
+        const float dpi = 1.5f;
+        using var toy = new Toys(onDesktop: false);
+        List<SoundCue> cues = [];
+        toy.Sound += cues.Add;
+        PointerSample Tick(PointerSample sample, float dt = .016f) =>
+            toy.Update(sample, dt, area, dpi, new(3000, 3000), dpi);
+        foreach (var kind in Kinds)
+        {
+            cues.Clear();
+            toy.Toss(kind, start, area, dpi);
+            Tick(new(new(start.X, start.Y)), .12f);
+            var bounds = toy.HitBounds;
+            if (bounds.Width != bounds.Height || bounds.Width < 40 * dpi || toy.HitTest(bounds.Location))
+                throw new Exception($"Invalid {kind} hit area");
+            var press = new Point(bounds.Right - 1, bounds.Top + bounds.Height / 2);
+            if (!toy.HitTest(press)) throw new Exception($"Lost {kind} target edge");
+            toy.Press(press);
+            var raw = new PointerSample(new(press.X, press.Y), Buttons.Left | Buttons.Right,
+                Buttons.Left | Buttons.Middle, 2, true, true);
+            var next = Tick(raw);
+            if (next.Held != Buttons.Right || next.Pressed != Buttons.Middle || next.Wheel != 2 ||
+                !next.Busy || !next.Volume) throw new Exception($"Capture lost unrelated {kind} input");
+            if (kind == Activity.Bubble)
+            {
+                if (toy.CanGrab || toy.Held || !toy.HitBounds.IsEmpty || cues.Count(c => c == SoundCue.Pop) != 1)
+                    throw new Exception("Pop must retire the bubble hit target immediately");
+                toy.Release(press);
+                continue;
+            }
+            var before = toy.Position;
+            var moved = new Point(press.X + 130, press.Y - 95);
+            Tick(new(new(moved.X, moved.Y), Buttons.Left));
+            var release = toy.Position;
+            if (!toy.Held || Vector2.Distance(release, before + new Vector2(130, -95)) > .01f)
+                throw new Exception($"Dropped {kind} during capture");
+            toy.Release(moved);
+            Tick(new(new(moved.X, moved.Y), Pressed: Buttons.Left));
+            if (toy.Held || release == toy.Position || cues.Count(c =>
+                    c is SoundCue.Grab or SoundCue.ButterflyCatch or SoundCue.YarnGrab) != 1)
+                throw new Exception($"Duplicate press or stuck {kind} on release");
+            if (kind == Activity.Butterfly && cues.Last() != SoundCue.ButterflyRelease)
+                throw new Exception("Butterfly did not fly from hand");
+        }
+        toy.Toss(Activity.Bubble, start, area, dpi);
+        Tick(new(new(start.X, start.Y)), .25f);
+        Tick(new(toy.Position));
+        if (toy.CanGrab || cues.Last() != SoundCue.Pop) throw new Exception("Bubble ignored pointer contact");
+        toy.Toss(Activity.Football, start, area, dpi);
+        Tick(new(new(start.X, start.Y)), .25f);
+        var approach = toy.Position;
+        Tick(new(approach));
+        Tick(new(approach), .16f);
+        if (Vector2.Distance(toy.Position, approach) > 18 * dpi) throw new Exception("Approach batted ball away");
+        toy.Hide();
+        if (toy.Held || toy.CanGrab || !toy.HitBounds.IsEmpty) throw new Exception("Grab target survived hide");
+    }
+
+    static void CheckStrand()
+    {
+        var strand = new YarnStrand();
+        Vector2 extent = new(1200, 900), hand = new(400, 300);
+        strand.Reset(hand, extent);
+        // The trailing end can touch a ledge while the ball is still held above it.
+        Rectangle[] shelf = [new(-1750, 390, 1350, 21)];
+        for (int i = 0; i < 180; i++)
+            strand.Step(hand, extent, 1 / 120f, shelf, new(-2000, -120), 1.5f, false);
+        if (strand.Curve[^1].Y != 37 || strand.Curve.Any(p => p.Y > 37.01f))
+            throw new Exception("Yarn passed through a supporting window");
+        for (int i = 0; i < 480; i++) strand.Step(hand, extent, 1 / 120f, [], default, 1, false);
+        var end = strand.Curve[^1];
+        if (MathF.Abs(end.X) > 3 || end.Y < 68 || strand.Moving)
+            throw new Exception("Suspended yarn did not settle vertically");
+        for (int i = 0; i < 25; i++)
+        {
+            hand.X += 5;
+            strand.Step(hand, extent, 1 / 120f, [], default, 1, false);
+        }
+        if (strand.Curve[^1].X > -20) throw new Exception("Yarn did not trail a moving hand");
+        for (int i = 0; i < 260; i++)
+        {
+            hand = new(i < 6 ? 960 : 300, 883);
+            strand.Step(hand, extent, i % 2 == 0 ? .005f : .008f, [], default, 1, false);
+            foreach (var p in strand.Curve)
+                if (!float.IsFinite(p.X + p.Y) || p.Y > 14.01f ||
+                    new Vector2(p.X, p.Y).Length() > YarnStrand.Reach + 4)
+                    throw new Exception("Strand escaped floor or stretched after a large drag");
+        }
     }
 
     static void Chase(Activity kind, Preferences options, float dpi)
@@ -94,15 +189,19 @@ public static class ToyChecks
             cues.Clear();
             toy.Toss(kind, start, area, 1);
             var down = new PointerSample(new(806, 452), Buttons.Left, Buttons.Left, 1, true, true);
-            if (Tick(down) != (down with { Position = pointer.Position, Toy = true }))
-                throw new Exception("Toy altered a raw pointer event");
+            if (Tick(down) != (down with { Position = pointer.Position, Held = Buttons.None,
+                Pressed = Buttons.None, Toy = true }))
+                throw new Exception("Grab leaked a swat or consumed another pointer event");
             var drag = new PointerSample(new(1010, 380), Buttons.Left);
             Tick(drag);
             if (toy.Position != new Vector2(1004, 378)) throw new Exception("Lost grip offset");
             var release = drag with { Held = Buttons.None };
             Tick(release);
             Tick(release);
-            if (toy.Position.X < 1012 || !cues.SequenceEqual([SoundCue.Toss, SoundCue.Grab, SoundCue.Drag, SoundCue.Drop]))
+            SoundCue[] expected = kind == Activity.Yarn
+                ? [SoundCue.YarnToss, SoundCue.YarnGrab, SoundCue.Drag, SoundCue.YarnToss]
+                : [SoundCue.Toss, SoundCue.Grab, SoundCue.Drag, SoundCue.Drop];
+            if (toy.Position.X < 1012 || !cues.SequenceEqual(expected))
                 throw new Exception("Throw did not preserve pointer momentum");
         }
         // Small successive movements must not turn a deliberate drag into a kick.
@@ -130,7 +229,8 @@ public static class ToyChecks
         if (cues.Last() != SoundCue.Pop) throw new Exception("Missed a complete click between frames");
         toy.Toss(Activity.Butterfly, start, area, 1);
         Tick(pointer with { Pressed = Buttons.Left });
-        if (!cues.TakeLast(2).All(c => c == SoundCue.Flutter)) throw new Exception("Butterfly did not dart");
+        if (!cues.TakeLast(2).SequenceEqual([SoundCue.ButterflyCatch, SoundCue.ButterflyRelease]))
+            throw new Exception("Butterfly did not respond to a quick catch");
     }
 
     static void CheckLedges()

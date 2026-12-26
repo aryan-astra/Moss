@@ -4,20 +4,21 @@ using static System.MathF;
 
 namespace Moss.Windows;
 
-// All physics are in logical pixels relative to one work area. Only the
-// follower's target changes. Neither layer captures input or moves the cursor.
+// The host supplies physical screen coordinates. All physics run in logical
+// pixels relative to one work area, independent of monitor scale or origin.
 internal sealed class Toys(bool onDesktop = true) : IDisposable
 {
     private readonly ToyArt? art = onDesktop ? new() : null;
+    private readonly YarnStrand strand = new();
     private const float YarnFoot = 17; // 14 units of wool plus the outline
     private IReadOnlyList<Rectangle> surfaces = [];
     private Rectangle area;
     private Vector2 extent, origin, previous, center, velocity, grip, grabPoint;
-    private Vector2 flightStart, landing;
-    private float dpi, time, rotation, retreat, idle, flight, windup, celebration;
-    private float pointerDelay, petDelay, bounceDelay;
+    private Vector2 flightStart, landing, takeoff;
+    private float dpi, time, rotation, retreat, idle, flight, duration, windup, celebration;
+    private float pointerDelay, petDelay, bounceDelay, hover, gripTime, rollDelay;
     private int side, taps, goals;
-    private bool held, dragged;
+    private bool held, dragged, nativeEdge, nativeDown;
 
     public bool Active { get; private set; }
     public Activity Kind { get; private set; }
@@ -29,6 +30,54 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 
     internal Vector2 Position => origin + center * dpi;
     internal Vector2 Contact { get; private set; }
+    public bool Held => held;
+    public bool CanGrab => Active && celebration <= 0;
+    private float Reach => Kind switch
+    {
+        Activity.Butterfly => 34,
+        Activity.Bubble => 23,
+        _ => held || velocity.LengthSquared() > 240 * 240 ? 31 : 25
+    };
+    public Rectangle HitBounds
+    {
+        get
+        {
+            if (!CanGrab) return Rectangle.Empty;
+            int r = (int)Ceiling(Reach * dpi);
+            return new((int)Round(Position.X) - r, (int)Round(Position.Y) - r, 2 * r, 2 * r);
+        }
+    }
+
+    public bool HitTest(Point screen)
+    {
+        var hit = HitBounds;
+        if (!hit.Contains(screen)) return false;
+        float u = (2f * (screen.X - hit.Left) + 1 - hit.Width) / hit.Width;
+        float v = (2f * (screen.Y - hit.Top) + 1 - hit.Height) / hit.Height;
+        return u * u + v * v <= 1;
+    }
+
+    // Native edges can both arrive between frames. Process them immediately,
+    // then discard the duplicate raw button packet on the next poll.
+    public void Press(Point screen)
+    {
+        if (held || !HitTest(screen)) return;
+        nativeEdge = nativeDown = true;
+        previous = (new Vector2(screen.X, screen.Y) - origin) / dpi;
+        Grab(previous);
+    }
+
+    public void Release(Point screen)
+    {
+        nativeDown = false;
+        if (!held) return;
+        nativeEdge = true;
+        previous = (new Vector2(screen.X, screen.Y) - origin) / dpi;
+        var start = center;
+        MoveGrip(previous, false, 1f / 60);
+        Roll(center - start);
+    }
+
     private float Floor => extent.Y - (Kind == Activity.Yarn ? YarnFoot : 16);
     private float GoalDistance => side > 0 ? extent.X - center.X : center.X;
     private bool AtRest => Kind == Activity.Yarn && !held && velocity == default && taps >= 2;
@@ -49,7 +98,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         center = Bound(previous);
         Contact = Position;
         side = center.X < extent.X / 2 ? 1 : -1;
-        time = rotation = retreat = idle = flight = windup = celebration = bounceDelay = 0;
+        time = rotation = retreat = idle = flight = windup = celebration = bounceDelay = hover = rollDelay = 0;
         taps = goals = 0;
         pointerDelay = .22f;
         petDelay = kind == Activity.Bubble ? 1.65f : .55f;
@@ -60,8 +109,14 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
             Activity.Bubble => new(160 * side, -70),
             _ => new(675 * side, -390)
         };
+        if (kind == Activity.Yarn) strand.Reset(center, extent);
         if (kind == Activity.Butterfly) Dart();
-        else Sound?.Invoke(SoundCue.Toss);
+        else Sound?.Invoke(kind switch
+        {
+            Activity.Yarn => SoundCue.YarnToss,
+            Activity.Bubble => SoundCue.BubbleBlow,
+            _ => SoundCue.Toss
+        });
         Draw();
     }
 
@@ -88,19 +143,31 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         pointerDelay -= dt;
         petDelay -= dt;
         bounceDelay -= dt;
+        rollDelay -= dt;
+        hover = Max(0, hover - dt);
         var cursor = (real.Position - origin) / dpi;
         var start = center;
         bool wasHeld = held;
-        HandlePointer(real, cursor, dt);
+        bool close = HitTest(new((int)Round(real.Position.X), (int)Round(real.Position.Y)));
+        bool usedLeft = nativeEdge || nativeDown || held || (close && (real.Pressed & Buttons.Left) != 0);
+        HandlePointer(real, cursor, dt, close);
+        nativeEdge = false;
+        if (usedLeft)
+            real = real with { Held = real.Held & ~Buttons.Left, Pressed = real.Pressed & ~Buttons.Left };
         previous = cursor;
         if (!Active) return real;
 
         // Integrate the flight in short steps even after an idle frame.
-        if (!held && !wasHeld)
+        int count = (int)Ceiling(dt * 120);
+        for (int i = 1; i <= count && Active; ++i)
         {
-            int count = (int)Ceiling(dt * 120);
-            for (int i = 0; i < count && Active; ++i)
-                Advance(dt / count);
+            float step = dt / count;
+            if (!held && !wasHeld) Advance(hover > 0 && CanGrab ? step * .1f : step);
+            if (Kind == Activity.Yarn)
+            {
+                var hand = held || wasHeld ? Vector2.Lerp(start, center, i / (float)count) : center;
+                strand.Step(hand, extent, step, surfaces, origin, dpi, ReducedMotion);
+            }
         }
         if (!Active) return real;
         if (held || wasHeld) Roll(center - start);
@@ -116,64 +183,86 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         Vector2 target = center;
         if (Kind == Activity.Football && !held) target.Y = Floor + 7 - 40 * size;
         Vector2 chest = (petGround - origin) / dpi - Vector2.UnitY * (40 * size);
-        if (!held && !AtRest && real.Held == Buttons.None && petDelay <= 0 &&
+        if (!held && hover <= 0 && !AtRest && real.Held == Buttons.None && petDelay <= 0 &&
             windup <= 0 && celebration <= 0 && Vector2.Distance(target, chest) < 44 * size + 16)
             MeetPet();
 
-        if (!AtRest || center != start) Draw();
+        if (!AtRest || center != start || strand.Moving) Draw();
         return AtRest ? real : real with { Position = origin + target * dpi, Toy = true };
     }
 
-    private void HandlePointer(PointerSample real, Vector2 cursor, float dt)
+    private void HandlePointer(PointerSample real, Vector2 cursor, float dt, bool close)
     {
         Vector2 delta = cursor - previous;
         float before = Vector2.Distance(previous, center);
         float distance = Vector2.Distance(cursor, center);
-        bool close = distance <= 21;
         bool down = (real.Held & Buttons.Left) != 0;
-        bool press = (real.Pressed & Buttons.Left) != 0;
+        bool press = !nativeEdge && (real.Pressed & Buttons.Left) != 0;
         if (!held)
         {
             // Count only retreat by the user, never the toy's own travel.
             retreat = Max(0, retreat + distance - before);
-            if (!close && (real.Pressed != Buttons.None || real.Wheel != 0))
+            if (!close && ((!nativeEdge && real.Pressed != Buttons.None) || real.Wheel != 0))
             {
                 Hide();
                 return;
             }
-            // A fast swipe can cross the entire sprite between two raw samples.
-            float along = Vector2.Dot(center - previous, delta) / Max(1, delta.LengthSquared());
-            float speed = Kind is Activity.Bubble or Activity.Butterfly ? 18 : 140;
-            bool swipe = dt > 0 && pointerDelay <= 0 && real.Held == Buttons.None &&
-                delta.Length() > dt * speed && along > 0 &&
-                Vector2.Distance(previous + delta * Min(1, along), center) <= 17;
-            if (!swipe && retreat > 90 && distance > 140) Hide();
-            if (!Active || celebration > 0 || (!(press && close) && !swipe)) return;
-            idle = retreat = windup = 0;
-            pointerDelay = .28f;
-            petDelay = .65f;
-            taps = 0;
-            if (Kind == Activity.Bubble) Pop();
-            else if (Kind == Activity.Butterfly) Dart();
-            else if (press && down)
+            if (celebration > 0) return;
+            if (press && close)
             {
-                held = true;
-                dragged = false;
-                grabPoint = cursor;
-                grip = center - cursor;
-                velocity = default;
-                Sound?.Invoke(SoundCue.Grab);
+                Grab(cursor);
+                if (!down && held) MoveGrip(cursor, false, dt);
+                return;
             }
-            else if (swipe)
+            // Give an approaching hand a moment to close. Only a complete
+            // sweep past a ball bats it away. A bubble bursts on contact.
+            float along = Vector2.Dot(center - previous, delta) / Max(1, delta.LengthSquared());
+            bool approach = dt > 0 && pointerDelay <= 0 && real.Held == Buttons.None && along > 0;
+            bool touches = approach && Vector2.Distance(previous + delta * Min(1, along), center) <= 19;
+            if (Kind == Activity.Bubble && touches)
             {
+                Pop();
+                return;
+            }
+            if (approach && distance < Reach + 12 && before > distance) hover = .44f;
+            if (Kind is Activity.Yarn or Activity.Football && touches && !close && along < 1 &&
+                delta.Length() > dt * 210)
+            {
+                idle = retreat = windup = hover = 0;
+                pointerDelay = .28f;
+                petDelay = .65f;
+                taps = 0;
                 velocity = Limit(delta * (.75f / dt));
                 Sound?.Invoke(SoundCue.Bounce);
             }
-            else Tap();
+            else if (retreat > 90 && distance > 140) Hide();
             return;
         }
+        MoveGrip(cursor, down, dt);
+    }
 
+    private void Grab(Vector2 cursor)
+    {
+        idle = retreat = windup = hover = gripTime = 0;
+        taps = 0;
+        if (Kind == Activity.Bubble) { Pop(); return; }
+        held = true;
+        dragged = false;
+        grabPoint = cursor;
+        grip = center - cursor;
+        velocity = default;
+        Sound?.Invoke(Kind switch
+        {
+            Activity.Butterfly => SoundCue.ButterflyCatch,
+            Activity.Yarn => SoundCue.YarnGrab,
+            _ => SoundCue.Grab
+        });
+    }
+
+    private void MoveGrip(Vector2 cursor, bool down, float dt)
+    {
         idle = 0;
+        gripTime += dt;
         Vector2 next = Bound(cursor + grip);
         if (dt > 0 && (down || next != center))
             velocity = Vector2.Lerp(velocity, Limit((next - center) / dt), 1 - Exp(-30 * dt));
@@ -188,7 +277,9 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         held = down;
         if (!held)
         {
-            if (dragged) Sound?.Invoke(SoundCue.Drop);
+            if (Kind == Activity.Butterfly) Dart(true);
+            else if (dragged || gripTime > .23f)
+                Sound?.Invoke(Kind == Activity.Yarn && velocity.Length() > 130 ? SoundCue.YarnToss : SoundCue.Drop);
             else Tap();
             pointerDelay = .24f;
             petDelay = .45f;
@@ -199,7 +290,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
     {
         int direction = Kind == Activity.Football ? side : center.X < extent.X / 2 ? 1 : -1;
         velocity = new(480 * direction, -265);
-        Sound?.Invoke(Kind == Activity.Football ? SoundCue.Kick : SoundCue.Bounce);
+        Sound?.Invoke(Kind == Activity.Football ? SoundCue.Kick : SoundCue.YarnToss);
     }
 
     private void MeetPet()
@@ -263,12 +354,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 
         if (Kind == Activity.Butterfly)
         {
-            flight -= dt;
-            if (flight < -1.15f) Dart();
-            float p = 1 - Max(0, flight / 2.3f);
-            float arc = Sin(PI * p);
-            var wiggle = new Vector2(24 * Sin(11 * p), -52 + 15 * Sin(26 * p));
-            center = Bound(Vector2.Lerp(flightStart, landing, p * (2 - p)) + wiggle * arc);
+            Flutter(dt);
             return;
         }
         if (Kind == Activity.Bubble)
@@ -314,7 +400,15 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         if (wall) velocity.X *= -.76f;
         if (floor)
         {
-            if (Kind != Activity.Bubble && velocity.Y is > 0 and < 85) velocity.Y = 0;
+            if (Kind != Activity.Bubble && velocity.Y is > 0 and < 85)
+            {
+                if (Kind == Activity.Yarn && velocity.Y > 12 && Abs(velocity.X) > 90 && rollDelay <= 0)
+                {
+                    Sound?.Invoke(SoundCue.YarnRoll);
+                    rollDelay = .65f;
+                }
+                velocity.Y = 0;
+            }
             else
             {
                 // Wool absorbs more energy on impact than the football.
@@ -342,25 +436,51 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         return floor;
     }
 
-    private void Dart()
+    private void Dart(bool released = false)
     {
         flightStart = center;
         side = center.X < extent.X / 2 ? 1 : -1;
-        flight = 2.3f;
-        landing = Bound(center + new Vector2(side * (290 + 83 * Cos(time)),
-            (center.Y < extent.Y / 2 ? 1 : -1) * (123 + 70 * Sin(time))));
-        Sound?.Invoke(SoundCue.Flutter);
+        if (released && Abs(velocity.X) > 80 && center.X > 130 && center.X < extent.X - 130)
+            side = Math.Sign(velocity.X);
+        flight = duration = 2.35f + .36f * Sin(time * 1.53f);
+        takeoff = new(115 * side, center.Y < 90 ? 100 : -80);
+        if (released) takeoff += velocity * Min(.72f, 260 / Max(1, velocity.Length()));
+        velocity = takeoff;
+        float rise = center.Y < extent.Y / 2 ? 1 : -1;
+        landing = Bound(center + new Vector2(side * (254 + 81 * Cos(time)), rise * (108 + 70 * Sin(time))));
+        Sound?.Invoke(released ? SoundCue.ButterflyRelease : SoundCue.Flutter);
+    }
+
+    private void Flutter(float dt)
+    {
+        flight -= dt;
+        if (flight < -1.3f) Dart();
+        // A cubic takeoff inherits the hand's throw and comes to rest at the
+        // perch. Bank into turns and fade the smaller wing strokes on landing.
+        float p = 1 - Max(0, flight / duration);
+        float arc = Sin(PI * p);
+        var path = Vector2.Lerp(flightStart, landing, p * p * (3 - 2 * p)) +
+            takeoff * (duration * p * (1 - p) * (1 - p));
+        float lift = flightStart.Y < 110 ? 12 : -45;
+        var drift = new Vector2(side * (19 * Sin(11 * p) + 9 * Sin(19 * p)),
+            lift + 17 * Sin(17 * p) + 2 * Sin(79 * p));
+        var next = Bound(path + drift * (arc * (ReducedMotion ? .2f : 1)));
+        velocity = (next - center) / dt;
+        center = next;
+        float lean = Math.Clamp(velocity.X * .004f, -.82f, .82f);
+        rotation += (lean - rotation) * (1 - Exp(-10 * dt));
     }
 
     private void Pop()
     {
+        windup = hover = 0;
         celebration = .48f;
         Sound?.Invoke(SoundCue.Pop);
     }
 
     private Vector2 Bound(Vector2 point)
     {
-        float pad = Kind switch { Activity.Butterfly => 24, Activity.Football => 16, Activity.Yarn => YarnFoot, _ => 19 };
+        float pad = Kind switch { Activity.Butterfly => 36, Activity.Football => 16, Activity.Yarn => YarnFoot, _ => 19 };
         return Vector2.Clamp(point, new(pad), extent - new Vector2(pad));
     }
 
@@ -377,17 +497,17 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
     {
         if (art == null) return;
         if (Kind == Activity.Football) art.Goal(area, dpi, side, goals);
-        int tail = center.X < 54 ? 1 : center.X > extent.X - 54 ? -1 :
-            Abs(velocity.X) < 5 ? side : -Math.Sign(velocity.X);
-        art.Draw(Position, dpi, new(Kind, time, rotation, Kind == Activity.Yarn ? tail : side,
-            flight, celebration, Floor - center.Y, ReducedMotion, Effects));
+        art.Draw(Position, dpi, Appearance);
     }
+
+    internal ToyPose Appearance => new(Kind, time, rotation, side, flight, celebration, Floor - center.Y,
+        ReducedMotion, Effects, held, hover, Kind == Activity.Yarn ? strand.Curve : null);
 
     public void Hide()
     {
         art?.Hide();
         surfaces = [];
-        Active = held = dragged = false;
+        Active = held = dragged = nativeEdge = nativeDown = false;
     }
 
     public void Dispose()
