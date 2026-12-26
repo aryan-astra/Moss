@@ -9,6 +9,16 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--media-stress"])
+        {
+            MediaStressChecks.Run();
+            return;
+        }
+        if (args is ["--audio-device"])
+        {
+            Task.Run(AudioOutputChecks.Device).GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--live-gallery", var liveFolder])
         {
             LiveGallery.Export(liveFolder);
@@ -41,7 +51,9 @@ internal static class Program
         ToyChecks.Run();
         Console.WriteLine("Toy physics, play and scoring passed");
         AudioChecks.Run();
+        AudioOutputChecks.Run();
         MediaChecks.Run();
+        MediaLifetimeChecks.Run();
         ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
@@ -62,6 +74,7 @@ internal static class Program
         if (Environment.UserInteractive)
         {
             OverlayChecks.Run();
+            MediaPopupChecks.Run();
             PlayTargetChecks.Run();
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
