@@ -35,7 +35,7 @@ internal static class LiveGallery
             var pose = pet.Pet switch
             {
                 Species.Aviator when pet.Guest => Choreography.Preview(Act.Left, .2f, .32f),
-                Species.BlackCat when pet.Guest => Choreography.Preview(Act.Sit, .65f, -.35f),
+                Species.BlackCat when pet.Id == "midnight" => Choreography.Preview(Act.Sit, .65f, .48f),
                 Species.BlackCat or Species.Fox => Choreography.Preview(Act.Idle, .38f, .56f),
                 Species.Bear => Choreography.Preview(Act.Idle, .48f, -.34f),
                 Species.Dog or Species.Octopus => Choreography.Preview(Act.Right, .18f, -.36f),
