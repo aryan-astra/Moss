@@ -8,6 +8,7 @@ internal static class ChaseChecks
         PlantedStride();
         TurnAndBrake();
         QuietPointer();
+        RestTransitions();
     }
 
     static void Check(bool ok, string detail)
@@ -101,5 +102,44 @@ internal static class ChaseChecks
         var wake = f.Step(new(new Vector2(3, 0)), settings, .045f);
         Check(wake.Pose.Action == Act.Wake && MathF.Abs(wake.Pose.Heading) < .01f,
             "small deliberate motion should wake the pet without spinning it");
+    }
+
+    static void RestTransitions()
+    {
+        foreach (int fps in new[] { 20, 60, 144 })
+        foreach (int tempo in new[] { 50, 80, 150 })
+        {
+            var settings = new Preferences { Tempo = tempo, Pet = Species.BlackCat, Guest = true };
+            float dt = 1f / fps, tick = dt * tempo / 80;
+            var follower = new Follower(83);
+            Pose last = follower.Step(default, settings, 0).Pose;
+            for (int i = 1; i * tick < 16; i++)
+            {
+                float t = i * tick;
+                var pose = follower.Step(default, settings, dt).Pose;
+                if (t < 1.7f) Check(pose.Action == Act.Idle && pose.Seated == 0, "sat immediately");
+                if (t is > 2.6f and < 4) Check(pose.Action == Act.Sit && pose.Seated == 1, "did not settle");
+                if (t is > 12.01f and < 13.29f)
+                    Check(pose.Action == Act.Stretch && MathF.Abs(pose.Progress - (t - 12) / 1.3f) < .002f,
+                        $"stretch timing drift at {fps} Hz");
+                if (t is > 13.31f and < 13.99f) Check(pose.Action == Act.Lie, "skipped lying down");
+                if (t > 15.01f) Check(pose.Action == Act.Sleep && pose.Blink == 1, "sleep timing drift");
+                Check(MathF.Abs(pose.Seated - last.Seated) <= 10.01f * MathF.Max(dt, tick) &&
+                    MathF.Abs(pose.Resting - last.Resting) <= 1.68f * tick, "posture snapped between clips");
+                last = pose;
+            }
+            Check(last.Resting == 1, "never finished curling up");
+            var nudge = new PointerSample(new Vector2(6, 0));
+            for (int i = 0; i * tick < .8f; i++)
+            {
+                var pose = follower.Step(nudge, settings, dt).Pose;
+                if (i * tick < .64f) Check(pose.Action == Act.Wake, "wake cut short");
+                if (i * tick > .66f) Check(pose.Action != Act.Wake && pose.Resting == 0, "lingering wake");
+            }
+
+            for (int i = 0; i * tick < 16; i++) follower.Step(nudge, settings, dt);
+            var dash = follower.Step(new(new Vector2(490, 20)), settings, dt).Pose;
+            Check(dash.Action != Act.Wake && dash.Resting is > 0 and < 1, "slept through a sweep");
+        }
     }
 }
