@@ -150,6 +150,30 @@ output,#scale-value{float:right;font-weight:650;color:var(--forest)}
 .switch input:disabled{opacity:.5}
 small{display:block;font-weight:450;font-size:.875rem}
 #support{display:flex;align-items:center;gap:10px;background:#ffedf2;border-radius:19px;padding:15px;color:#702341}
+[data-open=settings].available{position:relative}
+[data-open=settings].available::after{content:"";position:absolute;top:0;right:0;width:11px;height:11px;
+  background:#198858;border:2px solid var(--paper);border-radius:50%}
+#updates{padding:17px 0;border-top:1px solid #1232161f;scroll-margin-block:8px}
+#jump-updates{display:flex;align-items:center;gap:4px;background:var(--sage);color:var(--forest);
+  font-size:.84rem;border-radius:22px;padding:0 10px}
+#jump-updates svg{width:16px}
+#settings.update-only :is(.sample,#jump-updates,.options > :not(#updates)){display:none}
+#settings.update-only #settings-body{display:block;overflow:auto}
+#settings.update-only .options{padding:0}
+#settings.update-only #updates{border:none;padding-top:3px}
+#updates:focus-visible{outline-offset:-3px;border-radius:7px}
+#installed{margin-left:auto;background:var(--sage);color:var(--forest);padding:3px 9px;border-radius:14px;font-size:.815rem;font-weight:700}
+#installed:empty,#update-release:empty,#update-info:empty,#percent:empty{display:none}
+#update-release,#update-info{margin-top:7px;font-size:.89rem}
+#update-release{font-weight:700;color:var(--forest)}
+#updates.error #update-info{color:#8b3022}
+#download-progress{gap:10px;margin-block:9px;font-size:.85rem;font-weight:700}
+#progress{width:100%;height:15px;accent-color:var(--forest)}
+#updates button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:7px;border-radius:14px;font-size:.93rem}
+#updates svg{width:19px}
+#updates #update-action{margin-top:13px;background:var(--sage);color:var(--forest)}
+#updates.available #update-action{background:var(--forest);color:white}
+#enable-notifications,#check-again{color:var(--forest)}
 #support p{font-size:.84rem;margin-top:4px;line-height:1.3;color:#75415a;text-wrap:balance}
 #donate{display:flex;align-items:center;justify-content:center;flex:none;gap:4px;padding:0 10px;border-radius:15px;font-size:.875rem;
   background:linear-gradient(#fffdf8,#ffdae6);box-shadow:0 2px 0 #b24a6b33,inset 0 0 0 1px #b24a6b30}
@@ -195,6 +219,8 @@ small{display:block;font-weight:450;font-size:.875rem}
   #portrait{width:40%}
   #natural{padding:0 10px}
   #hex{width:6em}
+  #jump-updates{padding:0 8px}
+  #jump-updates svg{display:none}
   #preview-name{font-size:1.1rem}
   .tricks button,.poses button,#roster button{font-size:.7625rem}
   .filters button{font-size:.8rem;padding:0 2px}

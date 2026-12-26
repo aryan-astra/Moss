@@ -31,6 +31,13 @@ if (bridge?.donate) {
 }
 
 function readState(value) {
+  if (Number.isFinite(value.statusTop)) {
+    document.documentElement.style.setProperty('--status-top', Math.max(0, value.statusTop) + 'px');
+  }
+  if (value.update) showUpdate(value.update);
+  if (typeof value.notificationsEnabled === 'boolean') {
+    one('#enable-notifications').hidden = value.notificationsEnabled || !bridge?.enableNotifications;
+  }
   if (petNames.includes(value.pet)) preferences.pet = value.pet;
   if (['original','anime'].includes(value.variant)) preferences.variant = value.variant;
   if (Number.isFinite(value.size)) preferences.size = Math.max(48, Math.min(120, Math.round(value.size)));
@@ -38,9 +45,61 @@ function readState(value) {
     if (typeof value[key] === 'boolean') preferences[key] = value[key];
   }
   if (Object.keys(normalizeLook()).some(key => key in value)) Object.assign(preferences, savedLook(value));
-  canOverlay = value.canOverlay === true;
-  running = value.running === true;
+  if (typeof value.canOverlay === 'boolean') canOverlay = value.canOverlay;
+  if (typeof value.running === 'boolean') running = value.running;
 }
+
+// Native code owns the release check, download and Android installer.
+function showUpdate(update) {
+  if (!bridge?.checkUpdate || !bridge?.downloadUpdate) return;
+  const {status, currentVersion, versionName, sizeBytes, progress, message} = update;
+  const checking = status === 'checking';
+  const downloading = status === 'downloading';
+  const installing = status === 'installing';
+  const ready = status === 'ready';
+  const available = ready || status === 'available' || update.available === true;
+  const working = checking || downloading || installing;
+  const section = one('#updates');
+  section.hidden = false;
+  section.classList.toggle('available', available);
+  section.classList.toggle('error', status === 'error');
+  const settings = one('[data-open=settings]');
+  settings.classList.toggle('available', available);
+  settings.setAttribute('aria-label', available ? 'Settings, update available' : 'Settings');
+  one('#jump-updates').hidden = !available;
+  one('#installed').textContent = currentVersion ? 'v' + String(currentVersion).replace(/^v/i, '') : '';
+  const release = versionName ? 'Moss ' + versionName : 'New version';
+  const size = sizeBytes > 0 ? ' · ' + (sizeBytes / 1000000).toFixed(1) + ' MB' : '';
+  one('#update-release').textContent = available || downloading || installing ? release + size : '';
+  // The native transfer message can repeat the version or the button label.
+  const detail = message === release + ' is available.' || message === 'Downloading…' ? '' : message;
+  one('#update-info').textContent = detail || (status === 'current' ? 'Moss is up to date.' : '');
+  one('#download-progress').hidden = !downloading;
+  const measured = Number.isFinite(progress) && progress >= 0;
+  const bar = one('#progress');
+  if (measured) bar.value = Math.min(100, progress);
+  else bar.removeAttribute('value');
+  one('#percent').textContent = measured ? Math.round(bar.value) + '%' : '';
+  const button = one('#update-action');
+  button.disabled = working;
+  icon(button, ready ? 'check' : available || downloading ? 'download' : 'reset');
+  button.querySelector('span').textContent = checking ? 'Checking…' : downloading ? 'Downloading…' :
+    installing ? 'Installing…' : ready ? 'Install update' : available ? 'Download update' : 'Check for updates';
+  button.onclick = () => requestUpdate(available);
+  one('#check-again').hidden = status !== 'error' || !available;
+}
+
+function requestUpdate(download) {
+  try {
+    if (download) bridge.downloadUpdate();
+    else bridge.checkUpdate();
+  } catch {
+    one('#update-info').textContent = 'Couldn’t start the update. Please try again.';
+  }
+}
+one('#check-again').onclick = () => requestUpdate(false);
+one('#enable-notifications').onclick = () => bridge.enableNotifications();
+one('#jump-updates').onclick = () => window.mossOpenUpdates();
 
 function change(update) {
   Object.assign(preferences, update);
@@ -389,7 +448,10 @@ one('#roam').onchange = event => change({roam:event.target.checked});
 
 function openSheet(id) {
   const sheet = one('#' + id);
-  if (id === 'settings') portrait(one('.sample'));
+  if (id === 'settings') {
+    sheet.classList.remove('update-only');
+    portrait(one('.sample'));
+  }
   if (id === 'trick-sheet') {
     for (const button of all('.poses button')) portrait(button, button.dataset.action);
   }
@@ -420,10 +482,24 @@ window.mossBack = () => {
   sheet?.close();
   return !!sheet;
 };
+window.mossOpenUpdates = () => {
+  const section = one('#updates');
+  if (section.hidden) return;
+  if (dialog()?.id !== 'settings') {
+    dialog()?.close();
+    openSheet('settings');
+  }
+  // Open a compact sheet for a notification tap, even with the keyboard up.
+  one('#settings').classList.add('update-only');
+  section.focus();
+};
 window.mossStateChanged = state => {
+  const previous = JSON.stringify(preferences);
   readState(state);
   if (canOverlay || running) one('#permission').close();
-  render();
+  // Download progress can arrive during an in-progress appearance edit.
+  if (previous !== JSON.stringify(preferences)) render();
+  else renderFloating();
 };
 if (bridge) {
   try { readState(JSON.parse(bridge.getState())); }
