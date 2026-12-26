@@ -124,7 +124,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (studio == null || studio.IsDisposed)
             studio = new StudioForm(options, Change, Play, Begin, action =>
             {
-                if (!paused && options.Sound) sounds.Play(options.Pet, action);
+                if (!paused && options.Sound) sounds.Play(options.Pet, action, options.Breed);
             }, () => Cue(SoundCue.Rub));
         studio.Show();
         studio.WindowState = FormWindowState.Normal;
@@ -161,7 +161,7 @@ internal sealed class CompanionApp : ApplicationContext
         bool hello = next.Sound && !options.Sound;
         options = next;
         ConfigurePlay();
-        if (hello && !paused) sounds.Play(options.Pet, Act.Speak);
+        if (hello && !paused) sounds.Play(options.Pet, Act.Speak, options.Breed);
         if (studio is { IsDisposed: false }) studio.Sync(options);
         UpdateTray();
         saveAt = clock.Elapsed.TotalSeconds + .4;
@@ -473,7 +473,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Cue(SoundCue cue)
     {
-        if (!paused && options.Sound) sounds.Play(options.Pet, cue);
+        if (!paused && options.Sound) sounds.Play(options.Pet, cue, options.Breed);
     }
 
     void SoundFrame(Pose pose, bool? gestureStarted = null)
@@ -487,7 +487,7 @@ internal sealed class CompanionApp : ApplicationContext
                     Cue(pose.Travel == TravelMode.Fly ? SoundCue.Flutter :
                         pose.Travel == TravelMode.Grip ? SoundCue.Grab : SoundCue.Step);
             }
-            else if (gestureStarted ?? pose.Action != previous) sounds.Play(options.Pet, pose.Action);
+            else if (gestureStarted ?? pose.Action != previous) sounds.Play(options.Pet, pose.Action, options.Breed);
             else if (stride && pose.Phase < lastPhase) Cue(SoundCue.Step);
         }
         previous = pose.Action;
