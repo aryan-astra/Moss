@@ -40,17 +40,24 @@ internal sealed class StudioForm : Form
         DoubleBuffered = true;
         SuspendLayout();
 
+        var star = new StudioLink("Star on GitHub", "https://github.com/aryan-astra/Moss");
+        var donate = new StudioLink("Donate", "https://buymeacoffee.com/ryanlovescaffeine", donate: true);
+        hints.SetToolTip(star, "Open Moss on GitHub");
+        hints.SetToolTip(donate, "Support Moss on Buy Me a Coffee");
+        Place(this, star, X + 248, 5, 145, 30);
+        Place(this, donate, X + 401, 5, 99, 30);
+
         var bar = new Panel { AccessibleName = "Studio sections", AccessibleRole = AccessibleRole.PageTabList };
-        Place(this, bar, X, 19, Content, 43);
+        Place(this, bar, X, 41, Content, 36);
         foreach (var tab in tabs)
         {
             int index = Array.IndexOf(tabs, tab);
-            Place(bar, tab, index * 170, 0, 160, 43);
+            Place(bar, tab, index * 170, 0, 160, 36);
             tab.AccessibleDescription = $"Ctrl+{index + 1}";
             hints.SetToolTip(tab, $"{tab.Text}    Ctrl+{index + 1}");
             tab.Click += (_, _) => SelectPage(index);
         }
-        foreach (var page in pages) Place(this, page, X, 77, Content, 509);
+        foreach (var page in pages) Place(this, page, X, 84, Content, 509);
         AddCompanions(pages[0]);
         AddActivities(pages[1], activity);
         AddSettings(pages[2]);
@@ -370,6 +377,14 @@ internal sealed class StudioForm : Form
         Prepare(g, ClientSize, CanvasWidth, CanvasHeight);
         using var pine = new SolidBrush(Pine);
         g.FillRectangle(pine, 0, 0, LeftPane, CanvasHeight);
+        Label(g, "Moss", new(X, 3, 110, 32), Pine, 22, Face.Title);
+        using var leaf = new SolidBrush(Leaf);
+        using var sprout = new System.Drawing.Drawing2D.GraphicsPath();
+        sprout.AddBezier(X + 66, 23, X + 65, 12, X + 75, 14, X + 80, 9);
+        sprout.AddBezier(X + 80, 9, X + 81, 20, X + 73, 25, X + 66, 23);
+        g.FillPath(leaf, sprout);
+        using var stem = new Pen(Leaf, 1.5f);
+        g.DrawLine(stem, X + 63, 26, X + 70, 20);
         Label(g, "Preview action", new(24, 362, 260, 25), Paper, 15, Face.Strong);
         using var separator = new Pen(Color.FromArgb(65, Paper));
         g.DrawLine(separator, 24, 457, 300, 457);
