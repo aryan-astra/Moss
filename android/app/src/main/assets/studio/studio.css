@@ -18,10 +18,10 @@ button,main{-webkit-user-select:none;user-select:none}
 svg{display:block;flex:none;width:22px;height:22px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round}
 h1,h2,h3{font:600 2rem/1.05 Fredoka,system-ui,sans-serif;letter-spacing:-.03em}
 p,small{color:var(--sub);font-size:.925rem}
-main{display:flex;flex-direction:column;min-height:100vh;min-height:100svh}
+main{display:flex;flex-direction:column;height:100vh;height:100svh}
 .scene{
   --height:clamp(270px,calc(100vh - 428px),520px);
-  height:var(--height);position:relative;isolation:isolate;flex:1 0 auto;
+  min-height:208px;position:relative;isolation:isolate;flex:1;
   background:#8cd5fb url(summer.webp) 72% 50% / max(100%,var(--height) * 1.43) 100% no-repeat;
 }
 header,.row,h1,.browse,.circle,.primary,.search,.styles,.sample,.switch,.filters{display:flex;align-items:center;gap:8px}
@@ -32,7 +32,7 @@ h1 img{width:40px;height:40px;filter:drop-shadow(0 1px white)}
 #meadow{position:absolute;inset:58px 0 23px;touch-action:pan-y pinch-zoom}
 #home{position:absolute;left:var(--gutter);bottom:40px;background:#fffdf5e8}
 #home svg{width:20px}
-.controls{position:relative;margin:-24px auto 0;background:var(--paper);border-radius:30px 30px 0 0;padding:16px var(--gutter) 19px;width:100%;max-width:700px;box-shadow:0 -5px 24px #14381612}
+.controls{flex:none;position:relative;margin:-24px auto 0;background:var(--paper);border-radius:30px 30px 0 0;padding:16px var(--gutter) 19px;width:100%;max-width:700px;box-shadow:0 -5px 24px #14381612}
 .controls h2{font-size:clamp(1.6rem,7.5vw,2.125rem);text-wrap:balance}
 .browse{margin-left:auto;white-space:nowrap;border-radius:26px;justify-content:center;padding:0 15px;background:var(--sage);font-size:.9rem;color:var(--forest)}
 .browse svg{width:17px;stroke-width:2.2}
@@ -84,8 +84,8 @@ dialog h2{font-size:1.7rem}
 .search input{width:100%;min-width:0;height:46px;outline:0;padding:0 3px;cursor:text}
 .search input::placeholder{color:#536259}
 .search:focus-within{outline:3px solid #074b99}
-.filters{flex:none;padding:4px 0 11px;gap:5px}
-.filters button{font-size:.875rem;padding:0 14px;border-radius:21px;scroll-snap-align:start;min-height:42px}
+.filters{flex:none;padding:4px 0 11px;gap:3px}
+.filters button{flex:1;font-size:.875rem;padding:0 4px;border-radius:21px;scroll-snap-align:start;min-height:44px}
 .filters button[aria-pressed=true],.styles button[aria-pressed=true]{color:white;background:var(--forest)}
 #roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;grid-auto-rows:max-content;gap:7px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #roster button,.poses button{padding:85% 3px 11px;overflow-wrap:anywhere}
@@ -123,6 +123,7 @@ small{display:block;font-weight:450;font-size:.875rem}
   .browse,.styles button{padding:0 11px}
   .sample{gap:3px;padding:5px}
   .tricks button,.poses button,#roster button{font-size:.7625rem}
+  .filters button{font-size:.8rem;padding:0 2px}
   #overlay{padding:14px}
   .rail button{width:53px}
 }
@@ -141,13 +142,23 @@ small{display:block;font-weight:450;font-size:.875rem}
   dialog{margin:auto;border-radius:29px}
 }
 @media(min-width:600px) and (orientation:landscape){
-  main{display:grid;grid-template-columns:1fr min(49%,500px);max-width:none}
+  main{display:grid;grid-template-columns:1fr min(49%,500px);max-width:none;height:auto;min-height:100vh}
   .scene{position:sticky;top:0;height:100vh;height:100svh;--height:100vh}
   .controls{margin:0;border-radius:0;--gutter:16px;align-self:center}
+  .rail button{width:clamp(50px,7vw,72px)}
   .tricks button{font-size:.75rem}
   .tricks svg{width:40px;height:40px;padding:9px}
   header{gap:5px;left:11px;right:11px}
   h1{font-size:1.8rem}
+}
+@media(max-height:620px){
+  .controls{padding-block:8px}
+  .tricks{margin-block:8px 10px}
+  .tricks svg{width:38px;height:38px;padding:8px}
+  .rail{margin-top:8px}
+  #overlay{padding:11px}
+  #overlay-info{margin-block:5px 9px}
+  #toggle-overlay{min-height:45px}
 }
 @media(max-height:480px){
   #gallery[open]{height:96vh;max-height:96vh}

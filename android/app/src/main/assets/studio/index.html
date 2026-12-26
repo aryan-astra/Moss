@@ -88,7 +88,7 @@
   </div>
   <label class="size">Floating pet size <output for="size"></output><input id="size" type="range" min="48" max="120" value="80"></label>
   <label class="switch"><span>Reduce motion<small id="motion-note">Use still poses and pause roaming.</small></span><input type="checkbox" id="reduced"></label>
-  <label class="switch"><span>Let your pet roam<small>Walk around while floating over apps.</small></span><input type="checkbox" id="roam"></label>
+  <label class="switch"><span>Let your pet roam<small id="roam-note">Walk around while floating over apps.</small></span><input type="checkbox" id="roam"></label>
   <button class="primary" data-close>Done</button>
 </dialog>
 
@@ -105,7 +105,7 @@
 <dialog id="permission" aria-labelledby="allow">
   <div class="row"><h2 id="allow">Float over other apps</h2><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
   <p>In Android settings, select Moss and allow <strong>Display over other apps</strong>. Return to Moss to start your floating pet.</p>
-  <p>Only touches on the pet reach Moss. It doesn’t monitor other apps. You can stop your pet here at any time.</p>
+  <p>Moss only receives touches inside the pet’s small window. It doesn’t monitor other apps. You can stop your pet here at any time.</p>
   <p>On Android 13 or later, you can also allow notifications for a quick Stop button. This is optional.</p>
   <button class="primary" id="grant">Open Android settings<svg aria-hidden="true"><use href="#north-east"/></svg></button>
   <button class="cancel" data-close>Not now</button>

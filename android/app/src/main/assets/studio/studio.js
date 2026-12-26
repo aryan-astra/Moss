@@ -58,7 +58,7 @@ function renderFloating() {
   section.classList.toggle('running', running);
   one('#status').textContent = running ? 'Running' : 'Off';
   one('#overlay-info').textContent = running
-    ? 'Your pet is over other apps. Only touches on the pet reach Moss.'
+    ? 'Tap your pet for a pat, drag to move, or press and hold to open Moss.'
     : 'Keep your pet over other apps. It only responds when you touch it directly.';
   const toggle = one('#toggle-overlay');
   toggle.querySelector('span').textContent = running ? 'Stop floating pet' : 'Start floating pet';
@@ -209,6 +209,8 @@ function render() {
     'Use still poses and pause roaming.';
   one('#roam').checked = roam;
   one('#roam').disabled = reducedMotion;
+  one('#roam-note').textContent = reducedMotion ? 'Paused while Reduce motion is on.' :
+    'Walk around while floating over apps.';
   for (const button of all('[data-style]')) {
     button.setAttribute('aria-pressed', String(button.dataset.style === variant));
   }
