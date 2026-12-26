@@ -1,25 +1,15 @@
-import { CalculateMetadataFunction, Composition } from "remotion";
+import { AbsoluteFill, Track, Sequence } from "remotion";
+import { Paper, ink, milk } from "./Art";
+import { Hello, Iris } from "./Hello";
 
-type Props = {};
-
-const calculateMetadata: CalculateMetadataFunction<Props> = () => {
-  return {};
-};
-
-export const MyComposition = () => {
-  return (
-    <Composition
-      id="MyComp"
-      component={MyComponent}
-      durationInFrames={60}
-      fps={30}
-      width={1280}
-      height={720}
-      calculateMetadata={calculateMetadata}
-    />
-  );
-};
-
-export const MyComponent: React.FC<Props> = () => {
-  return null;
-};
+export const Launch = () => (
+  <AbsoluteFill style={{ background: ink, overflow: "hidden" }}>
+    <Track name="Moss in a minute">
+      <Sequence name="Golden eyes" durationInFrames={390}>
+        <Hello />
+      </Sequence>
+    </Track>
+    <Iris at={6.27} duration={0.46} color={milk} />
+    <Paper />
+  </AbsoluteFill>
+);
