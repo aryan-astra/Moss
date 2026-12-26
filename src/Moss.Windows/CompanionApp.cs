@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Moss.Core;
+using Moss.Windows.Updates;
 using Activity = Moss.Core.Activity;
 
 namespace Moss.Windows;
@@ -26,6 +27,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly ToolStripMenuItem pause = new();
     private readonly ToolStripMenuItem nowPlaying = new("Now playing…");
     private readonly ToolStripMenuItem choose = new("Companion");
+    private readonly UpdateMenu updates;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private StudioForm? studio;
@@ -92,7 +94,8 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add(pause);
         if (input.HotkeyRegistered) pause.ShortcutKeyDisplayString = "Ctrl+Alt+Shift+M";
         pause.Click += (_, _) => Toggle();
-        menu.Items.Add("Exit Moss", null, (_, _) => ExitThread());
+        updates = new UpdateMenu(menu, ExitThread);
+        menu.Items.Add("Exit Moss", null, (_, _) => updates.Exit());
         menu.Opening += (_, _) =>
         {
             pause.Text = paused ? "Resume" : "Pause";
@@ -517,6 +520,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (disposing)
         {
             timer.Stop();
+            updates.Dispose();
             view.Presented -= UpdateTargets;
             Save();
             tray.Visible = false;

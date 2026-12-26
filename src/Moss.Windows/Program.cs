@@ -15,7 +15,9 @@ internal static class Program
 
         // Installer hooks must finish before single-instance activation or any UI.
         // A second launch should open Studio, never restart a pet already at work.
-        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        if (File.Exists(Path.Combine(AppContext.BaseDirectory, "sq.version")) ||
+            args is [var command, ..] && command.StartsWith("--veloapp-", StringComparison.OrdinalIgnoreCase))
+            VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         return RunDesktop(args);
     }
 

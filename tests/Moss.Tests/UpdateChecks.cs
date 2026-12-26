@@ -19,6 +19,7 @@ internal static class UpdateChecks
         var folder = Directory.CreateTempSubdirectory("Moss-updates-");
         try
         {
+            CheckSchedule(folder.FullName);
             var cache = folder.CreateSubdirectory("packages").FullName;
             var updater = Path.Combine(folder.FullName, "Update.exe");
             File.WriteAllText(updater, "initial dummy");
@@ -61,6 +62,23 @@ internal static class UpdateChecks
             catch (OperationCanceledException) { }
         }
         finally { folder.Delete(true); }
+    }
+
+    static void CheckSchedule(string folder)
+    {
+        var schedule = new UpdateSchedule(folder);
+        var now = DateTime.UtcNow;
+        if (!schedule.Enabled || schedule.Delay(now) != TimeSpan.FromSeconds(30))
+            throw new Exception("Updates should wait until after startup");
+        schedule.MarkChecked(now);
+        if (schedule.Delay(now.AddHours(18)) != TimeSpan.FromHours(6) ||
+            schedule.Delay(now.AddDays(-1)) != TimeSpan.FromSeconds(30) ||
+            schedule.Delay(now.AddDays(4)) != TimeSpan.FromSeconds(30))
+            throw new Exception("Invalid update cadence");
+        var reopened = new UpdateSchedule(folder);
+        if (reopened.Delay(DateTime.UtcNow.AddMinutes(1)) < TimeSpan.FromHours(23) ||
+            !reopened.SetEnabled(false) || schedule.Enabled || !schedule.SetEnabled(true) || !reopened.Enabled)
+            throw new Exception("Update settings did not survive restart");
     }
 
     // Exercise the real Win32 Velopack download and extraction path entirely
