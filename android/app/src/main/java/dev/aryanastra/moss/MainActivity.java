@@ -3,9 +3,11 @@ package dev.aryanastra.moss;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -20,11 +22,16 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONException;
+import dev.aryanastra.moss.updates.AppUpdates;
 
 /** The playground is fully usable without any special access. */
 public final class MainActivity extends Activity {
     private static final int NOTIFICATIONS = 11;
+    private static final int UPDATES_ONLY = 12;
     private WebView studio;
+    private AppUpdates updates;
+    private boolean ready, openUpdates;
+    private volatile float statusTop;
     private boolean resumed;
     private boolean awaitOverlay;
     private boolean startOnResume;
@@ -34,6 +41,9 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         awaitOverlay = state != null && state.getBoolean("awaitOverlay");
         startOnResume = state != null && state.getBoolean("startOnResume");
+        updates = new AppUpdates(this, this::showState);
+        openUpdates = state == null ? AppUpdates.OPEN_UPDATES.equals(getIntent().getAction())
+                : state.getBoolean("openUpdates");
         var frame = new FrameLayout(this);
         frame.setBackgroundColor(getColor(R.color.paper));
         if (Build.VERSION.SDK_INT >= 30) {
@@ -41,7 +51,13 @@ public final class MainActivity extends Activity {
             frame.setOnApplyWindowInsetsListener((v, w) -> {
                 Insets safe = w.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                boolean portrait = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+                v.setPadding(safe.left, portrait ? 0 : safe.top, safe.right, safe.bottom);
+                float top = portrait ? safe.top / getResources().getDisplayMetrics().density : 0;
+                if (statusTop != top) {
+                    statusTop = top;
+                    showState();
+                }
                 return WindowInsets.CONSUMED;
             });
         }
@@ -49,7 +65,10 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
-        studio = PetWebView.create(this);
+        studio = PetWebView.create(this, () -> {
+            ready = true;
+            showState();
+        });
         studio.setBackgroundColor(getColor(R.color.paper));
         studio.addJavascriptInterface(new StudioControls(), "MossAndroid");
         frame.addView(studio, new FrameLayout.LayoutParams(-1, -1));
@@ -61,6 +80,15 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putBoolean("awaitOverlay", awaitOverlay);
         out.putBoolean("startOnResume", startOnResume);
+        out.putBoolean("openUpdates", openUpdates);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (AppUpdates.OPEN_UPDATES.equals(intent.getAction())) {
+            openUpdates = true;
+            showState();
+        }
     }
 
     @Override protected void onStart() {
@@ -72,6 +100,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         studio.onResume();
+        updates.onResume();
         showState();
         if (awaitOverlay) {
             awaitOverlay = false;
@@ -85,6 +114,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        updates.onPause();
         // pauseTimers() would also freeze the independent floating WebView.
         studio.onPause();
         super.onPause();
@@ -143,12 +173,39 @@ public final class MainActivity extends Activity {
         } else startPet();
     }
 
+    private void enableNotifications() {
+        if (!resumed || getSystemService(NotificationManager.class).areNotificationsEnabled()) return;
+        var local = getPreferences(MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 33 && (!local.getBoolean("askedOnce", false)
+                || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+            local.edit().putBoolean("askedOnce", true).apply();
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, UPDATES_ONLY);
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            notice("Open Android Settings to turn on notifications for Moss.");
+        }
+    }
+
+    private void openSite(String address) {
+        if (!resumed) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE));
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            notice("A browser is needed to open this link.");
+        }
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
         if (code == NOTIFICATIONS) {
             if (resumed) startPet();
             else startOnResume = true;
         }
+        if (code == UPDATES_ONLY) showState();
     }
 
     private void startPet() {
@@ -163,6 +220,9 @@ public final class MainActivity extends Activity {
     private String state() {
         try {
             return PetSettings.read(this).toObject()
+                    .put("statusTop", statusTop)
+                    .put("notificationsEnabled", getSystemService(NotificationManager.class).areNotificationsEnabled())
+                    .put("update", updates.state())
                     .put("canOverlay", Settings.canDrawOverlays(this))
                     .put("running", PetService.running()).toString();
         } catch (JSONException impossible) {
@@ -171,15 +231,39 @@ public final class MainActivity extends Activity {
     }
 
     private void showState() {
-        if (studio != null && resumed) {
+        if (studio != null && resumed && ready) {
             studio.evaluateJavascript("window.mossStateChanged && window.mossStateChanged(" + state() + ")", null);
+            if (openUpdates) {
+                openUpdates = false;
+                studio.evaluateJavascript("window.mossOpenUpdates && window.mossOpenUpdates()", null);
+            }
         }
     }
 
-    // Only the local, single-page Studio receives these four methods. The
+    // Only the local, single-page Studio receives these methods. The
     // floating canvas receives frame data and has no native interface.
     private final class StudioControls {
         @JavascriptInterface public String getState() { return state(); }
+
+        @JavascriptInterface public void openGitHub() {
+            runOnUiThread(() -> openSite("https://github.com/aryan-astra/Moss"));
+        }
+
+        @JavascriptInterface public void donate() {
+            runOnUiThread(() -> openSite("https://buymeacoffee.com/ryanlovescaffeine"));
+        }
+
+        @JavascriptInterface public void checkUpdate() {
+            runOnUiThread(() -> { if (resumed) updates.check(); });
+        }
+
+        @JavascriptInterface public void downloadUpdate() {
+            runOnUiThread(() -> { if (resumed) updates.download(); });
+        }
+
+        @JavascriptInterface public void enableNotifications() {
+            runOnUiThread(MainActivity.this::enableNotifications);
+        }
 
         @JavascriptInterface public void save(String value) {
             try {

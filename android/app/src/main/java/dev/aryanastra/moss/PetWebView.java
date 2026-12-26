@@ -22,9 +22,13 @@ final class PetWebView {
 
     private PetWebView() {}
 
+    static WebView create(Context context) {
+        return create(context, null);
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @SuppressWarnings("deprecation")
-    static WebView create(Context context) {
+    static WebView create(Context context, Runnable ready) {
         WebView view = new WebView(context);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
@@ -36,6 +40,10 @@ final class PetWebView {
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptEnabled(true);
         view.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {
+                if (ready != null && (ORIGIN + "/studio/index.html").equals(url)) ready.run();
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                 // Only the initial, native loadUrl() is allowed to select a page.
                 return true;
