@@ -72,7 +72,10 @@ internal static class StudioArt
         g.DrawLines(pen, new PointF[] { new(x - 3.5f, y), new(x - 1, y + 2.5f), new(x + 3.5f, y - 2.5f) });
     }
 
-    public static bool Hover(Control c) => c.ClientRectangle.Contains(c.PointToClient(Cursor.Position));
+    // A detached or hidden page has no on-screen hit target. Its cached
+    // portraits must not change when the desktop pointer moves.
+    public static bool Hover(Control c) => c.Visible && c.FindForm() is { Visible: true } &&
+        c.ClientRectangle.Contains(c.PointToClient(Cursor.Position));
 }
 
 internal sealed class StudioPage : Panel

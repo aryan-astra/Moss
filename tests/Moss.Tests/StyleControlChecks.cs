@@ -26,6 +26,7 @@ internal static class StyleControlChecks
         Check(anime.Checked && anime.TabStop && !original.TabStop && changes.Count == 0, "Saved style lost");
         Check(cards.Length == 18 && cards.Select(c => c.Text).Distinct().Count() == 18,
             "Missing or duplicate companion portrait");
+        Check(!cards.Any(StudioArt.Hover), "Offscreen portraits responded to the desktop pointer");
         int meadow = Pixels(scene);
         var portraits = cards.Select(Pixels).ToArray();
 
@@ -40,7 +41,8 @@ internal static class StyleControlChecks
         anime.PerformClick();
         Check(changes.Count == 2 && changes.Last() == initial && scene.Action == Act.Wave && scene.Headphones
             && Pixels(scene) == meadow, "Style switch did not restore the preview");
-        Check(cards.Select(Pixels).SequenceEqual(portraits), "Cached portraits did not switch back");
+        for (int i = 0; i < cards.Length; i++)
+            Check(Pixels(cards[i]) == portraits[i], $"Cached portrait did not switch back for {cards[i].Text}");
 
         using var settings = studio.Controls.OfType<StudioPage>().Last();
         studio.Controls.Remove(settings);
