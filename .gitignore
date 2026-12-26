@@ -3,7 +3,7 @@
 # live in GitHub Releases, never in git. The rules below also cover
 # regenerated publish metadata that ships beside a local portable copy.
 
-# .NET build outputs (if compilable source is added later)
+# .NET build outputs
 [Bb]in/
 [Oo]bj/
 [Tt]est[Rr]esult*/

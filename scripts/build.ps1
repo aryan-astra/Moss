@@ -27,7 +27,7 @@ function Invoke-MossSmokeTest([string]$Executable) {
 
 $root = Split-Path -Parent $PSScriptRoot
 $artifacts = Join-Path $root 'artifacts'
-$stage = Join-Path $artifacts ('.stage-' + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('Moss-build-' + [guid]::NewGuid().ToString('N'))
 $previousExtractPath = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
 Push-Location -LiteralPath $root
 try {
@@ -43,7 +43,9 @@ try {
     dotnet run --project tests/Moss.Tests -c $Configuration --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 
-    # Keep staged files separate from previous releases and any loose DLLs at the repo root.
+    # Stage runtime packs and both round-trip extractions off the project
+    # drive. Only verified downloads belong in the output directory.
+    New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
     New-Item -ItemType Directory -Path $stage | Out-Null
     $portable = Join-Path $stage 'portable'
     $single = Join-Path $stage 'single'
@@ -51,6 +53,7 @@ try {
     $exe = Join-Path $stage "$name.exe"
     $sums = Join-Path $stage "$name.sha256"
     $publish = @('publish', 'src/Moss.Windows', '-c', $Configuration, '-r', 'win-x64',
+        '--artifacts-path', (Join-Path $stage 'intermediate'),
         '--self-contained', 'true', '-p:DebugType=None', '-p:DebugSymbols=false')
 
     dotnet @publish -o $portable
@@ -75,7 +78,7 @@ try {
         (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash + '  ' + (Split-Path -Leaf $file)
     }
     $lines | Set-Content -LiteralPath $sums -Encoding ascii
-    Move-Item -LiteralPath $zip, $exe, $sums -Destination $artifacts -Force
+    Copy-Item -LiteralPath $zip, $exe, $sums -Destination $artifacts -Force
     Write-Host "Built $name.zip, $name.exe and $name.sha256 in $artifacts"
 } finally {
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousExtractPath
