@@ -16,7 +16,7 @@ public static class StorageChecks
 
             var first = new Preferences
             {
-                Pet = Species.Axolotl,
+                Pet = Species.BlackCat,
                 Coat = Coat.Mist,
                 Size = 160,
                 Speed = 40,
@@ -26,16 +26,25 @@ public static class StorageChecks
                 ReducedMotion = true,
                 Sound = true,
                 HideFullscreen = false,
-                FadeTyping = false
+                Explore = false,
+                Tempo = 115,
+                Volume = 70
             };
             Check(store.Save(first) && new PreferenceStore(directory).Load() == first, "Round trip");
             string original = File.ReadAllText(path);
             File.WriteAllText(legacy, "legacy");
 
             var invalid = first with { Pet = (Species)100, Coat = (Coat)(-1), Size = 0, Speed = 999, Gap = -1 };
-            var safe = first with { Pet = Species.Cat, Coat = Coat.Natural, Size = 48, Speed = 200, Gap = 0 };
+            var safe = first with { Pet = Species.Cat, Coat = Coat.Natural, Size = 36, Speed = 200, Gap = 0 };
             Check(store.Save(invalid) && store.Load() == safe, "Save validation");
             Check(File.ReadAllText(path + ".bak") == original, "Backup contains previous version");
+
+            File.WriteAllText(path, """{"Pet":"Axolotl","Size":74,"FadeTyping":true,"Sound":true}""");
+            Check(store.Load() == new Preferences { Pet = Species.Cat, Size = 74, Sound = true },
+                "Retired pet preserves other preferences");
+            File.WriteAllText(path, """{"Volume":130,"Tempo":-1}""");
+            Check(store.Load() == new Preferences { Volume = 100, Tempo = 50 }, "Playback ranges");
+            Check(new Preferences() is { Size: 56, Tempo: 80 }, "Small, relaxed defaults");
 
             File.WriteAllText(path, """{"Pet":-1,"Coat":500,"Size":888,"Speed":-1,"Gap":500}""");
             Check(store.Load() == new Preferences { Size = 160, Speed = 40, Gap = 80 }, "Load validation");

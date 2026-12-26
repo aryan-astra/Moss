@@ -10,8 +10,25 @@ internal sealed class PreferenceStore
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter<Species>(), new JsonStringEnumConverter<Coat>() }
+        Converters = { new ResidentConverter(), new JsonStringEnumConverter<Coat>() }
     };
+
+    // Keep size, volume and display choices even when a former resident
+    // such as Peach is no longer in the roster.
+    private sealed class ResidentConverter : JsonConverter<Species>
+    {
+        public override Species Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+                return Enum.TryParse<Species>(reader.GetString(), true, out var pet) ? pet : Species.Cat;
+            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int id))
+                return (Species)id;
+            throw new JsonException("Invalid companion");
+        }
+
+        public override void Write(Utf8JsonWriter writer, Species value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value.ToString());
+    }
 
     private readonly string directory;
     private readonly string path;
@@ -78,7 +95,9 @@ internal sealed class PreferenceStore
     {
         Pet = Enum.IsDefined(value.Pet) ? value.Pet : Species.Cat,
         Coat = Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
-        Size = Math.Clamp(value.Size, 48, 160),
+        Size = Math.Clamp(value.Size, 36, 160),
+        Tempo = Math.Clamp(value.Tempo, 50, 150),
+        Volume = Math.Clamp(value.Volume, 0, 100),
         Speed = Math.Clamp(value.Speed, 40, 200),
         Gap = Math.Clamp(value.Gap, 0, 80)
     };
