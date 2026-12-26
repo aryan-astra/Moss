@@ -145,7 +145,7 @@ internal sealed class PetScene : Control
         {
             height = action switch
             {
-                Act.Speak or Act.Purr or Act.Busy or Act.Wake or Act.Tumble => 145,
+                Act.Speak or Act.Purr or Act.Busy or Act.Wake or Act.Tumble or Act.Pat or Act.Dizzy => 145,
                 Act.Dance or Act.Sleep or Act.Shake => 130,
                 _ => height
             };

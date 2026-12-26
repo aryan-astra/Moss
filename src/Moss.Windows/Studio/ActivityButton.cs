@@ -7,16 +7,24 @@ namespace Moss.Windows;
 internal sealed class ActivityButton : Button
 {
     private readonly Activity activity;
+    private readonly string? instruction;
     private readonly int w, h;
 
     public ActivityButton(Activity activity, string title, int width, int height)
     {
         this.activity = activity;
+        instruction = activity switch
+        {
+            Activity.Yarn or Activity.Football => "Drag to toss",
+            Activity.Butterfly => "Hold to catch",
+            Activity.Bubble => "Click to pop",
+            _ => null
+        };
         w = width;
         h = height;
         Text = AccessibleName = title;
         AccessibleDescription = activity == Activity.Follow
-            ? "Return to following the pointer." : "Start on the desktop and minimize the studio.";
+            ? "Return to following the pointer." : instruction ?? "Start on the desktop and minimize the studio.";
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
     }
@@ -46,8 +54,18 @@ internal sealed class ActivityButton : Button
             return;
         }
 
-        Label(g, Text, new(0, h - 31, w, 26), Ink, 15, Face.Strong, StringAlignment.Center);
-        g.TranslateTransform(w / 2f - 18, 9);
+        if (instruction != null)
+        {
+            Label(g, Text, new(0, 34, w, 22), Ink, 15, Face.Strong, StringAlignment.Center);
+            Label(g, instruction, new(0, 54, w, 20), Muted, 13, Face.Body, StringAlignment.Center);
+            g.TranslateTransform(w / 2f - 15, 5);
+            g.ScaleTransform(.84f, .84f);
+        }
+        else
+        {
+            Label(g, Text, new(0, h - 31, w, 26), Ink, 15, Face.Strong, StringAlignment.Center);
+            g.TranslateTransform(w / 2f - 18, 9);
+        }
         DrawSymbol(g);
     }
 

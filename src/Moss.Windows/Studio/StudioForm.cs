@@ -65,12 +65,23 @@ internal sealed class StudioForm : Form
         var send = new StudioButton("Play on desktop") { Primary = true };
         send.Click += (_, _) => play(scene.Action);
         Place(this, send, 151, 395, 149, 41);
+        AddGesture(Act.Pat, "Click or rub the head", 491);
+        AddGesture(Act.Dizzy, "Wiggle fast on the head", 526);
         AccessibleDescription = "Click to paw, drag to grab and scroll to roll. " +
             "Wiggle the pointer slowly to purr or quickly to tumble.";
+        hints.SetToolTip(actions, AccessibleDescription);
 
         Sync(initial);
         Fit(Screen.FromPoint(Cursor.Position).WorkingArea);
         ResumeLayout();
+
+        void AddGesture(Act action, string instruction, int y)
+        {
+            var button = new GestureButton(action, instruction);
+            button.Click += (_, _) => actions.SelectAction(action);
+            hints.SetToolTip(button, $"Preview {action} here, or try the gesture on your desktop pet.");
+            Place(this, button, 24, y, 276, 32);
+        }
     }
 
     private void SelectPage(int index)
@@ -122,7 +133,7 @@ internal sealed class StudioForm : Form
     private void AddActivities(StudioPage page, Action<Activity> trigger)
     {
         Row(46, 78, Activity.Follow, Activity.Roam, Activity.Perch);
-        page.Section("Toys", 137);
+        page.Section("Toys", 137, () => "Click, hold or drag on the desktop");
         Row(168, 80, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly);
         page.Section("Visit a corner", 261);
         Row(292, 50, Activity.TopLeft, Activity.TopRight, Activity.BottomLeft, Activity.BottomRight);
@@ -140,7 +151,13 @@ internal sealed class StudioForm : Form
                 string title = kind is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly
                     ? kind.ToString() : Roster.Label(kind);
                 var button = new ActivityButton(kind, title, width, h);
-                hints.SetToolTip(button, Roster.Label(kind));
+                hints.SetToolTip(button, kind switch
+                {
+                    Activity.Yarn or Activity.Football => "Click to tap. Drag and release to toss.",
+                    Activity.Bubble => "Click the bubble or brush it with the pointer to pop it.",
+                    Activity.Butterfly => "Hold to catch the butterfly. Release to let it fly.",
+                    _ => Roster.Label(kind)
+                });
                 button.Click += (_, _) => trigger(kind);
                 Place(page, button, i * stride, y, width, h);
             }
@@ -283,17 +300,9 @@ internal sealed class StudioForm : Form
         Label(g, "Preview action", new(24, 362, 260, 25), Paper, 15, Face.Strong);
         using var separator = new Pen(Color.FromArgb(65, Paper));
         g.DrawLine(separator, 24, 457, 300, 457);
-        Label(g, "Gestures & shortcuts", new(24, 466, 260, 24), Paper, 16, Face.Strong);
-        Gesture(g, 494, "Click / drag", "Paw / grab");
-        Gesture(g, 518, "Scroll", "Roll over");
-        Gesture(g, 542, "Slow / quick wiggle", "Purr / tumble");
-        Gesture(g, 566, "Ctrl + Tab", "Switch tabs");
-    }
-
-    private static void Gesture(Graphics g, int y, string input, string action)
-    {
-        Label(g, input, new(24, y, 155, 22), Mint, 14.5f);
-        Label(g, action, new(183, y, 117, 22), Paper, 14.5f, align: StringAlignment.Far);
+        Label(g, "Try a gesture", new(24, 466, 260, 24), Paper, 16, Face.Strong);
+        Label(g, "Ctrl + Tab", new(24, 566, 155, 22), Mint, 14.5f);
+        Label(g, "Switch tabs", new(183, 566, 117, 22), Paper, 14.5f, align: StringAlignment.Far);
     }
 
     protected override void Dispose(bool disposing)

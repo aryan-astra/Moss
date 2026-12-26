@@ -43,6 +43,49 @@ internal class StudioButton : Button
     }
 }
 
+internal sealed class GestureButton : Button
+{
+    private readonly Act action;
+
+    public GestureButton(Act action, string instruction)
+    {
+        this.action = action;
+        Text = instruction;
+        AccessibleName = $"Preview {action}";
+        AccessibleDescription = instruction;
+        BackColor = Pine;
+        Cursor = Cursors.Hand;
+        DoubleBuffered = true;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Pine);
+        Prepare(g, ClientSize, 276, 32);
+        Label(g, Text, new(0, 0, 181, 32), Paper, 14.5f);
+        bool hot = Hover(this) || Focused && ShowFocusCues;
+        Round(g, new(184, 2, 91, 28), 14, hot ? Lime : Color.FromArgb(25, Mint), hot ? Lime : Mint);
+        Label(g, action.ToString(), new(219, 1, 52, 29), hot ? Pine : Paper, 14.5f, Face.Strong);
+        if (action == Act.Pat)
+        {
+            using var heart = new System.Drawing.Drawing2D.GraphicsPath();
+            heart.AddBezier(205, 23, 189, 12, 202, 5, 205, 12);
+            heart.AddBezier(205, 12, 208, 5, 221, 12, 205, 23);
+            using var blush = new SolidBrush(hot ? Color.IndianRed : Color.LightSalmon);
+            g.FillPath(blush, heart);
+        }
+        else
+        {
+            using var star = new SolidBrush(hot ? Pine : Color.Wheat);
+            using var orbit = new Pen(star, 1.7f);
+            g.DrawArc(orbit, 197, 12, 17, 8, 30, 283);
+            g.FillPolygon(star, new Point[] { new(212, 6), new(214, 10), new(218, 12), new(214, 14),
+                new(212, 18), new(210, 14), new(206, 12), new(210, 10) });
+        }
+    }
+}
+
 internal sealed class ActionPicker : StudioButton
 {
     private readonly ContextMenuStrip menu = new() { ShowImageMargin = false, ShowCheckMargin = true };
@@ -63,6 +106,7 @@ internal sealed class ActionPicker : StudioButton
                 Act.Idle or Act.Sit or Act.Lie or Act.Sleep or Act.Wake or Act.Yawn or Act.Stretch => "Rest",
                 Act.Walk or Act.Run or Act.Bound or Act.Jump or Act.Land or Act.Pounce => "Move",
                 Act.Left or Act.Right or Act.Both or Act.Drag or Act.Kick or Act.Wave => "Paws",
+                Act.Pat or Act.Dizzy => "Petting",
                 Act.Groom or Act.Sniff or Act.Purr or Act.Speak or Act.Shake or Act.Busy => "Expressions",
                 _ => "Play"
             };
@@ -87,7 +131,7 @@ internal sealed class ActionPicker : StudioButton
         SelectAction(Act.Idle);
     }
 
-    private void SelectAction(Act action)
+    public void SelectAction(Act action)
     {
         actions[current].Checked = false;
         ((ToolStripMenuItem)actions[current].OwnerItem!).Checked = false;
