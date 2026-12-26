@@ -1,22 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Reconstructed from the shipped Moss assembly (see README.md,
-       "Source provenance"). Absolute machine paths replaced with
-       NuGet; Windows SDK projections resolve from the target framework. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>Moss</AssemblyName>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <PlatformTarget>x64</PlatformTarget>
-    <LangVersion>12.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Nullable>enable</Nullable>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="Moss.ico" />
     <ProjectReference Include="..\Moss.Core\Moss.Core.csproj" />
-    <PackageReference Include="NAudio.Core" Version="2.2.1" />
-    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>
 </Project>
