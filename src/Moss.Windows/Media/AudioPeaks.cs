@@ -39,6 +39,8 @@ internal sealed class AudioPeaks : IDisposable
                 {
                     volume.GetMute(out int muted);
                     if (muted != 0) continue;
+                    volume.GetMasterVolume(out float scalar);
+                    if (scalar <= 0) continue;
                 }
                 peak = value;
                 pid = item.Pid;
@@ -86,18 +88,21 @@ internal sealed class AudioPeaks : IDisposable
             for (int i = 0; i < count; i++)
             {
                 list.GetSession(i, out var session);
+                bool retained = false;
                 try
                 {
                     if (session is not ISession2 details || session is not IMeter meter) continue;
+                    details.GetState(out int state);
+                    if (state != 1) continue; // AudioSessionStateActive
                     details.GetProcessId(out int pid);
                     if (!Include(pid, details.IsSystemSoundsSession() == 0)) continue;
                     sessions.Add((session, meter, pid));
-                    session = null!;
+                    retained = true;
                 }
                 catch (COMException) { }
                 finally
                 {
-                    if (session != null) Marshal.ReleaseComObject(session);
+                    if (!retained) Marshal.ReleaseComObject(session);
                 }
             }
         }
@@ -156,7 +161,7 @@ internal sealed class AudioPeaks : IDisposable
     [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISession2
     {
-        void GetState();
+        void GetState(out int state);
         void GetDisplayName();
         void SetDisplayName();
         void GetIconPath();
@@ -181,7 +186,7 @@ internal sealed class AudioPeaks : IDisposable
     private interface IVolume
     {
         void SetMasterVolume();
-        void GetMasterVolume();
+        void GetMasterVolume(out float value);
         void SetMute();
         void GetMute(out int muted);
     }

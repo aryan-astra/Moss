@@ -46,6 +46,9 @@ public static class MediaChecks
         Require(meter.Combine(playing, 4, "Chrome", 900) == playing with { Level = 1 }, "Lost transport metadata");
         Require(meter.Combine(playing, float.NaN, "", 1000).Level is >= 0 and <= 1, "Invalid meter level");
         Require(meter.Combine(paused, .35f, "Player", 1100) == paused, "Overrode explicit pause with residual audio");
+        Require(meter.Combine(paused, 0, "", 1420) == paused, "A single peak revived paused playback");
+        var otherTab = meter.Combine(paused, .23f, "Player", 1460);
+        Require(otherTab.Playing && otherTab.Title == "" && !otherTab.CanToggle, "Missed audio in another tab");
     }
 
     private static void Require(bool condition, string message)

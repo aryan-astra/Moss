@@ -256,22 +256,35 @@ internal sealed class MediaMonitor : IDisposable
 internal sealed class MediaLevels
 {
     private float level;
-    private long audibleUntil;
+    private long audibleUntil, pausedPeakAt = -1;
+    private bool secondStream;
     private string audibleApp = "";
 
     public MediaSnapshot Combine(MediaSnapshot media, float peak, string source, long now)
     {
         // Fast attack, slower decay, and a short hold across pauses in speech.
         float input = float.IsFinite(peak) ? Math.Clamp(peak, 0, 1) : 0;
+        if (media.Playing || audibleApp != media.Source || now >= audibleUntil)
+        {
+            pausedPeakAt = -1;
+            secondStream = false;
+        }
         if (input > .002f)
         {
             audibleApp = source;
             audibleUntil = now + 580;
+            // A different tab can keep playing after the browser's selected
+            // transport pauses. Require sustained peaks to ignore its tail.
+            if (!media.Playing && source == media.Source)
+            {
+                if (pausedPeakAt < 0) pausedPeakAt = now;
+                secondStream = now - pausedPeakAt >= 300;
+            }
         }
         level = Math.Max(MathF.Sqrt(input), level * .71f);
         if (level < .005f) level = 0;
         if (media.Playing) return media with { Level = level };
-        if (now < audibleUntil && audibleApp != media.Source)
+        if (now < audibleUntil && (audibleApp != media.Source || secondStream))
             return new MediaSnapshot(true, Source: audibleApp, Level: level);
         return media;
     }
