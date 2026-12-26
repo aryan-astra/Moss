@@ -6,7 +6,7 @@ namespace Moss.Core;
 public sealed class AdventureClock(int? seed = null)
 {
     readonly Random random = seed is int value ? new(value) : Random.Shared;
-    Vector2? anchor;
+    Vector2? anchor, quietPoint;
     Vector2? hand;
     float approachGrace;
     float seconds, delay, launchAge;
@@ -15,7 +15,7 @@ public sealed class AdventureClock(int? seed = null)
 
     public void Reset()
     {
-        anchor = null;
+        anchor = quietPoint = null;
         hand = null;
         approachGrace = 0;
         seconds = delay = launchAge = 0;
@@ -27,7 +27,7 @@ public sealed class AdventureClock(int? seed = null)
         Reset();
         automatic = byItself;
         previous = activity;
-        anchor = pointer;
+        anchor = quietPoint = pointer;
         if (activity == Activity.ClearHouse) packed = true;
         if (activity is Activity.Build or Activity.Home) packed = false;
     }
@@ -52,7 +52,7 @@ public sealed class AdventureClock(int? seed = null)
             else approachGrace -= Math.Max(0, dt);
             if (approachGrace > 0) return false;
         }
-        if (automatic) return typing || Engaged(input) || Moved(input.Position, 5 * dpi);
+        if (automatic) return typing || Engaged(input) || Moved(anchor, input.Position, 5 * dpi);
         // Let the studio minimize and ignore the mouse release that started us.
         if (dt > 0 && float.IsFinite(dt)) launchAge += dt;
         if (launchAge < .25f) return false;
@@ -60,24 +60,28 @@ public sealed class AdventureClock(int? seed = null)
         if (!settled) return false;
         if (!resting) anchor = input.Position;
         resting = true;
-        return Moved(input.Position, 52 * dpi);
+        return Moved(anchor, input.Position, 52 * dpi);
     }
 
     public Activity? Next(PointerSample input, float dt, float dpi, bool busy, Preferences prefs, bool hasHome)
     {
-        if (!prefs.Explore || prefs.ReducedMotion || busy || Engaged(input) || Moved(input.Position, 3 * dpi))
+        // A resting visitor can be waiting for its next activity while also
+        // watching for an interruption. Reset only the quiet-time counter.
+        if (!prefs.Explore || prefs.ReducedMotion || busy || Engaged(input) ||
+            Moved(quietPoint, input.Position, 3 * dpi))
         {
-            Reset();
-            anchor = input.Position;
+            seconds = delay = 0;
+            quietPoint = input.Position;
             return null;
         }
-        anchor ??= input.Position;
+        quietPoint ??= input.Position;
         // Draw once per quiet spell. Frame rate and animation tempo should
         // have no bearing on the odds of starting an adventure.
         if (delay == 0) delay = random.Next(32, 59);
         if (dt > 0 && float.IsFinite(dt)) seconds += dt;
         if (seconds < delay) return null;
-        Reset();
+        seconds = delay = 0;
+        quietPoint = input.Position;
 
         Activity favorite = Personality.For(prefs.Pet).Favorite;
         Activity choice = Draw();
@@ -96,8 +100,8 @@ public sealed class AdventureClock(int? seed = null)
         };
     }
 
-    bool Moved(Vector2 point, float radius) =>
-        anchor is Vector2 start && Vector2.DistanceSquared(start, point) > radius * radius;
+    static bool Moved(Vector2? origin, Vector2 point, float radius) =>
+        origin is Vector2 start && Vector2.DistanceSquared(start, point) > radius * radius;
 
     static bool Engaged(PointerSample sample) =>
         sample.Busy || sample.Volume || sample.Toy || sample.Held != Buttons.None ||

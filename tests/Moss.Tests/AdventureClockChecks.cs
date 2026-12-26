@@ -71,6 +71,25 @@ public static class AdventureClockChecks
         clock.Begin(cursor.Position, Activity.Home, false);
         Check(!clock.Interrupted(motion, 1, 2, true, false), "Interrupted settling");
         Check(clock.Interrupted(cursor with { Position = Vector2.Zero }, 1, .2f, true, false), "Stayed parked");
+        // Mirror the order used on the desktop during an automatic nap.
+        // Four pixels reset the quiet timer, but two such moves must still
+        // add up to a five-pixel interruption in the other direction.
+        var perch = new Vector2(500, 0);
+        bool Rest(float x)
+        {
+            var input = new PointerSample(new(x, 0));
+            if (clock.Interrupted(input, 1, .04f, true, false, perch)) return false;
+            clock.Next(input, .04f, 1, false, prefs, true);
+            return true;
+        }
+        clock.Begin(Vector2.Zero, Activity.Home, true);
+        Check(Rest(-4) && !Rest(-8), "Slow retreat kept moving the resting position");
+        clock.Begin(Vector2.Zero, Activity.Perch, true);
+        for (int i = 1; i <= 20; i++) Check(Rest(i * 8), "An approaching hand ended the visit");
+        Check(Rest(160), "Lost approach grace between frames");
+        bool ended = false;
+        for (int i = 0; i < 10 && !ended; i++) ended = !Rest(160);
+        Check(ended, "Stopped halfway to a perch without returning to follow");
         foreach (bool auto in new[] { true, false })
         {
             var pet = new Vector2(560, 360);
