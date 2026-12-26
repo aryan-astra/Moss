@@ -43,6 +43,7 @@ internal static class Program
         if (Environment.UserInteractive)
         {
             OverlayChecks.Run();
+            PlayTargetChecks.Run();
             Console.WriteLine("Native layered windows, toy overlays and scaling passed");
         }
     }

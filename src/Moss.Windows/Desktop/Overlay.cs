@@ -4,9 +4,9 @@ using System.Runtime.InteropServices;
 
 namespace Moss.Windows;
 
-// No Form, controls, or background fill. Windows composites the premultiplied
-// frame and skips this window entirely when routing mouse input.
-internal sealed class Overlay : NativeWindow, IDisposable
+// Windows composites the premultiplied frame. Only explicitly interactive
+// overlays can receive mouse input, and only on nontransparent pixels.
+internal class Overlay : NativeWindow, IDisposable
 {
     private const int Popup = unchecked((int)0x80000000);
     private const int Topmost = 0x8, Transparent = 0x20, ToolWindow = 0x80;
@@ -72,7 +72,7 @@ internal sealed class Overlay : NativeWindow, IDisposable
             SetWindowPos(Handle, 0, position.X, position.Y, 0, 0, NoSize | NoZOrder | NoActivatePosition);
     }
 
-    public void Hide()
+    public virtual void Hide()
     {
         if (!visible) return;
         ShowWindow(Handle, 0);
@@ -153,7 +153,7 @@ internal sealed class Overlay : NativeWindow, IDisposable
         }
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         if (dc == 0) return;
         Hide();
