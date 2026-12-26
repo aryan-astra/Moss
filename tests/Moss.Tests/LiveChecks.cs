@@ -39,7 +39,11 @@ internal static class LiveChecks
                 var reach = new Pose(act, Progress: .43f, AimX: 20, AimY: 0);
                 Frame(reach);
                 PointF right = art.Contact;
-                if (act != Act.Drag) CheckImpact(art, options, reach, label);
+                if (act != Act.Drag)
+                {
+                    CheckImpact(art, options, reach, label, Vector2.UnitX);
+                    CheckImpact(art, options, reach, label, -Vector2.UnitY);
+                }
                 Frame(reach with { AimX = -20 });
                 PointF left = art.Contact;
                 if (right.X - left.X < 26 || right.X < restingPaw.X + 4 || left.X > restingPaw.X - 4)
@@ -167,20 +171,21 @@ internal static class LiveChecks
             throw new Exception("Guest coat lost its gradient or recolored another animal");
     }
 
-    static void CheckImpact(PetRenderer art, Preferences options, Pose pose, string label)
+    static void CheckImpact(PetRenderer art, Preferences options, Pose pose, string label, Vector2 direction)
     {
-        // Default desktop scale and cursor gap. Exercise the painted paw
-        // and the window placement together on a monitor left of the origin.
+        // Include a wide gap and an overhead target. Exercise the painted
+        // paw and window placement together on a monitor left of the origin.
         const float scale = .56f;
         var body = new Vector2(-940, 525);
-        var aim = new Vector2(56 * scale + 26, 0);
+        var aim = direction * (56 * scale + 26);
         var pointer = body + aim;
-        pose = pose with { AimX = aim.X / (2.36f * scale) };
+        var target = aim / (2.36f * scale);
+        pose = pose with { AimX = target.X, AimY = target.Y };
         art.Render(options, pose, scale);
-        var frame = new FollowerFrame(body + new Vector2(5, 40) * scale, pose, 0);
-        var point = CompanionView.Place(frame, body, new(-1920, 0, 1920, 1080), scale, art.Contact, art.Bounds);
+        var frame = new FollowerFrame(body + (5 * direction + 40 * Vector2.UnitY) * scale, pose, 0);
+        var point = CompanionView.Place(frame, pointer, new(-1920, 0, 1920, 1080), scale, art.Contact, art.Bounds);
         var contact = new Vector2(point.X, point.Y) + new Vector2(art.Contact.X, art.Contact.Y) * scale;
         if (Vector2.Distance(contact, pointer) > 5)
-            throw new Exception($"{label} missed {pose.Action} by {Vector2.Distance(contact, pointer):F1}px");
+            throw new Exception($"{label} missed {pose.Action} at {direction} by {Vector2.Distance(contact, pointer):F1}px");
     }
 }
