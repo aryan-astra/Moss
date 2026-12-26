@@ -8,7 +8,7 @@ Midnight is a little black cat who follows your pointer. Lead her around a meado
 
 | Where to play | Get Moss |
 | --- | --- |
-| Windows 10 (1809+) and Windows 11 x64 | [Install with automatic updates](https://github.com/aryan-astra/Moss/releases/download/v2.7.0/Moss-2.7.0-windows-x64-Setup.exe) · [Standalone EXE](https://github.com/aryan-astra/Moss/releases/download/v2.7.0/Moss-2.7.0-windows-x64.exe) · [Portable ZIP](https://github.com/aryan-astra/Moss/releases/download/v2.7.0/Moss-2.7.0-windows-x64.zip) |
+| Windows 10 (1809+) and Windows 11 x64 | [Install with automatic updates](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64-Setup.exe) · [Standalone EXE](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64.exe) · [Portable ZIP](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64.zip) |
 | Android 8 or newer | [Download the signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) · [Android guide](android/README.md) |
 | Web | [Play with Midnight](https://getmoss.pages.dev/?pet=midnight) · [Movement Studio](https://getmoss.pages.dev/#motion) · [Embed guide](https://github.com/aryan-astra/moss-npm-package#readme) |
 
@@ -37,7 +37,7 @@ Run `npm install getmoss`, add `import 'getmoss';` to your browser entry point a
 
 ## Start on Windows
 
-Run **Moss-2.7.0-windows-x64-Setup.exe** for automatic updates. The tray’s **Updates** menu controls daily checks for stable GitHub releases. Verified downloads install when you exit normally or choose to restart. To run without installing, use the standalone EXE or extract the portable ZIP and run **Moss.exe**. All downloads include the .NET runtime. Portable builds link to GitHub for manual updates. Windows may show a SmartScreen warning because the binaries have no Authenticode signature.
+Run **Moss-2.7.1-windows-x64-Setup.exe** for automatic updates. The tray’s **Updates** menu controls daily checks for stable GitHub releases. Verified downloads install when you exit normally or choose to restart. To run without installing, use the standalone EXE or extract the portable ZIP and run **Moss.exe**. All downloads include the .NET runtime. Portable builds link to GitHub for manual updates. Windows may show a SmartScreen warning because the binaries have no Authenticode signature.
 
 - **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
@@ -99,6 +99,7 @@ Start a song or video in a Windows player or browser. Hover over the headphones 
 - For audio without a media session, the pet can respond to sound on the default output. The panel shows the available source. It cannot provide missing titles or transport controls.
 - Aim at an earcup or the band for controls. Pat the visible cheek, especially when your pet turns sideways. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
 - Moss lowers its own effects during playback and restores them when you pause, even while the headphones are still visible. Your Windows volume stays unchanged.
+- Pet sounds follow the default Windows output. Moss reuses it between footsteps, pauses the audio engine after 1.2 seconds of quiet and releases the device after 12 seconds. If the output stalls or disconnects, Moss retries once. Your next interaction can start playback again.
 
 ## Everyday gestures
 
@@ -145,6 +146,13 @@ To run just the tests or open the studio from source, use the following commands
 ```powershell
 dotnet run --project tests/Moss.Tests -c Release
 dotnet run --project src/Moss.Windows -c Release -- --studio
+```
+
+To check Windows resource use, run these optional tests on an interactive desktop. The first draws the headphones and player offscreen and measures memory and Windows handles. The second requires a working output device and sends silent audio through it.
+
+```powershell
+dotnet run --project tests/Moss.Tests -c Release -- --media-stress
+dotnet run --project tests/Moss.Tests -c Release -- --audio-device
 ```
 
 Use `--live-gallery assets` with the test project to regenerate both 40-pet portrait sheets. The optional `--gallery assets` command needs FFmpeg on PATH and exports the habitat gallery and animation loops.

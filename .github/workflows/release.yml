@@ -65,7 +65,7 @@ jobs:
           $name = "Moss-$env:VERSION-windows-x64"
           $android = Get-Content 'artifacts/moss-android.json' -Raw | ConvertFrom-Json
           $notes = @"
-          Meet Midnight and 39 more companions. Choose Original or Anime, change the eyes and ears, and try a new coat. Watch paws plant, tails follow turns and wings fold at rest.
+          Windows now keeps short sounds together on one audio output and retries if the device disconnects. The headphone panel reuses more of its drawing resources, releases old track details and fixes a crash when a pet turns sideways. Your volume and mute settings carry over.
 
           * **Windows x64** — Download **$name-Setup.exe** for automatic updates. The standalone **$name.exe** and portable **$name.zip** include the runtime and use manual updates. The Windows downloads do not carry an Authenticode signature.
           * **Android $($android.versionName)** — Download **Moss-Android.apk** for Android 8 or newer. Allow display over other apps for a roaming pet. Updates require Android's installation confirmation.
