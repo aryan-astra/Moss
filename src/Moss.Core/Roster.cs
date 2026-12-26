@@ -1,5 +1,12 @@
 namespace Moss.Core;
 
+// Guests have their own artwork but share a resident's voice, movement and home.
+public readonly record struct Companion(Species Pet, string Name, string Kind, string Trait, bool Guest = false)
+{
+    public bool Matches(Preferences options) => Pet == options.Pet && Guest == options.Guest;
+    public Preferences Select(Preferences options) => options with { Pet = Pet, Guest = Guest };
+}
+
 public static class Roster
 {
     private static readonly (string Name, string Kind, string Voice, string Home, string Trait)[] Residents =
@@ -21,6 +28,15 @@ public static class Roster
         ("Pipkin", "Field mouse", "Squeak!", "Tree hollow", "Quick forager"),
         ("Bramble", "Hedgehog", "Snuffle!", "Leaf nest", "Shy tumbler")
     ];
+
+    public static IReadOnlyList<Companion> Companions { get; } =
+    [
+        .. Enum.GetValues<Species>().Select(pet => new Companion(pet, Name(pet), Kind(pet), Trait(pet))),
+        new(Species.Aviator, "Ducky", "Duck", "Daring duelist", Guest: true),
+        new(Species.BlackCat, "Midnight", "Black cat", "Golden-eyed prowler", Guest: true)
+    ];
+
+    public static Companion Current(Preferences options) => Companions.First(pet => pet.Matches(options));
 
     public static string Name(Species pet) => Residents[(int)pet].Name;
     public static string Kind(Species pet) => Residents[(int)pet].Kind;

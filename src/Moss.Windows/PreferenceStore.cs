@@ -94,6 +94,7 @@ internal sealed class PreferenceStore
     private static Preferences Normalize(Preferences value) => value with
     {
         Pet = Enum.IsDefined(value.Pet) ? value.Pet : Species.Cat,
+        Guest = value.Guest && value.Pet is Species.Aviator or Species.BlackCat,
         Coat = Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
         Size = Math.Clamp(value.Size, 36, 160),
         Tempo = Math.Clamp(value.Tempo, 50, 150),
