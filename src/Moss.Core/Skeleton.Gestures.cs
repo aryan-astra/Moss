@@ -107,7 +107,14 @@ public sealed partial class Skeleton
                 Crouch(strength * Pulse(p, 0, .09f, .16f));
                 break;
             case Act.Land:
-                Crouch(strength * (Pulse(p, 0, .23f, .66f) - .24f * Pulse(p, .5f, .72f, 1)));
+                float impact = strength * Pulse(p, 0, .23f, .66f);
+                float release = strength * Pulse(p, .5f, .72f, 1);
+                Crouch(impact - .24f * release);
+                pitch += .14f * impact - .07f * release;
+                Ear -= .13f * strength * Sin(Tau * p);
+                if (wings)
+                    for (int i = 0; i < 2; i++)
+                        Feet[i] += new Vector3(Side(i) * 15, 8, -6) * impact;
                 break;
         }
     }
@@ -123,20 +130,29 @@ public sealed partial class Skeleton
     void Tuck(Species pet, Pose pose)
     {
         // The desktop moves the origin through the jump arc.
-        float lift = Math.Clamp(pose.Lift, 0, 1);
+        float lift = Math.Clamp(pose.Lift, 0, 1) * (pose.ReducedMotion ? .16f : 1);
         if (wings && pet != Species.Penguin)
         {
-            Fly(pet, lift, pose.Progress * Tau, false);
+            Fly(pet, lift, pose.Progress * Tau * (pet is Species.Bird or Species.Finch ? 2 : 1), false, pose.ReducedMotion);
             return;
         }
         float lead = lift * (pose.Progress - .58f);
         pitch += .64f * lead;
         Ear += .18f * lift;
+        if (pet == Species.Rabbit)
+        {
+            // Fold the hind pair late after takeoff and send the forepaws
+            // ahead of the chest just before the catch.
+            Ear -= .43f * lift;
+            Chest -= 6 * lead * UnitY;
+            Hip += 8 * lead * UnitY;
+        }
         for (int i = 0; i < 4; i++)
         {
             bool fore = i < 2;
             Vector3 folded = new(Side(i) * (fore ? 11 : 16), fore ? 21 : 17, fore ? 26 : -17);
-            Feet[i] = Lerp(Feet[i], folded, lift) + UnitZ * (29 * lead);
+            if (pet == Species.Rabbit && !fore) folded += new Vector3(Side(i) * 2, 2, 5);
+            Feet[i] = Lerp(Feet[i], folded, lift) + UnitZ * ((pet == Species.Rabbit ? 66 : 29) * lead);
         }
     }
 }

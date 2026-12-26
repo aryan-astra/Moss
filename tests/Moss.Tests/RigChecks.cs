@@ -16,6 +16,9 @@ public static class RigChecks
         CheckTentacles(rig);
         CheckHopAndFlight(rig);
         CheckGestures(rig);
+        CheckTravel(rig);
+        CheckWallContacts(rig);
+        CheckListening(rig);
     }
 
     static void Check(bool condition, string message)
@@ -187,5 +190,92 @@ public static class RigChecks
             rig.Solve(Species.Cat, new(Act.Build, Progress: hit));
             Check(rig.Feet[1].Z > 44 && rig.Feet[1].Y < 10, "hammer contact");
         }
+    }
+
+    static float ProjectedHeight(Vector3 joint) => .927f * joint.Y - .375f * joint.Z;
+
+    static void CheckTravel(Skeleton rig)
+    {
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            var mode = Personality.For(pet).Travel;
+            var action = mode switch
+            {
+                TravelMode.Hop => Act.Jump,
+                TravelMode.Fly => Act.Run,
+                _ => Act.Walk
+            };
+            float crest = pet switch
+            {
+                Species.Bean => 64,
+                Species.Rabbit => 57,
+                Species.Cat or Species.BlackCat or Species.Fox => 48,
+                _ => 39
+            };
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i <= 48; i++)
+                {
+                    float p = i / 48f;
+                    float t = Max(0, (p - .16f) / .84f);
+                    float lift = action == Act.Jump ? 4 * t * (1 - t) : Min(1, 8 * Min(p, 1 - p));
+                    var pose = new Pose(action, p, p, side * 1.32f, p * Tau * 3, 260,
+                        Direction: side, Lift: lift, Travel: mode);
+                    rig.Solve(pet, pose);
+                    Check(ProjectedHeight(rig.Head) + crest < 136, "travel headroom");
+                    foreach (var point in rig.Tail)
+                        Check(Abs(point.X) < 99 && ProjectedHeight(point) is > -59 and < 134, "travel tail bounds");
+                    foreach (var point in rig.Feet)
+                        Check(Abs(point.X) < 95 && ProjectedHeight(point) is > -54 and < 126, "travel limb bounds");
+                    if (mode == TravelMode.Fly)
+                        Check((lift < 1 || rig.Flight == 1) && (lift > 0 || rig.Flight == 0), "flight envelope");
+                }
+        }
+        var fly = new Pose(Act.Run, Travel: TravelMode.Fly, Lift: 1, Phase: Tau * .28f);
+        rig.Solve(Species.Finch, fly);
+        float top = rig.Feet[0].Y;
+        rig.Solve(Species.Finch, fly with { Phase = Tau * .78f });
+        Check(top - rig.Feet[0].Y > 40 && rig.Feet[2].Y > 16, "one wingbeat per flight cycle");
+        rig.Solve(Species.Bean, new(Act.Jump, Progress: .09f, Travel: TravelMode.Hop));
+        Check(rig.Flight == 0 && rig.Squash.Y < .78f, "sprout winds up");
+        rig.Solve(Species.Bean, new(Act.Jump, Progress: .24f, Travel: TravelMode.Hop, Lift: .34f));
+        Check(rig.Squash.Y > 1.19f, "sprout springs up");
+    }
+
+    static void CheckWallContacts(Skeleton rig)
+    {
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var wall = new Pose(Act.Walk, Heading: side * 1.32f, Phase: .1f * Tau, Speed: 250,
+                Direction: side, Travel: TravelMode.Climb, Lift: 1);
+            rig.Solve(Species.Cat, wall);
+            var planted = rig.Feet[0];
+            rig.Solve(Species.Cat, wall with { Phase = .35f * Tau });
+            Check(Abs(planted.X - side * 34) < .01f && Abs(planted.X - rig.Feet[0].X) < .01f,
+                "claw stays against wall");
+            Check(Abs(ProjectedHeight(planted - rig.Feet[0]) - 18) < .01f, "claw slip during pull");
+            rig.Solve(Species.Cat, wall with { Phase = .6f * Tau });
+            Check(Abs(rig.Feet[1].X - planted.X) < .01f && Abs(rig.Feet[0].X) < 33, "alternating grip");
+            rig.Solve(Species.Penguin, wall with { Travel = TravelMode.Scramble });
+            Check(rig.Feet[0].Y > 60 && rig.Feet[2].Y < 40, "flipper scramble");
+            for (int i = 0; i < 32; i++)
+            {
+                rig.Solve(Species.Octopus, wall with { Travel = TravelMode.Grip, Phase = Tau * i / 32 });
+                int anchored = rig.Tips.Count(tip => Abs(tip.X - side * 38) < .01f);
+                Check(anchored is >= 4 and <= 5, "alternating suction cups");
+            }
+        }
+    }
+
+    static void CheckListening(Skeleton rig)
+    {
+        var pulse = new Pose(Act.Idle, Time: .5f, Listening: true);
+        rig.Solve(Species.Cat, pulse);
+        var head = rig.Head;
+        var ear = rig.Ear;
+        var paw = rig.Feet[0];
+        rig.Solve(Species.Cat, pulse with { Beat = 1 });
+        Check(rig.Head.Y < head.Y - 3 && rig.Ear > ear && rig.Feet[0] == paw, "grounded listening nod");
+        rig.Solve(Species.Cat, pulse with { Beat = 1, ReducedMotion = true });
+        Check(rig.Head == new Vector3(0, 61, 22) && rig.Ear == 0, "reduced listening motion");
     }
 }

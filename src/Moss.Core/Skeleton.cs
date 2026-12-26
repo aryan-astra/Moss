@@ -32,8 +32,9 @@ public sealed partial class Skeleton
     public float Lid { get; private set; }
     public float Mouth { get; private set; }
     public float Ear { get; private set; }
+    public float Flight { get; private set; }
 
-    float yaw, pitch, tilt, roll, curl, wingBend, contact;
+    float yaw, pitch, tilt, roll, curl, wingBend, contact, wall;
     bool wings;
 
     public void Solve(Species pet, Pose pose)
@@ -66,7 +67,7 @@ public sealed partial class Skeleton
         yaw = .45f * pose.Gaze;
         pitch = -.22f + .026f * breath;
         tilt = -.12f * pose.Gaze + .045f * Sin(1.6f * time);
-        roll = curl = wingBend = contact = 0;
+        roll = curl = wingBend = contact = wall = Flight = 0;
         Squash = One;
         Lid = Math.Clamp(pose.Blink, 0, 1);
         Ear = pose.ReducedMotion ? 0 : .35f * pose.Twitch;
@@ -79,7 +80,11 @@ public sealed partial class Skeleton
                 if (!pose.ReducedMotion) Idle(pet, time);
                 break;
             case Act.Walk or Act.Run or Act.Bound:
-                if (pet == Species.Rabbit) Hop(pose);
+                if (pose.Travel is TravelMode.Climb or TravelMode.Scramble or TravelMode.Grip)
+                    wall = Ease(pose.Lift);
+                else if (pose.Travel == TravelMode.Fly && wings)
+                    Fly(pet, Ease(pose.Lift), pose.Phase, true, pose.ReducedMotion);
+                else if (pet == Species.Rabbit) Hop(pose);
                 else if (wings) Waddle(pet, pose);
                 else if (pet is not (Species.Bean or Species.Octopus)) StrideCycle(pet, pose);
                 break;
@@ -132,11 +137,19 @@ public sealed partial class Skeleton
                 break;
         }
 
-        if (pose.Lift > 0) Tuck(pet, pose);
+        if (pose.Lift > 0 && pose.Action == Act.Jump) Tuck(pet, pose);
+        if (pose.Beat > 0 && !pose.ReducedMotion && pose.Action is Act.Idle or Act.Sit or Act.Busy
+            or Act.Dance or Act.Walk or Act.Run or Act.Bound)
+            Listen(pet, pose);
         if (pet is Species.Bean or Species.Octopus)
             SoftBody(pet, pose, time, breath);
         else if (pet is Species.Mouse or Species.Hedgehog or Species.Finch)
             SmallBody(pet, pose);
+        if (wall > 0)
+        {
+            if (pet == Species.Octopus) Grip(pose);
+            else Climb(pet, pose);
+        }
         ResolveLimbs(pet);
         BodyRotation = Quaternion.CreateFromYawPitchRoll(pose.Heading, 0, roll);
         HeadRotation = BodyRotation * Quaternion.CreateFromYawPitchRoll(yaw, pitch, tilt);
@@ -348,11 +361,13 @@ public sealed partial class Skeleton
                 : Hip + new Vector3(side * 12, -2, 0);
             Vector3 span = Feet[i] - Roots[i];
             Vector3 pole = new(side * .45f, 0, fore ? -1 : 1);
+            if (wall > 0)
+                pole = Lerp(pole, new(side * .55f, fore ? -1 : 1, -.45f), wall);
             // Project the elbow / stifle away from the line of the leg.
             // Let the limb straighten near full reach instead of inverting.
             float d2 = span.LengthSquared();
             pole -= span * (Dot(span, pole) / Max(.01f, d2));
-            float bend = .34f * Sqrt(Max(0, (fore ? 1024 : 900) - d2));
+            float bend = .34f * Sqrt(Max(0, (fore ? 1024 : 900) + 500 * wall - d2));
             Knees[i] = Lerp(Roots[i], Feet[i], .5f) + pole * bend;
             if (wings && fore)
                 Knees[i] += UnitY * wingBend;
@@ -399,7 +414,7 @@ public sealed partial class Skeleton
         float run = Ease(pose.Speed / 390);
         float pace = dog ? 11 : mouse ? 4.5f : pet == Species.BlackCat ? 2.6f : 1.9f;
         float step = dog ? 3.55f : mouse || pet == Species.Fox ? 4 : 5;
-        Tail[0] = Hip + Transform(new Vector3(-10 * curl, 3 - 8 * curl, -12), BodyRotation);
+        Tail[0] = Hip + Transform(new Vector3(-10 * curl, 3 - 8 * curl - 10 * wall, -12), BodyRotation);
         for (int i = 1; i < Tail.Length; i++)
         {
             float u = (i - .5f) / (Tail.Length - 1);
@@ -417,10 +432,16 @@ public sealed partial class Skeleton
             if (pet == Species.BlackCat) angle += .18f * Sin(time * 3 - 5 * u);
             angle += curl * (-1.23f - 3.26f * u - .12f * u * wag - angle);
             lift += curl * (-.51f * (1 - Ease(u * 1.8f)) - lift);
+            if (wall > 0)
+            {
+                // The tail hangs freely, with the tip lagging behind the pull.
+                angle += wall * (.48f * wag - angle);
+                lift += wall * (-1.28f + 1.55f * u * u + .16f * wag - lift);
+            }
             var axis = new Vector3(Sin(angle) * Cos(lift), Sin(lift), -Cos(angle) * Cos(lift));
             var delta = Transform(axis, BodyRotation) * step;
             Tail[i] = Tail[i - 1] + delta;
-            Tail[i].Y = Max(6, Tail[i].Y);
+            Tail[i].Y = Max(6 - 40 * wall, Tail[i].Y);
         }
     }
 }

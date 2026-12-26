@@ -118,27 +118,34 @@ public sealed partial class Skeleton
             Feet[i + 2] += walk * Step(phase / Tau + i * .5f, Min(.57f, 35 / length), penguin ? 7 : 11, length);
             Feet[i] += walk * new Vector3(s * (penguin ? 11 : 5), s * lean, s * 7 * Cos(phase));
         }
-        if (fly > 0) Fly(pet, weight * fly, phase, true);
+        if (fly > 0)
+        {
+            float beat = phase * (pet is Species.Bird or Species.Finch ? 2 : 1);
+            Fly(pet, weight * fly, beat, true, pose.ReducedMotion);
+        }
     }
 
-    void Fly(Species pet, float amount, float phase, bool rise)
+    void Fly(Species pet, float amount, float phase, bool rise, bool reduced)
     {
-        bool small = pet is Species.Bird or Species.Finch;
-        float beat = phase * (small ? 2 : 1);
-        float stroke = Sin(beat - .48f);
-        float up = rise ? 10 - 4 * Sin(beat - 1.1f) : 0;
+        Flight = amount;
+        // The shoulder leads each power stroke. On recovery, fold the wing
+        // at the elbow before sweeping the primaries forward again.
+        float beat = phase + .18f * Sin(phase);
+        float stroke = reduced ? 0 : Sin(beat - .48f);
+        float fold = reduced ? 0 : Max(0, Cos(beat));
+        float heave = reduced ? 0 : -4 * Sin(beat - 1.1f);
+        float up = rise ? 10 + heave : 0;
+        float span = (pet == Species.Aviator ? 67 : 62) - 13 * stroke * stroke - 9 * fold;
         Chest += amount * new Vector3(0, up, 5);
-        Hip += amount * new Vector3(0, up + 4, -5);
-        Head += amount * new Vector3(0, up - 5, 11);
-        wingBend = amount * (6 + 6 * Cos(beat));
-        pitch += amount * .16f;
+        Hip += amount * new Vector3(0, up + 4 + .3f * heave, -5);
+        Head += amount * new Vector3(0, up - 5 - .38f * heave, 11);
+        wingBend = amount * (5 + 9 * fold);
+        pitch += amount * (.1f + .015f * heave);
         for (int i = 0; i < 2; i++)
         {
             int s = Side(i);
-            // The elbow leads. The wrist folds on the return stroke.
-            float span = 56 - 12 * stroke * stroke - 6 * Max(0, Cos(beat));
-            Feet[i] = Lerp(Feet[i], new(s * span, 41 + up + 29 * stroke, -7 + 9 * Cos(beat)), amount);
-            Feet[i + 2] = Lerp(Feet[i + 2], new(s * 11, 18 + up, -18), amount);
+            Feet[i] = Lerp(Feet[i], new(s * span, 42 + up + 34 * stroke + 6 * Max(0, stroke), -7 + 10 * fold), amount);
+            Feet[i + 2] = Lerp(Feet[i + 2], new(s * 11, 20 + up, -19 - 2 * stroke), amount);
         }
     }
 }

@@ -10,7 +10,7 @@ public sealed partial class Skeleton
     void SoftBody(Species pet, Pose pose, float time, float breath)
     {
         bool sprout = pet == Species.Bean;
-        bool moving = pose.Action is Act.Walk or Act.Run or Act.Bound;
+        bool moving = pose.Travel == TravelMode.Ground && pose.Action is Act.Walk or Act.Run or Act.Bound;
         float weight = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
         Vector3 lean = Head - new Vector3(0, 61, 22);
         float stretch = 1 + .014f * breath + Math.Clamp(.009f * lean.Y, -.23f, .09f);
@@ -43,7 +43,18 @@ public sealed partial class Skeleton
         }
         if (pose.Action == Act.Sniff)
             pitch -= .46f * Ease(pose.Progress * 5) * Ease((1 - pose.Progress) * 5);
-        stretch += .11f * pose.Lift;
+        if (pose.Action == Act.Jump)
+        {
+            stretch += (pose.ReducedMotion ? .02f : .11f) * pose.Lift;
+            if (sprout && pose.Travel == TravelMode.Hop && !pose.ReducedMotion)
+            {
+                stretch += .18f * Pulse(pose.Progress, .12f, .24f, .53f)
+                    - .16f * Pulse(pose.Progress, 0, .09f, .16f);
+                Ear += .23f * Sin(Tau * pose.Progress) * pose.Lift;
+            }
+        }
+        if (!sprout && wall > 0 && !pose.ReducedMotion)
+            stretch += .09f * wall * Sin(2 * pose.Phase);
         // Keep the volume constant as the body squashes against the ground.
         float width = 1 / Sqrt(stretch);
         Squash = new(width, stretch, width);
@@ -104,7 +115,7 @@ public sealed partial class Skeleton
         Vector3 ray = new(Sin(angle), 0, Cos(angle));
         float wave = pose.ReducedMotion ? 0 : Sin(3 * time + angle);
         var tip = ray * (44 + 2 * wave - 10 * curl) + UnitY * ((i < 2 ? 16 : 9) + 2 * wave);
-        if (pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag)
+        if (pose.Travel == TravelMode.Ground && pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag)
         {
             // Two short steps per stride. Adjacent arms release in sequence
             // while the weight stays on the planted tips.
@@ -115,7 +126,7 @@ public sealed partial class Skeleton
         }
         else if (pose.Action == Act.Dance)
             tip.Y += 15 * Max(0, Sin(4 * Tau * pose.Progress + angle));
-        tip.Y += 12 * pose.Lift;
+        if (pose.Action == Act.Jump) tip.Y += 12 * pose.Lift;
         return tip;
     }
 
@@ -127,12 +138,26 @@ public sealed partial class Skeleton
             var radial = Transform(new Vector3(Sin(angle), 0, Cos(angle)), BodyRotation);
             var tangent = Transform(new Vector3(Cos(angle), 0, -Sin(angle)), BodyRotation);
             var down = Transform(-UnitY, BodyRotation);
+            if (wall > 0)
+            {
+                // Turn the whole arm toward the wall, including the curl of
+                // the wrist, so it can peel away and reattach tip first.
+                var spread = Transform(new Vector3(Sin(angle), Cos(angle), 0), BodyRotation);
+                radial = Lerp(radial, spread, wall);
+                tangent = Lerp(tangent, Transform(new Vector3(Cos(angle), -Sin(angle), 0), BodyRotation), wall);
+                down = Lerp(down, Transform(UnitZ, BodyRotation), wall);
+            }
             float bend = pose.ReducedMotion ? 0 : Sin(3 * time + angle - .8f);
-            Arms[i] = Head + 16 * Squash.X * radial + 17 * Squash.Y * down;
+            Arms[i] = Head + (16 - 4 * wall) * Squash.X * radial + (17 + 6 * wall) * Squash.Y * down;
             Tips[i] = i < 4 ? Feet[i] : Transform(Tips[i], BodyRotation) + UnitY * support;
             Tips[i].Y = Max(6, Tips[i].Y);
             Elbows[i] = Lerp(Arms[i], Tips[i], .39f) + 7 * down + (3 + 2 * bend) * tangent;
             Wrists[i] = Lerp(Arms[i], Tips[i], .84f) + (12 + 2 * bend) * down - 6 * tangent;
+            if (wall > 0)
+            {
+                Elbows[i] += wall * (10 * radial - 14 * down);
+                Wrists[i] += wall * (7 * radial - 16 * down);
+            }
             Elbows[i].Y = Max(7, Elbows[i].Y);
             Wrists[i].Y = Max(6, Wrists[i].Y);
         }
