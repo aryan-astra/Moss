@@ -1,0 +1,125 @@
+using System.Drawing.Imaging;
+using Moss.Core;
+
+namespace Moss.Windows;
+
+internal sealed partial class VectorCanvas
+{
+    float[] distance = [];
+
+    // Measure only the drawing. Changing sticker, lift or bedding never
+    // moves the pointer target or the clamp against the monitor edge.
+    internal static Rectangle Measure(ReadOnlySpan<uint> pixels, int size)
+    {
+        int left = size, top = size, right = 0, bottom = 0;
+        for (int y = 0; y < size; y++)
+        {
+            var row = pixels.Slice(y * size, size);
+            int x = row.IndexOfAnyExcept(0u);
+            if (x < 0) continue;
+            left = Math.Min(left, x);
+            right = Math.Max(right, row.LastIndexOfAnyExcept(0u) + 1);
+            top = Math.Min(top, y);
+            bottom = y + 1;
+        }
+        return top == size ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right, bottom);
+    }
+
+    unsafe void Finish(Bitmap image, float scale, Preferences options, Pose pose, float shelter, float inset)
+    {
+        int size = image.Width;
+        var data = image.LockBits(new(0, 0, size, size), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
+        try
+        {
+            var pixels = new Span<uint>((void*)data.Scan0, size * size);
+            var body = Measure(pixels, size);
+            Bounds = new(body.X / scale, body.Y / scale, body.Width / scale, body.Height / scale);
+            if (body.IsEmpty) return;
+
+            float rim = options.Outline ? 1 - shelter : 0;
+            float lift = pose.ReducedMotion || options.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
+            float weight = (.38f + .16f * shelter) * (1 - lift) * (1 - lift);
+            if (weight == 0 && rim == 0 && shelter == 0) return;
+
+            // The window rises by 28 model units on a jump. Keep the
+            // fading penumbra on the ground during takeoff and landing.
+            float cx = 110 * scale, cy = (147 + inset + 28 * lift) * scale;
+            float rx = (options.Pet is Species.Mouse or Species.Finch ? 36 : 44) * scale;
+            float ry = .255f * rx;
+            int pad = (int)MathF.Ceiling(7 * scale) + 1;
+            var area = Rectangle.Inflate(body, pad, pad);
+            if (weight > 0)
+                area = Rectangle.Union(area, Rectangle.FromLTRB((int)(cx - rx), (int)(cy - ry),
+                    (int)(cx + rx) + 1, (int)(cy + ry) + 1));
+            area.Intersect(new Rectangle(0, 0, size, size));
+            if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
+
+            for (int y = area.Top; y < area.Bottom; y++)
+            {
+                float dy = (y + .5f - cy) / ry;
+                float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
+                float light = 1 - shelter * (.045f + .12f * low);
+                int index = y * size + area.Left;
+                int d = (y - area.Top + 1) * (area.Width + 2) + 1;
+                for (int x = area.Left; x < area.Right; x++, index++, d++)
+                {
+                    uint pixel = pixels[index];
+                    if (shelter > 0 && pixel != 0)
+                        pixels[index] = (pixel & 0xff000000) |
+                            ((uint)(((pixel >> 16) & 255) * light) << 16) |
+                            ((uint)(((pixel >> 8) & 255) * light) << 8) | (uint)((pixel & 255) * light);
+                    if (pixel >= 0xff000000) continue;
+
+                    float dx = (x + .5f - cx) / rx;
+                    float t = Math.Max(0, 1 - dx * dx - dy * dy);
+                    float shadow = weight * t * t, paper = 0;
+                    if (rim > 0 || shelter > 0)
+                    {
+                        float delta = distance[d] - 2.4f * scale;
+                        paper = rim * Math.Clamp(1 - delta, 0, 1);
+                        float close = Math.Max(0, 1 - distance[d] / (7 * scale));
+                        shadow = Math.Max(shadow, (.17f * rim + .28f * shelter) * close * close);
+                    }
+                    if (paper == 0 && shadow == 0) continue;
+                    // Destination-over in premultiplied space. Fractional
+                    // coverage from the ink and whiskers survives both layers.
+                    float free = 255 - (pixel >> 24);
+                    float white = free * paper, dark = (free - white) * shadow;
+                    pixels[index] += ((uint)(white + dark + .5f) << 24) |
+                        ((uint)(white + .157f * dark + .5f) << 16) |
+                        ((uint)(.988f * white + .114f * dark + .5f) << 8) |
+                        (uint)(.965f * white + .153f * dark + .5f);
+                }
+            }
+        }
+        finally { image.UnlockBits(data); }
+    }
+
+    // Two-pass chamfer distance from the union of all painted parts. Seed
+    // it with fractional coverage so slowly moving curves have a stable rim.
+    void Silhouette(ReadOnlySpan<uint> pixels, int size, Rectangle area)
+    {
+        int stride = area.Width + 2, n = stride * (area.Height + 2);
+        if (distance.Length < n) distance = new float[(size + 2) * (size + 2)];
+        Array.Fill(distance, 1000, 0, n);
+        int i = 1 + stride;
+        for (int y = area.Top; y < area.Bottom; y++, i += 2)
+        {
+            int src = y * size + area.Left;
+            for (int x = area.Left; x < area.Right; x++, i++, src++)
+            {
+                uint alpha = pixels[src] >> 24;
+                distance[i] = alpha > 0 ? 1 - alpha / 255f : Math.Min(
+                    1 + Math.Min(distance[i - 1], distance[i - stride]),
+                    1.4142f + Math.Min(distance[i - stride - 1], distance[i - stride + 1]));
+            }
+        }
+        i = n - stride - 2;
+        for (int y = area.Bottom; y > area.Top; y--, i -= 2)
+            for (int x = area.Right; x > area.Left; x--, i--)
+                if (distance[i] > 1)
+                    distance[i] = Math.Min(distance[i], Math.Min(
+                        1 + Math.Min(distance[i + 1], distance[i + stride]),
+                        1.4142f + Math.Min(distance[i + stride - 1], distance[i + stride + 1])));
+    }
+}

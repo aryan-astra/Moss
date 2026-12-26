@@ -12,13 +12,17 @@ internal sealed class PetRenderer : IDisposable
     readonly Skeleton rig = new();
     readonly Canvas3D canvas = new();
     readonly HeadsetMask mask = new();
+    VectorCanvas? vectors;
+    VectorHeadphones? phones;
+    double[] commands = [];
     Bitmap? frame;
+    public bool LiveFrame { get; private set; }
     public PointF Contact { get; private set; }
     public PointF Head { get; private set; }
-    public RectangleF HeadBounds => canvas.HeadBounds;
+    public RectangleF HeadBounds { get; private set; }
     public RectangleF Headphones { get; private set; }
     public HeadsetMask? Headset { get; private set; }
-    public RectangleF Bounds => canvas.Bounds;
+    public RectangleF Bounds { get; private set; }
 
     // The frame and headset mask are borrowed until the next render.
     public Bitmap Render(Preferences options, Pose pose, float scale, float inside = 0)
@@ -30,34 +34,61 @@ internal sealed class PetRenderer : IDisposable
             frame = new(size, size, PixelFormat.Format32bppPArgb);
         }
         pose = pose with { ReducedMotion = options.ReducedMotion || pose.ReducedMotion };
-        rig.Solve(options.Pet, pose);
-        Head = Canvas3D.Project(rig.Head);
-        canvas.Begin(size, inside);
-        canvas.Paint(rig, options, pose);
-        Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose, mask) : RectangleF.Empty;
-        Headset = Headphones.IsEmpty ? null : mask;
-        canvas.Finish(frame, options.Outline);
-
-        var paw = pose.Action switch
+        int count = options.Sculpted && !options.Guest ? 0 : LiveArt.Record(options, pose, ref commands);
+        LiveFrame = count > 0;
+        if (LiveFrame)
         {
-            Act.Left => rig.Feet[0],
-            Act.Right => rig.Feet[1],
-            Act.Build or Act.Kick or Act.Wave => rig.Feet[pose.Direction < 0 ? 0 : 1],
-            _ => (rig.Feet[0] + rig.Feet[1]) * .5f
-        };
-        Contact = Canvas3D.Project(paw);
+            vectors ??= new();
+            vectors.Paint(frame, commands.AsSpan(0, count), options, pose, inside);
+            Head = vectors.Head;
+            Contact = vectors.Contact;
+            HeadBounds = vectors.HeadBounds;
+            Bounds = vectors.Bounds;
+            Headphones = pose.Listening
+                ? (phones ??= new()).Draw(frame, Head, HeadBounds, pose, mask)
+                : RectangleF.Empty;
+            if (!Headphones.IsEmpty) Bounds = RectangleF.Union(Bounds, Headphones);
+        }
+        else
+        {
+            // Keep the original 3D style available, including on Windows
+            // installations where the system script engine is unavailable.
+            rig.Solve(options.Pet, pose);
+            Head = Canvas3D.Project(rig.Head);
+            canvas.Begin(size, inside);
+            canvas.Paint(rig, options, pose);
+            Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose, mask) : RectangleF.Empty;
+            canvas.Finish(frame, options.Outline);
+
+            var paw = pose.Action switch
+            {
+                Act.Left => rig.Feet[0],
+                Act.Right => rig.Feet[1],
+                Act.Build or Act.Kick or Act.Wave => rig.Feet[pose.Direction < 0 ? 0 : 1],
+                _ => (rig.Feet[0] + rig.Feet[1]) * .5f
+            };
+            Contact = Canvas3D.Project(paw);
+            HeadBounds = canvas.HeadBounds;
+            Bounds = canvas.Bounds;
+        }
+        Headset = Headphones.IsEmpty ? null : mask;
         if (options.Effects && pose.Action is not (Act.Idle or Act.Sit or Act.Walk or Act.Drag) &&
             (pose.Action != Act.Run || options.Anime && !pose.ReducedMotion))
         {
             using var g = Graphics.FromImage(frame);
             g.ScaleTransform(size / 220f, size / 220f);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Accents.Draw(g, options, pose, Head, Contact, canvas.Bounds);
+            Accents.Draw(g, options, pose, Head, Contact, Bounds);
         }
         return frame;
     }
 
-    public void Dispose() => frame?.Dispose();
+    public void Dispose()
+    {
+        phones?.Dispose();
+        vectors?.Dispose();
+        frame?.Dispose();
+    }
 }
 
 internal sealed partial class Canvas3D
