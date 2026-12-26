@@ -1,0 +1,237 @@
+using System.Drawing.Imaging;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using static System.MathF;
+using static System.Numerics.Vector3;
+
+namespace Moss.Windows;
+
+// Orthographic depth buffer. A ray through an oriented ellipsoid has a
+// quadratic solution, so curved parts need neither meshes nor a GPU context.
+internal sealed partial class Canvas3D
+{
+    const float SinView = .375f;
+    static readonly float CosView = Sqrt(1 - SinView * SinView);
+    static readonly Vector3 Right = UnitX;
+    static readonly Vector3 Down = new(0, -CosView, SinView);
+    static readonly Vector3 Toward = new(0, SinView, CosView);
+    const float Far = -10000;
+    const int Enamel = 1 << 24;
+    const int Shine = 2 << 24;
+    int width, samples;
+    float scale;
+    float[] depth = [], shade = [], distance = [];
+    int[] paint = [];
+    int left, top, right, bottom;
+    public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, right / scale, bottom / scale);
+    public static PointF Project(Vector3 p) => new(110 + p.X, 145 + Dot(p, Down));
+
+    public void Begin(int size)
+    {
+        // A second sample along each axis keeps whiskers stable at tray sizes.
+        samples = size <= 300 ? 2 : 1;
+        width = size * samples;
+        scale = width / 220f;
+        int n = width * width;
+        if (depth.Length != n)
+        {
+            depth = new float[n];
+            paint = new int[n];
+            shade = new float[n];
+            distance = new float[n];
+        }
+        Array.Fill(depth, Far);
+        Array.Clear(shade);
+        left = top = width;
+        right = bottom = 0;
+    }
+
+    void Oval(Vector3 center, Vector3 radii, Quaternion rotation, int color, Mark mark = Mark.None)
+    {
+        var inv = Quaternion.Conjugate(rotation);
+        var x = Transform(Right, inv);
+        var y = Transform(Down, inv);
+        var z = Transform(Toward, inv) / radii;
+        var p = Project(center);
+        float rx = (x * radii).Length(), ry = (y * radii).Length();
+        int x0 = Math.Max(1, (int)((p.X - rx) * scale)), x1 = Math.Min(width-2, (int)((p.X + rx) * scale));
+        int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width-2, (int)((p.Y + ry) * scale));
+        float bias = Dot(center, Toward);
+        float invZZ = 1 / Dot(z, z);
+        x /= radii;
+        y /= radii;
+        var step = x / scale;
+        for (int row = y0; row <= y1; row++)
+        {
+            var q = x * ((x0 + .5f) / scale - p.X) + y * ((row + .5f) / scale - p.Y);
+            int i = row * width + x0;
+            for (int col = x0; col <= x1; col++, i++, q += step)
+            {
+                float mid = -Dot(q, z) * invZZ;
+                float gap = mid * mid + (1 - Dot(q, q)) * invZZ;
+                if (gap <= 0) continue;
+                float near = mid + Sqrt(gap);
+                float d = bias + near;
+                if (depth[i] >= d) continue;
+                depth[i] = d;
+                paint[i] = mark == Mark.None ? color : Pattern(q + z * near, color, mark);
+                left = Math.Min(left, col);
+                right = Math.Max(right, col);
+                top = Math.Min(top, row);
+                bottom = Math.Max(bottom, row);
+            }
+        }
+    }
+
+    // Sweep overlapping cross sections along a varying-radius spine. The step
+    // is bounded by local thickness, including at a pointed ear or whisker.
+    void Stroke(Vector3 a, Vector3 b, float start, float end, int color)
+    {
+        int n = Math.Max(1, (int)Ceiling((b - a).Length() / Math.Max(.45f, (start + end) * .245f)));
+        for (int j = 0; j <= n; j++)
+        {
+            float u = (float)j / n;
+            Oval(Lerp(a,b,u), new(start + (end - start) * u), Quaternion.Identity, color);
+        }
+    }
+
+    void Shadow(Vector3 center, float radius, float opacity)
+    {
+        var p = Project(new(center.X + center.Y * .095f, 0, center.Z - center.Y * .1f));
+        float rx = radius + Abs(center.Y) * .27f, ry = rx * .43f;
+        int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width-1, (int)((p.X + rx) * scale));
+        int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width-1, (int)((p.Y + ry) * scale));
+        float density = opacity / (1 + Math.Max(0,center.Y - 7) * .035f);
+        for (int y = y0; y <= y1; y++)
+        {
+            float dy = ((y + .5f) / scale - p.Y) / ry;
+            for (int x = x0; x <= x1; x++)
+            {
+                float dx = ((x + .5f) / scale - p.X) / rx;
+                float t = Math.Max(0, 1 - dx*dx - dy*dy);
+                shade[y*width+x] += density * t * t * t;
+            }
+        }
+    }
+
+    // Two-pass chamfer field unites overlapping parts into a single sticker.
+    void Silhouette(int padding)
+    {
+        int a = Math.Max(1, left - padding), b = Math.Min(width-2, right + padding);
+        int c = Math.Max(1, top - padding), d = Math.Min(width-2, bottom + padding);
+        Array.Fill(distance, 1000);
+        for (int row = c; row <= d; row++)
+        {
+            int i = row * width + a;
+            for (int col = a; col <= b; col++, i++)
+                distance[i] = depth[i] != Far ? 0 : Math.Min(
+                    1 + Math.Min(distance[i-1], distance[i-width]),
+                    1.4142f + Math.Min(distance[i-width-1], distance[i-width+1]));
+        }
+        for (int row = d; row >= c; row--)
+        {
+            int i = row * width + b;
+            for (int col = b; col >= a; col--, i--)
+                if (distance[i] > 0)
+                    distance[i] = Math.Min(distance[i], Math.Min(
+                        1 + Math.Min(distance[i+1], distance[i+width]),
+                        1.4142f + Math.Min(distance[i+width+1], distance[i+width-1])));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static int Rgb(int r, int g, int b) => (Math.Min(255,r) << 16) | (Math.Min(255,g) << 8) | Math.Min(255,b);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static int Blend(int c, int d, float u)
+    {
+        int t = (int)(Math.Clamp(u,0,1)*256);
+        int rb = (c & 0xff00ff) * (256-t) + (d & 0xff00ff) * t;
+        int g = (c & 0xff00) * (256-t) + (d & 0xff00) * t;
+        return ((rb >> 8) & 0xff00ff) | ((g >> 8) & 0xff00);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    float Slope(int i, int step, float d)
+    {
+        float a = d - depth[i-step], b = depth[i+step] - d;
+        // Prefer the continuous side at a depth discontinuity.
+        if (Abs(a - b) > 2.3f) return Abs(a) < Abs(b) ? a : b;
+        return (a+b) * .5f;
+    }
+
+    int Light(int i, float d)
+    {
+        int c = paint[i];
+        if ((c & Shine) != 0) return c & 0xffffff;
+        float dx = Slope(i,1,d)*scale, dy = Slope(i,width,d)*scale;
+        float nz = 1 / Sqrt(1 + dx*dx + dy*dy);
+        float light = (.37f*dx + .64f*dy + .68f)*nz;
+        float rim = 1 - nz;
+        float value = .87f + .17f*light;
+        float specular = rim*rim*19 + Math.Max(0, light-.64f)*24;
+        if ((c & Enamel) != 0)
+        {
+            value = .9f + light*.1f;
+            specular *= .36f;
+        }
+        else
+        {
+            // Contact darkening from higher nearby surfaces, e.g. the chin.
+            int t = Math.Max(1,(int)(3 * scale));
+            if (i > t*width && i < depth.Length-t*width)
+            {
+                float occlusion = Math.Max(0, depth[i-t*width]-d-3) + Math.Max(0,depth[i-t]-d-3)
+                    + Math.Max(0,depth[i+t]-d-3) + Math.Max(0,depth[i+t*width]-d-3);
+                value -= Math.Min(.18f, occlusion * .009f);
+            }
+        }
+        return Rgb((int)(((c>>16)&255)*value + specular),
+                   (int)(((c>>8)&255)*value + specular*.91f),
+                   (int)((c&255)*(.96f*value+.04f) + specular*.88f));
+    }
+
+    uint Pixel(int i, bool outline)
+    {
+        float d = depth[i];
+        if (d != Far) return 0xff000000u | (uint)Light(i,d);
+        float opacity = Math.Min(.42f, shade[i]);
+        float paper = 0;
+        if (outline)
+        {
+            float delta = distance[i] - 2.45f*scale;
+            paper = Math.Clamp(1 - delta, 0, 1);
+            opacity = Math.Max(opacity,.22f * Math.Clamp(1 - delta/(scale*2.8f),0,1));
+        }
+        if (paper + opacity == 0) return 0;
+        opacity *= 1-paper;
+        int alpha = (int)(255*(opacity+paper));
+        return (uint)((alpha << 24) | Rgb((int)(255*paper+40*opacity),
+            (int)(252*paper+29*opacity),(int)(241*paper+39*opacity)));
+    }
+
+    public unsafe void Finish(Bitmap target, bool outline)
+    {
+        if (outline) Silhouette((int)(7*scale + 2));
+        var data = target.LockBits(new(0,0,target.Width,target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        try
+        {
+            for (int row = 0; row < target.Height; row++)
+            {
+                var dst = (uint*)((byte*)data.Scan0 + row*data.Stride);
+                int i = row * samples * width;
+                for (int col = 0; col < target.Width; col++, i+=samples)
+                {
+                    if (samples == 1) { dst[col] = Pixel(i, outline); continue; }
+                    uint a = Pixel(i,outline), b = Pixel(i+1,outline);
+                    uint c = Pixel(i+width,outline), d = Pixel(i+width+1,outline);
+                    const uint mask = 0x00ff00ff;
+                    uint rb = (a&mask)+(b&mask)+(c&mask)+(d&mask);
+                    uint ag = ((a>>8)&mask)+((b>>8)&mask)+((c>>8)&mask)+((d>>8)&mask);
+                    dst[col] = ((rb>>2)&mask) | (((ag>>2)&mask)<<8);
+                }
+            }
+        }
+        finally { target.UnlockBits(data); }
+    }
+}
