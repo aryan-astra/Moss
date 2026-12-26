@@ -1,3 +1,5 @@
+import { Tricks } from "./Tricks";
+import { Dance, End } from "./Finale";
 import { Install } from "./Install";
 import { Online } from "./Online";
 import { Phone } from "./Phone";
@@ -47,6 +49,15 @@ export const Launch = () => (
       </Sequence>
       <Sequence name="The web playground" from={2640} durationInFrames={240}>
         <Online />
+      </Sequence>
+      <Sequence name="Hop, roll, nap" from={2880} durationInFrames={270}>
+        <Tricks />
+      </Sequence>
+      <Sequence name="Dance party" from={3150} durationInFrames={120}>
+        <Dance />
+      </Sequence>
+      <Sequence name="Get Moss" from={3270} durationInFrames={330}>
+        <End />
       </Sequence>
     </Track>
     <Iris at={6.27} duration={0.46} color={milk} />
