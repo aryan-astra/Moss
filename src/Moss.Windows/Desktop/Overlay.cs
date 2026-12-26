@@ -1,0 +1,187 @@
+using System.ComponentModel;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+namespace Moss.Windows;
+
+// No Form, controls, or background fill. Windows composites the premultiplied
+// frame and skips this window entirely when routing mouse input.
+internal sealed class Overlay : NativeWindow, IDisposable
+{
+    private const int Popup = unchecked((int)0x80000000);
+    private const int Topmost = 0x8, Transparent = 0x20, ToolWindow = 0x80;
+    private const int Layered = 0x80000, NoActivate = 0x08000000;
+    private const int WmMouseActivate = 0x21, WmNcHitTest = 0x84, WmDpiChanged = 0x02E0;
+    private const int UlwAlpha = 2;
+
+    private readonly BitmapData pixels = new();
+    private nint dc, dib, original, bits;
+    private Size size;
+    private bool visible;
+
+    public Overlay()
+    {
+        CreateHandle(new CreateParams
+        {
+            Caption = "Moss",
+            Style = Popup,
+            ExStyle = Layered | Transparent | ToolWindow | NoActivate | Topmost,
+            Width = 1, Height = 1
+        });
+        dc = CreateCompatibleDC(0);
+        if (dc == 0)
+        {
+            var error = new Win32Exception();
+            DestroyHandle();
+            throw error;
+        }
+    }
+
+    public void Show(Bitmap frame, Point topLeft, byte opacity)
+    {
+        ObjectDisposedException.ThrowIf(dc == 0, this);
+        if (opacity == 0)
+        {
+            Hide();
+            return;
+        }
+
+        var frameSize = frame.Size;
+        if (frameSize != size) ResizeBuffer(frameSize);
+        CopyPixels(frame);
+
+        var blend = new BlendFunction { ConstantAlpha = opacity, AlphaFormat = 1 };
+        var source = Point.Empty;
+        if (!UpdateLayeredWindow(Handle, 0, in topLeft, in frameSize, dc, in source, 0, in blend, UlwAlpha))
+            throw new Win32Exception();
+
+        if (!visible)
+        {
+            ShowWindow(Handle, 8); // SW_SHOWNA, preserving the exact position and focus
+            visible = true;
+        }
+    }
+
+    public void Hide()
+    {
+        if (!visible) return;
+        ShowWindow(Handle, 0);
+        visible = false;
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        switch (message.Msg)
+        {
+            case WmNcHitTest:
+                message.Result = -1; // HTTRANSPARENT
+                return;
+            case WmMouseActivate:
+                message.Result = 3; // MA_NOACTIVATE
+                return;
+            case WmDpiChanged:
+                // The next frame already uses the cursor monitor's physical
+                // pixels. Applying Windows' suggested rectangle would rescale twice.
+                message.Result = 0;
+                return;
+        }
+        base.WndProc(ref message);
+    }
+
+    private void ResizeBuffer(Size next)
+    {
+        var info = new BitmapInfoHeader
+        {
+            Size = (uint)Marshal.SizeOf<BitmapInfoHeader>(),
+            Width = next.Width, Height = -next.Height, // top-down, uncompressed BGRA
+            Planes = 1, BitCount = 32
+        };
+        nint replacement = CreateDIBSection(dc, in info, 0, out var address, 0, 0);
+        if (replacement == 0) throw new Win32Exception();
+
+        nint previous = SelectObject(dc, replacement);
+        if (previous == 0)
+        {
+            var error = new Win32Exception();
+            DeleteObject(replacement);
+            throw error;
+        }
+        if (dib == 0) original = previous;
+        else DeleteObject(previous);
+        dib = replacement;
+        bits = address;
+        size = next;
+    }
+
+    private unsafe void CopyPixels(Bitmap frame)
+    {
+        var area = new Rectangle(Point.Empty, size);
+        frame.LockBits(area, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb, pixels);
+        try
+        {
+            int row = checked(size.Width * 4);
+            if (pixels.Stride == row)
+            {
+                long length = (long)row * size.Height;
+                Buffer.MemoryCopy((void*)pixels.Scan0, (void*)bits, length, length);
+            }
+            else
+            {
+                for (int y = 0; y < size.Height; y++)
+                    Buffer.MemoryCopy((byte*)pixels.Scan0 + y * pixels.Stride, (byte*)bits + y * row, row, row);
+            }
+        }
+        finally
+        {
+            frame.UnlockBits(pixels);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (dc == 0) return;
+        Hide();
+        if (dib != 0)
+        {
+            SelectObject(dc, original);
+            DeleteObject(dib);
+        }
+        DeleteDC(dc);
+        dc = 0;
+        DestroyHandle();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlendFunction
+    {
+        public byte Operation, Flags, ConstantAlpha, AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BitmapInfoHeader
+    {
+        public uint Size;
+        public int Width, Height;
+        public ushort Planes, BitCount;
+        public uint Compression, ImageSize;
+        public int XPelsPerMeter, YPelsPerMeter;
+        public uint ColorsUsed, ColorsImportant;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UpdateLayeredWindow(nint window, nint targetDC, in Point position,
+        in Size size, nint sourceDC, in Point source, uint color, in BlendFunction blend, int flags);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(nint window, int command);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern nint CreateDIBSection(nint dc, in BitmapInfoHeader info, uint usage,
+        out nint address, nint section, uint offset);
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern nint SelectObject(nint dc, nint obj);
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(nint obj);
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(nint dc);
+}

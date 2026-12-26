@@ -1,0 +1,196 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Moss.Core;
+
+namespace Moss.Windows;
+
+// This message-only window and Read run on the WinForms thread. A raw mouse
+// packet can arrive between two low-rate idle frames, including a whole click.
+internal sealed class DesktopInput : NativeWindow, IDisposable
+{
+    private const int WmInput = 0x00ff, WmHotkey = 0x0312, ToggleId = 1;
+    private const uint InputSink = 0x100, Remove = 1, RidInput = 0x10000003;
+    private const uint AltCtrlShiftNoRepeat = 0x4007;
+    private const ushort LeftDown = 1, RightDown = 4, MiddleDown = 16, Wheels = 0x0c00;
+    private const uint CursorShowing = 1;
+
+    private readonly OutputVolume volume = new();
+    private readonly PointerDisplay display = new();
+    private readonly bool registeredMouse;
+    private readonly nint wait = Cursors.WaitCursor.Handle, working = Cursors.AppStarting.Handle;
+    private Buttons pressed, previousHeld;
+    private int wheel;
+    private Point position;
+    private bool mouseActivity;
+    private uint? lastInput;
+    private long lastMouse, typingUntil;
+
+    public Rectangle WorkArea => display.WorkArea;
+    public float DpiScale => display.DpiScale;
+    public bool Fullscreen => display.Fullscreen;
+    public bool Typing { get; private set; }
+    public bool Available { get; private set; }
+    public bool HotkeyRegistered { get; }
+    public event Action? ToggleRequested;
+
+    public DesktopInput()
+    {
+        CreateHandle(new CreateParams { Parent = -3 }); // HWND_MESSAGE
+        registeredMouse = RegisterMouse(InputSink, Handle);
+        HotkeyRegistered = RegisterHotKey(Handle, ToggleId, AltCtrlShiftNoRepeat, (uint)Keys.M);
+    }
+
+    public PointerSample Read()
+    {
+        ObjectDisposedException.ThrowIf(Handle == 0, this);
+        long now = Environment.TickCount64;
+        var cursor = new CursorInfo { Size = (uint)Marshal.SizeOf<CursorInfo>() };
+        bool accessible = GetCursorInfo(ref cursor);
+        Available = accessible && (cursor.Flags & CursorShowing) != 0;
+        bool busy = Available && (cursor.Handle == wait || cursor.Handle == working);
+        var held = accessible ? ReadButtons() : Buttons.None;
+        if (accessible)
+        {
+            mouseActivity |= cursor.Position != position || held != previousHeld;
+            position = cursor.Position;
+            display.Update(position, now);
+        }
+
+        bool changed = volume.Changed(now);
+        DetectTyping(now, changed);
+        var sample = new PointerSample(new Vector2(position.X, position.Y), held,
+            pressed | (held & ~previousHeld), wheel, busy, changed);
+        previousHeld = held;
+        mouseActivity = false;
+        pressed = Buttons.None;
+        wheel = 0;
+        return sample;
+    }
+
+    private void DetectTyping(long now, bool volumeChanged)
+    {
+        // Only inspect the session's activity timestamp. It carries no key
+        // codes or text. Allow a little slack for input/message queue ordering.
+        if (mouseActivity || volumeChanged || !Available)
+        {
+            lastMouse = now;
+            typingUntil = 0;
+        }
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (GetLastInputInfo(ref info))
+        {
+            if (lastInput.HasValue && lastInput != info.Time && now - lastMouse > 80)
+                typingUntil = now + 850;
+            lastInput = info.Time;
+        }
+        Typing = now < typingUntil;
+    }
+
+    private static Buttons ReadButtons()
+    {
+        // Only the three mouse buttons. Polling reconciles drag releases if
+        // raw input is unavailable or Windows switched to a secure desktop.
+        var held = Buttons.None;
+        if (GetAsyncKeyState((int)Keys.LButton) < 0) held |= Buttons.Left;
+        if (GetAsyncKeyState((int)Keys.RButton) < 0) held |= Buttons.Right;
+        if (GetAsyncKeyState((int)Keys.MButton) < 0) held |= Buttons.Middle;
+        return held;
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == WmHotkey && message.WParam == ToggleId)
+        {
+            ToggleRequested?.Invoke();
+            return;
+        }
+        if (message.Msg == WmInput) ReadMouse(message.LParam);
+        base.WndProc(ref message); // DefWindowProc releases foreground raw input.
+    }
+
+    private unsafe void ReadMouse(nint handle)
+    {
+        uint bytes = (uint)sizeof(MousePacket);
+        if (GetRawInputData(handle, RidInput, out var packet, ref bytes, (uint)sizeof(RawHeader))
+            != sizeof(MousePacket) || packet.Header.Type != 0) return;
+
+        mouseActivity = true;
+        ushort flags = packet.ButtonFlags;
+        if ((flags & LeftDown) != 0) pressed |= Buttons.Left;
+        if ((flags & RightDown) != 0) pressed |= Buttons.Right;
+        if ((flags & MiddleDown) != 0) pressed |= Buttons.Middle;
+        if ((flags & Wheels) != 0) wheel += packet.ButtonData;
+    }
+
+    private static bool RegisterMouse(uint flags, nint target)
+    {
+        var mouse = new RawDevice { UsagePage = 1, Usage = 2, Flags = flags, Target = target };
+        return RegisterRawInputDevices(in mouse, 1, (uint)Marshal.SizeOf<RawDevice>());
+    }
+
+    public void Dispose()
+    {
+        if (Handle == 0) return;
+        if (HotkeyRegistered) UnregisterHotKey(Handle, ToggleId);
+        if (registeredMouse) RegisterMouse(Remove, 0);
+        DestroyHandle();
+        volume.Dispose();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorInfo
+    {
+        public uint Size, Flags;
+        public nint Handle;
+        public Point Position;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint Size, Time;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RawDevice
+    {
+        public ushort UsagePage, Usage;
+        public uint Flags;
+        public nint Target;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RawHeader
+    {
+        public uint Type, Size;
+        public nint Device, Param;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MousePacket
+    {
+        public RawHeader Header;
+        public ushort Flags, Padding;
+        public ushort ButtonFlags;
+        public short ButtonData;
+        public uint RawButtons;
+        public int X, Y;
+        public uint Extra;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorInfo(ref CursorInfo cursor);
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int button);
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(nint window, int id);
+    [DllImport("user32.dll")]
+    private static extern bool RegisterRawInputDevices(in RawDevice device, uint count, uint size);
+    [DllImport("user32.dll")]
+    private static extern uint GetRawInputData(nint handle, uint command, out MousePacket data,
+        ref uint size, uint headerSize);
+}
