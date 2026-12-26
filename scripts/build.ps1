@@ -79,12 +79,15 @@ try {
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $stage 'bundle'
     Invoke-MossSmokeTest $exe
 
-    $lines = foreach ($file in $zip, $exe) {
+    $installer = @(& (Join-Path $PSScriptRoot 'installer.ps1') -StagePath $portable -Destination $stage)
+    if ($installer.Count -ne 3) { throw 'Expected a setup program, update package and feed' }
+    $downloads = @($zip, $exe) + @($installer | ForEach-Object { Join-Path $stage $_ })
+    $lines = foreach ($file in $downloads) {
         (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash + '  ' + (Split-Path -Leaf $file)
     }
     $lines | Set-Content -LiteralPath $sums -Encoding ascii
-    Copy-Item -LiteralPath $zip, $exe, $sums -Destination $artifacts -Force
-    Write-Host "Built $name.zip, $name.exe and $name.sha256 in $artifacts"
+    Copy-Item -LiteralPath ($downloads + $sums) -Destination $artifacts -Force
+    Write-Host "Built and checked $name setup, update feed, portable ZIP and standalone EXE in $artifacts"
 } finally {
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousExtractPath
     Pop-Location
