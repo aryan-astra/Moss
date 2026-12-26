@@ -206,6 +206,9 @@ internal static class Gallery
             float u = i / (float)length;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            // Opaque edges keep GIF players from clearing the whole previous
+            // frame when the antialiased gradient meets the canvas boundary.
+            g.Clear(Color.FromArgb(255, 213, 215));
             g.FillRectangle(sky, 0, 0, w, h);
             g.FillEllipse(sun, 685, 25, 106, 106);
             for (int j = 0; j < 7; j++)
