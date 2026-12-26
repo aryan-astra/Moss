@@ -34,12 +34,10 @@ internal static class StudioArt
             _ => "Segoe UI"
         }, size, face == Face.Title ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         using var fill = new SolidBrush(color);
-        using var format = new StringFormat(StringFormat.GenericTypographic)
-        {
-            Alignment = align,
-            LineAlignment = StringAlignment.Center,
-            FormatFlags = StringFormatFlags.NoWrap
-        };
+        using var format = StringFormat.GenericTypographic;
+        format.Alignment = align;
+        format.LineAlignment = StringAlignment.Center;
+        format.FormatFlags = StringFormatFlags.NoWrap;
         g.DrawString(text, font, fill, rect, format);
     }
 
