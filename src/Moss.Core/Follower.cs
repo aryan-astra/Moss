@@ -87,6 +87,7 @@ public sealed class Follower(int? seed = null)
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         float dpi = float.IsFinite(dpiScale) ? Math.Clamp(dpiScale, .5f, 8) : 1;
         var pet = Personality.For(options.Pet);
+        bool live = !options.Sculpted || options.Guest;
         float scale = Math.Clamp(options.Size, 36, 160) * .01f * dpi;
         float gap = Math.Clamp(options.Gap, 0, 80) * dpi;
         // Long ears, a curled tail and outstretched feet can extend beyond
@@ -181,9 +182,7 @@ public sealed class Follower(int? seed = null)
         _gait = Gait(_speed, options, pet);
         float stride = Stride(dragging ? Act.Drag : _gait);
         float drawingStride = 0, push = 0;
-        bool live = !options.Sculpted || options.Guest;
-        bool liveCat = live && options.Pet is Species.Cat or Species.BlackCat;
-        if (liveCat)
+        if (live)
         {
             // The paws are drawn on a foreshortened floor. Undo that
             // projection on the path itself, even as the shoulders turn.
@@ -202,18 +201,11 @@ public sealed class Follower(int? seed = null)
             float rate = walking > _travelWeight ? 20 : 17;
             _travelWeight += (walking - _travelWeight) * (1 - MathF.Exp(-rate * dt));
         }
-        else if (live)
-        {
-            // In the live drawings the swing grows continuously with speed.
-            // Shorten the on-screen stride as it turns away from the viewer.
-            float side = MathF.Sin(_heading);
-            stride = (44 + 28 * Ease((_speed - 65) / 190)) * MathF.Sqrt(.25f + .75f * side * side);
-        }
         float strides = units / stride;
         // Keep each planted step matched to the rig's stride. Cap only
         // impossible cadences during catch-up or a rapid drag.
-        float cadence = dragging ? 6.5f : liveCat ? 5.5f :
-            pet.Travel == TravelMode.Grip ? 3.2f : 3.5f + 2.7f * pet.Speed;
+        float cadence = dragging ? 6.5f : pet.Travel == TravelMode.Grip ? 3.2f :
+            live ? 5.5f : 3.5f + 2.7f * pet.Speed;
         _phase = (_phase + MathF.Min(strides, cadence * dt) * MathF.Tau) % MathF.Tau;
 
         if (moved || _timed || dragging || input.Toy || input.Busy || _gait != Act.Idle) _idle = 0;
@@ -253,7 +245,7 @@ public sealed class Follower(int? seed = null)
         Pose pose = _demo ? Preview(_action, _age, _heading) :
             new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
                 AimX: aim.X, AimY: aim.Y, StrideDistance: drawingStride, Push: push,
-                TravelWeight: liveCat ? _travelWeight : -1);
+                TravelWeight: live ? _travelWeight : -1);
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
         pose = Elevation(pose, pet, dt, (start.Y - _body.Y) / scale);
         float contact = _action switch
