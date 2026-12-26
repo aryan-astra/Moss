@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using Moss.Core;
 using static System.MathF;
 
@@ -20,13 +21,73 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
     private bool Still { get; init; }
     private bool Ambient { get; init; }
 
-    internal static void Build(Bitmap target, Species pet, float progress, bool reducedMotion)
+    internal static void Build(Bitmap target, Species pet, float progress, bool reducedMotion, Bitmap? foreground = null)
     {
         target.Tag = pet; // Keep the design with this cached frame, even when multiple homes are previewed.
-        using var graphics = Graphics.FromImage(target);
-        graphics.Clear(Color.Transparent);
-        using var art = new CottageArt(graphics) { Progress = Math.Clamp(progress, 0, 1), Still = reducedMotion };
-        art.PaintHome(target, pet);
+        using (var graphics = Graphics.FromImage(target))
+        {
+            graphics.Clear(Color.Transparent);
+            using var art = new CottageArt(graphics) { Progress = Math.Clamp(progress, 0, 1), Still = reducedMotion };
+            art.PaintHome(target, pet);
+        }
+        if (progress < 1) return;
+        HabitatFinish.Apply(target, pet, false);
+
+        // Keep the sill in place while the pet walks in front of the empty
+        // building. The second window draws only the obstruction at entry.
+        using var preview = foreground == null
+            ? new Bitmap(target.Width, target.Height, PixelFormat.Format32bppPArgb) : null;
+        if (preview != null) Front(preview, pet);
+        using var rear = Graphics.FromImage(target);
+        rear.DrawImageUnscaled(foreground ?? preview!, 0, 0);
+    }
+
+    internal static void Front(Bitmap target, Species pet)
+    {
+        using (var graphics = Graphics.FromImage(target))
+        {
+            graphics.Clear(Color.Transparent);
+            using var art = new CottageArt(graphics);
+            art.SetView(target);
+            switch (pet)
+            {
+                case Species.Cat: art.CushionFront(); break;
+                case Species.BlackCat: art.BasketFront(); break;
+                case Species.Dog: art.KennelFront(); break;
+                case Species.Bean: art.ToadstoolFront(); break;
+                case Species.Mouse: art.HollowFront(); break;
+                case Species.Rabbit or Species.Bear or Species.Fox or Species.Panda or Species.Hedgehog:
+                    art.WoodlandFront(pet);
+                    break;
+                case Species.Bird or Species.Finch or Species.Duck or Species.Aviator or Species.Penguin or Species.Octopus:
+                    art.WatersideFront(pet);
+                    break;
+            }
+        }
+        HabitatFinish.Apply(target, pet, true);
+    }
+
+    // A short transition while stepping over the threshold. At full depth
+    // the sill, blanket or leaves are completely opaque in front of the pet.
+    internal static byte Occlusion(float inside)
+    {
+        float t = Math.Clamp((inside - .12f) / .53f, 0, 1);
+        return (byte)Round(255 * t * t * (3 - 2 * t));
+    }
+
+    internal static void ComposeFront(Graphics g, Bitmap front, RectangleF bounds, float inside)
+    {
+        byte alpha = Occlusion(inside);
+        if (alpha == 0) return;
+        if (alpha == 255)
+        {
+            g.DrawImage(front, bounds);
+            return;
+        }
+        using var opacity = new ImageAttributes();
+        opacity.SetColorMatrix(new ColorMatrix { Matrix33 = alpha / 255f });
+        g.DrawImage(front, new PointF[] { new(bounds.Left, bounds.Top), new(bounds.Right, bounds.Top),
+            new(bounds.Left, bounds.Bottom) }, new RectangleF(PointF.Empty, front.Size), GraphicsUnit.Pixel, opacity);
     }
 
     internal static void Occupy(Bitmap target, Bitmap house, float time, bool reducedMotion)
@@ -43,11 +104,21 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
         art.PaintHome(target, pet);
     }
 
-    private void PaintHome(Bitmap target, Species pet)
+    private void SetView(Bitmap target)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(target.Width / 288f, target.Height / 264f);
         g.TranslateTransform(144, 244);
+    }
+
+    private void PaintHome(Bitmap target, Species pet)
+    {
+        SetView(target);
+        if (!Ambient)
+        {
+            Glow(6, 2, 127, 15, 0x201224, 86);
+            Glow(0, -1, 93, 12, 0x231425, 111);
+        }
         switch (pet)
         {
             case Species.Cat: VelvetCushion(); break;
@@ -75,6 +146,35 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
         g.TranslateTransform(swing * slide, -height * swing);
         paint();
         g.Restore(saved);
+    }
+
+    // Rounded surfaces share the same upper-left light as the animal.
+    private void Cabochon(float x, float y, float rx, float ry, int light, int dark, int edge, float width)
+    {
+        using var shape = new GraphicsPath();
+        shape.AddEllipse(x - rx, y - ry, 2 * rx, 2 * ry);
+        using var radial = new PathGradientBrush(shape)
+        {
+            CenterPoint = new(x - rx * .32f, y - ry * .47f),
+            CenterColor = Rgb(light),
+            SurroundColors = [Rgb(dark)]
+        };
+        g.FillPath(radial, shape);
+        if (width > 0) g.DrawPath(Stroke(edge, width), shape);
+    }
+
+    private void Hollow(float x, float y, float rx, float ry, int wall, int floor)
+    {
+        using var shape = new GraphicsPath();
+        shape.AddEllipse(x - rx, y - ry, 2 * rx, 2 * ry);
+        using var shadow = new PathGradientBrush(shape)
+        {
+            CenterPoint = new(x + .16f * rx, y + .59f * ry),
+            CenterColor = Rgb(floor),
+            SurroundColors = [Rgb(wall)]
+        };
+        g.FillPath(shadow, shape);
+        g.DrawArc(Stroke(0x190e21, 4, 92), x - rx, y - ry, 2 * rx, 2 * ry, 182, 146);
     }
 
     private void Poly(int color, int edge, float width, params PointF[] points)

@@ -17,6 +17,8 @@ public static class CottageChecks
 
         using var still = Frame(161, 148);
         using var live = Frame(161, 148);
+        using var front = Frame(161, 148);
+        using var renderer = new PetRenderer();
         var designs = new HashSet<string>();
         foreach (var pet in Enum.GetValues<Species>())
         {
@@ -30,6 +32,13 @@ public static class CottageChecks
             Check(stages.Count >= 5, $"{pet} independent assembly stages");
             Check(designs.Add(Silhouette(still)), $"{pet} distinct home silhouette");
             Check(still.GetPixel(80, 131).A > 200, $"{pet} has a resting surface at the origin");
+
+            CottageArt.Front(front, pet);
+            CheckEdges(front, pet, 42);
+            CheckSeating(pet, front, renderer);
+            byte[] preview = Pixels(still);
+            CottageArt.Build(still, pet, 1, false, front);
+            Check(preview.SequenceEqual(Pixels(still)), $"{pet} matches cached foreground");
 
             foreach (bool reduced in new[] { false, true })
             {
@@ -53,6 +62,41 @@ public static class CottageChecks
     }
 
     private static Bitmap Frame(int w, int h) => new(w, h, PixelFormat.Format32bppPArgb);
+
+    private static void CheckSeating(Species pet, Bitmap front, PetRenderer renderer)
+    {
+        // At the default desktop scale the rim must actually intersect the
+        // sleeping animal, rather than just pass underneath its shadow.
+        const float scale = .56f;
+        var sleeper = renderer.Render(new Preferences { Pet = pet, Effects = false },
+            new Pose(Act.Sleep, Time: 2, Progress: 1, Heading: .12f), scale * .92f, 1);
+        int x0 = (int)MathF.Round((front.Width - sleeper.Width) * .5f);
+        int y0 = (int)MathF.Round((244 - Outing.BedHeight(pet)) * scale - sleeper.Width * 145f / 220);
+        int occupied = 0, hidden = 0;
+        for (int y = 0; y < sleeper.Height && y + y0 < front.Height; y++)
+        for (int x = 0; x < sleeper.Width; x++)
+        {
+            if (sleeper.GetPixel(x, y).A < 191) continue;
+            occupied++;
+            if (front.GetPixel(x + x0, y + y0).A > 200) hidden++;
+        }
+        Check(hidden > 0 && hidden < occupied * .45f, $"{pet} tucked behind home rim");
+
+        using var output = Frame(front.Width, front.Height);
+        var bounds = new RectangleF(PointF.Empty, output.Size);
+        foreach (float depth in new[] { 0f, .4f, 1f })
+        {
+            using (var g = Graphics.FromImage(output))
+            {
+                g.Clear(Color.Transparent);
+                CottageArt.ComposeFront(g, front, bounds, depth);
+            }
+            int alpha = output.GetPixel(80, 135).A;
+            Check(Math.Abs(alpha - CottageArt.Occlusion(depth)) <= 1, $"{pet} entry at {depth}");
+        }
+        Check(CottageArt.Occlusion(0) == 0 && CottageArt.Occlusion(.4f) is > 0 and < 255 &&
+            CottageArt.Occlusion(1) == 255, "Entry crosses the threshold");
+    }
 
     private static string Silhouette(Bitmap frame)
     {

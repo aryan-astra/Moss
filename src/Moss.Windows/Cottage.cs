@@ -7,7 +7,9 @@ namespace Moss.Windows;
 internal sealed class Cottage : IDisposable
 {
     private readonly Overlay overlay = new();
-    private Bitmap? frame, house;
+    private Overlay? rim;
+    private Bitmap? frame, house, foreground;
+    private byte rimOpacity;
     private Species lastPet;
     private Point position;
     private float lastTime, lastProgress;
@@ -16,10 +18,11 @@ internal sealed class Cottage : IDisposable
 
     public bool Visible { get; private set; }
 
-    public void Show(Species pet, PointF ground, Rectangle area, float scale, float progress, float time, bool reducedMotion)
+    public void Show(Species pet, PointF ground, Rectangle area, float scale, float progress, float time,
+        bool reducedMotion, float inside = 0)
     {
         Rectangle bounds = Placement(ground, area, scale);
-        if (bounds.IsEmpty || !float.IsFinite(progress) || !float.IsFinite(time))
+        if (bounds.IsEmpty || !float.IsFinite(progress) || !float.IsFinite(time) || !float.IsFinite(inside))
         {
             Hide();
             return;
@@ -35,7 +38,9 @@ internal sealed class Cottage : IDisposable
             : progress == lastProgress || (time - lastTime < .04f && progress - lastProgress < .005f);
         if (!changed && time >= lastTime && reuse)
         {
-            if (position != bounds.Location) overlay.Move(position = bounds.Location);
+            if (position != bounds.Location) overlay.Move(bounds.Location);
+            UpdateRim(bounds.Location, inside);
+            position = bounds.Location;
             return;
         }
 
@@ -47,23 +52,54 @@ internal sealed class Cottage : IDisposable
         if (changed)
         {
             house?.Dispose();
-            house = null;
+            foreground?.Dispose();
+            house = foreground = null;
+            HideRim();
         }
         if (ready && house is null)
         {
+            foreground = NewFrame(bounds.Size);
+            CottageArt.Front(foreground, pet);
             house = NewFrame(bounds.Size);
-            CottageArt.Build(house, pet, 1, reducedMotion);
+            CottageArt.Build(house, pet, 1, reducedMotion, foreground);
         }
         if (house is null) CottageArt.Build(frame, pet, progress, reducedMotion);
         else CottageArt.Occupy(frame, house, time, reducedMotion);
 
         overlay.Show(frame, bounds.Location, 255);
+        UpdateRim(bounds.Location, inside);
         position = bounds.Location;
         lastPet = pet;
         lastReduced = reducedMotion;
         lastProgress = progress;
         lastTime = time;
         Visible = true;
+    }
+
+    private void UpdateRim(Point location, float inside)
+    {
+        byte opacity = CottageArt.Occlusion(inside);
+        if (foreground == null || opacity == 0)
+        {
+            HideRim();
+            return;
+        }
+        rim ??= new Overlay();
+        if (rimOpacity != opacity)
+        {
+            rim.Show(foreground, location, opacity);
+            if (rimOpacity == 0) above = 0;
+            rimOpacity = opacity;
+        }
+        else if (position != location) rim.Move(location);
+    }
+
+    private void HideRim()
+    {
+        if (rimOpacity == 0) return;
+        rim?.Hide();
+        rimOpacity = 0;
+        above = 0;
     }
 
     internal static Rectangle Placement(PointF ground, Rectangle area, float scale)
@@ -82,22 +118,33 @@ internal sealed class Cottage : IDisposable
     {
         if (!Visible || window == 0 || window == above) return;
         const uint noSize = 1, noMove = 2, noActivate = 16;
-        if (SetWindowPos(overlay.Handle, window, 0, 0, 0, 0, noSize | noMove | noActivate)) above = window;
+        const uint keep = noSize | noMove | noActivate;
+        // Only reorder our own click-through windows. Inserting the rim just
+        // beneath the pet first preserves anything already above the pet.
+        if (rimOpacity > 0 && rim != null)
+        {
+            if (!SetWindowPos(rim.Handle, window, 0, 0, 0, 0, keep)) return;
+            if (!SetWindowPos(window, rim.Handle, 0, 0, 0, 0, keep)) return;
+        }
+        if (SetWindowPos(overlay.Handle, window, 0, 0, 0, 0, keep)) above = window;
     }
 
     public void Hide()
     {
         overlay.Hide();
+        HideRim();
         Visible = false;
         above = 0;
         house?.Dispose();
         frame?.Dispose();
-        house = frame = null;
+        foreground?.Dispose();
+        house = frame = foreground = null;
     }
 
     public void Dispose()
     {
         Hide();
+        rim?.Dispose();
         overlay.Dispose();
     }
 

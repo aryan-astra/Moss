@@ -7,10 +7,58 @@ internal sealed partial class CottageArt
 {
     private const int Pine = 0x294435;
 
+    private void ToadstoolFront()
+    {
+        using var turf = new GraphicsPath();
+        turf.AddBezier(-71, -32, -41, -6, 43, -6, 71, -32);
+        g.DrawPath(Stroke(0x231428, 12, 38), turf);
+        turf.AddBezier(71, -32, 83, 23, -87, 23, -71, -32);
+        Wash(turf, 0xbfd64a, 0x28512d, Pine, 2.4f);
+        for (int i = -5; i <= 5; i++)
+        {
+            float x = i * 13, y = -3 - .64f * i * i;
+            Cabochon(x, y, 13, 8 + i % 2, 0xe3f27a, 0x416927, 0x365222, 1.1f);
+            Leaf(x, y + 3, x - 4, y - 4, 1.9f, 0xb1d848);
+            Leaf(x, y + 3, x + 5, y - 5, 1.9f, 0x7db13b);
+            Oval(x - 5, y - 4, 1.5f, 1.3f, Cream);
+        }
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Frond(57 * side, -9, -13 * side, -21, 0x94bb36);
+            Frond(61 * side, -10, 8 * side, -31, 0x6c972d);
+            for (int j = 0; j < 5; j++)
+                Oval(53 * side + 4.7f * Cos(j * Tau / 5), -17 + 4 * Sin(j * Tau / 5), 4, 4, 0xffebcb);
+            Cabochon(53 * side, -17, 3.8f, 3.8f, 0xffdb4d, 0xed8829, 0x9c6224, 1);
+        }
+    }
+
+    private void HollowFront()
+    {
+        using var root = new GraphicsPath();
+        root.AddBezier(-66, -47, -43, 0, 27, -9, 61, -44);
+        g.DrawPath(Stroke(0x2a1223, 12, 55), root);
+        g.DrawPath(Stroke(0x56291c, 9), root);
+        g.DrawPath(Stroke(0xda8c4c, 5.5f), root);
+        root.AddBezier(61, -44, 73, 17, -62, 29, -66, -47);
+        Wash(root, 0xfaaf60, 0x713621, 0x623021, 2.4f);
+        g.DrawBezier(Stroke(0xe79443, 2.8f), -60, -34, -43, 9, 30, -5, 53, -25);
+        for (int j = -5; j <= 5; j++)
+        {
+            float x = j * 11, y = -1 - .52f * j * j;
+            Leaf(x - 10, y + 3, x + 9, y - 8, 6.5f, 0x694125);
+            Leaf(x - 9, y + 3, x + 10, y - 8, 5, j % 2 == 0 ? 0xe3a83a : 0x9db84a);
+            Line(0xffda6a, 1.6f, x - 7, y + 3, x + 3, y - 4);
+        }
+        for (int side = -1; side <= 1; side += 2)
+        {
+            MossTuft(side * 46, -6, 14);
+            Frond(46 * side, -12, 12 * side, -24, 0x638a2f);
+        }
+    }
+
     private void MossTuft(float x, float y, float radius)
     {
-        Oval(x, y, radius, radius * .65f, 0x61973e, Pine, 2.8f);
-        Oval(x - radius * .1f, y - radius * .19f, radius * .85f, radius * .4f, 0x9fc848);
+        Cabochon(x, y, radius, radius * .65f, 0xc5df57, 0x426d2d, Pine, 1.8f);
         for (int i = -1; i <= 1; i++)
             Oval(x + radius * i * .42f, y - radius * (.37f - i * i * .1f), 2.4f, 1.6f, 0xe3e76e);
     }
@@ -50,7 +98,14 @@ internal sealed partial class CottageArt
             stem.AddLine(-62, -148, 63, -148);
             stem.AddBezier(63, -148, 42, -88, 78, -59, 76, -22);
             stem.AddBezier(76, -22, 61, 2, -64, 2, -76, -22);
-            Wash(stem, 0xc57a58, 0xffedb2);
+            using var stemLight = new LinearGradientBrush(stem.GetBounds(), Rgb(0xe2a46d), Rgb(0xae6032), 0f);
+            stemLight.InterpolationColors = new ColorBlend
+            {
+                Colors = [Rgb(0xbb683d), Rgb(0xffe4a7), Rgb(0xffc475), Rgb(0x894326)],
+                Positions = [0, .19f, .7f, 1]
+            };
+            g.FillPath(stemLight, stem);
+            g.DrawPath(Stroke(0x803627, 2.5f), stem);
             for (int side = -1; side <= 1; side += 2)
             {
                 g.DrawBezier(Stroke(0xffeda2, 4), side * 64, -27, side * 62, -65,
@@ -67,6 +122,11 @@ internal sealed partial class CottageArt
             g.DrawPath(Stroke(0x9b5336, 17), entrance);
             g.DrawPath(Stroke(0xdf8d44, 10), entrance);
             Wash(entrance, 0x442238, 0x9c5539);
+            var saved = g.Save();
+            g.SetClip(entrance);
+            Hollow(0, -55, 53, 64, 0x281224, 0x94542a);
+            g.DrawPath(Stroke(0x160a18, 15, 100), entrance);
+            g.Restore(saved);
             for (int i = -3; i <= 3; i++)
                 Oval(i * 12, -90 + i * i * 3, 2.7f, 3.3f, 0xffcd74);
         }, .1f, 23);
@@ -84,7 +144,13 @@ internal sealed partial class CottageArt
             cap.AddBezier(-8, -215, 51, -222, 107, -162, 112, -136);
             cap.AddBezier(112, -136, 92, -113, 44, -145, 0, -127);
             cap.AddBezier(0, -127, -54, -112, -91, -141, -112, -136);
-            Wash(cap, 0xff8250, 0xc42638, Ink, 4);
+            using var gloss = new PathGradientBrush(cap)
+            {
+                CenterColor = Rgb(0xff9a51), CenterPoint = new(-36, -186),
+                SurroundColors = [Rgb(0xad1832)]
+            };
+            g.FillPath(gloss, cap);
+            g.DrawPath(Stroke(0x7b2837, 3.5f), cap);
             g.DrawBezier(Stroke(0xffae64, 5), -77, -173, -58, -192, -31, -204, -14, -208);
             g.DrawBezier(Stroke(0xff9b52, 3), 4, -134, 38, -149, 78, -122, 103, -140);
         }, .125f, 19);
@@ -98,7 +164,7 @@ internal sealed partial class CottageArt
             Fit(.55f + i * .023f, () =>
             {
                 Oval(x, y + 2, r, r * .75f, 0x9d372b);
-                Oval(x, y, r, r * .75f, 0xffefcc);
+                Cabochon(x, y, r, r * .75f, 0xfffae7, 0xf0bc8a, 0, 0);
                 Oval(x - r * .3f, y - r * .2f, 3, 2, 0xffffff);
             }, .055f, 11);
         }
@@ -223,6 +289,11 @@ internal sealed partial class CottageArt
             g.DrawPath(Stroke(0xf7b761, 14), hole);
             g.DrawPath(Stroke(0xa35635, 7), hole);
             Wash(hole, 0x2a202b, 0x733c2e);
+            var saved = g.Save();
+            g.SetClip(hole);
+            Hollow(1, -59, 57, 74, 0x1c1220, 0x875237);
+            g.DrawPath(Stroke(0x150a18, 23, 145), hole);
+            g.Restore(saved);
             g.DrawBezier(Stroke(0xffda82, 3), -63, -71, -56, -95, -35, -125, -21, -124);
         }, .11f, 21);
         Fit(.54f, () =>
@@ -240,7 +311,7 @@ internal sealed partial class CottageArt
             {
                 float x = -77 - (i % 2) * 9, y = -82 + i * 21;
                 Oval(x, y + 3, 19, 9, 0xe2a665, Ink, 2.6f);
-                Oval(x, y - 2, 19, 8, 0xdb653a, 0xffcb76, 2);
+                Cabochon(x, y - 2, 19, 8, 0xffb853, 0x9c331b, 0xffcb76, 2);
                 Oval(x - 6, y - 5, 5, 2, 0xffbc55);
             }
             MossTuft(-51, -152, 14);

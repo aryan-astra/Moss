@@ -22,8 +22,6 @@ internal sealed partial class CottageArt
             }
             return;
         }
-        Oval(0, 1, 117, 12, 0x271933, alpha: 39);
-        Oval(0, 1, 85, 9, 0x271933, alpha: 57);
         switch (pet)
         {
             case Species.Bird: Birdhouse(); break;
@@ -38,6 +36,147 @@ internal sealed partial class CottageArt
     private void WaterCurve(int color, float width, float x, float y, float a, float b,
         float c, float d, float u, float v, int opacity = 255) =>
         g.DrawBezier(Stroke(color, width, opacity), x, y, a, b, c, d, u, v);
+
+    // The front wall wraps around the animal. Its crest lies at 'center'
+    // halfway across the cubic, and rises towards the flanks of the shelter.
+    private void FrontWall(float span, float side, float center, float foot, float floor,
+        int light, int dark, int edge, int rim)
+    {
+        float c = (4 * center - side) / 3;
+        using var wall = new GraphicsPath();
+        wall.AddBezier(-span, side, -.63f * span, c, .63f * span, c, span, side);
+        wall.AddBezier(span, side, span - 1, center, foot + 8, floor - 2, foot, floor);
+        wall.AddBezier(foot, floor, foot * .5f, floor + 3, -foot * .5f, floor + 3, -foot, floor);
+        wall.AddBezier(-foot, floor, -foot - 8, floor - 2, 1 - span, center, -span, side);
+        using var gradient = new LinearGradientBrush(new PointF(-span, side), new PointF(span, floor), Rgb(light), Rgb(dark));
+        gradient.InterpolationColors = new ColorBlend
+        {
+            Colors = [Rgb(dark), Rgb(light), Rgb(light), Rgb(dark)],
+            Positions = [0, .31f, .46f, 1]
+        };
+        g.FillPath(gradient, wall);
+        g.DrawPath(Stroke(edge, 2.7f), wall);
+        // The soft occlusion sits on the pet, immediately behind the bright lip.
+        WaterCurve(0x180f2b, 11, -span, side, -.63f * span, c, .63f * span, c, span, side, 25);
+        WaterCurve(edge, 6, -span, side, -.63f * span, c, .63f * span, c, span, side);
+        WaterCurve(rim, 3.3f, -span, side, -.63f * span, c, .63f * span, c, span, side);
+    }
+
+    private void WatersideFront(Species pet)
+    {
+        switch (pet)
+        {
+            case Species.Bird:
+                FrontWall(57, -56, -13, 49, 0, 0xf3b359, 0x975130, 0x703121, 0xffdf91);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    WaterCurve(0xa95a31, 2.3f, 56 * s, -48, 51 * s, -20, 29 * s, -12, 8 * s, -9);
+                    WaterCurve(Cream, 1.7f, 55 * s, -47, 50 * s, -22, 28 * s, -13, 9 * s, -11);
+                    Cabochon(47 * s, -13, 3.2f, 3.2f, Cream, 0xc16b35, Oak, 1.4f);
+                }
+                Line(0x51202c, 13, -38, -1, 38, -1);
+                Line(0xab5c32, 10, -38, -1, 38, -1);
+                Line(0xf7b25a, 5, -38, -3, 38, -3);
+                Line(0xffebb0, 1.6f, -34, -4, 15, -4);
+                break;
+            case Species.Finch:
+                FrontWall(85, -56, -15, 44, 3, 0xcc7841, 0x6f342a, 0x6b3825, 0xffcb72);
+                for (int i = 0; i < 4; i++)
+                {
+                    float w = 83 - 7 * i, y = -52 + 11 * i;
+                    float c = (4 * (-14 + 4.7f * i) - y) / 3;
+                    Straw(w, y, c, i);
+                }
+                Leaf(-44, -6, -69, -36, 9, 0x79a841);
+                Leaf(-44, -6, -81, -21, 6, 0xb4d962);
+                Line(0xe5ee9e, 1.6f, -47, -9, -62, -28);
+                Blossom(59, -18, 9, false);
+                break;
+            case Species.Duck:
+                FrontWall(72, -42, -14.5f, 44, 1, 0xc2973e, 0x68522c, 0x524023, 0xffdf73);
+                for (int i = -5; i <= 5; i++)
+                {
+                    float x = i * 11, y = -4 - i * i * .47f;
+                    float u = x + 9 * Sin(i * 4), v = y - 10 - i * i * .54f;
+                    Leaf(x, y, u, v, 8.5f, 0x74602c);
+                    Leaf(x, y - 2, u, v + 1, 6.8f, i % 2 == 0 ? 0xd9ac42 : 0x99ac45);
+                    Line(0xffdf7d, 1.4f, x, y - 1, u, v + 4);
+                }
+                Straw(64, -22, -2, 0);
+                Straw(59, -16, 4, 1);
+                WaterLily(-86, -9, false);
+                break;
+            case Species.Aviator:
+                FrontWall(106, -51, -15, 61, 0, 0x3e8ba2, 0x1c365e, SeaInk, 0xf5b453);
+                WaterCurve(0xf06842, 4.5f, -96, -33, -56, 7, 56, 7, 96, -33);
+                WaterCurve(Cream, 1.8f, -96, -37, -56, 3, 56, 3, 96, -37);
+                WaterCurve(Cream, 1.6f, -105, -52, -67, -5, 67, -5, 105, -52);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Cabochon(s * 76, -22, 5.5f, 5.5f, Cream, 0xc87636, SeaInk, 2);
+                    Oval(s * 76, -22, 2.7f, 2.7f, SeaInk);
+                }
+                break;
+            case Species.Penguin:
+                SnowBank();
+                break;
+            case Species.Octopus:
+                FrontWall(76, -29, -17, 47, 3, 0xffd798, 0xcd8460, 0x9c5053, Cream);
+                for (int i = 0; i < 19; i++)
+                    Oval(45 * Sin(i * 3.7f), -6 + 5 * Cos(i * 1.5f), 1.5f, .9f,
+                        i % 2 == 0 ? 0x984849 : Cream, alpha: 161);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Cabochon(60 * s, -20, 17, 15, 0xb0a6d8, 0x4c437a, 0x382e58, 2.1f);
+                    Leaf(52 * s, -11, 61 * s, -48, 9, 0x259d8f);
+                    Leaf(52 * s, -11, 47 * s, -32, 7, 0x64d4aa);
+                    Cabochon(50 * s, -11, 10, 8, 0xf4af9d, 0xbd6872, 0x6c3d5e, 1.5f);
+                    Cabochon(41 * s, -8, 6, 6, Foam, 0xb985b0, 0x653e75, 1.4f);
+                    Cabochon(32 * s, -5, 5, 3, 0xbe9ae2, 0x756192, 0x634664, 1.2f);
+                }
+                break;
+        }
+    }
+
+    private void Straw(float w, float y, float c, int layer)
+    {
+        float bend = layer % 2 == 0 ? 2 : -2;
+        WaterCurve(0x663126, 6.4f, -w, y + bend, -.65f * w, c, .65f * w, c, w, y - bend);
+        WaterCurve(layer % 2 == 0 ? 0xe3a24a : 0xc88139, 4.6f, -w, y + bend, -.65f * w, c, .65f * w, c, w, y - bend);
+        WaterCurve(0xffdb85, 1.6f, -w, y + bend - 1, -.65f * w, c - 1, .65f * w, c - 1, w, y - bend - 1);
+        // Short diagonal binding threads follow the depth of the rim.
+        for (int i = -3; i <= 3; i++)
+        {
+            float t = i * .122f + bend * .017f, u = t + .5f;
+            float v = 1 - u;
+            float x = w * (u * u * u - v * v * v + 3.9f * t * u * v);
+            float z = y + 3 * u * v * (c - y) + bend * (v * v * v - u * u * u);
+            Line(0x813f29, 3.5f, x - bend, z - 3, x + bend, z + 3);
+            Line(Cream, 1.6f, x - bend, z - 3, x + bend, z + 2);
+        }
+    }
+
+    private void SnowBank()
+    {
+        using var ice = new GraphicsPath();
+        ice.AddPolygon([new PointF(-113, -27), new(-62, -26), new(-22, -14), new(22, -15),
+            new(78, -26), new(111, -24), new(95, -5), new(44, 6), new(-59, 5), new(-104, -7)]);
+        Wash(ice, 0xacf9ff, 0x3e92c6, 0x295282, 2.7f);
+        Poly(0x357eb7, 0x296698, 1.5f, new(-109, -24), new(-60, -9), new(-58, 4), new(-101, -7));
+        Poly(0x87e2f1, 0x286998, 1.6f, new(41, -8), new(109, -24), new(95, -6), new(45, 5));
+        Line(0x306395, 1.7f, -38, -12, -29, -2);
+        Line(0x306395, 1.2f, -29, -2, -33, 4);
+        using var snow = new GraphicsPath();
+        snow.AddBezier(-109, -24, -80, -40, -62, -30, -39, -22);
+        snow.AddBezier(-39, -22, -19, -15, 18, -17, 29, -19);
+        snow.AddBezier(29, -19, 67, -23, 68, -47, 110, -24);
+        snow.AddBezier(110, -24, 78, -6, 44, -5, 5, -6);
+        snow.AddBezier(5, -6, -48, -5, -77, -8, -109, -24);
+        Wash(snow, 0xfaffff, 0xaeeafb, 0x4187ab, 2);
+        WaterCurve(0xffffff, 3, -78, -28, -59, -26, -46, -18, -19, -18);
+        Star(-44, -10, 6, Foam);
+        Star(67, -24, 7, Foam);
+    }
 
     private void Twig(float x, float y, float a, float b, float c, float d, float u, float v, float width)
     {
@@ -62,7 +201,8 @@ internal sealed partial class CottageArt
             float a = i * Tau / 5;
             float px = x + .66f * r * Sin(a), py = y - .66f * r * Cos(a);
             Oval(px, py + .7f, .55f * r, .55f * r, peach ? 0xffb783 : 0xf57ca1, 0x873248, 1.7f);
-            Oval(px, py - .9f, .49f * r, .45f * r, peach ? 0xfff2d1 : 0xffc0ce);
+            Cabochon(px, py - .9f, .49f * r, .45f * r, 0xfff5dd,
+                peach ? 0xffb574 : 0xee80a0, 0, 0);
         }
         Oval(x, y, .39f * r, .39f * r, 0xffb33c, 0xb55434, 1.6f);
         Oval(x - 1, y - 1.3f, .2f * r, .15f * r, 0xffffbf);
@@ -101,7 +241,14 @@ internal sealed partial class CottageArt
                 Oval(s * 10, -201, 4, 7, Honey, Ink, 2);
             });
         }
-        Fit(.245f, () => Beam(-80, -16, 160, 15));
+        Fit(.245f, () =>
+        {
+            Poly(0x8e482c, Ink, 3, new(65, -123), new(83, -123), new(83, -18), new(66, -12));
+            for (int j = 0; j < 6; j++)
+                Line(0x5a3025, 2, 67, -24 - j * 15, 82, -33 - j * 15);
+            Beam(-80, -16, 160, 15);
+            Poly(0x8c492a, Ink, 2.2f, new(78, -16), new(92, -25), new(92, -13), new(80, -1));
+        });
         for (int i = 0; i < 7; i++)
         {
             int x = (i - 3) * 20;
@@ -115,11 +262,18 @@ internal sealed partial class CottageArt
         }
         Fit(.5f, () =>
         {
-            Oval(0, -66, 53, 53, 0x9d4d34, Ink, 3.5f);
-            Oval(0, -68, 48, 48, 0xffcf85, Ink, 2);
-            using var hole = new GraphicsPath();
-            hole.AddEllipse(-44, -112, 88, 88);
-            Wash(hole, 0x2a1b32, 0x854335, Ink, 3);
+            Glow(5, -55, 68, 65, 0x401524, 175);
+            Cabochon(0, -62, 59, 58, 0xffe9aa, 0x9b4f2e, Oak, 3);
+            g.DrawArc(Stroke(0xffe699, 3.2f), -57, -117, 114, 112, 190, 137);
+            Hollow(0, -62, 52, 51, 0x170e22, 0x92553b);
+            for (int j = -2; j <= 2; j++)
+            {
+                float y = 47 - 5.4f * j * j;
+                Line(0x160f23, 2, 18 * j, -62 - y, 18 * j, -62 + y, 126);
+                Line(0xe6a659, 1.4f, 18 * j + 2, -62 - y, 18 * j + 2, -62 + y, 43);
+            }
+            g.DrawArc(Stroke(0xffcc73, 2.5f), -53, -114, 106, 103, 10, 139);
+            Oval(0, -22, 31, 9, 0x21162a, alpha: 118);
             for (int s = -1; s <= 1; s += 2)
                 Oval(s * 59, -24, 2.5f, 2.5f, Cream, Oak, 1.6f);
         });
@@ -127,6 +281,7 @@ internal sealed partial class CottageArt
         {
             Fit(.55f + .035f * s, () =>
             {
+                Line(0x361626, 17, 0, -153, 69 * s, -104, 72);
                 Line(Ink, 25, 0, -164, 83 * s, -108);
                 Line(0x225971, 19, 0, -164, 83 * s, -108);
             });
@@ -182,30 +337,33 @@ internal sealed partial class CottageArt
             bowl.AddBezier(-93, -56, -80, 24, 74, 24, 93, -56);
             bowl.CloseFigure();
             Wash(bowl, 0xf4ad52, 0x90412d, Ink, 4);
-            Oval(0, -54, 93, 22, 0xf0b75e, Ink, 4);
-            Oval(0, -53, 81, 15, 0x773a2c, Oak, 3);
+            Cabochon(0, -44, 93, 36, 0xffcd69, 0x954322, Ink, 3);
+            Hollow(0, -41, 84, 32, 0x361622, 0xd4843f);
+            Oval(0, -19, 42, 12, 0x2d0e1b, alpha: 116);
         });
         Fit(.425f, () =>
         {
-            Oval(-62, -57, 12, 16, 0x80d4c4, Ink, 2.6f);
-            Oval(-63, -61, 3, 4, Foam);
-            Oval(-55, -55, 1.9f, 2, 0x348576);
+            Oval(-55, -34, 15, 6, 0x371f28, alpha: 153);
+            Cabochon(-57, -46, 10, 14, 0xd4ffdb, 0x3e9f97, Ink, 2.2f);
+            Oval(-60, -50, 2.1f, 3, Foam);
+            Oval(-51, -45, 1.9f, 2, 0x348576);
         });
-        // Interleaved willow strips, lifted here and there by a lighter straw.
+        // The wall coils around the hollow. Leave the front open here for
+        // the separately rendered layers of willow and golden straw.
         for (int i = 0; i < 6; i++)
         {
-            float w = 49 + i * 9, y = -9 - i * 9.5f;
+            float a = 183 + 29 * i;
             Fit(.45f + i * .041f, () =>
             {
-                float slope = i % 2 == 0 ? 5 : -5;
-                WaterCurve(0x693029, 12, -w, y - slope, -.48f * w, y + 10, .58f * w, y + 10, w, y + slope);
-                WaterCurve(i % 2 == 0 ? 0xd28640 : 0xeab65c, 8, -w, y - slope, -.48f * w, y + 10, .58f * w, y + 10, w, y + slope);
-                WaterCurve(Cream, 1.8f, -w, y - slope - 2, -.5f * w, y + 8, .38f * w, y + 8, w, y + slope - 2);
-                for (int j = -2; j <= 2; j++)
+                g.DrawArc(Stroke(0x703123, 11), -88, -77, 176, 63, a, 31);
+                g.DrawArc(Stroke(i % 2 == 0 ? 0xe49444 : 0xffc461, 7), -88, -77, 176, 63, a, 31);
+                g.DrawArc(Stroke(0xffe790, 2), -88, -79, 176, 63, a, 31);
+                for (int j = 0; j < 3; j++)
                 {
-                    float x = (j + slope * .05f) * w * .37f;
-                    Line(Oak, 4.5f, x, y + 1, x + slope, y + 10);
-                    Line(0xffcf74, 2, x - 1, y + 1, x + slope - 1, y + 9);
+                    float angle = (a + j * 9) * PI / 180;
+                    float x = 88 * Cos(angle), y = -45.5f + 31.5f * Sin(angle);
+                    Line(0x833d2d, 4.4f, x - 2, y + 4, x + 2, y - 4);
+                    Line(Cream, 2, x - 3, y + 4, x + 1, y - 4);
                 }
             });
         }
@@ -232,6 +390,7 @@ internal sealed partial class CottageArt
             using var water = new GraphicsPath();
             water.AddEllipse(-132, 10 - depth, 264, depth);
             Wash(water, pond ? 0x238894 : 0x2b77a1, 0x87e0d9, SeaInk, 3);
+            g.DrawArc(Stroke(0x1e526a, 4, 149), -126, 13 - depth, 252, depth - 7, 178, 174);
             g.DrawArc(Stroke(Foam, 2.5f), -125, 14 - depth, 250, depth - 7, 12, 153);
             Oval(0, -9, 85, 12, 0x11566d, alpha: 100);
         }, height: 4);
@@ -266,21 +425,24 @@ internal sealed partial class CottageArt
                 float tip = x + (i % 2 == 1 ? -4 : 4);
                 WaterCurve(0x254f36, 5.5f, x, -26, x + 5, -60, tip, y + 35, tip, y - 9);
                 Line(0x9fbe4b, 2, x - 1, -37, tip - 1, y - 8);
-                Block(tip - 6, y, 12, 37, 6, 0xae5735, Ink, 2.8f);
+                Block(tip - 6, y, 12, 37, 6, 0x93452c, Ink, 2.3f);
+                Cabochon(tip, y + 18, 6, 18, 0xe99949, 0x884529, 0, 0);
                 Line(0xe6a051, 3.3f, tip - 2, y + 6, tip - 2, y + 22);
                 for (int j = 0; j < 3; j++)
                 {
                     float dx = (j - 1) * 22 + 4, dy = -77 + 22 * Cos(i + 4 * j);
                     Leaf(x, -22, x + dx, dy, 8, 0x21503f);
                     Leaf(x, -25, x + dx * .97f, dy + 5, 5.4f, j == 1 ? 0x96c346 : 0x4b9d55);
+                    Line(0xd5e96e, 1.5f, x, -28, x + dx * .76f, -22 + .76f * (dy + 22), 159);
                 }
             });
         }
         Fit(.34f, () =>
         {
-            Oval(0, -26, 83, 30, 0x686b2b, 0x423723, 3);
-            Oval(0, -33, 74, 21, 0xd49541, Oak, 3);
-            Oval(0, -34, 61, 13, Oak);
+            Oval(0, -22, 89, 28, 0x16434f, alpha: 142);
+            Cabochon(0, -27, 82, 29, 0xf6e370, 0x6c622d, 0x423723, 3);
+            Hollow(0, -31, 70, 22, 0x492726, 0xc78844);
+            Oval(0, -21, 41, 11, 0x241820, alpha: 111);
         });
         // Fan rushes around the hollow, then tuck the softer straw into them.
         for (int i = 0; i < 11; i++)
@@ -288,7 +450,7 @@ internal sealed partial class CottageArt
             float x = (i - 5) * 12, rise = .004f * x * x;
             Fit(.4f + i * .025f, () =>
             {
-                float end = x * 1.22f + 12 * Sin(i * 4), top = -26 - rise - 5 * Sin(i);
+                float end = x * 1.22f + 10 * Sin(i * 4), top = -14 - rise * 1.85f - 4 * Sin(i);
                 Leaf(x, -5 - rise, end, top, 14, 0x795429);
                 Leaf(x, -7 - rise, end, top + 2, 11, i % 3 == 1 ? 0x9abc4d : 0xe0a84a);
                 Line(0xffdf7d, 1.8f, x, -8 - rise, end, top + 6);
@@ -303,7 +465,12 @@ internal sealed partial class CottageArt
                 WaterCurve(0xffcb66, 2.6f, -68, y - 18, -44, y + 9, 53, y + 4, 70, y - 15);
             });
         }
-        Fit(.805f, () => WaterLily(-95, -16, false));
+        Fit(.805f, () =>
+        {
+            Oval(-99, -25, 24, 9, 0x2c6b44, SeaInk, 1.5f);
+            Oval(-99, -27, 22, 6, 0x94be48);
+            Line(0xd4eb6b, 1.6f, -98, -27, -115, -27);
+        });
         Fit(.87f, () => WaterLily(94, -24, true));
         Fit(.92f, () =>
         {
@@ -354,8 +521,8 @@ internal sealed partial class CottageArt
             hull.AddLine(56, -4, -65, -4);
             hull.AddBezier(-65, -4, -85, -9, -99, -24, -105, -58);
             Wash(hull, 0x4287a5, 0x233c62, SeaInk, 4);
-            WaterCurve(0xe35b3d, 8, -84, -23, -38, -10, 27, -9, 86, -25);
-            WaterCurve(Cream, 3, -83, -29, -38, -16, 35, -15, 89, -32);
+            Cabochon(0, -41, 102, 27, 0xf7b45d, 0x864325, Ink, 2.3f);
+            Hollow(1, -40, 92, 23, 0x1e1731, 0x8c4935);
         });
         Fit(.19f, () =>
         {
@@ -384,6 +551,13 @@ internal sealed partial class CottageArt
             Wash(sail, 0xfffcdf, 0xffdb99, Ink, 3.7f);
             var saved = g.Save();
             g.SetClip(sail);
+            using var canvas = new LinearGradientBrush(new PointF(-36, -117), new PointF(91, -138), Rgb(Cream), Rgb(0xad5934));
+            canvas.InterpolationColors = new ColorBlend
+            {
+                Colors = [Rgb(0xd39251), Rgb(0xffedb2), Rgb(0xffffe0), Rgb(0xcf844d)],
+                Positions = [0, .11f, .43f, 1]
+            };
+            g.FillPath(canvas, sail);
             WaterCurve(0xeb5a41, 14, -48, -111, -7, -106, 35, -114, 75, -138);
             WaterCurve(0xef7548, 5.5f, -51, -95, -7, -90, 35, -98, 83, -122);
             g.Restore(saved);
@@ -399,20 +573,20 @@ internal sealed partial class CottageArt
         });
         for (int i = 0; i < 3; i++)
         {
-            int x = 28 + i * 22, y = -31 - 2 * i;
+            int x = -36 + i * 36;
             Fit(.54f + .04f * i, () =>
             {
-                Oval(x, y, 8, 8, 0xffc665, SeaInk, 2.5f);
-                Oval(x, y, 5, 5, 0x1d475d);
-                Line(0x9ef5ec, 2, x - 2, y, x + 1, y - 3);
+                Line(0x311b25, 3.5f, x, -39, x, -22);
+                Line(0xffc86a, 1.4f, x - 2, -38, x - 2, -24, 118);
             });
         }
         Fit(.69f, () =>
         {
-            Oval(-68, -44, 19, 19, 0xe74d42, Ink, 3);
+            Glow(-62, -38, 28, 24, 0x180f20, 164);
+            Cabochon(-68, -44, 19, 19, 0xff9772, 0xc12f33, Ink, 3);
             for (int i = 0; i < 4; i++)
                 g.DrawArc(Stroke(0xfff6d7, 8), -82, -58, 28, 28, 23 + 90 * i, 33);
-            Oval(-68, -44, 8, 8, 0x34465b, Ink, 2.4f);
+            Hollow(-68, -44, 8, 8, 0x191127, 0x864439);
         });
         Fit(.76f, () =>
         {
@@ -466,8 +640,10 @@ internal sealed partial class CottageArt
             using var arch = new GraphicsPath();
             arch.AddBezier(-60, -25, -55, -147, 57, -136, 60, -25);
             arch.CloseFigure();
-            Wash(arch, 0x192a61, 0x2c86ad, 0x274b81, 5);
-            Oval(0, -24, 61, 11, 0x206092);
+            Wash(arch, 0x081439, 0x4699b5, 0x274b81, 5);
+            Glow(6, -39, 47, 26, 0x7ceafa, 75);
+            Hollow(0, -24, 61, 11, 0x15274d, 0x4ab3c5);
+            WaterCurve(0x538fbe, 3.5f, -60, -28, -56, -131, 42, -133, 59, -33);
         });
         for (int s = -1; s <= 1; s += 2)
         {
@@ -564,9 +740,16 @@ internal sealed partial class CottageArt
             using var cave = new GraphicsPath();
             cave.AddBezier(-98, -21, -89, -169, 72, -173, 100, -21);
             cave.CloseFigure();
-            Wash(cave, 0x322959, 0x167a90, SeaInk, 4);
-            Glow(4, -46, 67, 47, 0x53ffdf, 120);
-            Oval(0, -20, 62, 12, 0x239494);
+            Wash(cave, 0x211f4a, 0x10697f, SeaInk, 4);
+            Hollow(0, -59, 73, 52, 0x191b48, 0x238a9b);
+            Glow(14, -47, 55, 37, 0x53ffdf, 91);
+            Hollow(0, -22, 60, 13, 0x193450, 0x41bbac);
+            for (int i = 0; i < 7; i++)
+            {
+                float dx = 49 * Cos(i * 3.7f), dy = -73 + 18 * Sin(i * 4.5f);
+                Glow(dx, dy, 5, 5, 0x5dffda, 114);
+                Oval(dx, dy, 1.3f, 1.3f, 0x95fbe5);
+            }
         });
         for (int i = 0; i < 7; i++)
         {
@@ -574,9 +757,9 @@ internal sealed partial class CottageArt
             float x = 81 * Sin(a), y = -28 - 87 * Cos(a);
             Fit(.275f + i * .046f, () =>
             {
-                Oval(x, y, 28, 25, 0x574579, SeaInk, 3.2f);
-                Oval(x - 2, y - 6, 24, 17, i % 2 == 0 ? 0x8266a7 : 0x7161a1);
-                Oval(x - 9, y - 13, 8, 3, 0xbda6d7, alpha: 180);
+                Glow(x, y + 8, 32, 28, 0x0c1337, 132);
+                Cabochon(x, y, 28, 25, i % 2 == 0 ? 0xb69bde : 0xaa8acb, 0x403666, SeaInk, 2.6f);
+                Oval(x - 9, y - 13, 6, 2.4f, 0xe4d0ff, alpha: 154);
                 Oval(x + 12, y + 6, 4, 2.8f, 0x503974);
                 Oval(x + 6, y + 1, 2, 2, 0x554183);
             });
@@ -618,10 +801,10 @@ internal sealed partial class CottageArt
             for (int i = 0; i < points.Length; i++)
             {
                 float a = i * PI / 5 + .25f, r = i % 2 == 0 ? 18 : 8;
-                points[i] = new(-75 + Sin(a) * r, -22 - Cos(a) * r);
+                points[i] = new(-87 + Sin(a) * r, -24 - Cos(a) * r);
             }
             Poly(0xff8a41, 0x963943, 2.8f, points);
-            Star(-75, -22, 6, 0xffeda0);
+            Star(-87, -24, 6, 0xffeda0);
         });
     }
 

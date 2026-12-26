@@ -7,6 +7,97 @@ internal sealed partial class CottageArt
 {
     private const int Brass = 0xffc76c;
 
+    // The lit crest curves down towards the observer. Contact shadow falls
+    // on the fur behind it, while the stitched face stays in front.
+    private void PaddedRoll(float span, float side, float dip, int light, int fabric, int shade)
+    {
+        float bend = (4 * dip - side) / 3;
+        using var crest = new GraphicsPath();
+        crest.AddBezier(-span, side, -.67f * span, bend, .67f * span, bend, span, side);
+        g.DrawPath(Stroke(0x260e1d, 12, 23), crest);
+        g.DrawPath(Stroke(0x290b21, 8, 45), crest);
+        using var cushion = (GraphicsPath)crest.Clone();
+        cushion.AddBezier(span, side, span - 2, 1, .64f * span, 11, 0, 11);
+        cushion.AddBezier(0, 11, -.64f * span, 11, 1 - span, 1, -span, side);
+        Wash(cushion, light, shade, shade, 2.3f);
+        var saved = g.Save();
+        g.SetClip(cushion);
+        g.DrawPath(Stroke(fabric, 26), crest);
+        g.DrawPath(Stroke(light, 12, 150), crest);
+        g.Restore(saved);
+        g.DrawPath(Stroke(fabric, 5), crest);
+        g.DrawPath(Stroke(light, 2.6f), crest);
+    }
+
+    private void CushionFront()
+    {
+        PaddedRoll(99, -29, -12, 0xffaf9e, 0xcd3e69, 0x621839);
+        g.DrawBezier(Stroke(0x702342, 6), -98, -26, -75, 14, 75, 14, 98, -26);
+        g.DrawBezier(Stroke(Brass, 3.2f), -98, -26, -75, 14, 75, 14, 98, -26);
+        for (int i = -5; i <= 5; i++)
+        {
+            float x = 15 * i, y = -5 - .4f * i * i;
+            Leaf(x - 4, y + 3, x + 2, y - 3, 1.3f, 0x9a2353);
+            Cabochon(x, y, 2.7f, 2.2f, 0xfff4ba, 0xd67c36, Oak, 1);
+        }
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Cabochon(79 * side, -24, 12, 9, 0xffa49e, 0x943358, 0x911f41, 1.4f);
+            Star(79 * side, -24, 6.5f, Brass);
+        }
+    }
+
+    private void BasketFront()
+    {
+        PaddedRoll(93, -37, -13, 0xffdfaa, 0xbf753d, 0x6d3427);
+        for (int i = -6; i <= 6; i++)
+        {
+            float x = i * 13, y = -5 - .36f * i * i;
+            Cabochon(x, y, 9, 6, 0xffd58f, 0x935022, 0x51251c, 1.3f);
+            Line(0xffcd7b, 3.4f, x - 2, y - 4, x + 2, y + 4);
+        }
+        using var flap = new GraphicsPath();
+        flap.AddBezier(-78, -32, -39, -27, -24, -9, 41, -16);
+        flap.AddBezier(41, -16, 37, -9, 37, 4, 34, 7);
+        flap.AddBezier(34, 7, -4, 17, -58, -3, -72, -1);
+        flap.CloseFigure();
+        Wash(flap, 0xa2bef9, 0x534984, 0x47335c, 2);
+        var saved = g.Save();
+        g.SetClip(flap);
+        for (int i = -4; i <= 3; i++)
+        {
+            int x = 17 * i;
+            Line(0x342b66, 5, x - 1, -31, x - 13, 16, 130);
+            Line(0xb6d0ff, 2.2f, x + 2, -31, x - 10, 16, 186);
+        }
+        g.DrawBezier(Stroke(0xffc5c5, 2.6f), -82, -15, -42, -16, -11, 11, 40, -1);
+        g.Restore(saved);
+        g.DrawBezier(Stroke(0x372342, 12, 66), -77, -31, -39, -27, -24, -9, 41, -16);
+        g.DrawBezier(Stroke(0xf6d1e1, 4), -77, -31, -39, -27, -24, -9, 41, -16);
+        for (int i = 0; i < 5; i++)
+            Line(0xffcbbd, 2.6f, -64 + i * 9, -4 + i, -66 + i * 9, 3 + i * 1.4f);
+    }
+
+    private void KennelFront()
+    {
+        for (int side = -1; side <= 1; side += 2)
+        {
+            // Inner reveal, sunlit lintel return and brass peg.
+            Poly(0x7d3d2c, 0x56261d, 2, new(47 * side, -65), new(39 * side, -57),
+                new(39 * side, -14), new(49 * side, -8));
+            Line(0xe4a154, 3, 47 * side, -61, 47 * side, -12);
+            Cabochon(51 * side, -36, 3.4f, 3.8f, 0xffed9b, 0x9a552c, Oak, 1);
+        }
+        PaddedRoll(57, -23, -10.5f, 0xffb478, 0xc73c33, 0x751c2e);
+        for (int i = -5; i <= 5; i++)
+        {
+            float y = -.27f * i * i;
+            Line(Cream, 1.7f, 9 * i - 2, y - 2, 9 * i + 2, y - 2, 193);
+        }
+        Cabochon(0, 2, 11, 6, 0xffda70, 0xb7692d, 0x72301c, 1.5f);
+        Cabochon(0, 2, 3, 3, 0x6eb7a4, 0x186a65, 0x412632, .8f);
+    }
+
     private void VelvetCushion()
     {
         if (Ambient)
@@ -41,14 +132,19 @@ internal sealed partial class CottageArt
                 roll.AddBezier(-38, -12, -42, -41, 31, -43, 37, -18);
                 roll.AddBezier(37, -18, 57, 19, 29, 38, 0, 34);
                 roll.AddBezier(0, 34, -34, 42, -53, 16, -38, -12);
-                Wash(roll, 0x54d1bd, 0x15546c);
+                using var satin = new PathGradientBrush(roll)
+                {
+                    CenterPoint = new(-11, -17), CenterColor = Rgb(0x79e0cf), SurroundColors = [Rgb(0x10394f)]
+                };
+                g.FillPath(satin, roll);
+                g.DrawPath(Stroke(0x143b4d, 2.3f), roll);
                 g.DrawBezier(Stroke(0xffcd74, 3), -33, -17, -22, -34, 27, -35, 33, -13);
                 for (int i = 0; i < 8; i++)
                 {
                     float angle = Tau * i / 8;
                     Leaf(6 * side, -6, 6 * side + 24 * Cos(angle), -6 + 18 * Sin(angle), 2.4f, 0x197582);
                 }
-                Oval(6 * side, -6, 7, 7, Brass, 0x6f422f, 2);
+                Cabochon(6 * side, -6, 7, 7, Cream, 0xc4782b, 0x6f422f, 2);
                 Oval(6 * side - 2, -8, 2, 2, Cream);
                 g.Restore(saved);
             }, .15f, 32, side * 24);
@@ -91,12 +187,12 @@ internal sealed partial class CottageArt
             }, .1f, 11, side * 8);
         Fit(.83f, () =>
         {
-            Oval(0, -13, 65, 14, 0x96315d);
-            Oval(0, -16, 66, 14, 0xffaf9d, 0xffdcac, 2.8f);
+            Cabochon(0, -15, 72, 24, 0xffc291, 0x98143f, 0xffcea8, 2);
+            Hollow(0, -21, 62, 17, 0x791c4b, 0xe18a8e);
         }, .11f, 10);
         Fit(.92f, () =>
         {
-            Oval(0, -9, 51, 9, 0xc35270, alpha: 150);
+            Glow(0, -18, 49, 13, 0x4e1334, 130);
             for (int side = -1; side <= 1; side += 2)
                 Star(58 * side, -15, 6, Cream);
         }, .08f, 6);
@@ -169,8 +265,8 @@ internal sealed partial class CottageArt
         }, .13f);
         Fit(.33f, () =>
         {
-            Oval(0, -53, 92, 29, 0x5c4978, Ink, 2);
-            Oval(0, -49, 87, 28, 0xc3a9e0);
+            Cabochon(0, -53, 92, 29, 0xe2ccfa, 0x504375, 0x3b254a, 2);
+            Hollow(0, -46, 81, 26, 0x322345, 0xa596bd);
             for (int i = -2; i <= 2; i++) Star(26 * i, -61 + 2 * i * i, 5, Cream);
         }, .12f, 26);
         for (int row = 0; row < 5; row++)
@@ -220,7 +316,7 @@ internal sealed partial class CottageArt
             for (int i = 0; i < 6; i++)
                 Line(0xf9d0cc, 3, -77 + 9 * i, -6, -80 + 9 * i, 2 + i * .7f);
         }, .15f, 24, -24);
-        Fit(.82f, () => Oval(0, -13, 53, 15, 0x6c659d, 0xe2ceff, 3));
+        Fit(.82f, () => Hollow(0, -26, 59, 22, 0x30213e, 0x8e78b8));
         Fit(.9f, () =>
         {
             var saved = g.Save();
@@ -290,6 +386,11 @@ internal sealed partial class CottageArt
             g.DrawPath(Stroke(Ink, 18), entry);
             g.DrawPath(Stroke(0xffe8a8, 12), entry);
             Wash(entry, 0x2c1c31, 0x884e46);
+            var saved = g.Save();
+            g.SetClip(entry);
+            Hollow(0, -56, 57, 63, 0x221021, 0x995242);
+            g.DrawPath(Stroke(0x170b20, 20, 125), entry);
+            g.Restore(saved);
             for (int j = -1; j <= 1; j++) Line(0x311e29, 2, 22 * j, -96 + 8 * j * j, 22 * j, -18, 130);
         }, .09f, 23);
         Fit(.54f, () =>
@@ -319,8 +420,8 @@ internal sealed partial class CottageArt
         }, .08f);
         Fit(.785f, () =>
         {
-            Oval(0, -5, 56, 12, 0xb62b39, Ink, 3);
-            Oval(0, -9, 53, 10, 0xec5746, 0xffc181, 2);
+            Cabochon(0, -12, 56, 18, 0xfa806d, 0xa32036, Ink, 2.2f);
+            Hollow(0, -17, 47, 12, 0x7f1224, 0xf67c50);
             for (int i = -4; i <= 4; i++) Line(Cream, 2, i * 10, -13, i * 10 + 4, -5, 140);
         }, .08f, 9);
         Fit(.85f, () =>
