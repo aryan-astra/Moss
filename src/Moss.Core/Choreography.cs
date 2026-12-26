@@ -3,25 +3,36 @@ namespace Moss.Core;
 /// <summary>Shared timing for desktop reactions, the studio and tray demonstrations.</summary>
 public static class Choreography
 {
+    /// <summary>Authored seconds, before the user's animation tempo is applied.</summary>
     public static float Duration(Act action) => action switch
     {
-        Act.Idle => 3.2f,
+        Act.Idle => 4.2f,
         Act.Walk => 2f,
         Act.Run or Act.Drag => 1.6f,
         Act.Bound => 1.2f,
-        Act.Sit => 3f,
-        Act.Busy => 1.8f,
-        Act.Lie => 3.2f,
-        Act.Sleep => 4.8f,
-        Act.Wake => .8f,
-        Act.Stretch => 2.35f,
-        Act.Left or Act.Right => .38f,
+        Act.Sit => 3.6f,
+        Act.Busy => 2.1f,
+        Act.Lie => 4f,
+        Act.Sleep => 5.2f,
+        Act.Wake => 1.05f,
+        Act.Stretch => 2.9f,
+        Act.Left or Act.Right => .42f,
         Act.Both => .46f,
-        Act.Roll => .64f,
-        Act.Purr => 1.56f,
-        Act.Tumble => .84f,
-        Act.Speak => .66f,
-        Act.Dance => 3.4f,
+        Act.Roll => .78f,
+        Act.Purr => 2.2f,
+        Act.Tumble => 1.1f,
+        Act.Speak => 1f,
+        Act.Dance => 4.8f,
+        Act.Groom => 3.4f,
+        Act.Sniff => 1.85f,
+        Act.Wave => 2.1f,
+        Act.Pounce => 1.1f,
+        Act.Yawn => 2.65f,
+        Act.Shake => 1.45f,
+        Act.Build => 2.4f,
+        Act.Jump => .86f,
+        Act.Land => .48f,
+        Act.Kick => .84f,
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 
@@ -41,8 +52,10 @@ public static class Choreography
         float phase = (progress * steps % 1) * MathF.Tau;
         float speed = steps * Stride(action) / Duration(action);
         float gaze = .22f * MathF.Sin(2.2f * t) + .13f * MathF.Sin(3.5f * t);
+        float flight = action == Act.Jump ? Math.Clamp((progress - .16f) / .84f, 0, 1) : 0;
         return Animate(new Pose(action, t, progress, heading, phase, speed,
-            Turn: steps == 0 ? 0 : gaze * .45f, Gaze: gaze, Direction: action == Act.Left ? -1 : 1));
+            Turn: steps == 0 ? 0 : gaze * .45f, Gaze: gaze, Direction: action == Act.Left ? -1 : 1,
+            Lift: 4 * flight * (1 - flight)));
     }
 
     internal static float Stride(Act gait) => gait switch

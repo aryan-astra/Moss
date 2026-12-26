@@ -13,6 +13,8 @@ public static class MovementChecks
         RestAndWake();
         PawsAndDrag();
         Gestures();
+        TempoAndInterruption();
+        ToyAndResume();
         Previews();
     }
 
@@ -72,6 +74,9 @@ public static class MovementChecks
         var high = Glide(144, 220, Options, 2);
         Check(Vector2.Distance(high.Origin / 2, fast.Origin) < 1, "refresh or DPI drift");
         Check(MathF.Cos(high.Pose.Phase - fast.Pose.Phase) > .99f, "stride phase drift");
+        var retimed = Glide(60, 220, Options with { Tempo = 50 });
+        Check(retimed.Origin == fast.Origin && retimed.Pose.Phase == fast.Pose.Phase,
+            "animation tempo changed travel or planted feet");
         var relaxed = Glide(60, 220, Options with { Speed = 40 });
         var eager = Glide(60, 220, Options with { Speed = 200 });
         Check(eager.Origin.X > relaxed.Origin.X + 25, "speed setting had no effect");
@@ -79,7 +84,7 @@ public static class MovementChecks
             "reduced motion still bounds");
 
         var follower = new Follower();
-        foreach (int size in new[] { 48, 160 })
+        foreach (int size in new[] { 36, 160 })
         {
             var settings = Options with { Size = size, Gap = 80 };
             var frame = follower.Step(default, settings, Tick, 1.5f);
@@ -94,15 +99,21 @@ public static class MovementChecks
         var follower = new Follower();
         var states = new List<Act>();
         FollowerFrame frame = default;
-        for (int i = 0; i < 240; ++i)
+        for (int i = 0; i < 320; ++i)
         {
             frame = follower.Step(default, Options, .1f);
             if (states.Count == 0 || states[^1] != frame.Pose.Action) states.Add(frame.Pose.Action);
         }
-        Check(states.SequenceEqual([Act.Idle, Act.Sit, Act.Stretch, Act.Lie, Act.Sleep]), "rest order");
+        Check(states.SequenceEqual([Act.Idle, Act.Sit, Act.Groom, Act.Stretch, Act.Lie, Act.Yawn, Act.Sleep]),
+            "rest order");
         Check(frame.Pose.Blink == 1 && frame.Pose.Progress == 1, "sleep must stay asleep");
         Check(follower.Step(new(Vector2.One), Options, Tick).Pose.Action == Act.Sleep, "subtle jitter woke pet");
         Check(follower.Step(new(new Vector2(12, 0)), Options, Tick).Pose.Action == Act.Wake, "missed wake");
+        states.Clear();
+        for (int i = 0; i < 320; ++i)
+            states.Add(follower.Step(new(new Vector2(12, 0)), Options, .1f).Pose.Action);
+        Check(states.Contains(Act.Wave) && states.Contains(Act.Shake) && !states.Contains(Act.Groom),
+            "repeated the same idle routine");
         follower.Reset();
         Check(follower.Step(default, Options, Tick) == new Follower().Step(default, Options, Tick), "stale reset");
     }
@@ -133,6 +144,10 @@ public static class MovementChecks
         Check(chord.Pose.Action == Act.Drag && chord.Contact == 1, "second button detached paws");
         Check(dragger.Step(default, Options, Tick).Contact == 1, "drag release snapped");
         Check(dragger.Step(default, Options, .23f).Contact == 0, "drag failed to release");
+        var fast = Options with { Tempo = 150 };
+        var held = new PointerSample(default, Buttons.Left);
+        dragger.Step(held, fast, Tick);
+        Check(dragger.Step(held, fast, .2f).Contact == 1, "fast tempo lifted a held paw");
     }
 
     private static void Gestures()
@@ -154,11 +169,84 @@ public static class MovementChecks
         Check(roll.Pose.Action == Act.Roll && roll.Pose.Direction == -1, "wheel direction");
         var next = follower.Step(new(default, Wheel: 12), Options, Tick);
         Check(next.Pose.Direction == -1 && next.Pose.Progress > 0, "wheel interrupted a revolution");
-        for (int i = 0; i < 40; i++) next = follower.Step(default, Options, Tick);
+        int ticks = (int)MathF.Ceiling(Choreography.Duration(Act.Roll) / (.01f * Options.Tempo * Tick));
+        for (int i = 0; i < ticks; i++) next = follower.Step(default, Options, Tick);
         Check(next.Pose.Action == Act.Roll && next.Pose.Direction == 1, "queued reversal");
         follower.Reset();
         Check(follower.Step(new(default, Busy: true), Options, Tick).Pose.Action == Act.Busy, "busy cursor");
         Check(follower.Step(new(default, Volume: true), Options, Tick).Pose.Action == Act.Speak, "volume event");
+
+        follower.Reset();
+        follower.Step(default, Options, Tick);
+        for (int i = 1; i <= 12; i++) next = follower.Step(new(new Vector2(-4, -3) * i), Options, Tick);
+        Check(next.Pose.Action == Act.Sniff, "slow brush through fur");
+        follower.Step(new(new Vector2(160, 0)), Options, Tick);
+        next = follower.Step(new(new Vector2(160, 0)), Options, Tick);
+        Check(next.Pose.Action == Act.Pounce, "flick and stop");
+    }
+
+    private static void TempoAndInterruption()
+    {
+        var follower = new Follower();
+        var slow = Options with { Tempo = 50 };
+        var fast = Options with { Tempo = 150 };
+        follower.Play(Act.Dance);
+        FollowerFrame f = default;
+        for (int i = 0; i < 60; i++) f = follower.Step(default, slow, Tick);
+        float dance = Choreography.Duration(Act.Dance);
+        Check(MathF.Abs(f.Pose.Progress * dance - .5f) < .001f, "slow demo timing");
+        for (int i = 0; i < 60; i++) f = follower.Step(default, fast, Tick);
+        Check(MathF.Abs(f.Pose.Progress * dance - 2) < .001f && follower.Playing, "tempo discontinuity");
+        follower.Step(new(Vector2.UnitX * 20), slow, Tick);
+        Check(!follower.Playing, "deliberate travel failed to interrupt demo");
+        foreach (var settings in new[] { slow, fast })
+        {
+            follower.Play(Act.Groom);
+            f = follower.Step(new(default, Pressed: Buttons.Middle), settings, Tick);
+            Check(!follower.Playing && f.Pose.Action == Act.Both && f.Contact > 0, "missing immediate feedback");
+            Check(follower.Step(default, settings, .1f).Contact == 1, "tempo delayed strike");
+            follower.Play(Act.Sleep);
+            f = follower.Step(new(default, Wheel: 120), settings, Tick);
+            Check(!follower.Playing && f.Pose.Action == Act.Roll, "ignored wheel during demo");
+        }
+    }
+
+    private static void ToyAndResume()
+    {
+        var follower = new Follower();
+        FollowerFrame f = default;
+        for (int i = 0; i < 8; ++i)
+            f = follower.Step(new(Vector2.UnitX * (i % 2 * 110), Toy: true), Options, .06f);
+        Check(f.Pose.Action is not (Act.Purr or Act.Tumble or Act.Pounce), "toy triggered shake");
+        var toy = new PointerSample(new(450, 0), Toy: true);
+        for (int i = 0; i < 180; i++) f = follower.Step(toy, Options, Tick);
+        var body = f.Origin - Vector2.UnitY * 40;
+        Check(MathF.Abs(Vector2.Distance(body, toy.Position) - 40) < .1f &&
+              MathF.Sin(f.Pose.Heading) > .95f, "lost focus on toy");
+        follower.Play(Act.Kick);
+        follower.Step(new(Vector2.Zero, Toy: true), Options, Tick);
+        Check(follower.Playing, "toy movement interrupted kick");
+        foreach (var (act, impact) in new[] { (Act.Kick, .38f), (Act.Pounce, .68f) })
+        {
+            follower.Play(act);
+            float dt = Choreography.Duration(act) / (Options.Tempo * .01f) / 100;
+            for (int i = 0; i < 90; i++)
+            {
+                f = follower.Step(toy, Options, dt);
+                if (i + 1 == MathF.Round(impact * 100)) Check(f.Contact == 1, $"missed {act} impact");
+            }
+            Check(f.Contact == 0, $"held on to toy after {act}");
+        }
+
+        Vector2 ground = new(-580, 330);
+        follower.Resume(ground, 1.5f);
+        var held = new PointerSample(default, Buttons.Left, Buttons.Left);
+        f = follower.Step(held, Options, Tick, 1.5f);
+        Check(f.Origin == ground && !follower.Playing && f.Contact == 0, "excursion return snapped");
+        f = follower.Step(held, Options, Tick, 1.5f);
+        Check(Vector2.Distance(f.Origin, ground) is > 0 and < 40 && f.Contact == 0, "stale held button");
+        follower.Step(default, Options, Tick, 1.5f);
+        Check(follower.Step(held, Options, Tick, 1.5f).Pose.Action == Act.Left, "fresh click after return");
     }
 
     private static void Previews()
@@ -175,7 +263,11 @@ public static class MovementChecks
                 Check(p.Action == action && p.Progress is >= 0 and <= 1 && p.Heading == .5f &&
                       p.Blink is >= 0 and <= 1 && p.Twitch is >= 0 and <= 1 &&
                       p.Phase is >= 0 and <= MathF.Tau && p.Direction is -1 or 1, $"bad {action} preview");
+                Check(p.Lift is >= 0 and <= 1 && (action == Act.Jump || p.Lift == 0), "unexpected flight");
             }
         }
+        float jump = Choreography.Duration(Act.Jump);
+        Check(Choreography.Preview(Act.Jump, .1f * jump, 0).Lift == 0 &&
+              Choreography.Preview(Act.Jump, .58f * jump, 0).Lift > .999f, "jump lift timing");
     }
 }
