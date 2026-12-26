@@ -66,4 +66,4 @@ public readonly record struct PointerSample(
     Vector2 Position, Buttons Held = Buttons.None, Buttons Pressed = Buttons.None,
     int Wheel = 0, bool Busy = false, bool Volume = false, bool Toy = false);
 
-public readonly record struct FollowerFrame(Vector2 Origin, Pose Pose, float Contact);
+public readonly record struct FollowerFrame(Vector2 Origin, Pose Pose, float Contact, float StepScale = 1);

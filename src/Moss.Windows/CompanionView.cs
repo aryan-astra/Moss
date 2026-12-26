@@ -128,6 +128,26 @@ internal sealed class CompanionView : IDisposable
         float scale, PointF paw, RectangleF bounds)
     {
         Vector2 start = frame.Origin - new Vector2(110, 145) * scale;
+        var pose = frame.Pose;
+        if (!pose.ReducedMotion && pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag)
+        {
+            // The user's cursor gap can exceed the length of an arm. Finish
+            // the reach with one short step, independent of the drag lock.
+            // Studio demonstrations have no aim and stay in place.
+            Vector2 aim = new Vector2(pose.AimX, pose.AimY) * 2.36f;
+            float distance = aim.Length();
+            if (distance > 1 && distance < 162)
+            {
+                float u = pose.Progress;
+                float weight = pose.Action == Act.Drag ? Ease(u) :
+                    Ease((u - .08f) / .31f) * Ease((.96f - u) / .42f);
+                weight *= Ease((162 - distance) / 52);
+                // The follower already shifts the shoulders five units.
+                var delta = new Vector2(110 - paw.X, 105 - paw.Y) + aim * Math.Max(0, 1 - 5 / distance);
+                float step = Math.Min(1, 66 / Math.Max(1, delta.Length()));
+                start += delta * (scale * weight * step * frame.StepScale);
+            }
+        }
         // Clamp visible anatomy, not the transparent margin. At a physical
         // edge give the grabbed item priority over keeping the whole pet in view.
         float left = work.Left - (bounds.Left - 4) * scale;
@@ -139,6 +159,12 @@ internal sealed class CompanionView : IDisposable
         Vector2 anchored = pointer - new Vector2(paw.X, paw.Y) * scale;
         Vector2 pos = Vector2.Lerp(start, anchored, frame.Contact);
         return new((int)MathF.Round(pos.X), (int)MathF.Round(pos.Y));
+
+        static float Ease(float value)
+        {
+            float t = Math.Clamp(value, 0, 1);
+            return t * t * (3 - 2 * t);
+        }
     }
 
     public void Dispose()

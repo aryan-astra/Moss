@@ -1,5 +1,6 @@
 using Moss.Core;
 using Moss.Windows;
+using System.Numerics;
 using static PortraitChecks;
 
 internal static class LiveChecks
@@ -23,6 +24,20 @@ internal static class LiveChecks
             }
 
             var portrait = Frame(new());
+            var restingPaw = art.Contact;
+            foreach (var act in new[] { Act.Left, Act.Right, Act.Both, Act.Drag })
+            {
+                // Exercise the native adapter through to a painted limb. A
+                // blink, head turn or an overlay translation cannot pass.
+                var reach = new Pose(act, Progress: .43f, AimX: 20, AimY: 0);
+                Frame(reach);
+                PointF right = art.Contact;
+                if (act != Act.Drag) CheckImpact(art, options, reach, label);
+                Frame(reach with { AimX = -20 });
+                PointF left = art.Contact;
+                if (right.X - left.X < 26 || right.X < restingPaw.X + 4 || left.X > restingPaw.X - 4)
+                    throw new Exception($"Short {act} reach for {label}: {left}, {restingPaw}, {right}");
+            }
             if (portraits.Any(p => portrait.AsSpan().SequenceEqual(p)))
                 throw new Exception($"Duplicate portrait for {label}");
             portraits.Add(portrait);
@@ -70,5 +85,22 @@ internal static class LiveChecks
                 throw new Exception($"Stale pixels or headset after animating {label}");
         }
         if (portraits.Count != 36) throw new Exception("Incomplete live roster");
+    }
+
+    static void CheckImpact(PetRenderer art, Preferences options, Pose pose, string label)
+    {
+        // Default desktop scale and cursor gap. Exercise the painted paw
+        // and the window placement together on a monitor left of the origin.
+        const float scale = .56f;
+        var body = new Vector2(-940, 525);
+        var aim = new Vector2(56 * scale + 26, 0);
+        var pointer = body + aim;
+        pose = pose with { AimX = aim.X / (2.36f * scale) };
+        art.Render(options, pose, scale);
+        var frame = new FollowerFrame(body + new Vector2(5, 40) * scale, pose, 0);
+        var point = CompanionView.Place(frame, body, new(-1920, 0, 1920, 1080), scale, art.Contact, art.Bounds);
+        var contact = new Vector2(point.X, point.Y) + new Vector2(art.Contact.X, art.Contact.Y) * scale;
+        if (Vector2.Distance(contact, pointer) > 5)
+            throw new Exception($"{label} missed {pose.Action} by {Vector2.Distance(contact, pointer):F1}px");
     }
 }

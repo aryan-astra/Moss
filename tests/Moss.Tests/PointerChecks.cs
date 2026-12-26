@@ -12,6 +12,7 @@ internal static class PointerChecks
         Edges();
         Strikes();
         Grip();
+        FastDrag();
         Stride();
     }
 
@@ -97,6 +98,30 @@ internal static class PointerChecks
         Check(f.Grip is > 0 and < 1, "abrupt release");
         for (int i = 0; i < 12; i++) f.Step(new(point), Settings, Tick);
         Check(f.Grip == 0, "grip remained after release");
+    }
+
+    static void FastDrag()
+    {
+        var follower = new Follower(73);
+        var point = new Vector2(510, 414);
+        var area = new Rectangle(0, 0, 1280, 720);
+        var paw = new PointF(134, 118);
+        var body = new RectangleF(53, 51, 110, 112);
+        var settings = new Preferences();
+        Point At(Buttons held)
+        {
+            var frame = follower.Step(new(point, held), settings, Tick);
+            return CompanionView.Place(frame with { Contact = follower.Grip },
+                follower.GripPoint, area, .56f, paw, body);
+        }
+        var before = At(Buttons.Left);
+        point.X += 6;
+        var first = At(Buttons.Left);
+        var released = At(Buttons.None);
+        Check(Math.Abs(first.X - before.X) <= 6 && Math.Abs(first.Y - before.Y) <= 6,
+            "a quick drag skipped its wind-up");
+        Check(Math.Abs(first.X - released.X) <= 6 && Math.Abs(first.Y - released.Y) <= 6,
+            "a one-frame drag jumped on release");
     }
 
     static void Stride()

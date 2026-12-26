@@ -23,6 +23,7 @@ public sealed class Follower(int? seed = null)
     private readonly Queue<Act> _presses = new(2);
     private bool _pulling;
     private float _grip;
+    private float _releaseStep = 1;
     private Vector2 _gripOffset;
     private int _nextRoll;
     private float _flick, _sitAfter, _approach;
@@ -74,6 +75,7 @@ public sealed class Follower(int? seed = null)
         _presses.Clear();
         _pulling = false;
         _grip = 0;
+        _releaseStep = 1;
         _gripOffset = default;
     }
 
@@ -154,7 +156,8 @@ public sealed class Follower(int? seed = null)
             // Limit the extra reach independently of the ordinary pursuit.
             // A pointer warp still has to go through the follower's spring.
             Vector2 reachPoint = Limit(input.Position - _body, radius + 64 * dpi);
-            _gripOffset += Limit(reachPoint - _gripOffset, 1050 * dpi * dt);
+            _gripOffset = _grip == 0 ? reachPoint :
+                _gripOffset + Limit(reachPoint - _gripOffset, 1050 * dpi * dt);
             _grip = MathF.Min(1, _grip + dt / .17f);
         }
         else
@@ -208,7 +211,10 @@ public sealed class Follower(int? seed = null)
             _age = 0;
         }
         float progress = _age / Duration(visible);
-        if (_action is Act.Sit or Act.Lie or Act.Sleep || _timed)
+        // A real drag acquires its grip once. Its feet keep cycling with
+        // phase, but the reaching arm must not restart on every loop.
+        if (dragging) progress = Math.Clamp(_hold / .135f, 0, 1);
+        else if (_action is Act.Sit or Act.Lie or Act.Sleep || _timed)
             progress = MathF.Min(progress, 1);
         else
             progress -= MathF.Floor(progress);
@@ -232,7 +238,7 @@ public sealed class Follower(int? seed = null)
         var origin = _body + Vector2.UnitY * (40 * scale);
         if (!_demo && (PawStrike || dragging) && !options.ReducedMotion)
             origin += Limit(input.Position - _body, 5 * scale) * contact;
-        return new(origin, pose, contact);
+        return new(origin, pose, contact, visible == Act.Both ? _releaseStep : 1);
     }
 
     private static Vector2 Limit(Vector2 value, float length) =>
@@ -406,6 +412,7 @@ public sealed class Follower(int? seed = null)
 
     private void Start(Act action, float direction = 1, float progress = 0)
     {
+        _releaseStep = 1;
         _action = action;
         _age = Duration(action) * progress;
         _direction = direction;
@@ -466,6 +473,7 @@ public sealed class Follower(int? seed = null)
         _held = input.Held;
         if (_action == Act.Drag && !_demo && _held != Buttons.None && (pressed == Buttons.None || chord))
         {
+            _hold = Math.Min(1, _hold + dt);
             _pulling |= Vector2.DistanceSquared(_pressPoint, input.Position) >= 16 * dpi * dpi;
             return;
         }
@@ -504,7 +512,12 @@ public sealed class Follower(int? seed = null)
             }
         }
         else if (_action == Act.Drag && !_demo)
+        {
+            // Open both paws from contact. If released during the first
+            // step, unwind only the fraction of that step already taken.
             Start(Act.Both, progress: .55f);
+            _releaseStep = Ease(_hold / .135f);
+        }
         else if (!_demo && PawStrike && (_grip > 0 || _presses.Count > 0 || _age < Duration(_action) * .32f))
             return;
         else if (input.Wheel != 0 && !reduced)
