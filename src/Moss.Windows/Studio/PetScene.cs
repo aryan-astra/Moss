@@ -189,7 +189,7 @@ internal sealed class PetScene : Control
             // should never shift the ground or make the camera zoom in and out.
             float extra = action switch
             {
-                Act.Jump => 32,
+                Act.Jump => Choreography.JumpHeight + 6,
                 Act.Speak when options.Effects => 42,
                 Act.Busy or Act.Purr or Act.Wake or Act.Sleep when options.Effects => 25,
                 Act.Roll or Act.Tumble or Act.Pounce or Act.Dance or Act.Wave => 14,
@@ -430,8 +430,11 @@ internal sealed class PetScene : Control
             frame = Render(front, options, displayed, Resolution);
         }
         int size = (int)MathF.Round(220 * scale * Magnification());
-        float rise = options.ReducedMotion ? 0 : 28 * displayed.Lift;
-        int ground = (int)MathF.Round(((front.LiveFrame ? 268 : 262) - rise) * scale - size * (145f / 220f));
+        // Apply the same world-space height as the desktop. Its shadow is
+        // painted into the frame, so the lift has to scale with the drawing.
+        float rise = displayed.Action == Act.Jump ? Choreography.JumpHeight * size / 220f : 28 * scale;
+        if (options.ReducedMotion) rise = 0;
+        int ground = (int)MathF.Round((front.LiveFrame ? 268 : 262) * scale - rise * displayed.Lift - size * (145f / 220f));
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         int left = (Width - size) / 2;
         g.DrawImage(frame, left, ground, size, size);

@@ -473,7 +473,7 @@ internal sealed class CompanionApp : ApplicationContext
             }
             next = follower.Step(sample, options, dt, input.DpiScale);
             if (next.Pose.Action == Act.Jump && next.Pose.Lift > 0 && !options.ReducedMotion)
-                next = next with { Origin = next.Origin - Vector2.UnitY * (28 * next.Pose.Lift * scale) };
+                next = next with { Origin = next.Origin - Vector2.UnitY * (Choreography.JumpHeight * next.Pose.Lift * scale) };
         }
         SoundFrame(next.Pose);
         target = sample.Toy && next.Pose.Action is Act.Pounce or Act.Kick ? toys.Contact : sample.Position;
