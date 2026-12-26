@@ -1,0 +1,70 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'dev.aryanastra.moss'
+    compileSdk = 36
+    buildToolsVersion = '36.1.0'
+
+    defaultConfig {
+        applicationId = 'dev.aryanastra.moss'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0.0'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
+
+// The same module paths are served offline to the studio and floating pet.
+// Track only the shipped files, even when developing from a full checkout.
+abstract class StagePetAssets extends DefaultTask {
+    @Internal abstract DirectoryProperty getPackageDir()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+    @Inject abstract FileSystemOperations getFileSystem()
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    FileTree getPetFiles() {
+        packageDir.get().asFileTree.matching {
+            include 'moss-pet.js', 'art/**/*.js', 'sounds/*.mp3', 'LICENSE'
+        }
+    }
+
+    @TaskAction
+    void stage() {
+        def root = packageDir.get()
+        def missing = ['moss-pet.js', 'art/companions.js', 'LICENSE'].findAll { !root.file(it).asFile.isFile() }
+        if (petFiles.matching { include 'sounds/*.mp3' }.isEmpty()) missing.add('sounds/*.mp3')
+        if (missing) {
+            throw new GradleException("Incomplete Moss package at ${root.asFile} (missing ${missing.join(', ')}). " +
+                'Run npm ci in android/ or pass -PmossPetDir=/path/to/moss-npm-package.')
+        }
+        fileSystem.sync {
+            into outputDirectory
+            from(petFiles) { into 'pet' }
+            includeEmptyDirs = false
+        }
+    }
+}
+
+def petDir = rootProject.file(providers.gradleProperty('mossPetDir')
+    .getOrElse('node_modules/@aryan-astra/moss-pet'))
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def stage = tasks.register("stage${variant.name.capitalize()}PetAssets", StagePetAssets) {
+        packageDir.set(petDir)
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(stage) { it.outputDirectory }
+}
