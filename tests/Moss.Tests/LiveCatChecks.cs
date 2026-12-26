@@ -1,3 +1,4 @@
+using System.Numerics;
 using Moss.Core;
 using Moss.Windows;
 using static PortraitChecks;
@@ -21,6 +22,12 @@ internal static class LiveCatChecks
             Frame(walk with { Heading = angle, StrideDistance = 0 });
             if (!Near(paw, art.Contact) || !Near(head, art.Head))
                 throw new Exception($"Inconsistent diagonal projection for {label} at {heading}");
+        }
+        if (!options.Anime)
+        {
+            CheckStance(art, options, walk with { Heading = .73f }, label);
+            CheckStance(art, options, walk with
+                { Action = Act.Run, Heading = -2.4f, Speed = 390, StrideDistance = 48 }, label);
         }
 
         // A gait change may arrive mid-stride. The integrated movement
@@ -47,5 +54,26 @@ internal static class LiveCatChecks
             throw new Exception($"Moving legs or lean in reduced motion for {label}");
 
         static bool Near(PointF a, PointF b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < .01f;
+    }
+
+    static void CheckStance(PetRenderer art, Preferences options, Pose pose, string label)
+    {
+        // Advance the window by one projected stride while watching the
+        // painted forepaw. It should stay put in world space during stance,
+        // then clear the ground for the return stroke.
+        const int samples = 16;
+        var direction = Vector2.Normalize(new(MathF.Sin(pose.Heading), MathF.Cos(pose.Heading) / .62f));
+        var step = direction * new Vector2(1, .62f) * (pose.StrideDistance * 2.36f / samples);
+        var previous = Vector2.Zero;
+        int planted = 0;
+        for (int i = 0; i <= samples; i++)
+        {
+            art.Render(options, pose with { Phase = MathF.Tau * i / samples, Time = pose.Time + i / 60f }, .56f);
+            var next = new Vector2(art.Contact.X, art.Contact.Y) + step * i;
+            if (i > 0 && Vector2.Distance(previous, next) < .05f) planted++;
+            previous = next;
+        }
+        if (planted < (pose.Action == Act.Walk ? 6 : 2) || planted > 12)
+            throw new Exception($"{label} planted a paw for {planted}/{samples} intervals during {pose.Action}");
     }
 }
