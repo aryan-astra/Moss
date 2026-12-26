@@ -22,7 +22,7 @@ public sealed class Follower(int? seed = null)
 
     private Act _action, _gait;
     private float _age, _idle, _still, _hold, _direction = 1;
-    private bool _timed, _demo;
+    private bool _timed, _demo, _wiggling;
     private Buttons _held;
     private readonly Queue<Act> _presses = new(2);
     private bool _pulling;
@@ -43,7 +43,7 @@ public sealed class Follower(int? seed = null)
 
     public void Reset()
     {
-        _placed = _timed = _demo = _resuming = _ignoreHeld = false;
+        _placed = _timed = _demo = _wiggling = _resuming = _ignoreHeld = false;
         _clock = _nextRoll = 0;
         _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = _approach = 0;
         _velocity = default;
@@ -302,8 +302,9 @@ public sealed class Follower(int? seed = null)
             pose.Action is not (Act.Walk or Act.Run or Act.Bound or Act.Idle))
         {
             _air = 0;
-            _steering = false;
-            return pose;
+            // A paw strike may interrupt a climb while the body is still
+            // facing sideways. Carry the last drawn angle into the strike.
+            return _steering ? Face(pose, _heading, dt) : pose;
         }
         bool bird = pet.Travel == TravelMode.Fly;
         bool grip = pet.Travel == TravelMode.Grip;
@@ -333,6 +334,11 @@ public sealed class Follower(int? seed = null)
             if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
             pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };
         }
+        return Face(pose, angle, dt);
+    }
+
+    private Pose Face(Pose pose, float angle, float dt)
+    {
         float delta = MathF.IEEERemainder(angle - _facing, MathF.Tau);
         _facing += Math.Clamp(delta, -12 * dt, 12 * dt);
         _steering = _air > 0 || MathF.Abs(delta) > 12 * dt;
@@ -436,7 +442,7 @@ public sealed class Follower(int? seed = null)
             float error = length - radius;
             // Let the pointer pass through on reversal instead of continually
             // backing away. Restore the full clearance when it comes to rest.
-            if (error < 0 && (_approach > 0 || Vector2.Dot(travel, normal) < 0)) error = 0;
+            if (_wiggling || error < 0 && (_approach > 0 || Vector2.Dot(travel, normal) < 0)) error = 0;
             if (MathF.Abs(error) < .015f * scale && _velocity.LengthSquared() < .04f * scale * scale)
             {
                 error = 0;
@@ -496,7 +502,7 @@ public sealed class Follower(int? seed = null)
             float arc = aim - _heading;
             if (MathF.Abs(aim) > 2 || MathF.Abs(_heading) > 2)
                 arc = MathF.IEEERemainder(arc, MathF.Tau);
-            float errorAngle = (1 - settle) * arc - settle * _heading;
+            float errorAngle = _wiggling ? -_heading : (1 - settle) * arc - settle * _heading;
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);
             _turn += (yaw / turnLimit - _turn) * damping;
@@ -516,7 +522,7 @@ public sealed class Follower(int? seed = null)
         _shake = default;
         _flick = 0;
         _timed = true;
-        _demo = false;
+        _demo = _wiggling = false;
         _nextRoll = 0;
         _idle = 0;
     }
@@ -551,14 +557,18 @@ public sealed class Follower(int? seed = null)
         _sinceStart += delta;
         // A toy changing position during its own kick must not cancel the kick.
         // Held paws stay pinned until release regardless of pointer travel.
+        // The next stroke belongs to the same wiggle. Keep the reaction
+        // readable unless the user actually moves on or clicks.
+        float release = _wiggling ? 150 : !_demo && _action == Act.Roll ? 64 : 12;
         bool interrupt = !input.Toy && (_demo || !PawStrike)
-            && (_sinceStart.LengthSquared() >= 12 * 12 || input.Busy);
+            && (_sinceStart.LengthSquared() >= release * release || input.Busy);
         if (_timed && (interrupt || _age >= Duration(_action)))
         {
-            if (!interrupt && _nextRoll != 0 && !reduced) Start(Act.Roll, _nextRoll);
+            if (!interrupt && _nextRoll != 0 && !reduced)
+                Start(Act.Roll, _nextRoll, _age / Duration(Act.Roll) - 1);
             else
             {
-                _timed = _demo = false;
+                _timed = _demo = _wiggling = false;
                 _action = Act.Idle;
                 _age = 0;
             }
@@ -637,6 +647,7 @@ public sealed class Follower(int? seed = null)
                 if (reaction == Act.Purr && options.Pet is not (Species.Cat or Species.BlackCat))
                     reaction = Personality.For(options.Pet).Habit;
                 Start(reaction, delta.X < 0 ? -1 : 1);
+                _wiggling = true;
             }
         }
         else _shake = default;
@@ -650,7 +661,6 @@ public sealed class Follower(int? seed = null)
 
         public Act? Sample(Vector2 delta, float dt)
         {
-            _age += dt;
             if (_age > .26f) this = default;
             float length = _stroke.Length();
             if (length >= 13 && Vector2.Dot(_stroke, delta) < -.65f * length * delta.Length())
@@ -662,9 +672,12 @@ public sealed class Follower(int? seed = null)
                     this = default;
                     return action;
                 }
-                _age = dt;
+                _age = 0;
                 _stroke = default;
             }
+            // Time a stroke from its first motion to the last sample
+            // before reversal. Exclude the previous idle and next stroke.
+            if (_stroke != Vector2.Zero || delta != Vector2.Zero) _age += dt;
             _stroke += delta;
             return null;
         }

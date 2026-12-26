@@ -9,6 +9,9 @@ internal static class ChaseChecks
         TurnAndBrake();
         QuietPointer();
         RestTransitions();
+        ContinuingWiggles();
+        InterruptedClimb();
+        Rolling();
     }
 
     static void Check(bool ok, string detail)
@@ -141,5 +144,65 @@ internal static class ChaseChecks
             var dash = follower.Step(new(new Vector2(490, 20)), settings, dt).Pose;
             Check(dash.Action != Act.Wake && dash.Resting is > 0 and < 1, "slept through a sweep");
         }
+    }
+
+    static void ContinuingWiggles()
+    {
+        var options = new Preferences();
+        foreach (int fps in new[] { 20, 60, 120 })
+        foreach (float dpi in new[] { 1f, 2f })
+        foreach (var (width, act) in new[] { (25, Act.Purr), (85, Act.Tumble) })
+        {
+            var f = new Follower(11);
+            f.Step(default, options, .23f, dpi);
+            int ticks = fps / 10;
+            float dt = 1f / fps;
+            float progress = -1;
+            for (int i = 1; i <= 8 * ticks; ++i)
+            {
+                int x = ticks - Math.Abs(i % (2 * ticks) - ticks);
+                var pose = f.Step(new(new Vector2(width * dpi * x / ticks, 0)), options, dt, dpi).Pose;
+                if (i <= 3 * ticks) continue;
+                Check(pose.Action == act && pose.Progress > progress, $"{fps} Hz wiggle interrupted {act}");
+                progress = pose.Progress;
+            }
+            Check(f.Step(new(default, Pressed: Buttons.Right), options, dt, dpi).Pose.Action == Act.Right,
+                "wiggle blocked a deliberate strike");
+        }
+    }
+
+    static void InterruptedClimb()
+    {
+        var settings = new Preferences();
+        var f = new Follower(2);
+        float dt = 1f / 60;
+        Pose last = default;
+        for (int i = 0; i <= 60; i++)
+            last = f.Step(new(new Vector2(0, -4 * i)), settings, dt).Pose;
+        Check(last.Travel == TravelMode.Climb, "failed to enter climb");
+        for (int i = 0; i < 15; i++)
+        {
+            var press = i == 0 ? Buttons.Left : Buttons.None;
+            var pose = f.Step(new(new Vector2(0, -240), Pressed: press), settings, dt).Pose;
+            Check(pose.Action == Act.Left &&
+                MathF.Abs(MathF.IEEERemainder(pose.Heading - last.Heading, MathF.Tau)) < 12.01f * dt,
+                "click during climb snapped the body");
+            last = pose;
+        }
+    }
+
+    static void Rolling()
+    {
+        var f = new Follower();
+        var options = new Preferences();
+        f.Step(new(default, Wheel: 120), options, 0);
+        var next = f.Step(new(new Vector2(22, 0), Wheel: -120), options, .25f);
+        Check(next.Pose is { Action: Act.Roll, Direction: 1 }, "scroll jitter interrupted a roll");
+        for (int i = 0; i < 3; i++) next = f.Step(new(new Vector2(22, 0)), options, .25f);
+        Check(next.Pose is { Action: Act.Roll, Direction: -1 } &&
+            MathF.Abs(next.Pose.Progress - (.8f / Choreography.Duration(Act.Roll) - 1)) < .001f,
+            "queued roll lost time at a frame boundary");
+        Check(f.Step(new(new Vector2(180, 0)), options, .05f).Pose.Action != Act.Roll,
+            "moving away failed to release the roll");
     }
 }
