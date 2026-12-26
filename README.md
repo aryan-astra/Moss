@@ -2,13 +2,21 @@
 
 # Moss
 
-Snorlax, a little orange cat, follows your pointer across the Windows desktop. Toss a ball of yarn for Soot, watch Inky walk on eight arms or see how high Moss can bounce. Choose from **16 companions** on Windows 10 (1809 or later) and Windows 11 x64.
+Snorlax, a little orange cat, follows your pointer across the Windows desktop. Toss a ball of yarn for Soot, watch Inky walk on eight arms or see how high Moss can bounce. Choose from **18 companions** on Windows 10 (1809 or later) and Windows 11 x64.
 
 ![Moss bounces, Inky crawls, Clover hops and Soot, Skipper and Ayush follow](assets/playtime.gif)
 
+## Meet the companions
+
+![All 18 live companions, from Snorlax and Moss to Ducky and Midnight](assets/residents-live.png)
+
+**Live 2D** is the default. Each frame uses the same drawings as the [web playground](https://getmoss.pages.dev/). Watch Clover tuck her paws mid-hop or follow the wave down Inky’s arms. Windows draws the paths locally and adds a shadow, an optional outline and interactive headphones.
+
+To use the earlier look, enable **Settings → Sculpted 3D** in the studio or **Sculpted 3D** in the tray. [See the 16 sculpted companions](assets/residents.png) and [their Anime style](assets/anime.png). Ducky and Midnight always use Live 2D. Switching back to a sculpted companion restores your choice.
+
 ## Start with Snorlax
 
-Run **Moss-2.4.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
+Run **Moss-2.5.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
 
 - **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
@@ -16,19 +24,17 @@ Run **Moss-2.4.0-windows-x64.exe** or extract the portable ZIP and run **Moss.ex
 
 The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn the preview, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1**, **2** or **3**.
 
-**Try patting the duck.** Move toward Waffle or Skipper, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 16 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
+**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 18 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
 ![Inky climbs with alternating arms, Waffle leans into a pat and Moss sees stars](assets/reactions.gif)
 
-![Snorlax, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba, Soot, Skipper, Ayush, Pipkin and Bramble](assets/residents.png)
-
 ## Try the Anime style
 
-Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 16 pets switch together, keeping your coat choice, home and activities. Look for Soot’s golden crescent, Clover’s bow and Inky’s star clip. Choose **Original** to switch back.
+Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 18 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
 
 ![Snorlax waves, Inky sees stars, Soot dances, Skipper gets a pat and Moss listens to music](assets/spring.gif)
 
-[See all 16 anime portraits](assets/anime.png). To preview them on a fresh launch, run `Moss.exe --studio --anime`. This starts in Anime without saving a change until you adjust a setting.
+[See all 18 anime portraits](assets/residents-live-anime.png). To preview them on a fresh launch, run `Moss.exe --studio --anime`. This starts in Anime without saving a change until you adjust a setting.
 
 ## Play on the desktop
 
@@ -48,11 +54,11 @@ Look for the hand cursor over a toy or your companion's head. Use your primary m
 
 ## A home for every pet
 
-Snorlax kneads a velvet cushion. Soot curls up in a moonlit basket. Ayush, the yellow canary, nests among blossoms. Pipkin shelters in a hollow branch, and Inky settles among corals. Each companion has a different pace, favorite toy and set of gestures.
+Snorlax kneads a velvet cushion. Soot curls up in a moonlit basket. Ayush, the yellow canary, nests among blossoms. Pipkin shelters in a hollow branch, and Inky settles among corals. Ducky shares Skipper’s floating dock and voice. Midnight shares Soot’s basket and voice.
 
 ![Lark, Soot, Skipper and Clover step inside, curl up to sleep and come back out](assets/homecoming.gif)
 
-![All sixteen companions at home, from a forest burrow to a coral reef](assets/homes.png)
+![The sixteen habitats, from a forest burrow to a coral reef](assets/homes.png)
 
 You can pat a sleeping pet on the exposed part of its head. The front of a bed or doorway lets clicks through to the desktop.
 
@@ -71,7 +77,7 @@ Start a song or video in a Windows player or browser. Hover over the headphones 
 
 ## Everyday gestures
 
-<p align="center"><img src="assets/snorlax.gif" width="640" alt="Snorlax chases the pointer, swats, rolls and settles down"></p>
+[Watch Snorlax chase and roll in Sculpted 3D](assets/snorlax.gif)
 
 | What you do | What your companion does |
 | --- | --- |
@@ -116,12 +122,24 @@ dotnet run --project tests/Moss.Tests -c Release
 dotnet run --project src/Moss.Windows -c Release -- --studio
 ```
 
-The optional gallery exporter needs FFmpeg on PATH. Run `dotnet run --project tests/Moss.Tests -c Release -- --gallery assets` to regenerate the portraits, habitat gallery and animation loops. Use `--anime-gallery assets` for just the anime portraits and spring animation.
+Use `--live-gallery assets` with the test project to regenerate both 18-pet portrait sheets. The optional `--gallery assets` command needs FFmpeg on PATH and exports the habitat gallery and animation loops.
+
+### Shared drawings
+
+The [web component](https://github.com/aryan-astra/moss-npm-package/tree/e0c70a870c852330d907bead68402557c93c90de/art) and Windows use the same drawing functions. The desktop app embeds a snapshot of the artwork so ordinary builds and runtime work offline without Node.js or a browser. If the Windows script engine is unavailable, Moss falls back to the sculpted models, using Skipper and Soot for the two guests.
+
+To update the snapshot, put the component checkout next to this one in `moss-npm-package`, or pass its `art` directory after `--` in the second command.
+
+```powershell
+npm ci --prefix scripts/art --ignore-scripts
+npm --prefix scripts/art run sync
+dotnet run --project tests/Moss.Tests -c Release
+```
 
 ### Inside Moss
 
 - [Moss.Core](src/Moss.Core) translates pointer samples and elapsed time into motion, expressions, a 3D skeleton and trips across the desktop.
-- [Art](src/Moss.Windows/Art) projects the skeleton into a depth buffer with local coat patterns, lighting, contact shadows and a shared silhouette.
+- [Art](src/Moss.Windows/Art) converts each pose into vector paths and paints them into a transparent Windows bitmap. The sculpted renderer uses a 3D skeleton and depth buffer.
 - [Desktop](src/Moss.Windows/Desktop) reads Windows input, finds clear edges and presents premultiplied pixels. [DirectPlay](src/Moss.Windows/DirectPlay.cs) routes presses on toys and faces.
 - [Media](src/Moss.Windows/Media) reads Windows playback sessions, samples app-level peak meters and presents the compact player.
 - [Studio](src/Moss.Windows/Studio) uses the same renderer as the desktop for its portraits and rotating preview.
