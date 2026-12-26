@@ -11,7 +11,8 @@ public sealed class Follower(int? seed = null)
     // Body and velocity stay in screen space across DPI changes. Only strides and
     // pointer gestures are measured in model and logical units, respectively.
     private Vector2 _body, _velocity, _previous, _restPoint, _pressPoint, _sinceStart;
-    private float _heading, _turn, _gaze, _phase, _speed;
+    private Vector2 _trail;
+    private float _heading, _course, _turn, _gaze, _phase, _speed;
     private float _drive, _travelWeight;
     private float _air, _travelSide, _travelPhase, _facing;
     private bool _steering;
@@ -102,10 +103,10 @@ public sealed class Follower(int? seed = null)
         float radius = input.Toy ? 32 * scale + 8 * dpi : MathF.Max(56 * scale + gap, reach * scale + gap * .25f);
         if (!_placed)
         {
-            _previous = _restPoint = input.Position;
+            _previous = _restPoint = _trail = input.Position;
             if (_resuming) dt = 0; // No travel occurred between the two renderers.
             else _body = _previous - new Vector2(.8f, .6f) * radius;
-            _heading = MathF.Atan2(_previous.X - _body.X, _previous.Y - _body.Y);
+            _course = _heading = MathF.Atan2(_previous.X - _body.X, _previous.Y - _body.Y);
             _resuming = false;
             _placed = true;
         }
@@ -131,16 +132,24 @@ public sealed class Follower(int? seed = null)
                 _age = MathF.Min(_age, .55f * duration);
         }
         else _age += animationDt;
-        Vector2 travel = input.Position - _previous;
         bool moved = Vector2.DistanceSquared(input.Position, _restPoint) > 2.25f * dpi * dpi;
         if (moved) _restPoint = input.Position;
+        // At small sizes even a single pixel of mouse jitter can accelerate
+        // the spring into a walk. Keep the same dead zone for motion and rest.
+        else if (_still > .4f && !input.Toy && (input.Held | input.Pressed) == Buttons.None)
+            input = input with { Position = _restPoint };
+        Vector2 travel = input.Position - _previous;
         React(input, travel / dpi, moved, dt, dpi, options);
         if (!input.Toy && !_timed && !input.Busy && !options.ReducedMotion && _held == Buttons.None)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         // A stationary tap on a settled pet should move the limb without
         // suddenly turning the whole body away from the viewer.
         if (moved || input.Toy || _gait != Act.Idle) _still = 0;
-        else if (!PawStrike && _action != Act.Drag) _still += dt;
+        else if (!PawStrike && _action != Act.Drag)
+        {
+            if (_still <= .4f && _still + dt > .4f) _restPoint = input.Position;
+            _still += dt;
+        }
 
         // A slow hand can arrive one pixel at a time with stationary frames
         // between samples. Don't push the pet away during those brief gaps.
@@ -151,7 +160,7 @@ public sealed class Follower(int? seed = null)
 
         Vector2 start = _body;
         var previousGrip = GripPoint;
-        float distance = Follow(travel, radius, scale, dpi, dt, options, pet);
+        float distance = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy);
         _previous = input.Position;
 
         bool dragging = _action == Act.Drag && !_demo;
@@ -357,7 +366,8 @@ public sealed class Follower(int? seed = null)
         return effort > (_gait is Act.Run or Act.Bound ? 150 : 175) ? Act.Run : Act.Walk;
     }
 
-    private float Follow(Vector2 travel, float radius, float scale, float dpi, float dt, Preferences options, Personality pet)
+    private float Follow(Vector2 travel, float radius, float scale, float dpi, float dt, Preferences options,
+        Personality pet, bool pointer)
     {
         if (dt <= 0) return 0;
         // Interpolate sparse pointer samples, so corners and turn rates remain
@@ -366,7 +376,7 @@ public sealed class Follower(int? seed = null)
         float h = dt / count;
         bool reduced = options.ReducedMotion;
         float response = Math.Clamp(options.Speed, 40, 200) * .01f * pet.Speed;
-        float spring = (reduced ? 13 : 19) * response;
+        float spring = (reduced ? 13 : pointer ? 24 : 19) * response;
         float decay = MathF.Exp(-spring * h);
         float agility = pet.Speed * (pet.Travel switch
         {
@@ -377,12 +387,22 @@ public sealed class Follower(int? seed = null)
             _ => 1
         });
         float turnLimit = (reduced ? 5 : 10) * agility * h;
-        float damping = 1 - MathF.Exp(-12 * agility * h);
-        float settle = Ease((_still - .9f) / .65f);
+        float damping = 1 - MathF.Exp(-16 * agility * h);
+        float settle = Ease((_still - .4f) / .48f);
+        float lead = 13 * scale;
+        if (settle == 1)
+        {
+            // A tiny movement after a pause must not revive the old course.
+            _trail = _previous;
+            _course = 0;
+        }
         float distance = 0;
         for (int i = 1; i <= count; ++i)
         {
-            Vector2 to = _previous + travel * ((float)i / count) - _body;
+            // Use the midpoint of each interval for the spring. Aiming at
+            // the endpoint moves a slower display half a sample ahead.
+            Vector2 target = _previous + travel * ((i - .5f) / count);
+            Vector2 to = target - _body;
             float length = to.Length();
             Vector2 normal = length > scale ? to / length : new(MathF.Sin(_heading), MathF.Cos(_heading));
             float error = length - radius;
@@ -412,18 +432,43 @@ public sealed class Follower(int? seed = null)
                 step = Vector2.Lerp(_velocity * h, step, weight);
                 next = _velocity + delta * weight;
             }
+            if (pointer)
+            {
+                // Limit a local dash to the length the drawn legs can cover.
+                // Long crossings earn extra speed as the gap opens up.
+                float cruise = 238 * DrawingScale * scale * response;
+                float cap = cruise + 6 * MathF.Max(0, error - 40 * DrawingScale * scale);
+                if (next.LengthSquared() > cap * cap)
+                {
+                    next = Limit(next, cap);
+                    step = (_velocity + next) * (.5f * h);
+                }
+            }
             _velocity = next;
             _body += step;
             distance += step.Length();
 
-            // Look up at the viewer before sitting. Interpolate angular errors
-            // so directly upward travel stays continuous at the +/- pi seam.
-            float aim = MathF.Atan2(normal.X, normal.Y);
+            // Measure direction over a short piece of the pointer path,
+            // independently of the clearance circle. Turn into a reversal
+            // before the hand crosses the body, ignoring tiny corrections.
+            Vector2 end = _previous + travel * ((float)i / count);
+            Vector2 steer = end - _trail;
+            if (steer.LengthSquared() > lead * lead)
+            {
+                _course = MathF.Atan2(steer.X, steer.Y);
+                _trail = end - Vector2.Normalize(steer) * lead;
+            }
+            float aim = pointer ? _course : MathF.Atan2(normal.X, normal.Y);
             // Inky glides in any direction without turning its face away or
             // abruptly spinning its skirt when a vertical path crosses zero.
             if (pet.Travel == TravelMode.Grip && !PawStrike && _action != Act.Drag)
                 aim = 1.18f * normal.X;
-            float errorAngle = (1 - settle) * MathF.IEEERemainder(aim - _heading, MathF.Tau) - settle * _heading;
+            // Side-to-side turns show the face even if a small upward
+            // component would make turning through the back slightly shorter.
+            float arc = aim - _heading;
+            if (MathF.Abs(aim) > 2 || MathF.Abs(_heading) > 2)
+                arc = MathF.IEEERemainder(arc, MathF.Tau);
+            float errorAngle = (1 - settle) * arc - settle * _heading;
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);
             _turn += (yaw / turnLimit - _turn) * damping;

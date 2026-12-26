@@ -48,9 +48,11 @@ public static class MovementChecks
             }
             Check(f.Pose.Action == Act.Bound, "fast travel must bound");
             Vector2 end = start + direction * 600;
-            for (int i = 0; i < 60; ++i) f = follower.Step(new(end), Options, Tick);
-            Check(f.Pose.Action == Act.Idle && f.Pose.Speed < .1f, "did not brake");
+            // Check the compass after landing, before the turn to the viewer.
+            for (int i = 0; i < 34; ++i) f = follower.Step(new(end), Options, Tick);
             Check(MathF.Cos(f.Pose.Heading - a) > .995f, "incorrect compass heading");
+            for (int i = 34; i < 60; ++i) f = follower.Step(new(end), Options, Tick);
+            Check(f.Pose.Action == Act.Idle && f.Pose.Speed < .1f, "did not brake");
             float clearance = Vector2.Distance(end, f.Origin - new Vector2(0, 40));
             Check(MathF.Abs(clearance - (56 + Options.Gap)) < .2f, "incorrect resting clearance");
             for (int i = 0; i < 90; ++i)

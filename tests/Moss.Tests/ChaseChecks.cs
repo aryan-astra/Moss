@@ -6,6 +6,8 @@ internal static class ChaseChecks
     internal static void Run()
     {
         PlantedStride();
+        TurnAndBrake();
+        QuietPointer();
     }
 
     static void Check(bool ok, string detail)
@@ -50,7 +52,54 @@ internal static class ChaseChecks
                 Check(slip < .003f && pose.TravelWeight > .99f, $"{pet} slipped {slip} at {fps} Hz");
             }
             Check(launch > .06f && brake < -.06f && MathF.Abs(frame.Pose.Push) < .01f &&
-                frame.Pose.TravelWeight < .01f, "missing launch, brake or settle");
+                frame.Pose.TravelWeight < .01f,
+                $"{pet} {fps} Hz {velocity}: drive {launch}, brake {brake}, settle {frame.Pose.TravelWeight}");
         }
+    }
+
+    static void TurnAndBrake()
+    {
+        var options = new Preferences { Size = 100, Pet = Species.BlackCat, Guest = true };
+        FollowerFrame? reference = null;
+        foreach (int fps in new[] { 20, 30, 60, 120, 144, 240 })
+        {
+            var f = new Follower(2);
+            float dt = 1f / fps;
+            var frame = f.Step(default, options, 0);
+            for (int i = 1; i <= fps; i++)
+                frame = f.Step(new(new Vector2(550, 0) * (i * dt)), options, dt);
+            reference ??= frame;
+            Check(Vector2.Distance(frame.Origin, reference.Value.Origin) < .25f &&
+                MathF.Cos(frame.Pose.Phase - reference.Value.Pose.Phase) > .995f, $"{fps} Hz sprint drift");
+
+            // The cursor is still to the right of the cat when it starts
+            // turning. A slight upward slant must not send the face away.
+            for (int i = 1; i <= fps; i++)
+            {
+                var before = frame.Pose;
+                frame = f.Step(new(new Vector2(550, 0) - new Vector2(550, 50) * (i * dt)), options, dt);
+                float yaw = MathF.IEEERemainder(frame.Pose.Heading - before.Heading, MathF.Tau);
+                Check(MathF.Abs(yaw) < 12 * dt && MathF.Abs(frame.Pose.Heading) < 1.8f, "spun through the back");
+                if (i == (int)MathF.Ceiling(.15f * fps)) Check(frame.Pose.Heading < .9f, "hesitated on reversal");
+                if (i == (int)MathF.Ceiling(.4f * fps)) Check(frame.Pose.Heading < -1.4f, "missed the turn");
+            }
+        }
+    }
+
+    static void QuietPointer()
+    {
+        var settings = new Preferences { Size = 36 };
+        var f = new Follower(7);
+        FollowerFrame frame = default;
+        for (int i = 0; i < 200; i++) frame = f.Step(default, settings, .2f);
+        for (int i = 0; i < 100; i++)
+        {
+            var sample = new PointerSample(i % 2 == 0 ? Vector2.One : Vector2.Zero);
+            var next = f.Step(sample, settings, .045f);
+            Check(next.Pose.Action == Act.Sleep && next.Origin == frame.Origin, "jitter disturbed a sleeping pet");
+        }
+        var wake = f.Step(new(new Vector2(3, 0)), settings, .045f);
+        Check(wake.Pose.Action == Act.Wake && MathF.Abs(wake.Pose.Heading) < .01f,
+            "small deliberate motion should wake the pet without spinning it");
     }
 }
