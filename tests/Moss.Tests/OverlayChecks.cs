@@ -29,10 +29,10 @@ internal static class OverlayChecks
             {
                 var frame = visit.Step(.25f);
                 seconds += .25;
-                view.Update(frame, cursor, area, dpi, prefs, seconds);
+                view.Update(frame, cursor, area, dpi, prefs, seconds, visit.Inside);
                 if (visit.Progress > 0)
                 {
-                    house.Show(prefs.Pet, new(visit.Door.X, visit.Door.Y), area, scale, visit.Progress, (float)seconds, false);
+                    house.Show(prefs.Pet, new(visit.Door.X, visit.Door.Y), area, scale, visit.Progress, (float)seconds, false, visit.Inside);
                     house.PlaceBehind(view.Handle);
                 }
             }
@@ -40,10 +40,12 @@ internal static class OverlayChecks
             for (int i = 0; i < 120 && view.Handle == 0; i++)
             {
                 Thread.Sleep(5);
-                view.Update(visit.Step(.01f), cursor, area, dpi, prefs, seconds += .01);
+                view.Update(visit.Step(.01f), cursor, area, dpi, prefs, seconds += .01, visit.Inside);
+                house.PlaceBehind(view.Handle);
             }
-            if (!house.Visible || !IsWindowVisible(view.Handle) || visit.Progress != 1)
+            if (!house.Visible || !IsWindowVisible(view.Handle) || visit.Progress != 1 || visit.Inside != 1)
                 throw new Exception("Native cottage or pet failed to appear");
+            CheckLayers(view.Handle, Cottage.Placement(new(visit.Door.X, visit.Door.Y), area, scale));
             if (!GetWindowRect(view.Handle, out var bounds) || !area.Contains(
                 (bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2))
                 throw new Exception("Desktop placement did not use the active work area");
@@ -81,6 +83,32 @@ internal static class OverlayChecks
         }
     }
 
+    static void CheckLayers(nint view, Rectangle expected)
+    {
+        // Scan through unrelated topmost windows in either direction.
+        foreach (uint direction in new uint[] { 3, 2 }) // GW_HWNDPREV and GW_HWNDNEXT
+        {
+            nint other = view;
+            bool found = false;
+            for (int i = 0; i < 128; i++)
+            {
+                other = GetWindow(other, direction);
+                if (other == 0) break;
+                if (NativeWindow.FromHandle(other) is Overlay && IsWindowVisible(other) &&
+                    GetWindowRect(other, out var box) &&
+                    Rectangle.FromLTRB(box.Left, box.Top, box.Right, box.Bottom) == expected)
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                throw new Exception("Cottage front and rear must sandwich the pet at the same doorway");
+        }
+    }
+
+    [DllImport("user32.dll")]
+    static extern nint GetWindow(nint window, uint direction);
     [StructLayout(LayoutKind.Sequential)]
     struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")]
