@@ -28,6 +28,9 @@ internal sealed class SoundMixer
 
     public void FadeOut()
     {
+        // A stop can arrive while the device is opening. Fading a queued
+        // track would play its attack after the user muted or paused Moss.
+        tracks.RemoveAll(static track => track.Position == 0);
         foreach (var track in tracks)
             track.Remaining = Math.Min(Fade, track.Remaining);
     }

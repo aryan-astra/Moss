@@ -80,6 +80,21 @@ public static class AudioChecks
         }
         Require(SampleAt(0) == 0 && Math.Abs(SampleAt(50) * 2 - SampleAt(100)) <= 1, "Local volume scaling");
 
+        var pending = new SoundMixer();
+        pending.Add(SoundDesign.Render(new SoundEvent(Species.Mouse, SoundCue.Grab), 41));
+        pending.FadeOut();
+        short[] cancelled = new short[500];
+        Require(!pending.Read(cancelled, 45) && cancelled.All(v => v == 0), "Played a queued attack after stop");
+
+        // A newly queued tap must also be discarded when a different sound
+        // is already playing and has a release tail to finish.
+        pending.Add(Enumerable.Repeat(.2f, 700).ToArray());
+        pending.Read(cancelled.AsSpan(0, 100), 45);
+        pending.Add(Enumerable.Repeat(-.4f, 500).ToArray());
+        pending.FadeOut();
+        pending.Read(cancelled, 45);
+        Require(cancelled[0] > 0 && cancelled.All(v => v >= 0) && !pending.Active, "Queued tap leaked into release");
+
         var mix = new SoundMixer();
         var signal = Enumerable.Repeat(.55f, 1800).ToArray();
         for (int i = 0; i < 12; i++) mix.Add(signal);
