@@ -71,6 +71,19 @@ public static class AdventureClockChecks
         clock.Begin(cursor.Position, Activity.Home, false);
         Check(!clock.Interrupted(motion, 1, 2, true, false), "Interrupted settling");
         Check(clock.Interrupted(cursor with { Position = Vector2.Zero }, 1, .2f, true, false), "Stayed parked");
+        foreach (bool auto in new[] { true, false })
+        {
+            var pet = new Vector2(560, 360);
+            clock.Begin(Vector2.Zero, Activity.Home, auto);
+            clock.Interrupted(new(Vector2.Zero), 1, .4f, true, false, pet);
+            for (int i = 1; i < 30; ++i)
+            {
+                var approach = new PointerSample(pet * (i / 30f));
+                Check(!clock.Interrupted(approach, 1, .02f, true, false, pet), "Left before a pat");
+                Check(!clock.Interrupted(approach, 1, .03f, true, false, pet), "Lost a slow approach");
+            }
+            Check(clock.Interrupted(new(pet * .63f), 1, .04f, true, false, pet), "Ignored retreat");
+        }
     }
 
     static void Check(bool condition, string detail)

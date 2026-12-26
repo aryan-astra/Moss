@@ -7,6 +7,8 @@ public sealed class AdventureClock(int? seed = null)
 {
     readonly Random random = seed is int value ? new(value) : Random.Shared;
     Vector2? anchor;
+    Vector2? hand;
+    float approachGrace;
     float seconds, delay, launchAge;
     Activity previous;
     bool automatic, packed, resting;
@@ -14,6 +16,8 @@ public sealed class AdventureClock(int? seed = null)
     public void Reset()
     {
         anchor = null;
+        hand = null;
+        approachGrace = 0;
         seconds = delay = launchAge = 0;
         resting = false;
     }
@@ -28,8 +32,26 @@ public sealed class AdventureClock(int? seed = null)
         if (activity is Activity.Build or Activity.Home) packed = false;
     }
 
-    public bool Interrupted(PointerSample input, float dpi, float dt, bool settled, bool typing)
+    public bool Interrupted(PointerSample input, float dpi, float dt, bool settled, bool typing,
+        Vector2? restingPet = null)
     {
+        // A cottage may be a full screen away. A deliberate approach should
+        // reach the sleeping pet before ordinary movement sends it homeward.
+        var from = hand ?? anchor;
+        hand = input.Position;
+        if (settled && restingPet is Vector2 goal && from is Vector2 previous && !typing && !Engaged(input))
+        {
+            var travel = input.Position - previous;
+            var toward = goal - previous;
+            if (travel != Vector2.Zero)
+            {
+                float alignment = Vector2.Dot(travel, toward);
+                approachGrace = alignment > .78f * travel.Length() * toward.Length() &&
+                    Vector2.DistanceSquared(input.Position, goal) < toward.LengthSquared() ? .28f : 0;
+            }
+            else approachGrace -= Math.Max(0, dt);
+            if (approachGrace > 0) return false;
+        }
         if (automatic) return typing || Engaged(input) || Moved(input.Position, 5 * dpi);
         // Let the studio minimize and ignore the mouse release that started us.
         if (dt > 0 && float.IsFinite(dt)) launchAge += dt;
