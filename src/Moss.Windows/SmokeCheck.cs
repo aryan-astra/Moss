@@ -8,7 +8,7 @@ namespace Moss.Windows;
 // Keep the check independent of the desktop, preference store and audio device.
 internal static class SmokeCheck
 {
-    private enum Stage { Icon = 1, Residents = 2, DuckGestures = 3, Habitat = 4, Toys = 5, Clips = 6, Audio = 7 }
+    private enum Stage { Icon = 1, Residents = 2, DuckGestures = 3, Habitat = 4, Toys = 5, Clips = 6, Audio = 7, Anime = 8 }
 
     internal static int Run()
     {
@@ -22,6 +22,16 @@ internal static class SmokeCheck
             {
                 var frame = renderer.Render(new() { Pet = pet }, Choreography.Preview(Act.Speak, .3f, .45f), .68f);
                 if (frame.GetPixel(0, 0).A != 0 || frame.GetPixel(frame.Width / 2, frame.Height / 2).A == 0)
+                    return (int)stage;
+            }
+
+            stage = Stage.Anime;
+            foreach (var pet in Enum.GetValues<Species>())
+            {
+                var pose = new Pose(Act.Wave, Progress: .4f, Listening: true);
+                var frame = renderer.Render(new() { Pet = pet, Anime = true }, pose, .56f);
+                if (renderer.HeadBounds.IsEmpty || renderer.Headset == null ||
+                    frame.GetPixel(frame.Width / 2, frame.Height / 2).A == 0)
                     return (int)stage;
             }
 
