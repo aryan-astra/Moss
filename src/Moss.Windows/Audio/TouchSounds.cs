@@ -4,6 +4,26 @@ namespace Moss.Windows;
 
 internal sealed partial class SoundDesign
 {
+    // A light sweep leads into pad contact. Stagger the two paws so the
+    // middle button makes a quiet double tap instead of a louder single hit.
+    private void Swat(Act action)
+    {
+        double side = action == Act.Right ? .93 : 1.04;
+        double contact = .028 + .009 * random.NextDouble();
+        bool brushed = random.Next(2) == 0;
+        Brush(0, .068, .83 * body.Throat, .24);
+        Sample(brushed ? "PawBrush" : "Paw", side, contact - .014, .94);
+        Step(contact, body.Foot == Foot.Pad ? .48 : .82, side);
+        if (action != Act.Both) return;
+
+        double second = contact + .064 + .018 * random.NextDouble();
+        Sample(brushed ? "Paw" : "PawBrush", .91, second - .014, .68);
+        Step(second, .44, .89);
+    }
+
+    private void Chirrup(double at) =>
+        Sample(random.Next(2) == 0 ? "Chirp" : "Trill", species == Species.BlackCat ? .92 : 1.06, at, .45);
+
     // Muffle the initial contact, then let the texture of each coat emerge.
     private void Stroke(double at, double amount)
     {
@@ -35,8 +55,9 @@ internal sealed partial class SoundDesign
         switch (species)
         {
             case Species.Cat or Species.BlackCat:
-                Sample("Purr", species == Species.Cat ? 1.1 : .93, at, .73, random.NextDouble() * .92, .412);
-                Call(at + .012, .181, .55 * body.Pitch, .86 * body.Pitch, -32, .085, 22);
+                Sample("Purr", species == Species.Cat ? 1.1 : .93, at, .89, random.NextDouble() * .71, .647);
+                // Let some strokes settle directly into purring.
+                if (random.Next(3) != 0) Chirrup(at + .035);
                 break;
             case Species.Bird or Species.Finch:
                 Sample(species.ToString(), .93, at, .37, .02, .186);

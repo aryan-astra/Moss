@@ -149,10 +149,10 @@ internal sealed class SoundCooldown
                 Act.Lie or Act.Sleep or Act.Sit => 2800,
                 Act.Walk or Act.Run or Act.Bound => 650,
                 Act.Left or Act.Right or Act.Both => 95,
-                Act.Pat => 265,
+                Act.Pat => sound.Pet is Species.Cat or Species.BlackCat ? 480 : 265,
                 Act.Dizzy => 1150,
                 Act.Purr => 1150,
-                Act.Speak => 480,
+                Act.Speak => sound.Pet is Species.Cat or Species.BlackCat ? 900 : 480,
                 _ => 340
             },
             _ => 145

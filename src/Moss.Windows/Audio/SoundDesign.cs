@@ -76,6 +76,8 @@ internal sealed partial class SoundDesign
         Brush(at + .14, .136, body.Throat * 1.32, .83 * amount);
     }
 
+    private bool Feline => species is Species.Cat or Species.BlackCat;
+
     private double Action(Act action)
     {
         double h = body.Throat, f = body.Pitch;
@@ -100,11 +102,8 @@ internal sealed partial class SoundDesign
                 Brush(0, .45, h, .52); Call(.06, .52, .52 * f, .4 * f, .36 * f, .26);
                 Step(.55, .32); return .034;
             case Act.Left or Act.Right or Act.Both:
-                Sample("Cushion", 1.3, .008, .41);
-                Brush(0, .068, .83 * h, .34);
-                Step(.031, .87, action == Act.Right ? .93 : 1.04);
-                if (action == Act.Both) Step(.092, .65, .89);
-                return .033;
+                Swat(action);
+                return .036;
             case Act.Pat:
                 Sample("Cushion", .92 + .17 * random.NextDouble(), amount: .94);
                 Stroke(.01, .36);
@@ -121,7 +120,7 @@ internal sealed partial class SoundDesign
                 if (action == Act.Tumble) { Step(.51, .61); Hit(.57, .12, .76 * body.Step, .67); }
                 return .043;
             case Act.Purr:
-                if (species is Species.Cat or Species.BlackCat && Sample("Purr", species == Species.BlackCat ? .94 : 1.07))
+                if (Feline && Sample("Purr", species == Species.BlackCat ? .94 : 1.07))
                 {
                     // A soft chest vibration sits beneath the natural breath cycle.
                     Call(0, 1.35, 78, 69, 6, .089, 24);
@@ -133,7 +132,9 @@ internal sealed partial class SoundDesign
                 Brush(0, 1.21, .23 * h, .48, 23);
                 return .056;
             case Act.Speak:
-                if (!Sample(species.ToString())) Voice(species);
+                bool black = species == Species.BlackCat;
+                bool alternate = Feline && random.Next(2) == 0 && Sample(black ? "Mrow" : "Mew", black ? .91 : 1.04);
+                if (!alternate && !Sample(species.ToString())) Voice(species);
                 return species is Species.Bird or Species.Finch or Species.Penguin ? .088 : .111;
             case Act.Dance:
                 // A little shuffle of feet with a scuff between changes of weight.
@@ -145,6 +146,12 @@ internal sealed partial class SoundDesign
                 Hit(.26, .055, 543, .13, .15, true); return .03;
             case Act.Sniff: Sniff(0, 1); return .037;
             case Act.Wave:
+                if (Feline)
+                {
+                    Chirrup(.068);
+                    Brush(0, .163, h, .23);
+                    return .041;
+                }
                 Brush(0, .13, 1.54 * h, .88); Brush(.15, .17, h, .72); return .032;
             case Act.Pounce:
                 Step(0, .86); Brush(.035, .274, h, .83); Step(.327, 1); Step(.38, .89); return .05;
@@ -167,7 +174,7 @@ internal sealed partial class SoundDesign
         {
             case SoundCue.Rub:
                 Stroke(0, .42);
-                if (species is Species.Cat or Species.BlackCat)
+                if (Feline)
                     Sample("Purr", species == Species.Cat ? 1.09 : .94, .005, .72, .86 * random.NextDouble(), .42);
                 else
                     Call(.019, .322, .44 * body.Pitch, .39 * body.Pitch, 24, .073, 19);
@@ -210,7 +217,9 @@ internal sealed partial class SoundDesign
                 Sample("Wool", 1.15, .014, .39);
                 Swoosh(.016, .308, .77); return .045;
             case SoundCue.Jump: Step(0, .68); Swoosh(.013, .196, .79); return .043;
-            case SoundCue.Land: Step(0, .81); Step(.046, .64, .91); Hit(.018, .134, .73 * body.Step, .63); return .053;
+            case SoundCue.Land:
+                if (body.Foot == Foot.Pad) Sample("PawBrush", .87, amount: .82);
+                Step(0, .81); Step(.046, .64, .91); Hit(.018, .134, .73 * body.Step, .63); return .053;
             case SoundCue.Wood:
                 Sample("Timber", .88 + .21 * random.NextDouble());
                 Hit(.027, .119, 327, .49, .78); Brush(.022, .033, 1580, .87); return .056;

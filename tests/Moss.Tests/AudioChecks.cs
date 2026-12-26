@@ -26,6 +26,7 @@ public static class AudioChecks
         }
         CheckLevels();
         CheckCooldown();
+        CheckFelineGestures();
     }
 
     private static void CheckDefaults()
@@ -41,10 +42,31 @@ public static class AudioChecks
             CompanionApp.EffectiveVolume(audible with { Volume = 1 }, true) == 1, "Unexpected media attenuation");
         Require(CompanionApp.EffectiveVolume(audible with { Volume = 0 }, true) == 0 &&
             CompanionApp.EffectiveVolume(audible with { Sound = false }, false) == 0, "Mute must override playback");
-        foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch" })
+        foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch",
+            "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp" })
         {
             using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");
             Require(pcm is { Length: > 1000 and < 48000 } && pcm.Length % 2 == 0, $"Missing tactile layer {layer}");
+        }
+    }
+
+    private static void CheckFelineGestures()
+    {
+        foreach (var pet in new[] { Species.Cat, Species.BlackCat })
+        {
+            var left = CheckRender(new(pet, Act.Left));
+            var right = CheckRender(new(pet, Act.Right));
+            var both = CheckRender(new(pet, Act.Both));
+            Require(!left.SequenceEqual(right), "Left and right paw contacts matched");
+            // Two distinct pad impacts in the first 140 ms.
+            static float Peak(float[] samples, int start, int end) =>
+                samples[(start * SoundMixer.Rate / 1000)..(end * SoundMixer.Rate / 1000)].Max(MathF.Abs);
+            Require(Peak(both, 20, 53) > .04 && Peak(both, 85, 140) > 2 * Peak(left, 85, 140),
+                $"No second paw contact for {pet}");
+            var greeting = new SoundEvent(pet, Act.Speak);
+            var lengths = Enumerable.Range(0, 16).Select(seed => SoundDesign.Render(greeting, seed).Length).ToArray();
+            Require(lengths.Max() - lengths.Min() > SoundMixer.Rate / 16, $"Missing alternate call for {pet}");
+            Require(CheckRender(new(pet, Act.Pat)).Length > SoundMixer.Rate / 2, "Cut off purr");
         }
     }
 
