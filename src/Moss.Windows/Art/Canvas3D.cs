@@ -134,9 +134,14 @@ internal sealed partial class Canvas3D
         }
     }
 
+    float airborne;
     void Shadow(Vector3 center, float radius, float opacity)
     {
         var p = Project(new(center.X + center.Y * .095f, 0, center.Z - center.Y * .1f));
+        // Keep the penumbra on the ground through takeoff. On long leaps
+        // it disperses before the pet leaves the landing surface behind.
+        p.Y += 28 * airborne;
+        opacity *= (1 - airborne) * (1 - airborne);
         float rx = radius + Abs(center.Y) * .27f, ry = rx * .43f;
         int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 1, (int)((p.X + rx) * scale));
         int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 1, (int)((p.Y + ry) * scale));

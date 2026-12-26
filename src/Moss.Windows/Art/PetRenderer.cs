@@ -64,6 +64,7 @@ internal sealed partial class Canvas3D
     public void Paint(Skeleton rig, Preferences options, Pose pose)
     {
         pet = options.Pet;
+        airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
         dye = Dyes(pet, options.Coat);
         if (pet is Species.Bean or Species.Octopus)
         {
