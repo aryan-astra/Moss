@@ -16,13 +16,15 @@ To use the earlier look, enable **Settings → Sculpted 3D** in the studio or **
 
 ## Start with Snorlax
 
-Run **Moss-2.5.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
+Run **Moss-2.6.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both include the .NET runtime.
 
 - **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
 - **Ctrl + Alt + Shift + M** pauses and resumes Moss when the shortcut is available.
 
 The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn the preview, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1**, **2** or **3**.
+
+**Try a swat.** Click the grass beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the meadow has focus. On the desktop, quick double clicks produce two swats. Drag the pointer with a button down to engage both paws. Try the same gestures with [Snorlax in the browser](https://getmoss.pages.dev/?pet=snorlax).
 
 **Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 18 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
@@ -126,7 +128,7 @@ Use `--live-gallery assets` with the test project to regenerate both 18-pet port
 
 ### Shared drawings
 
-The [web component](https://github.com/aryan-astra/moss-npm-package/tree/e0c70a870c852330d907bead68402557c93c90de/art) and Windows use the same drawing functions. The desktop app embeds a snapshot of the artwork so ordinary builds and runtime work offline without Node.js or a browser. If the Windows script engine is unavailable, Moss falls back to the sculpted models, using Skipper and Soot for the two guests.
+The [web component](https://github.com/aryan-astra/moss-npm-package/tree/9af5e07feb0c1656e8f7c6bf3660b30407cf3de7/art) and Windows use the same drawing functions. The desktop app embeds a snapshot of the artwork so ordinary builds and runtime work offline without Node.js or a browser. If the Windows script engine is unavailable, Moss falls back to the sculpted models, using Skipper and Soot for the two guests.
 
 To update the snapshot, put the component checkout next to this one in `moss-npm-package`, or pass its `art` directory after `--` in the second command.
 
