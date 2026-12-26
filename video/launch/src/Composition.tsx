@@ -1,3 +1,5 @@
+import { Install } from "./Install";
+import { Online } from "./Online";
 import { Phone } from "./Phone";
 import { Desktop } from "./Desktop";
 import { Cast } from "./Cast";
@@ -39,6 +41,12 @@ export const Launch = () => (
         durationInFrames={390}
       >
         <Phone />
+      </Sequence>
+      <Sequence name="Install getmoss" from={2400} durationInFrames={240}>
+        <Install />
+      </Sequence>
+      <Sequence name="The web playground" from={2640} durationInFrames={240}>
+        <Online />
       </Sequence>
     </Track>
     <Iris at={6.27} duration={0.46} color={milk} />
