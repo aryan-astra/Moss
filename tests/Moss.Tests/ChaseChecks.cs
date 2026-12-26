@@ -12,6 +12,7 @@ internal static class ChaseChecks
         ContinuingWiggles();
         InterruptedClimb();
         Rolling();
+        CloseFollow();
     }
 
     static void Check(bool ok, string detail)
@@ -204,5 +205,27 @@ internal static class ChaseChecks
             "queued roll lost time at a frame boundary");
         Check(f.Step(new(new Vector2(180, 0)), options, .05f).Pose.Action != Act.Roll,
             "moving away failed to release the roll");
+    }
+
+    static void CloseFollow()
+    {
+        foreach (int size in new[] { 36, 56, 160 })
+        foreach (float dpi in new[] { 1f, 1.75f })
+        {
+            var options = new Preferences { Size = size, Gap = 8, Pet = Species.BlackCat, Guest = true };
+            float scale = size * dpi / 100;
+            var f = new Follower(12);
+            var pointer = new Vector2(-840, 568);
+            f.Resume(pointer + new Vector2(225, 40) * scale, scale);
+            FollowerFrame frame = default;
+            for (int i = 0; i < 60; i++) frame = f.Step(new(pointer), options, 1f / 60, dpi);
+            var center = frame.Origin - Vector2.UnitY * (40 * scale);
+            float radius = Vector2.Distance(center, pointer);
+            Check(MathF.Abs(radius - 74 * scale - 2 * dpi) < .1f, "close gap lost the silhouette margin");
+            var hit = f.Step(new(pointer, Pressed: Buttons.Left), options, .016f, dpi);
+            var target = new Vector2(hit.Pose.AimX, hit.Pose.AimY) * (2.36f * scale);
+            Check(Vector2.Distance(center + target, pointer) < .01f && f.Grip == 0,
+                "near strike aim changed with DPI or size");
+        }
     }
 }

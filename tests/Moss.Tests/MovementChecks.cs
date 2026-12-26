@@ -4,7 +4,7 @@ using System.Numerics;
 
 public static class MovementChecks
 {
-    private static readonly Preferences Options = new() { Size = 100 };
+    private static readonly Preferences Options = new() { Size = 100, Gap = 26 };
     private const float Tick = 1f / 60;
 
     public static void Run()
