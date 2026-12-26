@@ -29,8 +29,9 @@ internal sealed partial class Canvas3D
 
     public void Begin(int size)
     {
-        // A second sample along each axis keeps whiskers stable at tray sizes.
-        samples = size <= 174 ? 2 : 1;
+        // Resolve whiskers and glints at desktop size through 200% DPI.
+        // Larger previews already have enough pixels to downsample in the UI.
+        samples = size <= 264 ? 2 : 1;
         width = size * samples;
         scale = width / 220f;
         int n = width * width;

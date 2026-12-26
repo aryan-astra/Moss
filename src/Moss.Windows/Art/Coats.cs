@@ -6,7 +6,7 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    enum Mark { None, Head, Body, Ear, Foot }
+    enum Mark { None, Head, Body, Haunch, Ear, Foot }
     readonly record struct Palette(int Fur, int Stripe, int Cream, int Iris);
 
     static Palette Dyes(Species pet, Coat coat)
@@ -34,7 +34,12 @@ internal sealed partial class Canvas3D
             Species.Bear => new(0xb8774b, 0x704132, 0xffcf92, 0x9a5a36),
             Species.Fox => new(0xe77b39, 0x60382c, Milk, 0xb3793c),
             Species.Panda => new(0xfff4df, 0x373342, 0xfff9e8, 0x875635),
-            _ => new(0xffbdca, 0xe05780, 0xffe6e2, 0xab5479)
+            Species.BlackCat => new(0x1b1b29, 0x11101a, 0x343343, 0xffc741),
+            Species.Aviator => new(0xfffaf1, 0xe7d6c3, 0xfffffb, 0x488d95),
+            Species.Finch => new(0xffdd32, 0x45382e, 0xfff4a7, 0xa46029),
+            Species.Mouse => new(0xba805f, 0x713f31, 0xffe1bd, 0x9a553c),
+            Species.Hedgehog => new(0xa4653e, 0x553228, 0xffd493, 0x96562f),
+            _ => throw new ArgumentOutOfRangeException(nameof(pet))
         };
     }
 
@@ -69,15 +74,21 @@ internal sealed partial class Canvas3D
                 t = Max(t, (-y - .37f + .23f * z + .06f * Sin(8 * x) + edge) * 26);
                 if (z < 0) t *= Max(0, 1 + z * 5);
             }
-            else if (pet == Species.Panda)
+            else if (pet == Species.Panda && z > 0)
             {
                 float a = x - .405f + .28f * y, b = y + .045f;
                 color = Blend(color, dye.Stripe, (1 - 12 * a * a - 8 * b * b + edge) * 7);
             }
             else if (pet == Species.Fox)
                 t = (-y - .26f + .38f * x * x + edge) * 25;
-            else if (pet == Species.Bean)
-                t = (z - .49f - .38f * y + edge + .03f * Sin(24 * x)) * 22;
+            else if (pet == Species.Aviator && Abs(y - .55f) < .114f && z < .65f)
+                color = Leather;
+            else if (pet == Species.Mouse)
+                t = (-y + .4f * z - .54f + .15f * x + edge) * 16;
+            else if (pet == Species.Hedgehog)
+                t = (z - .32f + .3f * x - .18f * y + edge) * 20;
+            else if (pet == Species.Finch)
+                t = (-y - .49f + .19f * z + edge) * 14;
             else if (pet == Species.Penguin)
                 t = (z - .51f - .62f * y + .2f * Sin(x * 4) + edge) * 20;
             else if (pet == Species.Dog)
@@ -88,7 +99,7 @@ internal sealed partial class Canvas3D
             }
             else if (pet is Species.Bird or Species.Rabbit or Species.Bear)
                 t = (-y - .44f + .21f * z + edge) * 24;
-            if (pet is Species.Octopus or Species.Axolotl)
+            if (pet is Species.Octopus)
             {
                 float r = (x - .68f) * (x - .68f) + (y - .42f) * (y - .42f);
                 if (r < .011f || (x - .49f) * (x - .49f) + (y - .58f) * (y - .58f) < .004f)
@@ -97,7 +108,7 @@ internal sealed partial class Canvas3D
             if (z > .2f && pet is not (Species.Panda or Species.Penguin))
             {
                 float blush = 1 - (x - .59f) * (x - .59f) * 34 - (y + .225f) * (y + .225f) * 90;
-                color = Blend(color, 0xfa8975, blush * .65f);
+                color = Blend(color, 0xfa8975, blush * (pet == Species.BlackCat ? .3f : .65f));
             }
         }
         else if (mark == Mark.Body)
@@ -108,11 +119,13 @@ internal sealed partial class Canvas3D
                 float tip = Abs(ring - Round(ring));
                 if (tip < .12f + y * .15f + edge && y + .02f > .18f * Sin(8 * z)) color = dye.Stripe;
             }
-            t = pet is Species.Penguin or Species.Duck or Species.Bird or Species.Bean
+            t = Wings
                 ? (z - .5f - .23f * y) * 18 : (-y - .38f + edge) * 24;
         }
+        else if (mark == Mark.Haunch)
+            t = (-y - .38f + edge) * 24;
         if (t > 0) color = Blend(color, dye.Cream, t);
-        float ink = pet == Species.Bean ? .12f : .055f;
+        float ink = pet == Species.Bean ? .12f : .037f;
         return Blend(color, noise < 0 ? 0x301919 : 0xfff8de, Abs(noise) * ink);
     }
 }

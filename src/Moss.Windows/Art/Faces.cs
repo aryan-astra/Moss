@@ -13,142 +13,191 @@ internal sealed partial class Canvas3D
         var q = rig.HeadRotation;
         Vector3 At(float x, float y, float z) => h + Transform(new Vector3(x, y, z), q);
         int fur = dye.Fur, dark = dye.Stripe;
-        bool small = pet is Species.Bean or Species.Octopus or Species.Axolotl;
-        Oval(h, new(30, pet == Species.Octopus ? 29 : 26, 26), q, fur, Mark.Head);
-        if (pet == Species.Bean)
+        Vector3 radii = pet switch
         {
-            for (int i = 0; i < 19; i++)
-            {
-                float a = i * Tau / 19;
-                Oval(At(25 * Cos(a), 22 * Sin(a), 8), new(6 + i % 3), q, Blend(fur, dark, .09f * (i % 4)), Mark.Ear);
-            }
-            Stroke(At(0, 21, 0), At(0, 32, 0), 2, 1.4f, 0x51672f);
-        }
-        if (pet is Species.Duck or Species.Bird)
+            Species.Mouse => new(23, 20, 21),
+            Species.Hedgehog => new(22, 19, 20),
+            Species.Finch => new(24, 22, 22),
+            Species.BlackCat => new(28, 25, 24),
+            Species.Fox => new(30, 24, 25),
+            _ => new(30, 26, 26)
+        };
+        Oval(h, radii, q, fur, Mark.Head);
+        if (pet is Species.Duck or Species.Bird or Species.Finch)
         {
+            float crown = radii.Y;
             for (int i = 0; i < 3; i++)
             {
-                var tip = At(6 * i - 3, 33 - i * 3, -10 - i * 3);
-                Stroke(At(i * 3, 20, -3), tip, 6, 1.7f, i == 0 ? dark : fur);
+                var tip = At(5 * i - 6, crown + 7 - i * 2 + rig.Ear * 5, -10 - i * 3);
+                Stroke(At(i * 3 - 2, crown - 6, -3), tip, 5, 1.5f, i == 0 && pet != Species.Finch ? dark : fur);
             }
         }
+        if (pet == Species.Hedgehog) Quills(h, radii, q, true);
+        if (pet == Species.Aviator) Goggles(rig);
 
         for (int s = -1; s <= 1; s += 2)
         {
             float twitch = s * rig.Ear;
             switch (pet)
             {
-                case Species.Fox:
-                case Species.Cat:
-                    float height = pet == Species.Cat ? 40 : 44;
-                    var tip = At(s * 22 + 5 * twitch, height - Abs(twitch) * 5, -1);
-                    var basePoint = At(16 * s, 17, 1);
-                    Stroke(basePoint, tip, 11.9f, 2.7f, fur);
-                    Stroke(At(s * 17, 20, 6), At(s * 22 + 4 * twitch, height - 4, 2), 7, 1.3f, pet == Species.Fox ? dark : 0xf38376);
+                case Species.Fox or Species.BlackCat or Species.Cat:
+                    bool fox = pet == Species.Fox;
+                    float height = fox ? 44 : 39;
+                    var tip = At(s * (fox ? 22 : 21) + 5 * twitch, height - Abs(twitch) * 5, -1);
+                    var basePoint = At(16 * s, 16, 1);
+                    Stroke(basePoint, tip, 11.9f, 2.4f, fox ? dark : fur);
+                    int pink = pet == Species.BlackCat ? 0xd48291 : 0xf6877b;
+                    Stroke(At(s * 17, 20, 6), At(s * 21 + 4 * twitch, height - 5, 2),
+                        7, 1.3f, fox ? dye.Cream : pink);
+                    if (fox)
+                        Stroke(At(s * 18, -6, 8), At(s * 32, -3, 4), 8, 1, dye.Cream);
+                    break;
+                case Species.Mouse:
+                    var shell = q * Quaternion.CreateFromYawPitchRoll(s * .44f, -.14f, -s * .45f + twitch);
+                    var center = At(17 * s, 15, -3);
+                    Oval(center, new(12.5f, 14, 6), shell, fur, Mark.Ear);
+                    Oval(center + Transform(UnitZ * 2.4f, shell), new(9.4f, 11, 4.7f), shell, 0xe3847c);
+                    Oval(center + Transform(new Vector3(-1.5f * s, 0, 3.9f), shell), new(7, 9, 3.6f), shell, 0xffb39b);
+                    break;
+                case Species.Hedgehog:
+                    Oval(At(s * 16, 12, 10), new(6, 6.5f, 4), q, dark);
+                    Oval(At(s * 16, 12, 12), new(4.2f, 4.6f, 3.2f), q, 0xc57862);
                     break;
                 case Species.Rabbit:
                     var lean = q * Tilt(-s * .17f + twitch);
                     Oval(At(s * 14, 34, -3), new(8.7f, 23, 6.5f), lean, fur);
                     Oval(At(s * 14, 35, .25f), new(5.3f, 18.5f, 4.6f), lean, Rose);
                     break;
-                case Species.Bear:
-                case Species.Panda:
+                case Species.Bear or Species.Panda:
                     Oval(At(s * 21, 19, -2), new(11, 11, 8), q, pet == Species.Panda ? dark : fur);
                     Oval(At(s * 21, 19, 2), new(7, 7, 5), q, pet == Species.Panda ? 0x614553 : 0xd88966);
                     break;
-                case Species.Bean:
-                    var leaf = q * Tilt(-s * .91f + twitch);
-                    Oval(At(s * 9, 37, 1), new(6, 13, 4), leaf, s == 1 ? 0xa6c83b : 0x7da334);
-                    Stroke(At(0, 30, 3), At(s * 12, 40, 5), 1.3f, .6f, 0x587130);
-                    break;
                 case Species.Dog:
-                    var flap = q * Tilt(s * (.25f + .1f * Sin(pose.Phase)) + twitch);
+                    float swing = pose.ReducedMotion ? 0 : .1f * Sin(pose.Phase);
+                    var flap = q * Tilt(s * (.25f + swing) + twitch);
                     Oval(At(s * 27, 1, 0), new(10.5f, 22, 12), flap, dark);
-                    Oval(At(s * 29, -9, 1), new(10, 13, 12), flap, dark);
-                    break;
-                case Species.Axolotl:
-                    for (int j = -1; j <= 1; j++)
-                    {
-                        var end = At(s * (j == 0 ? 47 : 41), 3 + j * 19, -3);
-                        var start = At(s * 21, 0, -4);
-                        Stroke(start, end, 5, 3.4f, dark);
-                        for (int k = 1; k <= 3; k++)
-                        {
-                            var branch = Lerp(start, end, .25f + .17f * k);
-                            Stroke(branch, branch + Transform(new Vector3(s * 2, 7, 0), q), 2, 1.5f, 0xf87999);
-                        }
-                    }
+                    Oval(At(s * (29 + swing * 10), -9, 1), new(10, 13, 12), flap, dark);
                     break;
             }
-            // Eyes are tangent to the head, with a lit iris, pupil and two glints.
-            float eye = small ? 13.2f : 11.8f;
-            float blink = Math.Clamp(rig.Lid, 0, 1);
-            float ey = 5.9f * (1 - blink);
-            float ex = small ? 3.9f : 5.3f;
-            float ez = small ? 23.1f : 23.95f;
-            float y = pet == Species.Cat ? -.6f : 0;
-            var rot = q * Quaternion.CreateFromAxisAngle(UnitY, s * .34f);
-            var origin = At(s * eye, y, ez);
-            Vector3 Eye(float a, float b, float c) => origin + Transform(new Vector3(a, b, c), rot);
-            if (ey < 1.1f)
-            {
-                float curve = pose.Action == Act.Purr ? 1.6f : -1.5f;
-                int line = DarkFur() ? 0xfac15a : Nose;
-                Stroke(Eye(-4.5f, 0, 1), Eye(0, curve, 1), .94f, 1.2f, line);
-                Stroke(Eye(0, curve, 1), Eye(4.5f, 0, 1), 1.2f, .94f, line);
-            }
-            else
-            {
-                Oval(origin, new(ex + .75f, ey + .72f, 2.3f), rot, 0x281a27 | Enamel);
-                Oval(Eye(0, -.15f, 1.3f), new(ex, ey, 1.8f), rot, dye.Iris | Enamel);
-                float gaze = pose.Gaze * 1.45f;
-                Oval(Eye(gaze, .08f * ey, 2.35f), new(ex * .76f, ey * .86f, 1.8f), rot, 0x231825 | Enamel);
-                float r = Min(1.6f, ey * .31f);
-                Oval(Eye(gaze - 1.35f, ey * .36f, 4), new(r), rot, 0xfffcf4 | Shine);
-                Oval(Eye(gaze + 1.5f, -ey * .32f, 4), new(.67f), rot, 0xffead8 | Shine);
-            }
+            Eye(rig, pose, radii, s);
         }
+        if (Wings) Beak(rig, radii.Z);
+        else Muzzle(rig, radii);
+    }
 
-        float mouth = rig.Mouth;
-        if (Wings)
+    void Eye(Skeleton rig, Pose pose, Vector3 radii, int side)
+    {
+        bool gold = pet == Species.BlackCat;
+        float x = radii.X * (gold ? .425f : .4f);
+        float y = Feline || pet == Species.Aviator ? -1 : .5f;
+        float z = radii.Z * Sqrt(1 - x * x / (radii.X * radii.X) - y * y / (radii.Y * radii.Y));
+        var q = rig.HeadRotation;
+        var rot = q * Quaternion.CreateFromAxisAngle(UnitY, side * .39f);
+        var origin = rig.Head + Transform(new Vector3(side * x, y, z), q);
+        Vector3 At(float a, float b, float c) => origin + Transform(new Vector3(a, b, c), rot);
+
+        float ex = gold ? 7.4f : radii.X * .18f;
+        float ey = (1 - rig.Lid) * (gold ? 7.9f : ex * 1.13f);
+        if (ey < 1.05f)
         {
-            bool duck = pet == Species.Duck;
-            Oval(At(0, -9 - 3 * mouth, 26), new(duck ? 9 : 5, 2.8f, 7), q, 0xe96d27);
-            Oval(At(0, -6, 27), new(duck ? 10.8f : 6.5f, 4, duck ? 9 : 7), q, Bill);
+            float curve = pose.Action is Act.Purr or Act.Groom ? 1.8f : -1.55f;
+            int lid = pet is Species.Penguin or Species.Hedgehog ? dye.Cream : dye.Fur;
+            int line = gold || pet == Species.Panda || ((lid >> 8) & 255) < 90 ? 0xffcd74 : Nose;
+            for (int j = -2; j < 2; j++)
+            {
+                Vector3 Point(float t) => At(ex * t, curve * (1 - t * t), .55f - .72f * t * t);
+                Stroke(Point(j / 2f), Point((j + 1) / 2f), 1, 1, line);
+            }
             return;
         }
-        bool muzzle = pet is Species.Bear or Species.Dog or Species.Fox or Species.Panda;
-        float snout = muzzle ? 30 : 26.4f;
-        if (muzzle) Oval(At(0, -8, 22), new(12, 9, 9), q, dye.Cream);
-        int lip = DarkFur() ? 0xf4b896 : Nose;
-        if (!small)
+
+        // Shallow lenses tangent to the skull, with the pupil below the glints.
+        Oval(origin, new(ex + .8f, ey + .75f, 1.65f), rot, 0x211827 | Enamel);
+        Oval(At(0, 0, .48f), new(ex, ey, 1.8f), rot, dye.Iris | Enamel);
+        float gaze = pose.Gaze * ex * .27f;
+        Oval(At(gaze, .07f * ey, 1.35f), new(ex * (gold ? .59f : .77f), ey * .83f, 1.7f), rot, 0x201928 | Enamel);
+        float r = Min(ex * .3f, ey * .32f);
+        Oval(At(gaze - ex * .25f, ey * .39f, 2.87f), new(r), rot, 0xfffcf4 | Shine);
+        Oval(At(gaze + ex * .27f, -ey * .32f, 2.91f), new(r * .42f), rot, 0xffead8 | Shine);
+    }
+
+    void Muzzle(Skeleton rig, Vector3 radii)
+    {
+        var q = rig.HeadRotation;
+        Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
+        bool snout = pet is Species.Bear or Species.Dog or Species.Fox or Species.Panda;
+        bool small = pet is Species.Mouse or Species.Hedgehog;
+        bool black = pet == Species.BlackCat;
+        float z = radii.Z;
+        if (small)
         {
-            int nose = pet is Species.Cat or Species.Rabbit ? 0xa8564a : Nose;
-            Oval(At(0, -5, snout), new(muzzle ? 4.3f : 2.9f, muzzle ? 2.7f : 1.75f, 2), q, nose);
-            Stroke(At(0, -6, snout), At(0, -8, snout), .86f, .7f, lip);
+            Oval(At(0, -7, z - .4f), new(8.4f, 6.6f, 7.8f), q, dye.Cream);
+            Stroke(At(0, -5, z - 6), At(0, -5, z + 4), 8, 4.5f, dye.Cream);
+            z += 8;
         }
-        if (mouth > .15f || small && pet == Species.Bean)
+        if (snout)
+        {
+            float length = pet == Species.Fox ? 13 : 9;
+            Oval(At(0, -8, z - 4), new(12, 9, length), q, dye.Cream);
+            z += length - 4;
+        }
+
+        int lip = black || ((dye.Cream >> 8) & 255) < 100 ? 0xf5bead : Nose;
+        int nose = pet switch
+        {
+            Species.BlackCat or Species.Mouse => 0xff9893,
+            Species.Cat or Species.Rabbit => 0xb45a51,
+            _ => Nose
+        };
+        float size = snout ? 4.3f : pet == Species.Hedgehog ? 3.7f : 3;
+        Oval(At(0, -5, z), new(size, size * .7f, small ? 2.8f : 2), q, nose);
+        if (small || snout)
+            Oval(At(-1, -4, z + (small ? 2.4f : 1.6f)), new(.75f), q, 0xffebe2 | Shine);
+        Stroke(At(0, -6, z), At(0, -8, z - .5f), .86f, .7f, lip);
+
+        if (small) z -= .8f;
+        float mouth = rig.Mouth;
+        if (mouth > .15f)
         {
             float open = Max(.47f, mouth);
-            Oval(At(0, -10, snout), new(4 + open, 5 * open, 1.5f), q, Nose);
-            Oval(At(0, -10 - 2 * open, snout + 1.2f), new(3, 2 * open, 1), q, 0xff8490);
+            Oval(At(0, -10, z - 1), new(4 + open, 5 * open, 1.5f), q, 0x6e293e);
+            Oval(At(0, -10 - 2 * open, z + .2f), new(3, 2 * open, 1), q, 0xff8490);
         }
         else
         {
             for (int s = -1; s <= 1; s += 2)
             {
-                Stroke(At(0, -8, snout), At(2.4f * s, -9.6f, snout), .8f, .8f, lip);
-                Stroke(At(2.4f * s, -9.6f, snout), At(5 * s, -8.5f, snout - .35f), .8f, .68f, lip);
+                Stroke(At(0, -8, z - .5f), At(2.4f * s, -9.4f, z - 1), .85f, .85f, lip);
+                Stroke(At(2.4f * s, -9.4f, z - 1), At(4.7f * s, -8.5f, z - 1.3f), .85f, .68f, lip);
             }
         }
-        if (pet == Species.Cat)
-        {
-            int whisker = DarkFur() ? 0xf9d4b8 : 0x784439;
-            for (int s = -1; s <= 1; s += 2)
-                for (int j = 0; j < 2; j++)
-                    Stroke(At(s * 17, -9 - j * 3, 20), At(s * 35, -7 - j * 9, 18), .72f, .44f, whisker);
-        }
 
-        bool DarkFur() => ((fur >> 8) & 255) < 90;
+        if (!Feline && pet != Species.Mouse) return;
+        int whisker = black || ((dye.Fur >> 8) & 255) < 90 ? 0xf7dac4 : 0x784439;
+        for (int s = -1; s <= 1; s += 2)
+            for (int j = 0; j < 2; j++)
+                Stroke(At(s * radii.X * .54f, -8 - j * 3, radii.Z * .77f),
+                    At(s * (radii.X + 6), -6 - j * 9, radii.Z * .71f), .78f, .48f, whisker);
+    }
+
+    // Staggered rings on the skull and back. Each bristle is rooted below
+    // its local surface and swept towards the rump, even when the spine bends.
+    void Quills(Vector3 center, Vector3 radii, Quaternion rotation, bool crown = false)
+    {
+        int rows = crown ? 5 : 8;
+        for (int row = 0; row < rows; row++)
+        {
+            float a = -1.28f + (crown ? 1.74f : 2.5f) * row / (rows - 1);
+            int count = 6 + (int)(Cos(a) * 5);
+            for (int j = 0; j < count; j++)
+            {
+                float b = ((j + (row % 2) * .42f) / (count - .58f) - .5f) * (crown ? 2.78f : 3.4f);
+                var normal = new Vector3(Cos(a) * Sin(b), Cos(a) * Cos(b), Sin(a));
+                var basePoint = center + Transform(normal * (radii - new Vector3(1.8f)), rotation);
+                var tip = basePoint + Transform(normal * (crown ? 6f : 8) - UnitZ * 6, rotation);
+                int shade = Blend(dye.Stripe, dye.Fur, .15f + ((j * 3 + row) % 5) * .17f);
+                Stroke(basePoint, tip, crown ? 5.4f : 6.5f, 1.25f, shade);
+            }
+        }
     }
 }

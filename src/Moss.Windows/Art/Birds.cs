@@ -1,0 +1,112 @@
+using Moss.Core;
+using System.Numerics;
+using static System.MathF;
+using static System.Numerics.Vector3;
+
+namespace Moss.Windows;
+
+internal sealed partial class Canvas3D
+{
+    const int Leather = 0x743927;
+    const int Teal = 0x166369;
+
+    void BirdBody(Skeleton rig)
+    {
+        bool finch = pet == Species.Finch;
+        bool singer = pet is Species.Bird or Species.Finch;
+        var body = (rig.Chest + rig.Hip) * .5f;
+        var q = rig.BodyRotation;
+        Vector3 At(float x, float y, float z) => body + Transform(new Vector3(x, y, z), q);
+        int feather = pet == Species.Aviator ? dye.Fur : dye.Stripe;
+
+        Oval(body, finch ? new(20, 21, 18) : new(24, 27, Duck ? 25 : 21), q, dye.Fur, Mark.Body);
+        Stroke(rig.Chest, rig.Head, finch ? 13 : 17, finch ? 12 : 16, dye.Fur);
+        // Tail feathers fan out behind the rump, shorter and upturned on a duck.
+        if (pet != Species.Penguin)
+            for (int s = -1; s <= 1; s++)
+            {
+                var end = singer ? At(s * 8, 3, -43 + Abs(s) * 4) : At(s * 6, 8, -32 + Abs(s) * 4);
+                Stroke(At(s * 4, 0, -12), end, 7, singer ? 3 : 2, s == 0 ? feather : Blend(feather, dye.Fur, .32f));
+            }
+
+        for (int i = 0; i < 2; i++)
+        {
+            int side = i * 2 - 1;
+            var root = rig.Roots[i];
+            var elbow = rig.Knees[i];
+            var tip = rig.Feet[i];
+            float r = finch ? 7.4f : 9;
+            Stroke(root, elbow, r, r, feather);
+            Stroke(elbow, tip, r, 4.5f, feather);
+            if (pet != Species.Penguin)
+            {
+                // The primary feathers spread as the elbow extends. Use a
+                // local fan so a reaching wing still touches the target.
+                float spread = Math.Clamp(Distance(tip, root) / 30, .5f, 1);
+                for (int j = 0; j < 3; j++)
+                {
+                    var end = tip + Transform(new Vector3(0, j * 4 * spread, -j * 5 * spread), q);
+                    Stroke(elbow, end, r * .82f, 3.2f, Blend(feather, dye.Fur, .17f * j));
+                }
+                if (finch)
+                {
+                    var bar = elbow + Transform(new Vector3(side * 6, 1, 1), q);
+                    Stroke(bar + Transform(new Vector3(0, 3, -4), q), bar + Transform(new Vector3(0, 0, 4), q),
+                        1.65f, 1.65f, 0xfff1cb);
+                }
+            }
+
+            // Narrow shanks and separated toes for perching, wider webbed feet for swimming.
+            var foot = rig.Feet[i + 2];
+            var knee = rig.Knees[i + 2];
+            Stroke(rig.Roots[i + 2], knee, singer ? 5 : 7, singer ? 3 : 5, dye.Fur);
+            Stroke(knee, foot, singer ? 2.3f : 4.5f, singer ? 2 : 4, Bill);
+            var ankle = foot + Transform(new Vector3(0, -1, 2), q);
+            Oval(ankle, singer ? new(4.6f, 4, 6) : new(8, 5, 11), q, Bill);
+            for (int j = -1; j <= 1; j++)
+            {
+                var toe = ankle + Transform(new Vector3(j * (singer ? 4 : 6), -2, 10 - 2 * Abs(j)), q);
+                Stroke(ankle, toe, singer ? 2.2f : 4, singer ? 1.7f : 2.6f, Bill);
+            }
+        }
+    }
+
+    void Beak(Skeleton rig, float z)
+    {
+        var q = rig.HeadRotation;
+        Vector3 At(float x, float y, float dz) => rig.Head + Transform(new Vector3(x, y, z + dz), q);
+        float open = rig.Mouth;
+        if (Duck)
+        {
+            Oval(At(0, -9.4f - 4 * open, 1), new(10.4f, 2.6f, 9), q, 0xdb6327);
+            Oval(At(0, -8.9f - 1.5f * open, 1), new(10.2f, .9f + open, 9.4f), q, 0x822e20);
+            Oval(At(0, -6.5f, 1.7f), new(11.3f, 3.3f, 9.3f), q, Bill);
+            for (int s = -1; s <= 1; s += 2)
+                Oval(At(s * 3.6f, -3.9f, 5), new(1, .7f, 1.4f), q, 0xa44b21);
+            return;
+        }
+        // A tapered singing beak with a separate lower mandible.
+        Stroke(At(0, -7.4f, -2), At(0, -7 - 6 * open, 7), 3.7f, 1.1f, 0xd65522);
+        Stroke(At(0, -4.7f, -1), At(0, -5.5f, 7.8f), 5, 1.4f, Bill);
+    }
+
+    void Goggles(Skeleton rig)
+    {
+        var q = rig.HeadRotation;
+        Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
+        Stroke(At(-6, 15, 24), At(6, 15, 24), 2.6f, 2.6f, Leather);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            var lens = At(s * 11.8f, 15.7f, 19);
+            var plane = q * Quaternion.CreateFromYawPitchRoll(.41f * s, -.57f, 0);
+            Vector3 Glass(float x, float y, float z) => lens + Transform(new Vector3(x, y, z), plane);
+            Oval(lens, new(10.8f, 10.6f, 4.3f), plane, Leather);
+            Oval(Glass(0, 0, 1.7f), new(9.7f, 9.7f, 4), plane, 0xf2bd59 | Enamel);
+            Oval(Glass(0, 0, 3), new(8.3f, 8.3f, 3.5f), plane, Teal | Enamel);
+            Oval(Glass(0, -.5f, 3.5f), new(6.8f, 6.8f, 3.7f), plane, 0x32b8b6 | Enamel);
+            Stroke(Glass(-4.5f, 1, 6.6f), Glass(-1.8f, 4.3f, 6.6f), 1.2f, 1.2f, 0xe6fff8 | Shine);
+            Oval(Glass(2, 4, 6.6f), new(.95f), plane, 0xe6fff8 | Shine);
+            Oval(At(s * 23, 14, 13), new(2.4f), q, 0xf2bd59 | Enamel);
+        }
+    }
+}
