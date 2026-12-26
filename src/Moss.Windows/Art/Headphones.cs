@@ -7,13 +7,14 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    public RectangleF DrawHeadphones(Skeleton rig, Pose pose)
+    public RectangleF DrawHeadphones(Skeleton rig, Pose pose, HeadsetMask mask)
     {
         // Measure only pixels that pass the same depth test as the pet. This
         // follows the near cup even when the far one is completely occluded.
         var body = (left, top, right, bottom);
         left = top = width;
         right = bottom = 0;
+        layer = HeadsetPart;
 
         // The band sweeps forward of upright ears, behind the aviator's
         // goggles, and around the hood on the two deformable bodies.
@@ -88,12 +89,35 @@ internal sealed partial class Canvas3D
                     1.02f * size, 1.02f * size, light);
             }
         }
-        var hit = left <= right ? RectangleF.FromLTRB(left / scale, top / scale,
-            (right + 1) / scale, (bottom + 1) / scale) : RectangleF.Empty;
+        layer = 0;
+        var hit = left <= right ? ResolveHeadset(mask) : RectangleF.Empty;
         left = Math.Min(body.left, left);
         top = Math.Min(body.top, top);
         right = Math.Max(body.right, right);
         bottom = Math.Max(body.bottom, bottom);
         return hit;
+    }
+
+    RectangleF ResolveHeadset(HeadsetMask mask)
+    {
+        // Use the very same samples as Finish. Include partial coverage on
+        // the narrow band, but never the sticker outline or an occluded cup.
+        int x0 = left / samples, x1 = right / samples + 1;
+        int y0 = top / samples, y1 = bottom / samples + 1;
+        var pixels = mask.Resize(x1 - x0, y1 - y0);
+        int k = 0;
+        for (int y = y0; y < y1; y++)
+        {
+            int i = (y * width + x0) * samples;
+            for (int x = x0; x < x1; x++, i += samples)
+                pixels[k++] = Visible(i) || samples == 2 &&
+                    (Visible(i + 1) || Visible(i + width) || Visible(i + width + 1));
+        }
+        float unit = samples / scale;
+        return RectangleF.FromLTRB(x0 * unit, y0 * unit, x1 * unit, y1 * unit);
+
+        // Paint storage is reused. Only the current depth buffer determines
+        // whether a sample was written in this frame.
+        bool Visible(int i) => depth[i] != Far && (paint[i] & HeadsetPart) != 0;
     }
 }

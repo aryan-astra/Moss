@@ -6,7 +6,7 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    enum Mark { None, Head, Body, Haunch, Ear, Foot, Fur }
+    enum Mark { None, Head, Hood, Body, Haunch, Ear, Foot, Fur }
     readonly record struct Palette(int Fur, int Stripe, int Cream, int Iris);
 
     static Palette Dyes(Species pet, Coat coat)

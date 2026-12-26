@@ -11,13 +11,16 @@ internal sealed class PetRenderer : IDisposable
 {
     readonly Skeleton rig = new();
     readonly Canvas3D canvas = new();
+    readonly HeadsetMask mask = new();
     Bitmap? frame;
     public PointF Contact { get; private set; }
     public PointF Head { get; private set; }
+    public RectangleF HeadBounds => canvas.HeadBounds;
     public RectangleF Headphones { get; private set; }
+    public HeadsetMask? Headset { get; private set; }
     public RectangleF Bounds => canvas.Bounds;
 
-    // The returned frame is borrowed until the next render.
+    // The frame and headset mask are borrowed until the next render.
     public Bitmap Render(Preferences options, Pose pose, float scale, float inside = 0)
     {
         int size = Math.Clamp((int)Round(220 * scale), 32, 1536);
@@ -31,7 +34,8 @@ internal sealed class PetRenderer : IDisposable
         Head = Canvas3D.Project(rig.Head);
         canvas.Begin(size, inside);
         canvas.Paint(rig, options, pose);
-        Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose) : RectangleF.Empty;
+        Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose, mask) : RectangleF.Empty;
+        Headset = Headphones.IsEmpty ? null : mask;
         canvas.Finish(frame, options.Outline);
 
         var paw = pose.Action switch

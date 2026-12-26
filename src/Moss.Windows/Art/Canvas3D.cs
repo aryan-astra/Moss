@@ -19,6 +19,8 @@ internal sealed partial class Canvas3D
     const float Far = -10000;
     const int Enamel = 1 << 24;
     const int Shine = 2 << 24;
+    const int HeadsetPart = 4 << 24;
+    int layer;
     int width, samples;
     float scale, shelter;
     float[] depth = [], shade = [], distance = [];
@@ -26,10 +28,13 @@ internal sealed partial class Canvas3D
     int left, top, right, bottom;
     int shadowLeft, shadowTop, shadowRight, shadowBottom;
     public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, right / scale, bottom / scale);
+    public RectangleF HeadBounds { get; private set; }
     public static PointF Project(Vector3 p) => new(110 + p.X, 145 + Dot(p, Down));
 
     public void Begin(int size, float inside = 0)
     {
+        layer = 0;
+        HeadBounds = RectangleF.Empty;
         shelter = float.IsFinite(inside) ? Math.Clamp(inside, 0, 1) : 0;
         // Resolve whiskers and glints at desktop size through 200% DPI.
         // Larger previews already have enough pixels to downsample in the UI.
@@ -52,12 +57,17 @@ internal sealed partial class Canvas3D
 
     void Oval(Vector3 center, Vector3 radii, Quaternion rotation, int color, Mark mark = Mark.None)
     {
+        color |= layer;
         var inv = Quaternion.Conjugate(rotation);
         var x = Transform(Right, inv);
         var y = Transform(Down, inv);
         var z = Transform(Toward, inv) / radii;
         var p = Project(center);
         float rx = (x * radii).Length(), ry = (y * radii).Length();
+        // Project the cranium before rasterization. Its radii already include
+        // the soft bodies' squash, and the view axes account for head turns.
+        if (mark is Mark.Head or Mark.Hood)
+            HeadBounds = new(p.X - rx, p.Y - ry, 2 * rx, 2 * ry);
         int x0 = Math.Max(1, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 2, (int)((p.X + rx) * scale));
         int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 2, (int)((p.Y + ry) * scale));
         float bias = Dot(center, Toward);
@@ -91,6 +101,7 @@ internal sealed partial class Canvas3D
     // the nearest surface on the continuous side, or either rounded end.
     void Stroke(Vector3 a, Vector3 b, float start, float end, int color)
     {
+        color |= layer;
         PointF p = Project(a), q = Project(b);
         int x0 = Math.Max(1, (int)(Math.Min(p.X - start, q.X - end) * scale));
         int x1 = Math.Min(width - 2, (int)(Math.Max(p.X + start, q.X + end) * scale));
@@ -213,7 +224,7 @@ internal sealed partial class Canvas3D
 
     int Light(int i, float d)
     {
-        int c = paint[i];
+        int c = paint[i] & ~HeadsetPart;
         if ((c & Shine) != 0) return c & 0xffffff;
         float dx = Slope(i, 1, d) * scale, dy = Slope(i, width, d) * scale;
         float nz = 1 / Sqrt(1 + dx * dx + dy * dy);

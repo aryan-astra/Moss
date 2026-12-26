@@ -44,7 +44,7 @@ internal sealed partial class Canvas3D
         var s = rig.Squash;
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z) * s, q);
         int moss = dye.Fur;
-        Oval(rig.Head, new Vector3(36, 30, 29) * s, q, moss, Mark.Ear);
+        Oval(rig.Head, new Vector3(36, 30, 29) * s, q, moss, Mark.Hood);
 
         // Stagger the tufts around the hood in local space so the scalloped
         // fringe, crown and back all roll and squash with the same surface.
