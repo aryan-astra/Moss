@@ -38,7 +38,8 @@ try {
     if ($LASTEXITCODE) { throw 'Could not restore the pinned Velopack CLI' }
     dotnet tool run vpk -- --skip-updates --legacyConsole pack --packId $id --packTitle Moss `
         --packAuthors 'Moss contributors' --packVersion $version --packDir $stage --mainExe Moss.exe `
-        --runtime win-x64 --icon 'src/Moss.Windows/app.ico' --outputDir $work --noPortable --delta none | Out-Host
+        --runtime win-x64 --icon 'src/Moss.Windows/app.ico' --shortcuts StartMenuRoot `
+        --outputDir $work --noPortable --delta none | Out-Host
     if ($LASTEXITCODE) { throw 'Windows installer packaging failed' }
 
     $index = Get-Content -LiteralPath (Join-Path $work $feed) -Raw | ConvertFrom-Json
@@ -56,7 +57,8 @@ try {
         $reader = [IO.StreamReader]::new($zip.GetEntry('lib/app/sq.version').Open())
         try { $metadata = ([xml]$reader.ReadToEnd()).package.metadata } finally { $reader.Dispose() }
         if ($metadata.id -cne $id -or $metadata.version -cne $version -or $metadata.channel -cne 'win' -or
-            $metadata.rid -cne 'win-x64' -or $metadata.mainExe -cne 'Moss.exe' -or !$zip.GetEntry('lib/app/Squirrel.exe').Length) {
+            $metadata.rid -cne 'win-x64' -or $metadata.mainExe -cne 'Moss.exe' -or
+            $metadata.shortcutLocations -cne 'StartMenuRoot' -or !$zip.GetEntry('lib/app/Squirrel.exe').Length) {
             throw "Unexpected package manifest or missing updater in $package"
         }
         foreach ($name in $required) {
