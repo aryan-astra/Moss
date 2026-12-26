@@ -15,6 +15,7 @@ internal sealed class LiveArt
     static LiveArt? shared;
     internal static string? Failure { get; private set; }
     nint runtime, context, render, receiver, storage;
+    readonly int[] artists = new int[Roster.Companions.Count];
 
     internal static unsafe int Record(Preferences options, Pose pose, ref double[] copy)
     {
@@ -32,8 +33,7 @@ internal sealed class LiveArt
                 try
                 {
                     var args = new Span<double>((void*)js.storage, Capacity);
-                    args[0] = options.Guest && options.Pet == Species.Aviator ? 16 :
-                        options.Guest && options.Pet == Species.BlackCat ? 17 : (int)options.Pet;
+                    args[0] = js.artists[Roster.ArtIndex(options)];
                     args[1] = options.Anime ? 1 : 0;
                     args[2] = (int)pose.Action;
                     args[3] = pose.Time;
@@ -101,6 +101,17 @@ internal sealed class LiveArt
                 }
                 Check(JsRunScript("mossFrame", 3, "frame.js", out render));
                 Check(JsRunScript("mossBuffer.buffer", 4, "buffer.js", out var buffer));
+                // Match stable IDs once. A web gallery reorder must never
+                // silently change the drawing selected on the desktop.
+                Check(JsRunScript("mossArt.petNames.join(',')", 5, "artists.js", out var names));
+                Check(JsStringToPointer(names, out var text, out var size));
+                var ids = Marshal.PtrToStringUni(text, (int)size)!.Split(',');
+                for (int i = 0; i < artists.Length; i++)
+                {
+                    string id = Roster.Companions[i].Id;
+                    artists[i] = Array.IndexOf(ids, id);
+                    if (artists[i] < 0) throw new InvalidOperationException($"Missing live artwork for {id}");
+                }
                 Check(JsGetArrayBufferStorage(buffer, out storage, out uint length));
                 if (length != Capacity * sizeof(double)) throw new InvalidOperationException("Buffer length mismatch");
                 Check(JsGetGlobalObject(out receiver));

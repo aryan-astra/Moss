@@ -1,10 +1,9 @@
-// Pose adapter for the native follower. Keep these names in the order of
-// Species and Act in Moss.Core. Heading is measured from screen-down there.
+// Pose adapter for the native follower. LiveArt maps the artist IDs once,
+// and actions follow Act. Native heading starts screen-down.
 var mossBuffer = new Float64Array(65536);
 var mossFrame = (function () {
   var c = createRecorder(mossBuffer);
-  var names = ['snorlax','moss','pip','lark','inky','clover','puck','waffle',
-    'maple','ember','boba','soot','skipper','ayush','pipkin','bramble','ducky','midnight'];
+  var names = mossArt.petNames;
   var actions = ['idle','walk','run','bound','sit','busy','lie','sleep','wake','stretch',
     'left','right','both','drag','roll','purr','tumble','speak','dance','groom','sniff',
     'wave','pounce','yawn','shake','build','jump','land','kick','pat','dizzy'];
@@ -19,8 +18,7 @@ var mossFrame = (function () {
     var yaw = pi / 2 - b[5], beat = still ? 0 : b[16];
     var air = still ? 0 : clamp(b[14]), climb = b[15] === 1 || b[15] === 3 || b[15] === 5 ? air : 0;
     var gait = act === 'walk' || act === 'run' || act === 'bound';
-    var cat = pet === 'midnight' || pet === 'soot' || pet === 'snorlax';
-    var following = cat && b[19] > 0;
+    var following = b[19] > 0;
     // Live headings track a screen-space path. Undo the rig's foreshortening
     // before rotating the feet so a diagonal step lands on that same path.
     // Studio headings already specify a viewing angle.
@@ -38,7 +36,7 @@ var mossFrame = (function () {
     var ay = (swipe || grip) ? b[18] / limit : 0;
     var attack = 0;
     var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
-    var tilt = .046 * sin(2 * t) + (cat ? .16 * turn : .16 * Math.tanh(b[8] * .12)) - .05 * b[11];
+    var tilt = .046 * sin(2 * t) + .16 * turn - .05 * b[11];
     var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
     switch (act) {
       case 'left': case 'right': case 'both':
@@ -55,12 +53,11 @@ var mossFrame = (function () {
       case 'drag':
         side = 0; paw = attack = 1; break;
       case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
-      case 'kick': case 'pounce': case 'jump':
-        if (cat && act === 'jump') {
-          // The rig tucks the paws during flight. Compress only at launch.
-          squash = .14 * sin(pi * clamp(u / .16));
-          break;
-        }
+      case 'jump':
+        // The rig tucks the paws during flight. Compress only at launch.
+        squash = .14 * sin(pi * clamp(u / .16));
+        break;
+      case 'kick': case 'pounce':
         stretch = pulse * .9; paw = pulse;
         squash = .19 * sin(2 * pi * u) * cos(pi * u);
         lift = act === 'pounce' ? 4 * pulse : 0; break;
@@ -97,13 +94,13 @@ var mossFrame = (function () {
     if (following && b[23] >= 0 && act !== 'yawn') sleep = clamp(b[23]);
     // During acceleration the follower already integrated this stride.
     // Deriving sprint from raw velocity again would let planted feet slide.
-    var sprint = travel * ease((b[7] - 65) / 190);
-    if (cat) sprint = following ? clamp((b[19] - 24) / 24) : travel * ease((b[7] / 2.36 - 48) / 108);
+    var sprint = following ? clamp((b[19] - 24) / 24) : travel * ease((b[7] / 2.36 - 48) / 108);
     if (still) sprint = 0;
     var pose = {
       action: act, time: t, facing: yaw, stride: phase, travel: travel,
       sprint: sprint, strideDistance: 24 + 24 * sprint, turn: turn, push: still ? 0 : b[20],
-      jump: act === 'jump' ? air : 0, lift: air, climb: climb, flying: b[15] === 2 && air > .1,
+      jump: act === 'jump' ? air : 0, climb: climb, flying: b[15] === 2 && air > .1,
+      lift: swipe ? (paw - attack) * (side ? .72 : 1) : act === 'jump' ? 0 : air,
       gazeX: cos(yaw) * .65 + .42 * gaze, gazeY: sin(yaw) * .3 - .26 * climb,
       sleep: sleep, blink: act === 'yawn' ? pulse : b[10], tilt: tilt + .06 * beat,
       aimX: ax, aimY: ay, attack: attack,

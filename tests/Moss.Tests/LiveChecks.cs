@@ -14,6 +14,8 @@ internal static class LiveChecks
         foreach (bool anime in new[] { false, true })
         {
             var options = companion.Select(new() { Anime = anime, Effects = false, Outline = false });
+            if (Roster.Current(options) != companion)
+                throw new Exception($"Wrong artwork selection for {companion.Name}");
             string label = $"{companion.Name} ({(anime ? "anime" : "original")})";
             int[] Frame(Pose pose, Coat coat = Coat.Natural)
             {
@@ -87,7 +89,6 @@ internal static class LiveChecks
             if (!portrait.AsSpan().SequenceEqual(Frame(new())) || art.Headset != null)
                 throw new Exception($"Stale pixels or headset after animating {label}");
         }
-        if (portraits.Count != 36) throw new Exception("Incomplete live roster");
     }
 
     static void CheckContactShadows()
