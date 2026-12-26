@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Release', 'Debug')]
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +27,11 @@ function Invoke-MossSmokeTest([string]$Executable) {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$artifacts = Join-Path $root 'artifacts'
+$artifacts = if ($OutputDirectory) {
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+} else {
+    Join-Path $root 'artifacts'
+}
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('Moss-build-' + [guid]::NewGuid().ToString('N'))
 $previousExtractPath = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
 Push-Location -LiteralPath $root
