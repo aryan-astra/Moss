@@ -81,6 +81,10 @@ public static class ToyChecks
             if (toy.Update(pointer, .016f, area, 1.25f, default, 1) != pointer || toy.Active)
                 throw new Exception("DPI change kept a stale toy");
             toy.Toss(kind, start, area, 1);
+            var other = new Rectangle(-1600, 0, area.Width, area.Height);
+            if (toy.Update(pointer, .016f, other, 1, default, 1) != pointer || toy.Active)
+                throw new Exception("A toy followed the pointer to another display");
+            toy.Toss(kind, start, area, 1);
             var click = new PointerSample(new(80, 80), Pressed: Buttons.Right);
             if (Tick(click) != click || toy.Active) throw new Exception("Off-toy press did not return to cursor");
         }
@@ -100,6 +104,26 @@ public static class ToyChecks
             if (toy.Position.X < 1012 || !cues.SequenceEqual([SoundCue.Toss, SoundCue.Grab, SoundCue.Drag, SoundCue.Drop]))
                 throw new Exception("Throw did not preserve pointer momentum");
         }
+        // Small successive movements must not turn a deliberate drag into a kick.
+        cues.Clear();
+        toy.Toss(Activity.Football, start, area, 1);
+        Tick(pointer with { Held = Buttons.Left, Pressed = Buttons.Left });
+        for (int x = 801; x <= 816; x++) Tick(new(new(x, 450), Buttons.Left), .008f);
+        Tick(new(new(816, 450)));
+        if (!cues.Contains(SoundCue.Drag) || cues.Last() != SoundCue.Drop)
+            throw new Exception("Slow drag became a tap");
+
+        // Both samples miss the ball but the segment between them hits it.
+        toy.Toss(Activity.Yarn, start, area, 1);
+        Tick(pointer, .25f);
+        var approach = toy.Position + Vector2.Normalize(pointer.Position - toy.Position) * 24;
+        Tick(new(approach));
+        var through = Vector2.Normalize(toy.Position - approach);
+        Tick(new(toy.Position + through * 240));
+        if (!toy.Active || cues.Last() != SoundCue.Bounce) throw new Exception("Missed a swipe between frames");
+        Tick(new(toy.Position + through * 440));
+        if (toy.Active) throw new Exception("A deliberate retreat kept playing");
+
         toy.Toss(Activity.Bubble, start, area, 1);
         Tick(pointer with { Pressed = Buttons.Left });
         if (cues.Last() != SoundCue.Pop) throw new Exception("Missed a complete click between frames");

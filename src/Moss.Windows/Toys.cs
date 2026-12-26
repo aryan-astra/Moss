@@ -10,7 +10,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 {
     private readonly ToyArt? art = onDesktop ? new() : null;
     private Rectangle area;
-    private Vector2 extent, origin, previous, center, velocity, grip;
+    private Vector2 extent, origin, previous, center, velocity, grip, grabPoint;
     private Vector2 flightStart, landing;
     private float dpi, time, rotation, retreat, idle, flight, windup, celebration;
     private float pointerDelay, petDelay, bounceDelay;
@@ -126,19 +126,19 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         {
             // Count only retreat by the user, never the toy's own travel.
             retreat = Max(0, retreat + distance - before);
-            if (!close && (real.Pressed != Buttons.None || real.Wheel != 0 ||
-                (retreat > 90 && distance > 140)))
+            if (!close && (real.Pressed != Buttons.None || real.Wheel != 0))
             {
                 Hide();
                 return;
             }
-            if (celebration > 0) return;
             // A fast swipe can cross the entire sprite between two raw samples.
             float along = Vector2.Dot(center - previous, delta) / Max(1, delta.LengthSquared());
+            float speed = Kind is Activity.Bubble or Activity.Butterfly ? 18 : 140;
             bool swipe = dt > 0 && pointerDelay <= 0 && real.Held == Buttons.None &&
-                delta.Length() > dt * 140 && along > 0 &&
+                delta.Length() > dt * speed && along > 0 &&
                 Vector2.Distance(previous + delta * Min(1, along), center) <= 17;
-            if (!(press && close) && !swipe) return;
+            if (!swipe && retreat > 90 && distance > 140) Hide();
+            if (!Active || celebration > 0 || (!(press && close) && !swipe)) return;
             idle = retreat = windup = 0;
             pointerDelay = .28f;
             petDelay = .65f;
@@ -149,6 +149,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
             {
                 held = true;
                 dragged = false;
+                grabPoint = cursor;
                 grip = center - cursor;
                 velocity = default;
                 Sound?.Invoke(SoundCue.Grab);
@@ -166,7 +167,9 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         Vector2 next = Bound(cursor + grip);
         if (dt > 0 && (down || next != center))
             velocity = Vector2.Lerp(velocity, Limit((next - center) / dt), 1 - Exp(-30 * dt));
-        if (!dragged && Vector2.Distance(center, next) > 1)
+        // Track displacement across the entire press, so many one-pixel
+        // movements still count as a drag on a high-refresh display.
+        if (!dragged && Vector2.DistanceSquared(grabPoint, cursor) >= 9)
         {
             dragged = true;
             Sound?.Invoke(SoundCue.Drag);
