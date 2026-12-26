@@ -10,6 +10,7 @@ public static class MovementChecks
     {
         FollowAndBrake();
         GaitsAndScale();
+        PersonalitiesAndWarps();
         RestAndWake();
         PawsAndDrag();
         Gestures();
@@ -94,26 +95,73 @@ public static class MovementChecks
         }
     }
 
+    private static void PersonalitiesAndWarps()
+    {
+        var speeds = new HashSet<int>();
+        var gaits = new HashSet<Act>();
+        var turns = new HashSet<int>();
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            var options = Options with { Pet = pet };
+            var follower = new Follower(82);
+            var frame = follower.Step(default, options, 0);
+            float radius = (frame.Origin - Vector2.UnitY * 40).Length();
+            var warp = new PointerSample(new(3840, 0));
+            float peak = 0, first = 0;
+            for (int i = 1; i <= 180; ++i)
+            {
+                frame = follower.Step(warp, options, Tick);
+                if (i == 1) first = frame.Pose.Speed;
+                if (i == 5) turns.Add((int)(10000 * frame.Pose.Heading));
+                if (i == 12) speeds.Add((int)frame.Pose.Speed);
+                float range = Vector2.Distance(frame.Origin - Vector2.UnitY * 40, warp.Position);
+                Check(range > radius - .1f, $"{pet} crossed the pointer during braking");
+                peak = MathF.Max(peak, frame.Pose.Speed);
+            }
+            Check(first > 0 && peak > first * 5 && frame.Pose.Speed < .1f, $"{pet} warp acceleration");
+            Check(Vector2.Distance(frame.Origin, warp.Position) < 120, $"{pet} did not catch up");
+            for (int i = 1; i <= 60; ++i)
+                frame = follower.Step(new(warp.Position + Vector2.UnitX * (3 * i)), options, Tick);
+            gaits.Add(frame.Pose.Action);
+        }
+        Check(speeds.Count == Enum.GetValues<Species>().Length, "duplicate sprint profile");
+        Check(turns.Count > 10 && gaits.Contains(Act.Run) && gaits.Contains(Act.Walk), "identical steering or gaits");
+    }
+
     private static void RestAndWake()
     {
-        var follower = new Follower();
-        var states = new List<Act>();
-        FollowerFrame frame = default;
-        for (int i = 0; i < 320; ++i)
+        foreach (var pet in Enum.GetValues<Species>())
         {
-            frame = follower.Step(default, Options, .1f);
-            if (states.Count == 0 || states[^1] != frame.Pose.Action) states.Add(frame.Pose.Action);
+            var habits = new HashSet<Act>();
+            var sitTimes = new HashSet<int>();
+            var settings = Options with { Pet = pet };
+            for (int seed = 0; seed < 8; ++seed)
+            {
+                var a = new Follower(seed);
+                var b = new Follower(seed);
+                var states = new List<Act>();
+                for (int i = 0; i < 360; ++i)
+                {
+                    var sample = a.Step(default, settings, .1f);
+                    Check(sample == b.Step(default, settings, .1f), "idle seed drift");
+                    var act = sample.Pose.Action;
+                    if (states.Count > 0 && states[^1] == act) continue;
+                    if (act == Act.Sit) sitTimes.Add(i);
+                    habits.Add(act);
+                    states.Add(act);
+                }
+                Check(states.Where(act => act is Act.Idle or Act.Sit or Act.Stretch or Act.Lie or Act.Sleep)
+                    .SequenceEqual([Act.Idle, Act.Sit, Act.Stretch, Act.Lie, Act.Sleep]), $"{pet} rest order");
+            }
+            Check(sitTimes.Count > 1 && habits.Contains(Personality.For(pet).Habit), $"{pet} lost its habit");
         }
-        Check(states.SequenceEqual([Act.Idle, Act.Sit, Act.Groom, Act.Stretch, Act.Lie, Act.Yawn, Act.Sleep]),
-            "rest order");
+
+        var follower = new Follower(39);
+        FollowerFrame frame = default;
+        for (int i = 0; i < 360; ++i) frame = follower.Step(default, Options, .1f);
         Check(frame.Pose.Blink == 1 && frame.Pose.Progress == 1, "sleep must stay asleep");
         Check(follower.Step(new(Vector2.One), Options, Tick).Pose.Action == Act.Sleep, "subtle jitter woke pet");
         Check(follower.Step(new(new Vector2(12, 0)), Options, Tick).Pose.Action == Act.Wake, "missed wake");
-        states.Clear();
-        for (int i = 0; i < 320; ++i)
-            states.Add(follower.Step(new(new Vector2(12, 0)), Options, .1f).Pose.Action);
-        Check(states.Contains(Act.Wave) && states.Contains(Act.Shake) && !states.Contains(Act.Groom),
-            "repeated the same idle routine");
         follower.Reset();
         Check(follower.Step(default, Options, Tick) == new Follower().Step(default, Options, Tick), "stale reset");
     }

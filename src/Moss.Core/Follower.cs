@@ -4,8 +4,9 @@ using static Moss.Core.Choreography;
 namespace Moss.Core;
 
 /// <summary>Advances the companion from physical screen coordinates and elapsed seconds.</summary>
-public sealed class Follower
+public sealed class Follower(int? seed = null)
 {
+    private readonly Random _random = seed is int value ? new(value) : Random.Shared;
     // Body and velocity stay in screen space across DPI changes. Only strides and
     // pointer gestures are measured in model and logical units, respectively.
     private Vector2 _body, _velocity, _previous, _restPoint, _pressPoint, _sinceStart;
@@ -17,8 +18,10 @@ public sealed class Follower
     private float _age, _idle, _still, _hold, _direction = 1;
     private bool _timed, _demo;
     private Buttons _held;
-    private int _nextRoll, _visits;
-    private float _flick;
+    private int _nextRoll;
+    private float _flick, _sitAfter;
+    private Act? _seated, _standing;
+    private bool _yawn;
     private Shake _shake;
 
     public bool Playing => _demo;
@@ -26,7 +29,7 @@ public sealed class Follower
     public void Reset()
     {
         _placed = _timed = _demo = _resuming = _ignoreHeld = false;
-        _clock = _nextRoll = _visits = 0;
+        _clock = _nextRoll = 0;
         _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = 0;
         _velocity = default;
         _direction = 1;
@@ -38,9 +41,9 @@ public sealed class Follower
     /// <summary>Rejoin the cursor from the last rendered ground point of an excursion.</summary>
     public void Resume(Vector2 ground, float scale)
     {
-        var continuity = (_clock, _visits);
+        double time = _clock;
         Reset();
-        (_clock, _visits) = continuity;
+        _clock = time;
         _body = ground - Vector2.UnitY * (40 * scale);
         _resuming = _ignoreHeld = true;
     }
@@ -55,6 +58,7 @@ public sealed class Follower
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         float dpi = float.IsFinite(dpiScale) ? Math.Clamp(dpiScale, .5f, 8) : 1;
+        var pet = Personality.For(options.Pet);
         float scale = Math.Clamp(options.Size, 36, 160) * .01f * dpi;
         float gap = Math.Clamp(options.Gap, 0, 80) * dpi;
         // Long ears, a curled tail and outstretched feet can extend beyond
@@ -63,7 +67,7 @@ public sealed class Follower
         float reach = options.Pet switch
         {
             Species.Rabbit or Species.Fox => 80,
-            Species.Cat or Species.BlackCat or Species.Octopus or Species.Mouse => 74,
+            Species.Cat or Species.BlackCat or Species.Bean or Species.Octopus or Species.Mouse => 74,
             _ => 70
         };
         float radius = input.Toy ? 32 * scale + 8 * dpi : MathF.Max(56 * scale + gap, reach * scale + gap * .25f);
@@ -90,30 +94,36 @@ public sealed class Follower
         Vector2 travel = input.Position - _previous;
         bool moved = Vector2.DistanceSquared(input.Position, _restPoint) > 2.25f * dpi * dpi;
         if (moved) _restPoint = input.Position;
-        React(input, travel / dpi, moved, dt, dpi, options.ReducedMotion);
+        React(input, travel / dpi, moved, dt, dpi, options);
         if (!input.Toy && !_timed && !input.Busy && !options.ReducedMotion && _held == Buttons.None)
-            Investigate(input.Position, travel, radius, scale, dpi, dt);
+            Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         _still = moved || input.Toy || (input.Held | input.Pressed) != Buttons.None || _gait != Act.Idle ? 0 : _still + dt;
 
-        float response = Math.Clamp(options.Speed, 40, 200) * .01f;
-        float distance = Follow(travel, radius, scale, response, dt, options.ReducedMotion);
+        float distance = Follow(travel, radius, scale, dpi, dt, options, pet);
         _previous = input.Position;
 
         // While the paws are pinned, actual hind-foot travel comes from the mouse.
         bool dragging = _action == Act.Drag && !_demo;
         float units = (dragging ? travel.Length() : distance) / scale;
         _speed = dt > 0 ? units / dt : 0;
-        _gait = Gait(_speed, options.ReducedMotion);
+        _gait = Gait(_speed, options, pet);
         float strides = units / Stride(dragging ? Act.Drag : _gait);
-        _phase = (_phase + MathF.Min(strides, 6.5f * dt) * MathF.Tau) % MathF.Tau;
+        // Keep each planted step matched to the rig's stride. Cap only
+        // impossible cadences during catch-up or a rapid drag.
+        float cadence = dragging ? 6.5f : 3.5f + 2.7f * pet.Speed;
+        _phase = (_phase + MathF.Min(strides, cadence * dt) * MathF.Tau) % MathF.Tau;
 
-        _idle = moved || _timed || dragging || input.Toy || input.Busy || _gait != Act.Idle ? 0 : _idle + animationDt;
+        if (moved || _timed || dragging || input.Toy || input.Busy || _gait != Act.Idle) _idle = 0;
+        else if (animationDt > 0)
+        {
+            if (_idle == 0) PlanRest(pet);
+            _idle += animationDt;
+        }
         if (!_timed)
         {
             Act next = dragging ? Act.Drag : input.Busy ? Act.Busy : _gait != Act.Idle ? _gait : Rest(options);
             if (next != _action)
             {
-                if (next == Act.Sit) ++_visits;
                 _action = next;
                 _age = 0;
             }
@@ -141,44 +151,72 @@ public sealed class Follower
         return new(_body + Vector2.UnitY * (40 * scale), pose, contact);
     }
 
+    private void PlanRest(Personality pet)
+    {
+        // Choose once, not once per frame. Seated gestures join Sit to
+        // Stretch; standing gestures bridge the end of Stretch to Lie.
+        _sitAfter = (1.4f + .4f * _random.NextSingle()) / pet.Speed;
+        _seated = _random.Next(3) switch { 0 => Act.Groom, 1 => Act.Wave, _ => null };
+        _standing = _random.Next(5) switch { 0 => Act.Shake, 1 => Act.Sniff, _ => null };
+        _yawn = _random.Next(3) != 0;
+        if (_random.Next(4) == 0) return;
+        switch (pet.Habit)
+        {
+            case Act.Groom or Act.Wave: _seated = pet.Habit; break;
+            case Act.Stretch: _seated = null; break;
+            case Act.Yawn: _yawn = true; break;
+            default: _standing = pet.Habit; break;
+        }
+    }
+
     private Act Rest(Preferences options)
     {
-        float seconds = _idle - 1.55f;
-        if (seconds < 0) return Act.Idle;
+        float seconds = _idle - _sitAfter;
+        if (_idle == 0 || seconds < 0) return Act.Idle;
         if ((seconds -= Duration(Act.Sit)) < 0) return Act.Sit;
         if (!options.ReducedMotion)
         {
-            bool groomsFirst = options.Pet is Species.Cat or Species.BlackCat or Species.Bird or Species.Finch
-                or Species.Duck or Species.Aviator or Species.Panda or Species.Rabbit;
-            Act seated = groomsFirst == (_visits % 2 == 1) ? Act.Groom : Act.Wave;
-            if ((seconds -= Duration(seated)) < 0) return seated;
+            if (_seated is Act seated && (seconds -= Duration(seated)) < 0) return seated;
             if ((seconds -= Duration(Act.Stretch)) < 0) return Act.Stretch;
-            if (_visits % 3 == 2 && (seconds -= Duration(Act.Shake)) < 0) return Act.Shake;
+            if (_standing is Act standing && (seconds -= Duration(standing)) < 0) return standing;
         }
         if ((seconds -= Duration(Act.Lie)) < 0) return Act.Lie;
-        if (!options.ReducedMotion && seconds < Duration(Act.Yawn)) return Act.Yawn;
+        if (_yawn && !options.ReducedMotion && seconds < Duration(Act.Yawn)) return Act.Yawn;
         return Act.Sleep;
     }
 
-    private Act Gait(float speed, bool reduced)
+    private Act Gait(float speed, Preferences options, Personality pet)
     {
         // Cross each threshold at different speeds on acceleration and braking.
         if (speed < (_gait == Act.Idle ? 12 : 6)) return Act.Idle;
-        if (!reduced && speed > (_gait == Act.Bound ? 355 : 395)) return Act.Bound;
-        return speed > (_gait is Act.Run or Act.Bound ? 150 : 175) ? Act.Run : Act.Walk;
+        float effort = speed / pet.Speed;
+        if (options.Pet is Species.Mouse or Species.Finch or Species.Hedgehog) effort *= 1.45f;
+        if (pet.Travel is TravelMode.Hop or TravelMode.Fly) effort *= 1.19f;
+        if (!options.ReducedMotion && effort > (_gait == Act.Bound ? 355 : 395)) return Act.Bound;
+        return effort > (_gait is Act.Run or Act.Bound ? 150 : 175) ? Act.Run : Act.Walk;
     }
 
-    private float Follow(Vector2 travel, float radius, float scale, float response, float dt, bool reduced)
+    private float Follow(Vector2 travel, float radius, float scale, float dpi, float dt, Preferences options, Personality pet)
     {
         if (dt <= 0) return 0;
         // Interpolate sparse pointer samples, so corners and turn rates remain
         // consistent across monitor refresh rates and idle tick intervals.
         int count = (int)MathF.Ceiling(dt * 120);
         float h = dt / count;
+        bool reduced = options.ReducedMotion;
+        float response = Math.Clamp(options.Speed, 40, 200) * .01f * pet.Speed;
         float spring = (reduced ? 13 : 19) * response;
         float decay = MathF.Exp(-spring * h);
-        float turnLimit = (reduced ? 6 : 12) * h;
-        float damping = 1 - MathF.Exp(-12 * h);
+        float agility = pet.Speed * (pet.Travel switch
+        {
+            TravelMode.Fly => .68f,
+            TravelMode.Grip => .8f,
+            TravelMode.Hop => .91f,
+            TravelMode.Scramble => 1.18f,
+            _ => 1
+        });
+        float turnLimit = (reduced ? 5 : 10) * agility * h;
+        float damping = 1 - MathF.Exp(-12 * agility * h);
         float settle = Ease((_still - .9f) / .65f);
         float distance = 0;
         for (int i = 1; i <= count; ++i)
@@ -195,13 +233,25 @@ public sealed class Follower
                 error = 0;
                 _velocity = default;
             }
-            Vector2 offset = normal * MathF.Min(error, 120 * scale + .22f * length);
+            float range = Math.Clamp(125 * dpi + .16f * length, 0, 520 * dpi);
+            Vector2 offset = normal * Math.Clamp(error, -range, range);
 
             // Exact critically damped spring over this substep, targeting the
             // nearest point on the clearance circle. No snap at the end of travel.
             Vector2 impulse = _velocity - spring * offset;
             Vector2 step = (1 - decay) * offset + h * decay * impulse;
-            _velocity = decay * (_velocity - spring * h * impulse);
+            Vector2 next = decay * (_velocity - spring * h * impulse);
+            // A monitor-sized warp should build speed over several frames.
+            // Limit the drive impulse while retaining full spring braking.
+            Vector2 delta = next - _velocity;
+            float push = (8000 * dpi + MathF.Min(length * 8, 16000 * dpi)) * response * h;
+            if (delta.LengthSquared() > push * push && Vector2.Dot(delta, next) > 0)
+            {
+                float weight = push / delta.Length();
+                step = Vector2.Lerp(_velocity * h, step, weight);
+                next = _velocity + delta * weight;
+            }
+            _velocity = next;
             _body += step;
             distance += step.Length();
 
@@ -232,7 +282,7 @@ public sealed class Follower
         _idle = 0;
     }
 
-    private void Investigate(Vector2 pointer, Vector2 travel, float radius, float scale, float dpi, float dt)
+    private void Investigate(Vector2 pointer, Vector2 travel, float radius, float scale, float dpi, float dt, Personality pet)
     {
         // A slow pass through the fur invites a sniff. A sharp outward flick
         // invites a pounce only after the cursor actually comes to rest.
@@ -242,14 +292,20 @@ public sealed class Follower
             Start(Act.Sniff);
         else if (range > radius + 58 * dpi && speed > 1050 && Vector2.Dot(travel, pointer - _body) > 0)
             _flick = .18f;
-        else if (_flick > 0 && speed < 60 && range > radius + 24 * dpi)
-            Start(Act.Pounce);
+        else if (_flick > 0 && speed < 60 && range > radius + 24 * dpi && range < radius + 320 * dpi)
+            Start(pet.Travel switch
+            {
+                TravelMode.Fly => Act.Wave,
+                TravelMode.Grip => Act.Sniff,
+                _ => Act.Pounce
+            });
     }
 
     private bool PawStrike => _action is Act.Left or Act.Right or Act.Both;
 
-    private void React(PointerSample input, Vector2 delta, bool moved, float dt, float dpi, bool reduced)
+    private void React(PointerSample input, Vector2 delta, bool moved, float dt, float dpi, Preferences options)
     {
+        bool reduced = options.ReducedMotion;
         _flick = MathF.Max(0, _flick - dt);
         _sinceStart += delta;
         // A toy changing position during its own kick must not cancel the kick.
@@ -311,7 +367,11 @@ public sealed class Follower
         else if (!_timed && !input.Busy && !input.Toy && !reduced)
         {
             if (_shake.Sample(delta, dt) is Act reaction)
+            {
+                if (reaction == Act.Purr && options.Pet is not (Species.Cat or Species.BlackCat))
+                    reaction = Personality.For(options.Pet).Habit;
                 Start(reaction, delta.X < 0 ? -1 : 1);
+            }
         }
         else _shake = default;
     }
