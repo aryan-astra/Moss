@@ -19,18 +19,26 @@ var mossFrame = (function () {
     var yaw = pi / 2 - b[5], beat = still ? 0 : b[16];
     var air = still ? 0 : clamp(b[14]), climb = b[15] === 1 || b[15] === 3 || b[15] === 5 ? air : 0;
     var gait = act === 'walk' || act === 'run' || act === 'bound';
+    var cat = pet === 'midnight' || pet === 'soot' || pet === 'snorlax';
+    var following = cat && b[19] > 0;
+    // Live headings track a screen-space path. Undo the rig's foreshortening
+    // before rotating the feet so a diagonal step lands on that same path.
+    // Studio headings already specify a viewing angle.
+    if (following) yaw = Math.atan2(sin(yaw) / (.62 + .38 * climb), cos(yaw));
+    var turn = still ? 0 : Math.max(-1, Math.min(1, -b[8]));
     // Keep the feet cycling under an independent forelimb stroke. Raw
     // pointer distances may be several monitors long, so cap the reach.
     var swipe = act === 'left' || act === 'right' || act === 'both';
     var grip = act === 'drag';
     var travel = !still && (gait || swipe || grip) ? Math.max(gait ? .24 : 0, ease(b[7] / 81), air) : 0;
+    if (!still && following && b[21] >= 0) travel = Math.max(climb, clamp(b[21]));
     var radius = Math.sqrt(b[17] * b[17] + b[18] * b[18]);
     var limit = Math.max(1, radius / 23);
     var ax = (swipe || grip) ? b[17] / limit : 0;
     var ay = (swipe || grip) ? b[18] / limit : 0;
     var attack = 0;
     var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
-    var tilt = .046 * sin(2 * t) + .16 * Math.tanh(b[8] * .12) - .05 * b[11];
+    var tilt = .046 * sin(2 * t) + (cat ? .16 * turn : .16 * Math.tanh(b[8] * .12)) - .05 * b[11];
     var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
     switch (act) {
       case 'left': case 'right': case 'both':
@@ -48,6 +56,11 @@ var mossFrame = (function () {
         side = 0; paw = attack = 1; break;
       case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
       case 'kick': case 'pounce': case 'jump':
+        if (cat && act === 'jump') {
+          // The rig tucks the paws during flight. Compress only at launch.
+          squash = .14 * sin(pi * clamp(u / .16));
+          break;
+        }
         stretch = pulse * .9; paw = pulse;
         squash = .19 * sin(2 * pi * u) * cos(pi * u);
         lift = act === 'pounce' ? 4 * pulse : 0; break;
@@ -79,13 +92,22 @@ var mossFrame = (function () {
       var arc = Math.atan2(sin(look - yaw), cos(look - yaw));
       if (!still) yaw += Math.max(-.34, Math.min(.34, arc)) * attack;
     }
+    var sit = act === 'sit' || act === 'idle' || act === 'pat' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0;
+    if (following && b[22] >= 0) sit = clamp(b[22]);
+    if (following && b[23] >= 0 && act !== 'yawn') sleep = clamp(b[23]);
+    // During acceleration the follower already integrated this stride.
+    // Deriving sprint from raw velocity again would let planted feet slide.
+    var sprint = travel * ease((b[7] - 65) / 190);
+    if (cat) sprint = following ? clamp((b[19] - 24) / 24) : travel * ease((b[7] / 2.36 - 48) / 108);
+    if (still) sprint = 0;
     var pose = {
       action: act, time: t, facing: yaw, stride: phase, travel: travel,
-      sprint: travel * ease((b[7] - 65) / 190), lift: air, climb: climb, flying: b[15] === 2 && air > .1,
+      sprint: sprint, strideDistance: 24 + 24 * sprint, turn: turn, push: still ? 0 : b[20],
+      jump: act === 'jump' ? air : 0, lift: air, climb: climb, flying: b[15] === 2 && air > .1,
       gazeX: cos(yaw) * .65 + .42 * gaze, gazeY: sin(yaw) * .3 - .26 * climb,
       sleep: sleep, blink: act === 'yawn' ? pulse : b[10], tilt: tilt + .06 * beat,
       aimX: ax, aimY: ay, attack: attack,
-      paw: paw, side: side, sit: act === 'sit' || act === 'idle' || act === 'pat' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0,
+      paw: paw, side: side, sit: sit,
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
       dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0, drag: act === 'drag' ? 1 : 0
     };

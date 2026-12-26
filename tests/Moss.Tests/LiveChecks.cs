@@ -25,6 +25,8 @@ internal static class LiveChecks
 
             var portrait = Frame(new());
             var restingPaw = art.Contact;
+            if (options.Pet is Species.Cat or Species.BlackCat)
+                LiveCatChecks.Run(art, options, label);
             foreach (var act in new[] { Act.Left, Act.Right, Act.Both, Act.Drag })
             {
                 // Exercise the native adapter through to a painted limb. A
