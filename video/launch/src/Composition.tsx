@@ -8,7 +8,8 @@ import { Cast } from "./Cast";
 import { Looks } from "./Looks";
 import { Tide, Splash } from "./Tide";
 import { Chase } from "./Chase";
-import { AbsoluteFill, Track, Sequence } from "remotion";
+import { Audio } from "@remotion/media";
+import { AbsoluteFill, Track, Sequence, staticFile } from "remotion";
 import { Paper, ink, milk } from "./Art";
 import { Hello, Iris } from "./Hello";
 
@@ -63,5 +64,14 @@ export const Launch = () => (
     <Iris at={6.27} duration={0.46} color={milk} />
     <Splash />
     <Paper />
+    <Track name="Music">
+      <Audio name="Meadow Groove" src={staticFile("mix/Music.wav")} />
+    </Track>
+    <Track name="Foley and pet voices">
+      <Audio
+        name="Reactions and interaction"
+        src={staticFile("mix/Effects.wav")}
+      />
+    </Track>
   </AbsoluteFill>
 );

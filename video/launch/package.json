@@ -24,7 +24,10 @@
     "typescript": "5.9.3"
   },
   "scripts": {
+    "mix": "node mix.mjs",
+    "predev": "npm run mix",
     "dev": "remotion studio",
+    "prebuild": "npm run mix",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc"
