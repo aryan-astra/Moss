@@ -19,6 +19,7 @@ public static class RigChecks
         CheckTravel(rig);
         CheckWallContacts(rig);
         CheckListening(rig);
+        CheckPetting(rig);
     }
 
     static void Check(bool condition, string message)
@@ -134,11 +135,12 @@ public static class RigChecks
         int[] liftoffs = new int[8];
         for (int frame = 0; frame < 32; frame++)
         {
-            rig.Solve(Species.Octopus, new(Act.Walk, Phase: frame * Tau / 64, Speed: 120));
+            rig.Solve(Species.Octopus, new(Act.Walk, Phase: frame * Tau / 32, Speed: 120));
             int raised = 0;
             for (int i = 0; i < 8; i++)
             {
                 if (rig.Tips[i].Y <= 7) continue;
+                Check(Distance(rig.Arms[i], rig.Tips[i]) < 35, "short paddling arm");
                 moved |= 1 << i;
                 liftoffs[i] |= 1 << frame;
                 raised++;
@@ -257,11 +259,33 @@ public static class RigChecks
             Check(Abs(rig.Feet[1].X - planted.X) < .01f && Abs(rig.Feet[0].X) < 33, "alternating grip");
             rig.Solve(Species.Penguin, wall with { Travel = TravelMode.Scramble });
             Check(rig.Feet[0].Y > 60 && rig.Feet[2].Y < 40, "flipper scramble");
-            for (int i = 0; i < 32; i++)
+            foreach (float heading in new[] { .95f, 1.32f })
             {
-                rig.Solve(Species.Octopus, wall with { Travel = TravelMode.Grip, Phase = Tau * i / 32 });
-                int anchored = rig.Tips.Count(tip => Abs(tip.X - side * 38) < .01f);
-                Check(anchored is >= 4 and <= 5, "alternating suction cups");
+                var grip = wall with { Travel = TravelMode.Grip, Heading = side * heading };
+                var contacts = new HashSet<int>();
+                for (int i = 0; i < 64; i++)
+                {
+                    rig.Solve(Species.Octopus, grip with { Phase = Tau * i / 64 });
+                    int anchored = 0;
+                    int tucked = 0;
+                    for (int arm = 0; arm < 8; arm++)
+                    {
+                        Vector3 tip = rig.Tips[arm];
+                        if (Abs(tip.X - side * 27) < .01f)
+                        {
+                            contacts.Add(arm);
+                            anchored++;
+                        }
+                        if (Distance(rig.Head, tip) < 36) tucked++;
+                    }
+                    Check(anchored is 1 or 2 && tucked >= 5, "Inky alternates one or two short holds");
+                    Check(Transform(UnitZ, rig.HeadRotation).Z > .8f, "look out from the wall");
+                }
+                Check(contacts.Count == 4, "both front and side arms take turns");
+                rig.Solve(Species.Octopus, grip);
+                float start = ProjectedHeight(rig.Tips[0]);
+                rig.Solve(Species.Octopus, grip with { Phase = Tau * .25f });
+                Check(Abs(start - ProjectedHeight(rig.Tips[0]) - 53 * .15f) < .01f, "Inky's planted grip slipped");
             }
         }
     }
@@ -277,5 +301,31 @@ public static class RigChecks
         Check(rig.Head.Y < head.Y - 3 && rig.Ear > ear && rig.Feet[0] == paw, "grounded listening nod");
         rig.Solve(Species.Cat, pulse with { Beat = 1, ReducedMotion = true });
         Check(rig.Head == new Vector3(0, 61, 22) && rig.Ear == 0, "reduced listening motion");
+    }
+
+    static void CheckPetting(Skeleton rig)
+    {
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            rig.Solve(pet, default);
+            Vector3 center = rig.Head;
+            rig.Solve(pet, new(Act.Pat, Progress: .5f, Direction: -1, Gaze: -.8f));
+            Check(rig.Head.X < 0 && rig.Blush == 1 && rig.Lid == 1, "lean into the left stroke");
+            rig.Solve(pet, new(Act.Pat, Progress: .5f, Gaze: .8f));
+            Check(rig.Head.X > 0, "lean into the right stroke");
+            for (int i = 0; i <= 48; i++)
+            {
+                float p = i / 48f;
+                rig.Solve(pet, new(Act.Pat, Progress: p, Gaze: 1));
+                Check(Distance(rig.Head, center) < 10, "pat moved outside the stroke");
+                rig.Solve(pet, new(Act.Dizzy, Progress: p));
+                Check(Distance(rig.Head, center) < 18 && rig.Blush == 0, "wobble stays near center");
+            }
+            Check(Distance(rig.Head, center) < .01f && rig.Lid == 0, "dizzy recovery");
+            rig.Solve(pet, new(Act.Dizzy, Progress: .28f, ReducedMotion: true));
+            Check(Distance(rig.Head, center) < 2, "reduced wobble");
+            rig.Solve(pet, new(Act.Pat, Progress: 1));
+            Check(Distance(rig.Head, center) < .01f && rig.Blush == 0, "gentle stroke settles");
+        }
     }
 }

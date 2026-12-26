@@ -33,6 +33,7 @@ public sealed partial class Skeleton
     public float Mouth { get; private set; }
     public float Ear { get; private set; }
     public float Flight { get; private set; }
+    public float Blush { get; private set; }
 
     float yaw, pitch, tilt, roll, curl, wingBend, contact, wall;
     bool wings;
@@ -71,7 +72,7 @@ public sealed partial class Skeleton
         Squash = One;
         Lid = Math.Clamp(pose.Blink, 0, 1);
         Ear = pose.ReducedMotion ? 0 : .35f * pose.Twitch;
-        Mouth = 0;
+        Mouth = Blush = 0;
 
         float p = Math.Clamp(pose.Progress, 0, 1);
         switch (pose.Action)
@@ -99,6 +100,12 @@ public sealed partial class Skeleton
                 break;
             case Act.Roll or Act.Tumble:
                 Fall(pose, p);
+                break;
+            case Act.Pat:
+                Pat(pet, pose, p);
+                break;
+            case Act.Dizzy:
+                Dizzy(pet, pose, p);
                 break;
             case Act.Groom or Act.Sniff or Act.Wave or Act.Pounce or Act.Yawn
                 or Act.Shake or Act.Build or Act.Jump or Act.Land or Act.Kick:
@@ -400,7 +407,7 @@ public sealed partial class Skeleton
         {
             Roots[i].Y -= height;
             Knees[i].Y -= height;
-            Feet[i].Y -= height;
+            Feet[i].Y = Max(6, Feet[i].Y - height);
         }
         return -height;
     }

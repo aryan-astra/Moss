@@ -32,9 +32,10 @@ public sealed partial class Skeleton
         else if (!sprout && moving)
         {
             float wave = weight * Sin(2 * pose.Phase);
-            stretch += .06f * wave;
-            lean.X += 4 * weight * Sin(pose.Phase);
-            tilt += .11f * wave;
+            stretch += .05f * wave;
+            lean.X += 3 * weight * Sin(pose.Phase);
+            tilt += .08f * wave;
+            pitch -= .10f;
         }
         if (pose.Action == Act.Pounce)
         {
@@ -54,11 +55,11 @@ public sealed partial class Skeleton
             }
         }
         if (!sprout && wall > 0 && !pose.ReducedMotion)
-            stretch += .09f * wall * Sin(2 * pose.Phase);
+            stretch += .035f * wall * Sin(2 * pose.Phase);
         // Keep the volume constant as the body squashes against the ground.
         float width = 1 / Sqrt(stretch);
         Squash = new(width, stretch, width);
-        float center = sprout ? 32 * stretch : 14 + 29 * stretch;
+        float center = sprout ? 32 * stretch : 11 + 29 * stretch;
         Head = new(lean.X * .72f, center + air, lean.Z * .58f);
         Chest = Head - UnitY * (10 * stretch);
         Hip = Chest - UnitZ * 5;
@@ -73,6 +74,8 @@ public sealed partial class Skeleton
                 tip = Head + Squash * (i < 2 ? new Vector3(side * 15.5f, -16, 28) : new Vector3(side * 10, -19, -8));
                 if (moving)
                     tip.Y -= weight * 4 * Sin(pose.Phase - .4f);
+                else if (pose.Action == Act.Pat && i < 2)
+                    tip = Lerp(tip, Head + new Vector3(side * 19, -9, 32), Blush);
                 else if (pose.Action is Act.Wave or Act.Groom)
                 {
                     float hold = Ease(pose.Progress * 5) * Ease((1 - pose.Progress) * 5);
@@ -89,7 +92,13 @@ public sealed partial class Skeleton
             else
             {
                 tip = ArmTip(i, pose, time, weight);
-                if (i < 2) tip += delta * new Vector3(.8f, .86f, .6f);
+                if (i < 2)
+                {
+                    if (pose.Action == Act.Pat)
+                        tip = Lerp(tip, Head + new Vector3(side * 20, -11, 23), Blush);
+                    else
+                        tip += delta * new Vector3(.65f, .70f, .51f);
+                }
                 if (i >= 2 && pose.Action == Act.Pounce) tip.Y += air;
             }
             tip.Y = Max(6, tip.Y);
@@ -114,20 +123,56 @@ public sealed partial class Skeleton
         float angle = ArmAngle(i);
         Vector3 ray = new(Sin(angle), 0, Cos(angle));
         float wave = pose.ReducedMotion ? 0 : Sin(3 * time + angle);
-        var tip = ray * (44 + 2 * wave - 10 * curl) + UnitY * ((i < 2 ? 16 : 9) + 2 * wave);
+        var tip = ray * (30 + 1.4f * wave - 5 * curl) + UnitY * ((i < 2 ? 16 : 10) + 1.6f * wave);
         if (pose.Travel == TravelMode.Ground && pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag)
         {
-            // Two short steps per stride. Adjacent arms release in sequence
-            // while the weight stays on the planted tips.
-            float cycle = 2 * pose.Phase / Tau + angle / Tau;
-            var step = Step(cycle, .55f, 12, Stride(pose.Action) / 2);
-            tip.Y = 6;
-            tip += weight * step;
+            // A low ripple passes under the mantle. The short curls paddle
+            // in sequence without splaying out as the cursor accelerates.
+            var step = Step((pose.Phase + angle) / Tau, .55f, 8, 18);
+            tip += weight * (step + UnitY * (6 - tip.Y));
         }
         else if (pose.Action == Act.Dance)
-            tip.Y += 15 * Max(0, Sin(4 * Tau * pose.Progress + angle));
+            tip.Y += 10 * Max(0, Sin(4 * Tau * pose.Progress + angle));
         if (pose.Action == Act.Jump) tip.Y += 12 * pose.Lift;
         return tip;
+    }
+
+    // The front and side pairs trade short holds, leaving the back pair
+    // and the remaining curls tucked under the body. The wall is 33 units
+    // away and a full stroke advances 53 units in screen space.
+    void Grip(Pose pose)
+    {
+        float phase = pose.ReducedMotion ? 0 : pose.Phase;
+        int side = pose.Direction < 0 ? -1 : 1;
+        float tug = Sin(2 * phase);
+        Head = Lerp(Head, new(0, 43 + 2 * tug, -4 + tug), wall);
+        Chest = Head - 10 * UnitY;
+        Hip = Chest - 5 * UnitZ;
+        yaw += wall * (-pose.Heading - .14f * side - yaw);
+        pitch -= wall * .13f;
+        tilt += wall * (.09f * side + .07f * Sin(phase));
+        var local = Quaternion.CreateFromAxisAngle(UnitY, -pose.Heading);
+        for (int i = 0; i < 8; i++)
+        {
+            float a = ArmAngle(i);
+            float bob = pose.ReducedMotion ? 0 : Sin(phase + a);
+            var tucked = Head + new Vector3(23 * Sin(a), -23 + 2 * bob, 23 * Cos(a));
+            float hold = Grasp(i, phase, out float u);
+            float y = (i < 2 ? 42 : 25) + (.15f - u) * 53 / .927f;
+            // Even the far arm curls around the near lip, leaving its pad
+            // visible beside the cheek as the other arm lets go.
+            var grip = Transform(new Vector3(27 * side, y, 17 - side * Side(i) * 3), local);
+            var tip = Lerp(tucked, grip, hold);
+            if (i < 4) Feet[i] = Lerp(Feet[i], tip, wall);
+            else Tips[i] = Lerp(Tips[i], tip, wall);
+        }
+    }
+
+    static float Grasp(int i, float phase, out float u)
+    {
+        u = phase / Tau + (i & 1) * .5f + (i >= 4 ? .25f : 0);
+        u -= Floor(u + .11f);
+        return i is 0 or 1 or 4 or 5 ? Ease(1 + u / .11f) * Ease((.41f - u) / .11f) : 0;
     }
 
     void Tentacles(Pose pose, float time, float support)
@@ -138,25 +183,19 @@ public sealed partial class Skeleton
             var radial = Transform(new Vector3(Sin(angle), 0, Cos(angle)), BodyRotation);
             var tangent = Transform(new Vector3(Cos(angle), 0, -Sin(angle)), BodyRotation);
             var down = Transform(-UnitY, BodyRotation);
-            if (wall > 0)
-            {
-                // Turn the whole arm toward the wall, including the curl of
-                // the wrist, so it can peel away and reattach tip first.
-                var spread = Transform(new Vector3(Sin(angle), Cos(angle), 0), BodyRotation);
-                radial = Lerp(radial, spread, wall);
-                tangent = Lerp(tangent, Transform(new Vector3(Cos(angle), -Sin(angle), 0), BodyRotation), wall);
-                down = Lerp(down, Transform(UnitZ, BodyRotation), wall);
-            }
             float bend = pose.ReducedMotion ? 0 : Sin(3 * time + angle - .8f);
-            Arms[i] = Head + (16 - 4 * wall) * Squash.X * radial + (17 + 6 * wall) * Squash.Y * down;
+            Arms[i] = Head + 14 * Squash.X * radial + 17 * Squash.Y * down;
             Tips[i] = i < 4 ? Feet[i] : Transform(Tips[i], BodyRotation) + UnitY * support;
             Tips[i].Y = Max(6, Tips[i].Y);
-            Elbows[i] = Lerp(Arms[i], Tips[i], .39f) + 7 * down + (3 + 2 * bend) * tangent;
-            Wrists[i] = Lerp(Arms[i], Tips[i], .84f) + (12 + 2 * bend) * down - 6 * tangent;
+            Elbows[i] = Lerp(Arms[i], Tips[i], .42f) + 6 * down + 2 * bend * tangent;
+            Wrists[i] = Lerp(Arms[i], Tips[i], .83f) + (9 + bend) * down - 4 * tangent + 3 * radial;
             if (wall > 0)
             {
-                Elbows[i] += wall * (10 * radial - 14 * down);
-                Wrists[i] += wall * (7 * radial - 16 * down);
+                float reach = wall * Grasp(i, pose.ReducedMotion ? 0 : pose.Phase, out _);
+                var side = (pose.Direction < 0 ? -1 : 1) * UnitX;
+                var wrist = Tips[i] - 3 * side - 8 * UnitY;
+                Elbows[i] = Lerp(Elbows[i], Lerp(Arms[i], wrist, .6f) - 4 * UnitY, reach);
+                Wrists[i] = Lerp(Wrists[i], wrist, reach);
             }
             Elbows[i].Y = Max(7, Elbows[i].Y);
             Wrists[i].Y = Max(6, Wrists[i].Y);

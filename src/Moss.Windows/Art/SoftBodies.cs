@@ -31,7 +31,7 @@ internal sealed partial class Canvas3D
         }
         else
         {
-            for (int i = 0; i < rig.Arms.Length; i++) Tentacle(rig, i);
+            for (int i = 0; i < rig.Arms.Length; i++) Tentacle(rig, i, pose.Travel == TravelMode.Grip);
             var radii = new Vector3(32, 29, 28) * s;
             Oval(h, radii, q, dye.Fur, Mark.Head);
             SoftFace(rig, pose, h, radii);
@@ -112,13 +112,16 @@ internal sealed partial class Canvas3D
         for (int side = -1; side <= 1; side += 2)
         {
             var rot = q * Quaternion.CreateFromAxisAngle(UnitY, side * .38f);
-            if (bean)
-                Oval(At(17.4f * side, -3.8f), new Vector3(4.7f, 2.3f, .95f) * s, rot, 0xffaa82);
+            float blush = rig.Blush;
+            if (bean || blush > 0)
+                Oval(At((bean ? 17.4f : 18) * side, bean ? -3.8f : -7, .35f),
+                    new Vector3(4.7f + blush, 2.3f + blush, 1) * s, rot,
+                    Blend(bean ? 0xffaa82 : dye.Fur, 0xff8096, blush));
             float x = side * eye + 1.4f * pose.Gaze;
             float half = (bean ? 5.1f : 6.3f) * open * s.Y;
             if (half < 1.2f)
             {
-                float arc = pose.Action is Act.Purr or Act.Groom ? 1.35f : -1.35f;
+                float arc = pose.Action is Act.Purr or Act.Groom or Act.Pat ? 1.65f : -1.35f;
                 var mid = At(x, y + arc, .7f);
                 Stroke(At(x - 4.3f, y, .7f), mid, .85f, 1.2f, ink);
                 Stroke(mid, At(x + 4.3f, y, .7f), 1.2f, .85f, ink);
@@ -128,6 +131,20 @@ internal sealed partial class Canvas3D
             Vector3 Eye(float u, float v, float w) => origin + Transform(new Vector3(u, v, w), rot);
             float wide = bean ? 3.65f : 4.75f;
             Oval(origin, new(wide, half, 2.5f), rot, ink);
+            if (pose.Action == Act.Dizzy && pose.Progress is > .045f and < .77f && half > 2)
+            {
+                var start = Eye(0, 0, 2.65f);
+                float phase = pose.ReducedMotion ? 0 : -Tau * pose.Progress;
+                for (int j = 1; j <= 20; j++)
+                {
+                    float a = .42f * j + phase;
+                    float r = .042f * j;
+                    var next = Eye(r * wide * Cos(a), r * half * Sin(a), 2.65f - r * r);
+                    Stroke(start, next, .88f, .88f, 0xffefd4 | Shine);
+                    start = next;
+                }
+                continue;
+            }
             Oval(Eye(0, -.36f * half, 1.2f), new(.77f * wide, .55f * half, 1.1f), rot, dye.Iris | Enamel);
             Oval(Eye(0, .13f * half, 1.7f), new(.81f * wide, .76f * half, 1.25f), rot, ink);
             Oval(Eye(-1.1f, .38f * half, 2.75f), new(Min(1.38f, .31f * half)), rot, 0xfff7e7 | Shine);
@@ -158,18 +175,12 @@ internal sealed partial class Canvas3D
         }
     }
 
-    void Tentacle(Skeleton rig, int index)
+    void Tentacle(Skeleton rig, int index, bool climbing)
     {
         Vector3 root = rig.Arms[index], elbow = rig.Elbows[index], wrist = rig.Wrists[index], tip = rig.Tips[index];
-        Shadow(elbow, 17, .24f);
-        Shadow(wrist, 14, .28f);
-        Shadow(tip, 9, .19f);
-        var up = Transform(UnitY, rig.BodyRotation);
-        var across = Normalize(Cross(root - rig.Head, up));
+        if (!climbing) Shadow(wrist, 14, .22f);
         var previous = root;
-        Vector3? underside = null;
-        int lining = Blend(dye.Fur, dye.Cream, .58f);
-        float radius = 9.8f;
+        float radius = 10.5f;
         // A single tangent at each moving joint keeps the taper continuous
         // as each arm plants, uncurls and pushes off the ground.
         for (int part = 0; part < 3; part++)
@@ -184,41 +195,19 @@ internal sealed partial class Canvas3D
                 float t = (part + u) / 3;
                 var point = Lerp(a, b, u * u * (3 - 2 * u)) +
                     .5f * u * (1 - u) * ((1 - u) * (b - from) - u * (to - a));
-                float r = 9.8f - 6 * t;
-                int color = Blend(dye.Fur, dye.Cream, .17f * t * t);
+                float r = 10.5f - 4.6f * t * t;
+                int color = Blend(dye.Fur, dye.Cream, .28f * t * t);
                 Stroke(previous, point, radius, r, color);
-                if (part > 0)
+                // Only the little upturned pads reveal their suckers.
+                if (part == 2 && j is 2 or 5 && tip.Y > wrist.Y + 5 && (climbing || index < 2))
                 {
-                    // Roll the inner skin along with the curl. The cups are
-                    // tangent to the arm, with a raised rim around each pit.
-                    var tangent = Normalize(point - previous);
-                    var normal = Normalize(Cross(tangent, across));
-                    if (float.IsFinite(normal.X))
-                    {
-                        float twist = (index % 2 == 0 ? 1 : -1) * (1.2f - .85f * t);
-                        normal = normal * Cos(twist) + Cross(tangent, normal) * Sin(twist);
-                        var inner = point + .72f * r * normal;
-                        if (underside is Vector3 prior)
-                            Stroke(prior, inner, radius * .35f, r * .35f, lining);
-                        underside = inner;
-                        if (j % 3 == 0) Sucker(point, tangent, normal, r);
-                    }
-                    else underside = null;
+                    var pad = point + Toward * (r - .38f);
+                    Oval(pad, new(1.62f), Quaternion.Identity, dye.Cream);
+                    Oval(pad + Toward, new(.82f), Quaternion.Identity, 0xff9eb8);
                 }
                 previous = point;
                 radius = r;
             }
         }
-    }
-
-    void Sucker(Vector3 center, Vector3 tangent, Vector3 normal, float radius)
-    {
-        var y = Cross(normal, tangent);
-        var rot = Quaternion.CreateFromRotationMatrix(new Matrix4x4(
-            tangent.X, tangent.Y, tangent.Z, 0, y.X, y.Y, y.Z, 0, normal.X, normal.Y, normal.Z, 0, 0, 0, 0, 1));
-        float w = radius * .45f;
-        var cup = center + radius * normal;
-        Oval(cup, new(w, w, 1), rot, dye.Cream);
-        Oval(cup + .78f * normal, new(.56f * w, .56f * w, .36f), rot, Blend(dye.Stripe, 0xff888b, .54f));
     }
 }

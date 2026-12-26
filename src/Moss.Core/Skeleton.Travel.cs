@@ -56,27 +56,6 @@ public sealed partial class Skeleton
         }
     }
 
-    void Grip(Pose pose)
-    {
-        float phase = pose.ReducedMotion ? 0 : pose.Phase;
-        float tug = Sin(phase * 2);
-        Head = Lerp(Head, new(3 * Sin(phase), 57 + 3 * tug, -13 + 3 * tug), wall);
-        Chest = Head - 10 * UnitY;
-        Hip = Chest - 5 * UnitZ;
-        yaw -= wall * (pose.Direction < 0 ? -1.48f : 1.48f);
-        pitch -= wall * .12f;
-        tilt += wall * .12f * Sin(phase);
-        // Spread the suckers over the wall in a ring. Adjacent arms release
-        // one eighth of a cycle apart, keeping at least four arms attached.
-        for (int i = 0; i < 8; i++)
-        {
-            float a = ArmAngle(i);
-            Vector3 grip = WallStep(pose, (phase + a) / Tau, 29 * Sin(a), 60 + 28 * Cos(a), 4, 82);
-            if (i < 4) Feet[i] = Lerp(Feet[i], grip, wall);
-            else Tips[i] = Lerp(Tips[i], grip, wall);
-        }
-    }
-
     void Listen(Species pet, Pose pose)
     {
         float beat = Math.Clamp(pose.Beat, 0, 1);

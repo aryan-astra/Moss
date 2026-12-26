@@ -10,6 +10,106 @@ public sealed partial class Skeleton
     static float Pulse(float p, float start, float peak, float end)
         => Ease((p - start) / (peak - start)) * Ease((end - p) / (end - peak));
 
+    void Pat(Species pet, Pose pose, float p)
+    {
+        // The gaze follows the moving hand. Keep the forehead within reach
+        // while the cheek presses into the stroke and the chin tilts up.
+        float hold = Ease(p / .18f) * Ease((1 - p) / .23f);
+        Blush = hold;
+        Lid = Max(Lid, hold);
+        float rub = pose.ReducedMotion ? 0 : Sin(2 * Tau * p);
+        float lean = .65f * pose.Gaze + .23f * rub + .12f * pose.Direction;
+        float amount = hold * (pose.ReducedMotion ? .22f : 1);
+        float nuzzle = amount * lean;
+        Head += new Vector3(6 * nuzzle, (3 + 1.4f * rub) * amount, 2 * amount);
+        Chest += new Vector3(2 * nuzzle, -2 * amount, 0);
+        tilt -= .33f * nuzzle;
+        pitch -= amount * (.23f + .06f * rub);
+        Ear -= .18f * amount;
+        switch (pet)
+        {
+            case Species.Cat or Species.BlackCat or Species.Fox:
+                // Knead with alternate paws as the back arches.
+                Hip += new Vector3(-3 * nuzzle, 3 * amount, 0);
+                Feet[0] += UnitY * (7 * amount * Max(0, rub));
+                Feet[1] += UnitY * (7 * amount * Max(0, -rub));
+                Ear += amount * .14f * rub;
+                break;
+            case Species.Dog:
+                Mouth = .68f * hold;
+                Hip += UnitX * (4 * amount * rub);
+                tilt -= .19f * nuzzle;
+                break;
+            case Species.Rabbit:
+                Ear -= .38f * amount;
+                Head += UnitZ * (amount * Sin(8 * Tau * p));
+                break;
+            case Species.Duck or Species.Aviator or Species.Bird or Species.Finch:
+                bool duck = pet is Species.Duck or Species.Aviator;
+                Mouth = hold * (.43f + .2f * rub);
+                float flutter = amount * Sin((duck ? 2 : 4) * Tau * p);
+                for (int i = 0; i < 2; i++)
+                    Feet[i] += new Vector3(Side(i) * (10 * amount + 6 * flutter), 7 * flutter, (duck ? 14 : 4) * amount);
+                Hip += UnitX * ((duck ? 5 : 2) * flutter);
+                break;
+            case Species.Penguin or Species.Panda or Species.Bear or Species.Mouse:
+                // Fold the little hands or flippers under the chin.
+                for (int i = 0; i < 2; i++)
+                {
+                    Feet[i] = Lerp(Feet[i], Head + new Vector3(Side(i) * 12, -21 + 2 * rub, 19), amount);
+                    if (!wings) Feet[i + 2] += amount * new Vector3(Side(i) * 2, 0, 15);
+                }
+                if (!wings) Hip += amount * new Vector3(0, -6, 6);
+                break;
+            case Species.Hedgehog:
+                Head -= UnitZ * (7 * amount);
+                Hip -= UnitY * (4 * amount);
+                break;
+            case Species.Bean:
+                Head -= UnitY * (14 * amount);
+                Ear += .32f * nuzzle;
+                break;
+            case Species.Octopus:
+                Mouth = .54f * hold;
+                Head -= UnitY * (8 * amount);
+                break;
+        }
+    }
+
+    void Dizzy(Species pet, Pose pose, float p)
+    {
+        // Lose balance on the first sway. Each subsequent correction is
+        // smaller, ending with a single blink and both feet planted.
+        float stun = Ease(p * 10) * Ease((1 - p) / .83f);
+        float amount = stun * (pose.ReducedMotion ? .12f : 1);
+        float angle = 2.5f * Tau * p;
+        float sway = amount * Sin(angle) * pose.Direction;
+        float lag = amount * Sin(angle - .65f) * pose.Direction;
+        bool heavy = pet is Species.Panda or Species.Bear or Species.Hedgehog;
+        float reach = heavy ? 7 : wings ? 11 : 10;
+        Head += new Vector3(reach * sway, -amount * (6 + 2 * Cos(2 * angle)), 2 * amount);
+        Chest += new Vector3(5 * lag, -3 * amount, 0);
+        Hip -= UnitX * (3 * sway);
+        yaw += .29f * lag;
+        tilt -= .4f * sway;
+        pitch += .12f * amount * Cos(angle);
+        Ear += (pet == Species.Rabbit ? .48f : .23f) * lag;
+        Mouth = .56f * stun;
+        Lid = Max(Lid, Pulse(p, .76f, .82f, .92f));
+        for (int i = 0; i < 2; i++)
+        {
+            int side = Side(i);
+            if (wings)
+            {
+                // Spread the wings for balance. The lower wing follows the lean.
+                Feet[i] += new Vector3(side * 21 * amount, 10 * amount - side * 14 * lag, 5 * amount);
+                Feet[i + 2] += UnitY * Max(0, -side * sway * 7);
+            }
+            else
+                Feet[i] += new Vector3(side * 4 * amount, Max(0, -side * lag * (heavy ? 4 : 8)), 0);
+        }
+    }
+
     void Gesture(Pose pose, float p, float breath)
     {
         int side = pose.Direction < 0 ? -1 : 1;
