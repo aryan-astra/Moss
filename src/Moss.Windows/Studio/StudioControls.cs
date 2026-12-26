@@ -318,8 +318,15 @@ internal sealed class ChoiceTile : StudioChoice
     {
         // Preserve fine outlines and eye highlights on high-DPI displays.
         const float scale = 1.2f;
+        var pose = options switch
+        {
+            { Pet: Species.Aviator, Guest: true } => Choreography.Preview(Act.Left, .2f, .32f),
+            { Pet: Species.Cat or Species.BlackCat, Sculpted: false, Guest: false } =>
+                Choreography.Preview(Act.Idle, .35f, PetScene.InitialHeading),
+            _ => Choreography.Preview(Act.Idle, .35f, .44f)
+        };
         var frame = renderer.Render(options with { Coat = Coat.Natural, ReducedMotion = false, Effects = false, Outline = false },
-            Choreography.Preview(Act.Idle, .35f, .44f), scale);
+            pose, scale);
         // Copy the silhouette before the renderer reuses its frame for the next pet.
         var bounds = renderer.Bounds;
         // Live bounds exclude the shadow on the ground beneath the idle pose.

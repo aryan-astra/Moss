@@ -9,12 +9,12 @@ namespace Moss.Windows;
 internal sealed class PetScene : Control
 {
     private const int SceneWidth = 324, SceneHeight = 363;
-    private const float InitialHeading = .5f;
-    private const float Resolution = 1.6f;
+    internal const float InitialHeading = .64f;
     private PetRenderer front = new(), back = new();
     private Task<Bitmap>? pending;
     private Bitmap? frame;
-    private float lift, nextLift;
+    private RectangleF restBounds;
+    private Pose displayed, queued;
     private bool stale;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private double elapsed;
@@ -22,8 +22,13 @@ internal sealed class PetScene : Control
     private Bitmap? backdrop;
     private Preferences options = new();
     private float heading = InitialHeading;
-    private int dragX;
     private Act action;
+    private Act? paw;
+    private double pawStart;
+    private Vector2 torso, pawAim;
+    private float aimScale;
+    private MouseButtons meadowButton;
+    private Point dragOrigin;
     private bool headphones;
     private readonly Affection affection = new();
     private readonly Stopwatch touchClock = Stopwatch.StartNew();
@@ -44,6 +49,7 @@ internal sealed class PetScene : Control
         Cursor = Cursors.SizeWE;
         AccessibleRole = AccessibleRole.Graphic;
         AccessibleDescription = "Click or rub the head to pat. Wiggle quickly for Dizzy. " +
+            "Click the meadow with the left, right or middle button for one or both paws. Space lifts a paw. " +
             "Drag the meadow or use left and right arrows to rotate. Home faces forward.";
         timer.Tick += (_, _) => NextFrame();
     }
@@ -65,8 +71,9 @@ internal sealed class PetScene : Control
                 elapsed += clock.Elapsed.TotalSeconds * options.Tempo / 100;
                 clock.Restart();
             }
-            bool redraw = petChanged || options.Sculpted != value.Sculpted ||
-                options.Coat != value.Coat || options.Anime != value.Anime ||
+            bool newLook = petChanged || options.Sculpted != value.Sculpted || options.Anime != value.Anime;
+            if (newLook) restBounds = RectangleF.Empty;
+            bool redraw = newLook || options.Coat != value.Coat ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
                 options.Effects != value.Effects;
             options = value;
@@ -94,6 +101,7 @@ internal sealed class PetScene : Control
         set
         {
             headphones = value;
+            restBounds = RectangleF.Empty;
             RefreshScene();
         }
     }
@@ -104,31 +112,48 @@ internal sealed class PetScene : Control
         string look = options.Sculpted && !options.Guest ? "Sculpted 3D" : "Live 2D";
         AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
             $"{(options.Anime ? "Anime" : "Original")} style, {action} preview";
-        timer.Enabled = Visible && (!options.ReducedMotion || affection.Active);
+        timer.Enabled = Visible && (!options.ReducedMotion || affection.Active || paw.HasValue);
         frame = null;
         stale = true;
         Invalidate();
     }
 
+    private double PreviewTime => elapsed + clock.Elapsed.TotalSeconds * options.Tempo / 100;
+
     private Pose CurrentPose()
     {
-        float time = options.ReducedMotion ? Choreography.Duration(action) * .38f
-            : (float)(elapsed + clock.Elapsed.TotalSeconds * options.Tempo / 100);
+        var preview = paw ?? action;
+        float time = options.ReducedMotion ? Choreography.Duration(preview) * .38f
+            : (float)(PreviewTime - (paw.HasValue ? pawStart : 0));
         var pose = reaction is Pose live
             ? live with { Heading = heading, Progress = options.ReducedMotion ? .38f : live.Progress }
-            : Choreography.Preview(action, time, heading);
+            : Choreography.Preview(preview, time, heading);
+        if (paw.HasValue) pose = pose with { AimX = pawAim.X, AimY = pawAim.Y };
         if (!headphones) return pose;
         float beat = options.ReducedMotion ? 0 : MathF.Pow(.5f + .5f * MathF.Cos(time * MathF.Tau * 1.8f), 4);
         return pose with { Listening = true, Beat = beat };
     }
+
+    // Draw touch effects separately so the camera can stay fixed while the
+    // stars and hearts clear the name above the meadow.
+    private static bool TouchEffects(Preferences settings, Pose pose) =>
+        settings.Effects && pose.Action is Act.Pat or Act.Dizzy;
+
+    private static Bitmap Render(PetRenderer renderer, Preferences settings, Pose pose, float resolution) =>
+        renderer.Render(TouchEffects(settings, pose) ? settings with { Effects = false } : settings, pose, resolution);
 
     // Only one frame may be in flight. Each renderer owns its bitmap, so
     // the UI can keep painting the front frame without copying or locking it.
     private void NextFrame()
     {
         if (FindForm()?.WindowState == FormWindowState.Minimized) return;
+        if (paw is Act strike && PreviewTime - pawStart >= Choreography.Duration(strike))
+        {
+            paw = null;
+            RefreshScene();
+        }
         if (affection.Active) UpdateTouch();
-        if (options.ReducedMotion) return;
+        if (options.ReducedMotion || frame == null) return;
         if (pending != null)
         {
             if (!pending.IsCompleted) return;
@@ -138,22 +163,42 @@ internal sealed class PetScene : Control
             {
                 (front, back) = (back, front);
                 frame = next;
-                lift = nextLift;
+                displayed = queued;
                 Invalidate();
             }
         }
 
         var snapshot = options;
         var pose = CurrentPose();
-        nextLift = pose.Lift;
+        float resolution = Resolution;
+        queued = pose;
         stale = false;
-        pending = Task.Run(() => back.Render(snapshot, pose, Resolution));
+        pending = Task.Run(() => Render(back, snapshot, pose, resolution));
     }
+
+    private float Resolution => options.Sculpted && !options.Guest
+        ? 1.6f : Math.Clamp(2.1f * Width / SceneWidth, 1.8f, 3f);
 
     // Keep a constant camera distance throughout the action. Reserve space for
     // Clover's ears, the tallest particle effects and the speech bubble.
     private float Magnification()
     {
+        if (front.LiveFrame && !restBounds.IsEmpty)
+        {
+            // Fit the resting silhouette once. A swaying tail or reaching paw
+            // should never shift the ground or make the camera zoom in and out.
+            float extra = action switch
+            {
+                Act.Jump => 32,
+                Act.Speak when options.Effects => 42,
+                Act.Busy or Act.Purr or Act.Wake or Act.Sleep when options.Effects => 25,
+                Act.Roll or Act.Tumble or Act.Pounce or Act.Dance or Act.Wave => 14,
+                _ => 0
+            };
+            float reach = Math.Max(110 - restBounds.Left, restBounds.Right - 110);
+            float fit = Math.Min(124 / reach, 172 / (restBounds.Height + extra));
+            return Math.Min(2f, fit) * (.92f + .08f * (options.Size - 36) / 124);
+        }
         float height = options.Pet switch
         {
             Species.Rabbit => 126,
@@ -190,6 +235,8 @@ internal sealed class PetScene : Control
     {
         affection.Reset();
         reaction = null;
+        paw = null;
+        meadowButton = MouseButtons.None;
         pressing = rotating = false;
         sampledAt = nextRub = 0;
         touchClock.Restart();
@@ -226,7 +273,7 @@ internal sealed class PetScene : Control
     private void CancelHover()
     {
         // A stationary timer sample must not complete a brush that left the scene.
-        if (!pressing && !rotating && !affection.Touching) ResetTouch();
+        if (meadowButton == MouseButtons.None && !pressing && !affection.Touching && !paw.HasValue) ResetTouch();
     }
 
     protected override void OnMouseLeave(EventArgs e)
@@ -238,30 +285,36 @@ internal sealed class PetScene : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button != MouseButtons.Left)
-        {
-            CancelHover();
-            return;
-        }
+        if (e.Button is not (MouseButtons.Left or MouseButtons.Right or MouseButtons.Middle) ||
+            pressing || meadowButton != MouseButtons.None) return;
         Focus();
         Capture = true;
-        bool wasTouching = reaction.HasValue;
+        bool wasTouching = reaction.HasValue || paw.HasValue;
         ResetTouch();
         hand = new(e.X, e.Y);
-        pressing = Affection.Contains(FaceBounds, hand);
-        rotating = !pressing;
-        dragX = e.X;
+        pressing = e.Button == MouseButtons.Left && Affection.Contains(FaceBounds, hand);
         if (pressing) UpdateTouch(true);
-        else if (wasTouching) RefreshScene();
+        else
+        {
+            meadowButton = e.Button;
+            dragOrigin = e.Location;
+            if (wasTouching) RefreshScene();
+        }
     }
+
+    private bool Dragged(Point point) =>
+        Math.Max(Math.Abs(point.X - dragOrigin.X), Math.Abs(point.Y - dragOrigin.Y)) > 4f * Width / SceneWidth;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (rotating)
+        if (meadowButton != MouseButtons.None)
         {
-            heading += (e.X - dragX) * MathF.Tau / Width;
-            dragX = e.X;
+            if (!rotating && !Dragged(e.Location)) return;
+            rotating = true;
+            if (meadowButton != MouseButtons.Left) return;
+            heading = MathF.IEEERemainder(heading + (e.X - dragOrigin.X) * MathF.Tau / Width, MathF.Tau);
+            dragOrigin = e.Location;
             if (options.ReducedMotion) RefreshScene();
             return;
         }
@@ -272,6 +325,7 @@ internal sealed class PetScene : Control
         }
         var point = new Vector2(e.X, e.Y);
         Cursor = Affection.Contains(FaceBounds, point) ? Cursors.Hand : Cursors.SizeWE;
+        if (paw.HasValue) return;
         // Let a quick tap finish even if the pointer leaves before the next
         // paint. Still pass strokes that overshoot the cheeks to Affection.
         float margin = Math.Min(FaceBounds.Width, FaceBounds.Height);
@@ -285,21 +339,46 @@ internal sealed class PetScene : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (e.Button == meadowButton && meadowButton != MouseButtons.None)
+        {
+            // Wait for release so a rotation never also plays a click.
+            meadowButton = MouseButtons.None;
+            if (!rotating && !Dragged(e.Location) && ClientRectangle.Contains(e.Location))
+                Paw(e.Button switch { MouseButtons.Left => Act.Left, MouseButtons.Right => Act.Right, _ => Act.Both },
+                    e.Location);
+            rotating = false;
+            return;
+        }
         if (e.Button != MouseButtons.Left) return;
-        rotating = pressing = false;
+        pressing = false;
         if (affection.Active) UpdateTouch();
+    }
+
+    private void Paw(Act strike, Point? target = null)
+    {
+        ResetTouch();
+        paw = strike;
+        pawAim = target is Point p && aimScale > 0 ? (new Vector2(p.X, p.Y) - torso) / aimScale : default;
+        pawStart = PreviewTime - .04;
+        RefreshScene();
+        Gesture?.Invoke(strike);
     }
 
     protected override void OnMouseCaptureChanged(EventArgs e)
     {
         base.OnMouseCaptureChanged(e);
-        if (!Capture) pressing = rotating = false;
+        if (!Capture)
+        {
+            pressing = rotating = false;
+            meadowButton = MouseButtons.None;
+        }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         switch (keyData)
         {
+            case Keys.Space: Paw(Act.Left); return true;
             case Keys.Left: heading -= MathF.PI / 12; break;
             case Keys.Right: heading += MathF.PI / 12; break;
             case Keys.Home: heading = 0; break;
@@ -312,6 +391,14 @@ internal sealed class PetScene : Control
 
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        // Repaint at the new monitor's pixel density even with reduced motion.
+        frame = null;
+        stale = true;
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -332,27 +419,50 @@ internal sealed class PetScene : Control
         float scale = Width / (float)SceneWidth;
         if (frame == null)
         {
-            var pose = CurrentPose();
-            frame = front.Render(options, pose, Resolution);
-            lift = pose.Lift;
+            if (restBounds.IsEmpty && (!options.Sculpted || options.Guest))
+            {
+                var rest = Choreography.Preview(Act.Idle, .38f, InitialHeading) with { Listening = headphones };
+                front.Render(options, rest, Resolution);
+                restBounds = front.Bounds;
+            }
+            displayed = CurrentPose();
+            frame = Render(front, options, displayed, Resolution);
         }
         int size = (int)MathF.Round(220 * scale * Magnification());
-        float rise = options.ReducedMotion ? 0 : 28 * lift;
-        int ground = (int)MathF.Round((262 - rise) * scale - size * (145f / 220f));
-        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+        float rise = options.ReducedMotion ? 0 : 28 * displayed.Lift;
+        int ground = (int)MathF.Round(((front.LiveFrame ? 268 : 262) - rise) * scale - size * (145f / 220f));
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         int left = (Width - size) / 2;
         g.DrawImage(frame, left, ground, size, size);
         var face = front.HeadBounds;
         float zoom = size / 220f;
+        // Match the follower's torso 40 units above the ground. Aim in
+        // artwork coordinates using the projection that received the click.
+        torso = new(left + 110 * zoom, ground + 105 * zoom);
+        aimScale = 2.36f * zoom;
         FaceBounds = new RectangleF(left + face.X * zoom, ground + face.Y * zoom,
             face.Width * zoom, face.Height * zoom);
 
+        if (TouchEffects(options, displayed))
+        {
+            var state = g.Save();
+            g.TranslateTransform(left, ground);
+            g.ScaleTransform(zoom, zoom);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float top = (76 * scale - ground) / zoom;
+            var head = front.Head;
+            var bounds = front.Bounds;
+            head.Y = Math.Max(head.Y, top + 71);
+            bounds.Y = Math.Max(bounds.Y, top + 37);
+            Accents.Draw(g, options, displayed, head, front.Contact, bounds);
+            g.Restore(state);
+        }
+
         Prepare(g, ClientSize, SceneWidth, SceneHeight);
         bool keyboard = Focused && ShowFocusCues;
-        if (keyboard) Round(g, new(63, 316, 198, 30), 10, Color.Transparent, Lime);
-        using var arrow = new Pen(Mint, 1.6f) { StartCap = LineCap.ArrowAnchor, EndCap = LineCap.ArrowAnchor };
-        g.DrawLine(arrow, 74, 331, 94, 331);
-        Label(g, keyboard ? "Use arrows to rotate" : "Drag meadow to rotate", new(101, 318, 163, 26), Paper, 13.5f, Face.Strong);
+        if (keyboard) Round(g, new(36, 316, 252, 30), 10, Color.Transparent, Lime);
+        Label(g, keyboard ? "Space to paw  ·  Arrows to rotate" : "Click to paw  ·  Drag to rotate",
+            new(0, 318, SceneWidth, 26), Paper, 14, Face.Strong, StringAlignment.Center);
     }
 
     private void ForgetBackdrop()

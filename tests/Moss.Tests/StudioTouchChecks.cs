@@ -24,9 +24,9 @@ internal static class StudioTouchChecks
             SendMessageW(scene.Handle, message, message == Down || held ? 1 : 0, x | (y << 16));
 
         foreach (var (size, width) in new[] { (36, 270), (160, 405) })
-        foreach (var pet in Enum.GetValues<Species>())
+        foreach (var pet in Roster.Companions)
         {
-            studio.Sync(new() { Pet = pet, Size = size });
+            studio.Sync(pet.Select(new() { Size = size }));
             scene.Size = new Size(width, width * 363 / 324);
             using var bitmap = new Bitmap(scene.Width, scene.Height);
             scene.DrawToBitmap(bitmap, scene.ClientRectangle);
@@ -105,11 +105,35 @@ internal static class StudioTouchChecks
             tick();
             Check(pose().Action == Act.Groom && sounds.SequenceEqual([Act.Pat, Act.Groom]),
                 "Selecting a preview did not replace a live pat cleanly");
+
+            studio.Sync(new() { ReducedMotion = reduced, Tempo = 150 });
+            scene.Action = Act.Wave;
+            scene.DrawToBitmap(idle, scene.ClientRectangle);
+            float before = scene.Heading;
+            foreach (var (down, up, expected) in new[]
+                { (Down, Up, Act.Left), (0x204, 0x205, Act.Right), (0x207, 0x208, Act.Both) })
+            {
+                sounds.Clear();
+                Mouse(down, 30, 170);
+                Mouse(Move, 32, 171, true);
+                Mouse(up, 32, 171);
+                var strike = pose();
+                Check(strike.Action == expected && strike.AimX < 0 && strike.AimY < 0
+                    && scene.Action == Act.Wave && scene.Heading == before
+                    && !scene.Capture && sounds.SequenceEqual([expected]), $"Meadow click did not preview {expected}");
+            }
+            // The transient strike must finish even if the preview isn't animating.
+            Thread.Sleep(330);
+            tick();
+            Check(pose().Action == Act.Wave, "Meadow click replaced the selected action");
         }
         sounds.Clear();
         studio.Sync(new() { Sound = false });
+        var space = Message.Create(scene.Handle, 0x100, (nint)Keys.Space, 0);
+        Check(scene.PreProcessMessage(ref space) && pose().Action == Act.Left && scene.Action == Act.Wave,
+            "Space did not preview a paw without changing the selected action");
         picker.SelectAction(Act.Pat);
-        Check(sounds.Count == 0, "Muted studio played a sound");
+        Check(pose().Action == Act.Pat && sounds.Count == 0, "Muted studio did not switch silently");
     }
 
     private static void Check(bool ok, string error)
