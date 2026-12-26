@@ -74,7 +74,11 @@ internal sealed class YarnStrand
             {
                 var edge = surfaces[j];
                 float y = (edge.Top - origin.Y) / dpi - 3;
-                if (x >= edge.Left && x < edge.Right && prior[i].Y <= y + .01f && anchor.Y - y < i * Length)
+                if (x < edge.Left || x >= edge.Right || prior[i].Y > y + .01f || y >= floor) continue;
+                // A downward drag can pull the preceding link below a window.
+                // Release the thread when pinning it here would tear the chain.
+                var contact = new Vector2(points[i].X, y);
+                if (points[i - 1].Y <= y || Vector2.DistanceSquared(points[i - 1], contact) <= MaxStretch * MaxStretch)
                     floor = Min(floor, y);
             }
             if (points[i].Y >= floor)

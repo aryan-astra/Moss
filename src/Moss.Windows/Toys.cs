@@ -6,9 +6,12 @@ namespace Moss.Windows;
 
 // The host supplies physical screen coordinates. All physics run in logical
 // pixels relative to one work area, independent of monitor scale or origin.
-internal sealed class Toys(bool onDesktop = true) : IDisposable
+internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : IDisposable
 {
     private readonly ToyArt? art = onDesktop ? new() : null;
+    // A global button packet contains the latest pointer position, not the
+    // original press location. Only detached simulations may infer a grab.
+    private readonly bool rawFallback = !onDesktop && !nativeCapture;
     private readonly YarnStrand strand = new();
     private const float YarnFoot = 17; // 14 units of wool plus the outline
     private IReadOnlyList<Rectangle> surfaces = [];
@@ -16,9 +19,9 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
     private Vector2 extent, origin, previous, center, velocity, grip, grabPoint;
     private Vector2 flightStart, landing, takeoff;
     private float dpi, time, rotation, retreat, idle, flight, duration, windup, celebration;
-    private float pointerDelay, petDelay, bounceDelay, hover, gripTime, rollDelay;
+    private float pointerDelay, petDelay, bounceDelay, hover, gripTime, rollDelay, followThrough;
     private int side, taps, goals;
-    private bool held, dragged, nativeEdge, nativeDown;
+    private bool held, dragged, nativeEdge, nativeDown, rawBubbleDown, hoverPop;
 
     public bool Active { get; private set; }
     public Activity Kind { get; private set; }
@@ -42,7 +45,9 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
     {
         get
         {
-            if (!CanGrab) return Rectangle.Empty;
+            // Catch a click already aimed at a bubble that just burst on
+            // approach. Retire this guard as soon as the visible ring fades.
+            if (!CanGrab && !(hoverPop && celebration > .30f)) return Rectangle.Empty;
             int r = (int)Ceiling(Reach * dpi);
             return new((int)Round(Position.X) - r, (int)Round(Position.Y) - r, 2 * r, 2 * r);
         }
@@ -64,7 +69,8 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         if (held || !HitTest(screen)) return;
         nativeEdge = nativeDown = true;
         previous = (new Vector2(screen.X, screen.Y) - origin) / dpi;
-        Grab(previous);
+        if (CanGrab) Grab(previous);
+        else hoverPop = false;
     }
 
     public void Release(Point screen)
@@ -76,6 +82,13 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         var start = center;
         MoveGrip(previous, false, 1f / 60);
         Roll(center - start);
+    }
+
+    public void CancelGrab()
+    {
+        // Capture was lost, so there is no release point or throw impulse.
+        if (held) Hide();
+        nativeDown = nativeEdge = rawBubbleDown = false;
     }
 
     private float Floor => extent.Y - (Kind == Activity.Yarn ? YarnFoot : 16);
@@ -149,9 +162,18 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         var start = center;
         bool wasHeld = held;
         bool close = HitTest(new((int)Round(real.Position.X), (int)Round(real.Position.Y)));
-        bool usedLeft = nativeEdge || nativeDown || held || (close && (real.Pressed & Buttons.Left) != 0);
-        HandlePointer(real, cursor, dt, close);
+        bool left = (real.Held & Buttons.Left) != 0;
+        bool press = rawFallback && !nativeEdge && close && (real.Pressed & Buttons.Left) != 0;
+        rawBubbleDown = left && (rawBubbleDown || (press && Kind == Activity.Bubble));
+        // A held button after native release is a *new* drag. Never consume it.
+        bool usedLeft = nativeDown || (nativeEdge && !left) || held || press || rawBubbleDown;
         nativeEdge = false;
+        if (!usedLeft && ((real.Pressed | real.Held) & Buttons.Left) != 0)
+        {
+            Hide();
+            return real;
+        }
+        HandlePointer(real, cursor, dt, close, press, usedLeft);
         if (usedLeft)
             real = real with { Held = real.Held & ~Buttons.Left, Pressed = real.Pressed & ~Buttons.Left };
         previous = cursor;
@@ -191,24 +213,29 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         return AtRest ? real : real with { Position = origin + target * dpi, Toy = true };
     }
 
-    private void HandlePointer(PointerSample real, Vector2 cursor, float dt, bool close)
+    private void HandlePointer(PointerSample real, Vector2 cursor, float dt, bool close, bool press, bool usedLeft)
     {
         Vector2 delta = cursor - previous;
         float before = Vector2.Distance(previous, center);
         float distance = Vector2.Distance(cursor, center);
-        bool down = (real.Held & Buttons.Left) != 0;
-        bool press = !nativeEdge && (real.Pressed & Buttons.Left) != 0;
+        bool down = nativeDown || (real.Held & Buttons.Left) != 0;
         if (!held)
         {
             // Count only retreat by the user, never the toy's own travel.
-            retreat = Max(0, retreat + distance - before);
-            if (!close && ((!nativeEdge && real.Pressed != Buttons.None) || real.Wheel != 0))
+            // A hand can continue past the release point during a flick.
+            if (followThrough > 0) followThrough -= dt;
+            else retreat = Max(0, retreat + distance - before);
+            if (!close && !usedLeft && (real.Pressed != Buttons.None || real.Wheel != 0))
             {
                 Hide();
                 return;
             }
-            if (celebration > 0) return;
-            if (press && close)
+            if (celebration > 0)
+            {
+                if (press) hoverPop = false;
+                return;
+            }
+            if (press)
             {
                 Grab(cursor);
                 if (!down && held) MoveGrip(cursor, false, dt);
@@ -221,6 +248,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
             bool touches = approach && Vector2.Distance(previous + delta * Min(1, along), center) <= 19;
             if (Kind == Activity.Bubble && touches)
             {
+                hoverPop = close && Effects && !ReducedMotion;
                 Pop();
                 return;
             }
@@ -243,7 +271,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
 
     private void Grab(Vector2 cursor)
     {
-        idle = retreat = windup = hover = gripTime = 0;
+        idle = retreat = windup = hover = gripTime = followThrough = 0;
         taps = 0;
         if (Kind == Activity.Bubble) { Pop(); return; }
         held = true;
@@ -277,6 +305,7 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
         held = down;
         if (!held)
         {
+            if (dragged && velocity.LengthSquared() > 130 * 130) followThrough = .18f;
             if (Kind == Activity.Butterfly) Dart(true);
             else if (dragged || gripTime > .23f)
                 Sound?.Invoke(Kind == Activity.Yarn && velocity.Length() > 130 ? SoundCue.YarnToss : SoundCue.Drop);
@@ -507,7 +536,8 @@ internal sealed class Toys(bool onDesktop = true) : IDisposable
     {
         art?.Hide();
         surfaces = [];
-        Active = held = dragged = nativeEdge = nativeDown = false;
+        followThrough = 0;
+        Active = held = dragged = nativeEdge = nativeDown = rawBubbleDown = hoverPop = false;
     }
 
     public void Dispose()

@@ -21,9 +21,74 @@ public static class ToyChecks
         }
         CheckInput();
         CheckCapture();
+        CheckNativeOwnership();
         CheckStrand();
         CheckLedges();
         CheckArt();
+    }
+
+    static void CheckNativeOwnership()
+    {
+        var area = new Rectangle(0, 0, 1800, 1050);
+        var start = new Point(720, 310);
+        var click = new PointerSample(new(720, 310), Buttons.Left, Buttons.Left);
+        using var toy = new Toys(onDesktop: false, nativeCapture: true);
+        var cues = new List<SoundCue>();
+        toy.Sound += cues.Add;
+        PointerSample Tick(PointerSample sample, float dt = .016f) =>
+            toy.Update(sample, dt, area, 1, new(3000, 3000), 1);
+
+        foreach (var kind in Kinds)
+        {
+            toy.Toss(kind, start, area, 1);
+            // A drag started in another app can cross the sprite before polling.
+            if (Tick(click) != click || toy.Held) throw new Exception($"{kind} took a foreign press");
+            if (kind == Activity.Bubble) continue;
+
+            toy.Toss(kind, start, area, 1);
+            toy.Press(start);
+            int before = cues.Count;
+            toy.CancelGrab();
+            toy.Release(start);
+            if (toy.Active || toy.Held || cues.Count != before)
+                throw new Exception($"Lost capture turned into a throw for {kind}");
+
+            toy.Toss(kind, start, area, 1);
+            toy.Press(start);
+            Tick(click);
+            for (int i = 0; i < 106; ++i) Tick(new(click.Position, Buttons.Left), .25f);
+            if (!toy.Held || toy.Position != click.Position) throw new Exception($"{kind} timed out in hand");
+            Tick(new(new(870, 260), Buttons.Left));
+            toy.Release(new(870, 260));
+            Tick(new(new(1036, 228)));
+            if (!toy.Active || toy.Held || toy.Position.X <= 870)
+                throw new Exception($"Flick follow-through dismissed {kind}");
+        }
+
+        toy.Toss(Activity.Football, start, area, 1);
+        toy.Press(start);
+        toy.Release(start);
+        var foreign = click with { Position = new(120, 120) };
+        if (Tick(foreign) != foreign) throw new Exception("A native release masked another application's press");
+
+        toy.Toss(Activity.Bubble, start, area, 1);
+        Tick(new(click.Position), .25f);
+        var point = new Point((int)toy.Position.X, (int)toy.Position.Y);
+        var touch = new Vector2(point.X, point.Y);
+        Tick(new(touch));
+        if (!toy.HitTest(point) || toy.CanGrab) throw new Exception("No click guard on hover pop");
+        int popped = cues.Count;
+        toy.Press(point);
+        var result = Tick(click with { Position = touch });
+        if (result.Pressed != Buttons.None || result.Held != Buttons.None ||
+            cues.Count != popped || !toy.HitBounds.IsEmpty)
+            throw new Exception("Click on a burst bubble replayed the pop or triggered a swat");
+        toy.Release(point);
+        toy.Toss(Activity.Bubble, start, area, 1);
+        Tick(new(click.Position), .25f);
+        Tick(new(toy.Position));
+        Tick(new(toy.Position), .20f);
+        if (!toy.HitBounds.IsEmpty) throw new Exception("Faded bubble retained a click guard");
     }
 
     static void CheckCapture()
@@ -98,6 +163,18 @@ public static class ToyChecks
             strand.Step(hand, extent, 1 / 120f, shelf, new(-2000, -120), 1.5f, false);
         if (strand.Curve[^1].Y != 37 || strand.Curve.Any(p => p.Y > 37.01f))
             throw new Exception("Yarn passed through a supporting window");
+        for (int i = 0; i < 20; i++)
+        {
+            hand.Y += 4;
+            strand.Step(hand, extent, 1 / 120f, shelf, new(-2000, -120), 1.5f, false);
+            for (int j = 1; j < strand.Curve.Length; j++)
+            {
+                var a = strand.Curve[j - 1];
+                var b = strand.Curve[j];
+                if (Vector2.Distance(new(a.X, a.Y), new(b.X, b.Y)) > 4.69f)
+                    throw new Exception("Thread snagged on a window during a downward drag");
+            }
+        }
         for (int i = 0; i < 480; i++) strand.Step(hand, extent, 1 / 120f, [], default, 1, false);
         var end = strand.Curve[^1];
         if (MathF.Abs(end.X) > 3 || end.Y < 68 || strand.Moving)
@@ -227,6 +304,10 @@ public static class ToyChecks
         toy.Toss(Activity.Bubble, start, area, 1);
         Tick(pointer with { Pressed = Buttons.Left });
         if (cues.Last() != SoundCue.Pop) throw new Exception("Missed a complete click between frames");
+        toy.Toss(Activity.Bubble, start, area, 1);
+        Tick(pointer with { Held = Buttons.Left, Pressed = Buttons.Left });
+        if (Tick(pointer with { Held = Buttons.Left }).Held != Buttons.None)
+            throw new Exception("A held bubble press leaked into the follower on the next frame");
         toy.Toss(Activity.Butterfly, start, area, 1);
         Tick(pointer with { Pressed = Buttons.Left });
         if (!cues.TakeLast(2).SequenceEqual([SoundCue.ButterflyCatch, SoundCue.ButterflyRelease]))
