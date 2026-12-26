@@ -9,79 +9,154 @@ internal static class Ledges
     private const int ExtendedStyle = -20;
     private const int Transparent = 0x20, ToolWindow = 0x80, NoActivate = 0x08000000;
 
-    // Take a single front-to-back snapshot when a perch is requested. No
-    // titles, application names, screenshots or persistent event hooks.
-    public static Vector2? Find(Rectangle area, Vector2 from, float scale)
+    private const int EdgeDepth = 16;
+
+    // All coordinates are physical desktop pixels. Never inspect titles,
+    // application names or pixels. An opaque tool palette may block a top
+    // even though it isn't a surface itself.
+    private static bool Enumerate(Rectangle area, Func<Rectangle, bool, bool> visit)
     {
-        List<(Rectangle Bounds, bool Perch)> windows = [];
-        bool complete = EnumWindows((window, _) =>
+        return EnumWindows((window, _) =>
         {
             if (!IsWindowVisible(window) || IsIconic(window)) return true;
             var style = GetWindowLongPtrW(window, ExtendedStyle);
             if ((style & Transparent) != 0) return true;
+            GetWindowThreadProcessId(window, out uint pid);
+            if (pid == Environment.ProcessId || IsShell(window)) return true;
             if (DwmGetWindowAttribute(window, Cloaked, out int cloaked, 4) == 0 && cloaked != 0)
                 return true;
             if (DwmGetWindowAttribute(window, ExtendedFrameBounds, out Rect frame, 16) != 0 &&
                 !GetWindowRect(window, out frame)) return true;
             var box = Rectangle.FromLTRB(frame.Left, frame.Top, frame.Right, frame.Bottom);
-            if (!box.IntersectsWith(area) || IsShell(window)) return true;
-
-            GetWindowThreadProcessId(window, out uint pid);
-            bool perch = pid != Environment.ProcessId && !IsZoomed(window) &&
-                (style & (ToolWindow | NoActivate)) == 0 && box.Height >= 50 && box.Width >= 80;
-            windows.Add((box, perch));
-            return true;
+            if (!box.IntersectsWith(area) || box.Width <= 0 || box.Height <= 0) return true;
+            bool ledge = !IsZoomed(window) && (style & (ToolWindow | NoActivate)) == 0 &&
+                box.Height >= 50 && box.Width >= 80;
+            return visit(box, ledge);
         }, 0);
-        return complete ? Select(area, from, scale, windows) : null;
     }
 
-    internal static Vector2? Select(Rectangle area, Vector2 from, float scale,
-        IReadOnlyList<(Rectangle Bounds, bool Perch)> windows)
+    public static IReadOnlyList<Rectangle> Snapshot(Rectangle area) => Snapshot(area, 0);
+
+    public static IReadOnlyList<Rectangle> Snapshot(Rectangle area, float scale)
     {
-        float half = 63 * scale, headroom = 121 * scale;
-        float best = float.PositiveInfinity;
-        Vector2? selected = null;
-        List<Rectangle> blockers = [];
+        List<(Rectangle Bounds, bool Perch)> windows = [];
+        bool complete = Enumerate(area, (box, perch) =>
+        {
+            windows.Add((box, perch));
+            return true;
+        });
+        return complete ? Visible(area, windows, scale) : [];
+    }
+
+    // Return exposed horizontal spans, preserving the actual top of each
+    // window. Clipping a hidden top to the screen edge would invent a ledge.
+    internal static IReadOnlyList<Rectangle> Visible(Rectangle area,
+        IReadOnlyList<(Rectangle Bounds, bool Perch)> windows, float scale)
+    {
+        List<Rectangle> surfaces = [], blockers = [];
         for (int i = 0; i < windows.Count; ++i)
         {
             var (bounds, perch) = windows[i];
-            float y = bounds.Top - 6 * scale;
-            if (!perch || y - headroom < area.Top || bounds.Top >= area.Bottom) continue;
-
-            // Even a window we cannot sit on can hide another window's edge.
-            // Exclude the whole silhouette above the feet, then merge the
-            // blockers in horizontal order to find contiguous clear spans.
+            int top = bounds.Top, bottom = Math.Min(bounds.Bottom, area.Bottom);
+            float clearance = top - 127 * scale;
+            if (!perch || clearance < area.Top || bottom - top < EdgeDepth) continue;
+            int left = Math.Max(area.Left, bounds.Left), right = Math.Min(area.Right, bounds.Right);
             blockers.Clear();
             for (int j = 0; j < i; ++j)
             {
                 var other = windows[j].Bounds;
-                if (other.Top < bounds.Top + 2 * scale && other.Bottom > y - headroom)
+                if (other.Top < top + EdgeDepth && other.Bottom > clearance)
                     blockers.Add(other);
             }
             blockers.Sort(static (a, b) => a.Left.CompareTo(b.Left));
-            int left = Math.Max(area.Left, bounds.Left), right = Math.Min(area.Right, bounds.Right);
             foreach (var blocker in blockers)
             {
                 if (blocker.Left >= right) break;
-                Consider(left, blocker.Left, y);
+                AddSpan(left, blocker.Left);
                 left = Math.Max(left, blocker.Right);
             }
-            Consider(left, right, y);
-        }
-        return selected;
+            AddSpan(left, right);
 
-        void Consider(float left, float right, float y)
+            void AddSpan(int start, int end)
+            {
+                if (end - start < EdgeDepth) return;
+                // A second window lower down can hide the side of a climb.
+                int floor = bottom;
+                for (int j = 0; j < i; ++j)
+                {
+                    var front = windows[j].Bounds;
+                    if (front.Top >= top + EdgeDepth && front.Right > start && front.Left < end)
+                        floor = Math.Min(floor, front.Top);
+                }
+                surfaces.Add(Rectangle.FromLTRB(start, top, end, floor));
+            }
+        }
+        return surfaces;
+    }
+
+    public static Vector2? Find(Rectangle area, Vector2 from, float scale, bool random = false) =>
+        Find(area, from, scale, Snapshot(area, scale), random);
+
+    public static Vector2? Find(Rectangle area, Vector2 from, float scale,
+        IReadOnlyList<Rectangle> surfaces, bool random = false) =>
+        Choose(area, from, scale, surfaces, random ? Random.Shared : null);
+
+    internal static Vector2? Select(Rectangle area, Vector2 from, float scale,
+        IReadOnlyList<(Rectangle Bounds, bool Perch)> windows, Random? random = null) =>
+        Choose(area, from, scale, Visible(area, windows, scale), random);
+
+    private static Vector2? Choose(Rectangle area, Vector2 from, float scale,
+        IReadOnlyList<Rectangle> surfaces, Random? random)
+    {
+        float half = 63 * scale;
+        int count = 0;
+        float best = float.PositiveInfinity;
+        Vector2? selected = null;
+        foreach (var surface in surfaces)
         {
-            if (right - left < 2 * half) return;
-            float x = Math.Clamp(from.X, left + half, right - half);
-            // Sit a little way in from the nearest corner of a broad ledge.
+            float y = surface.Top - 6 * scale;
+            float left = Math.Max(area.Left, surface.Left) + half;
+            float right = Math.Min(area.Right, surface.Right) - half;
+            if (right < left || y - 121 * scale < area.Top || surface.Top >= area.Bottom) continue;
+            if (random != null)
+            {
+                // Reservoir sampling gives each usable span an equal chance.
+                if (random.Next(++count) == 0) selected = new(left + random.NextSingle() * (right - left), y);
+                continue;
+            }
+
+            float x = Math.Clamp(from.X, left, right);
             x += ((left + right) * .5f - x) * .22f;
             Vector2 candidate = new(x, y);
             float distance = Vector2.DistanceSquared(from, candidate);
-            if (distance >= best) return;
+            if (distance >= best) continue;
             best = distance;
             selected = candidate;
         }
+        return selected;
+    }
+
+    // Recheck just the occupied silhouette. The first overlapping window
+    // either still supports both paws, or has covered the old perch.
+    public static bool StillValid(Rectangle area, Vector2 ground, float scale)
+    {
+        bool supported = false;
+        Enumerate(area, (box, perch) =>
+        {
+            if (Support(ground, scale, box, perch) is not bool result) return true;
+            supported = result;
+            return false;
+        });
+        return supported;
+    }
+
+    internal static bool? Support(Vector2 ground, float scale, Rectangle box, bool perch)
+    {
+        float left = ground.X - 63 * scale, right = ground.X + 63 * scale;
+        float top = ground.Y + 6 * scale;
+        if (box.Right <= left || box.Left >= right || box.Top >= top + EdgeDepth ||
+            box.Bottom <= ground.Y - 121 * scale) return null;
+        return perch && MathF.Abs(box.Top - top) < .5f && box.Left <= left && box.Right >= right;
     }
 
     private static unsafe bool IsShell(nint window)
