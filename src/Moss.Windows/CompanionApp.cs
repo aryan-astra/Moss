@@ -141,7 +141,9 @@ internal sealed class CompanionApp : ApplicationContext
 
         var sample = input.Read();
         bool demo = now < demoUntil;
-        bool overStudio = studio is { Visible: true, IsDisposed: false, WindowState: not FormWindowState.Minimized }
+        // A studio behind another app must not leave a pet-free rectangle
+        // on the desktop. Only suppress the overlay while using our controls.
+        bool overStudio = studio is { Visible: true, IsDisposed: false, ContainsFocus: true, WindowState: not FormWindowState.Minimized }
             && studio.Bounds.Contains((int)sample.Position.X, (int)sample.Position.Y);
         if (paused || !input.Available || input.WorkArea.IsEmpty || (options.HideFullscreen && input.Fullscreen)
             || menu.Visible || (overStudio && !demo))
