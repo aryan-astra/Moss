@@ -13,6 +13,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Outing outing = new();
     private readonly Cottage cottage = new();
     private readonly Toys toys = new();
+    private readonly DirectPlay play;
     private readonly PetSounds sounds = new();
     private readonly MediaMonitor media = new();
     private readonly Listening listening = new();
@@ -40,11 +41,14 @@ internal sealed class CompanionApp : ApplicationContext
     private MediaSnapshot? displayed;
     private bool ducking;
     private Act previous;
+    private Activity? afterExit;
+    private Act? demoAfterExit;
     private readonly AdventureClock idle = new();
 
     public CompanionApp(EventWaitHandle signal)
     {
         this.signal = signal;
+        play = new(toys, Cue);
         player = new MediaPopup(action =>
         {
             if (displayed is { } expected) media.Execute(action, expected);
@@ -109,7 +113,10 @@ internal sealed class CompanionApp : ApplicationContext
     public void OpenStudio()
     {
         if (studio == null || studio.IsDisposed)
-            studio = new StudioForm(options, Change, Play, Begin);
+            studio = new StudioForm(options, Change, Play, Begin, action =>
+            {
+                if (!paused && options.Sound) sounds.Play(options.Pet, action);
+            });
         studio.Show();
         studio.WindowState = FormWindowState.Normal;
         studio.Activate();
@@ -165,6 +172,12 @@ internal sealed class CompanionApp : ApplicationContext
         input.Read();
         if (!input.Available || input.WorkArea.IsEmpty) return;
         CheckDisplay();
+        if (outing.LeaveHome())
+        {
+            demoAfterExit = action;
+            afterExit = null;
+            return;
+        }
         Return();
         follower.Play(action);
         timer.Interval = 15;
@@ -183,6 +196,14 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Begin(Activity activity, Vector2 pointer, bool byItself)
     {
+        if (activity != Activity.ClearHouse && outing.LeaveHome())
+        {
+            afterExit = activity;
+            demoAfterExit = null;
+            automatic = byItself;
+            idle.Reset();
+            return;
+        }
         Return(activity == Activity.ClearHouse);
         idle.Begin(pointer, activity, byItself);
         automatic = byItself;
@@ -211,7 +232,9 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Return(bool pack = false)
     {
-        if (outing.Active || toys.Active || follower.Playing)
+        afterExit = null;
+        demoAfterExit = null;
+        if (outing.Active || toys.Active || follower.Playing || play.Active)
         {
             if (ground.HasValue) follower.Resume(ground.Value, scale);
             else follower.Reset();
@@ -220,6 +243,7 @@ internal sealed class CompanionApp : ApplicationContext
         perch = null;
         if (outing.Progress == 0 && cottage.Visible) cottage.Hide();
         toys.Hide();
+        play.Reset();
         automatic = false;
         idle.Reset();
     }
@@ -270,11 +294,14 @@ internal sealed class CompanionApp : ApplicationContext
         if (menu.Visible) return;
         CheckDisplay();
         hidden = false;
+        sample = play.Read(sample);
         var state = media.Current;
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         var wasHolding = listening.Holding;
+        bool direct = play.HasPriority(point) && !listening.Open;
+        if (direct && wasHolding) listening.Dismiss();
         if (options.Media)
-            listening.Update(state, sample, view.Headphones, view.Silhouette,
+            listening.Update(state, sample, direct ? Rectangle.Empty : view.Headphones, view.Silhouette,
                 player.Visible ? player.Bounds : Rectangle.Empty, input.DpiScale, now, dt, options.ReducedMotion);
         if (ducking != listening.Wearing)
         {
@@ -287,7 +314,7 @@ internal sealed class CompanionApp : ApplicationContext
             player.Hide();
             displayed = null;
         }
-        if (wasHolding && !listening.Holding && !outing.Active && !toys.Active && ground.HasValue)
+        if (wasHolding && !listening.Holding && !outing.Active && !toys.Active && !play.Active && ground.HasValue)
         {
             // Rejoining from the popup shouldn't look like a fast pointer flick.
             follower.Resume(ground.Value, scale);
@@ -299,19 +326,20 @@ internal sealed class CompanionApp : ApplicationContext
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
         ground = next.Origin;
-        view.Update(next, target, work, input.DpiScale, options, now);
+        view.Update(next, target, work, input.DpiScale, options, now, outing.Inside);
         if (outing.Progress > 0)
         {
             cottage.Show(options.Pet, new(outing.Door.X, outing.Door.Y), work, scale,
-                outing.Progress, worldTime, options.ReducedMotion);
+                outing.Progress, worldTime, options.ReducedMotion, outing.Inside);
             cottage.PlaceBehind(view.Handle);
         }
         else if (cottage.Visible) cottage.Hide();
         // Arm a small hit target only when the pet can actually be approached.
         // A swipe or drag over a different app must not acquire a new target.
-        bool available = listening.Wearing && (listening.Holding ||
+        bool available = listening.Wearing && !direct && (listening.Holding ||
             sample.Held == Buttons.None && next.Contact == 0 && !view.Headphones.Contains(point));
         headset.Show(available ? view.Headphones : Rectangle.Empty);
+        play.Show(DirectPlay.PettingArea(view.Head, listening.Wearing), sample, CanPet(next), listening.Open);
         if (listening.Open)
         {
             player.Present(state, listening.Anchor, work, input.DpiScale);
@@ -328,6 +356,10 @@ internal sealed class CompanionApp : ApplicationContext
         if (player.Visible) player.Hide();
     }
 
+    bool CanPet(FollowerFrame frame) =>
+        !toys.Active && !follower.Playing && (!outing.Active || outing.Resting) &&
+        frame.Contact == 0 && frame.Pose.Action is not (Act.Drag or Act.Left or Act.Right or Act.Both);
+
     FollowerFrame Advance(PointerSample sample, float dt, double now)
     {
         if (perch.HasValue && now >= nextLedgeCheck)
@@ -336,9 +368,31 @@ internal sealed class CompanionApp : ApplicationContext
             if (!Ledges.StillValid(work, perch.Value, scale)) Return();
         }
 
-        if (outing.Active)
+        if (ground.HasValue && CanPet(lastFrame))
         {
-            if (idle.Interrupted(sample, input.DpiScale, dt, outing.Resting, input.Typing)) Return();
+            bool stopped = play.Active;
+            if (play.TryPet(sample, DirectPlay.PettingArea(view.Head, listening.Wearing), lastFrame,
+                options, input.DpiScale, dt, now, out var touch))
+            {
+                if (outing.Resting) idle.Begin(sample.Position, outing.Current, automatic);
+                else idle.Reset();
+                target = sample.Position;
+                SoundFrame(touch.Pose);
+                return touch;
+            }
+            if (stopped && !outing.Active)
+                follower.Resume(ground.Value, scale, ignoreHeld: sample.Pressed == Buttons.None);
+        }
+
+        if (outing.Active && !outing.Leaving)
+        {
+            var head = view.Head;
+            Vector2? goal = head.IsEmpty ? null : new(head.Left + head.Width / 2f, head.Top + head.Height / 2f);
+            if (idle.Interrupted(sample, input.DpiScale, dt, outing.Resting, input.Typing, goal))
+            {
+                if (!outing.LeaveHome()) Return();
+                else idle.Reset();
+            }
         }
         // Toys distinguish an approaching hand from retreat. Let a player
         // catch a surprise ball instead of cancelling it on the first motion.
@@ -356,7 +410,14 @@ internal sealed class CompanionApp : ApplicationContext
             {
                 follower.Resume(next.Origin, scale);
                 idle.Reset();
-                automatic = false;
+                ground = next.Origin;
+                if (afterExit is Activity activityToStart) Begin(activityToStart, sample.Position, automatic);
+                else if (demoAfterExit is Act action)
+                {
+                    demoAfterExit = null;
+                    follower.Play(action);
+                }
+                else automatic = false;
             }
         }
         else
@@ -417,6 +478,7 @@ internal sealed class CompanionApp : ApplicationContext
             headset.Dispose();
             media.Dispose();
             view.Dispose();
+            play.Dispose();
             sounds.Dispose();
             toys.Dispose();
             cottage.Dispose();
