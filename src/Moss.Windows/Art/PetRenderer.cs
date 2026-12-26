@@ -18,7 +18,7 @@ internal sealed class PetRenderer : IDisposable
     // The returned frame is borrowed until the next render.
     public Bitmap Render(Preferences options, Pose pose, float scale)
     {
-        int size = Math.Clamp((int)Round(220*scale), 32, 1536);
+        int size = Math.Clamp((int)Round(220 * scale), 32, 1536);
         if (frame?.Width != size)
         {
             frame?.Dispose();
@@ -67,63 +67,63 @@ internal sealed partial class Canvas3D
         Shadow(rig.Hip, 35, .24f);
         Shadow(rig.Chest, 35, .20f);
         Shadow(rig.Head, 28, .13f);
-        for (int i = 0; i < 4; i++) Shadow(rig.Feet[i],15,.28f);
+        for (int i = 0; i < 4; i++) Shadow(rig.Feet[i], 15, .28f);
 
         int fur = dye.Fur, dark = dye.Stripe;
         if (pet is Species.Cat or Species.Dog or Species.Fox or Species.Axolotl)
         {
             var spine = rig.Tail;
-            for (int i=1; i<spine.Length; i++)
+            for (int i = 1; i < spine.Length; i++)
             {
-                float u = i / (spine.Length-1f);
+                float u = i / (spine.Length - 1f);
                 float radius = pet switch
                 {
-                    Species.Fox => 6 + 7 * Sin(PI*u),
-                    Species.Dog => 7.9f - 3*u,
-                    Species.Axolotl => 11 - 8*u,
+                    Species.Fox => 6 + 7 * Sin(PI * u),
+                    Species.Dog => 7.9f - 3 * u,
+                    Species.Axolotl => 11 - 8 * u,
                     _ => 5.9f - u
                 };
                 int band = (pet, i) switch
                 {
                     (Species.Cat, 4 or 5 or 8 or 9) => dark,
-                    (Species.Cat or Species.Dog or Species.Fox, >=12) => dye.Cream,
+                    (Species.Cat or Species.Dog or Species.Fox, >= 12) => dye.Cream,
                     _ => fur
                 };
-                Stroke(spine[i-1],spine[i],radius,radius,band);
+                Stroke(spine[i - 1], spine[i], radius, radius, band);
             }
         }
         else if (pet is Species.Rabbit or Species.Bear or Species.Panda)
-            Oval(rig.Hip+Transform(new Vector3(0,5,-21), q),new(10),q,pet==Species.Bear ? fur : dye.Cream);
+            Oval(rig.Hip + Transform(new Vector3(0, 5, -21), q), new(10), q, pet == Species.Bear ? fur : dye.Cream);
 
         if (Wings)
         {
-            Oval(body,new(24,27,21),q,fur,Mark.Body);
-            Oval(body + Transform(new Vector3(0,1,-21),q),new(12,7,16),q,dark);
+            Oval(body, new(24, 27, 21), q, fur, Mark.Body);
+            Oval(body + Transform(new Vector3(0, 1, -21), q), new(12, 7, 16), q, dark);
         }
         else
         {
             float breadth = pet is Species.Bean or Species.Bear or Species.Panda or Species.Octopus ? 25 : 21;
-            float length = Distance(rig.Hip,rig.Chest)*.5f + 20;
-            var axis = Normalize(rig.Chest-rig.Hip);
+            float length = Distance(rig.Hip, rig.Chest) * .5f + 20;
+            var axis = Normalize(rig.Chest - rig.Hip);
             // The round body tracks the animated line from rump to shoulders.
-            var up = Transform(UnitY,q);
-            var side = Normalize(Cross(up,axis));
+            var up = Transform(UnitY, q);
+            var side = Normalize(Cross(up, axis));
             if (float.IsFinite(side.X))
             {
-                var normal = Cross(axis,side);
+                var normal = Cross(axis, side);
                 var rot = Quaternion.CreateFromRotationMatrix(new Matrix4x4(
-                    side.X,side.Y,side.Z,0, normal.X,normal.Y,normal.Z,0,
-                    axis.X,axis.Y,axis.Z,0, 0,0,0,1));
-                Oval(body,new(breadth,21,length),rot,fur,Mark.Body);
+                    side.X, side.Y, side.Z, 0, normal.X, normal.Y, normal.Z, 0,
+                    axis.X, axis.Y, axis.Z, 0, 0, 0, 0, 1));
+                Oval(body, new(breadth, 21, length), rot, fur, Mark.Body);
             }
-            Oval(rig.Hip,new(breadth,21,21),q,fur,Mark.Body);
-            Oval(rig.Chest,new(breadth-.5f,21,21),q,fur,Mark.Body);
+            Oval(rig.Hip, new(breadth, 21, 21), q, fur, Mark.Body);
+            Oval(rig.Chest, new(breadth - .5f, 21, 21), q, fur, Mark.Body);
         }
-        Stroke(rig.Chest,rig.Head,17,17,fur);
-        if (pet==Species.Octopus) ExtraArms(rig,pose,body);
-        for (int i=0; i<4; i++)
+        Stroke(rig.Chest, rig.Head, 17, 17, fur);
+        if (pet == Species.Octopus) ExtraArms(rig, pose, body);
+        for (int i = 0; i < 4; i++)
         {
-            bool fore = i<2;
+            bool fore = i < 2;
             int sock = pet switch
             {
                 Species.Panda or Species.Fox => dark,
@@ -136,46 +136,46 @@ internal sealed partial class Canvas3D
             var foot = rig.Feet[i];
             if (Wings && fore)
             {
-                Stroke(root,knee,10,9,dark);
-                Stroke(knee,foot,9,5,dark);
-                for(int feather=-1;feather<=1;feather++)
-                    Stroke(knee,foot+Transform(new Vector3(0,feather*4,-5),q),6,4,Blend(dark,fur,.27f));
+                Stroke(root, knee, 10, 9, dark);
+                Stroke(knee, foot, 9, 5, dark);
+                for (int feather = -1; feather <= 1; feather++)
+                    Stroke(knee, foot + Transform(new Vector3(0, feather * 4, -5), q), 6, 4, Blend(dark, fur, .27f));
                 continue;
             }
             int leg = pet == Species.Panda ? dark : fur;
             float width = pet is Species.Bear or Species.Panda ? 10 : 7.4f;
-            Stroke(root,knee,fore ? width+1 : width+3,width,leg);
-            Stroke(knee,foot,width,width-.6f,pet == Species.Fox ? dark : leg);
-            var toes = foot+Transform(new Vector3(0,0,2),q);
-            Oval(toes,new(width+1,6.8f,pet==Species.Rabbit && !fore ? 14 : Wings ? 12 : 9.6f),q,sock,Mark.Foot);
+            Stroke(root, knee, fore ? width + 1 : width + 3, width, leg);
+            Stroke(knee, foot, width, width - .6f, pet == Species.Fox ? dark : leg);
+            var toes = foot + Transform(new Vector3(0, 0, 2), q);
+            Oval(toes, new(width + 1, 6.8f, pet == Species.Rabbit && !fore ? 14 : Wings ? 12 : 9.6f), q, sock, Mark.Foot);
             if (pet == Species.Cat)
             {
-                for (int j=-1;j<=1;j++)
-                    Oval(toes+Transform(new Vector3(j*3.8f,-1,6.4f-Abs(j)),q),new(3.3f,4.3f,4),q,sock);
+                for (int j = -1; j <= 1; j++)
+                    Oval(toes + Transform(new Vector3(j * 3.8f, -1, 6.4f - Abs(j)), q), new(3.3f, 4.3f, 4), q, sock);
             }
         }
         if (pet == Species.Dog)
         {
-            var collar=Lerp(rig.Chest,rig.Head,.3f);
-            Oval(collar,new(21.2f,5,21.2f),q,0x289683);
-            Oval(collar+Transform(new Vector3(0,-5,21),q),new(4,4.5f,2),q,0xffc243);
+            var collar = Lerp(rig.Chest, rig.Head, .3f);
+            Oval(collar, new(21.2f, 5, 21.2f), q, 0x289683);
+            Oval(collar + Transform(new Vector3(0, -5, 21), q), new(4, 4.5f, 2), q, 0xffc243);
         }
-        Face(rig,pose);
+        Face(rig, pose);
     }
 
     void ExtraArms(Skeleton rig, Pose pose, Vector3 center)
     {
-        for(int i=0;i<4;i++)
+        for (int i = 0; i < 4; i++)
         {
-            float side = i<2 ? -1 : 1;
-            float z = i%2==0 ? -16 : 16;
-            float wave = pose.ReducedMotion ? 0 : 5*Sin(pose.Time*4+i*1.3f);
-            var mid = center + Transform(new Vector3(side*22,-13,z*.75f),rig.BodyRotation);
-            var tip = center + Transform(new Vector3(side*35,-22+wave,z),rig.BodyRotation);
-            Stroke(center,mid,10,8,dye.Fur);
-            Stroke(mid,tip,8,7,dye.Fur);
-            Stroke(tip,tip + new Vector3(0,6,-3),7,4,dye.Fur);
-            Shadow(tip,13,.19f);
+            float side = i < 2 ? -1 : 1;
+            float z = i % 2 == 0 ? -16 : 16;
+            float wave = pose.ReducedMotion ? 0 : 5 * Sin(pose.Time * 4 + i * 1.3f);
+            var mid = center + Transform(new Vector3(side * 22, -13, z * .75f), rig.BodyRotation);
+            var tip = center + Transform(new Vector3(side * 35, -22 + wave, z), rig.BodyRotation);
+            Stroke(center, mid, 10, 8, dye.Fur);
+            Stroke(mid, tip, 8, 7, dye.Fur);
+            Stroke(tip, tip + new Vector3(0, 6, -3), 7, 4, dye.Fur);
+            Shadow(tip, 13, .19f);
         }
     }
 }

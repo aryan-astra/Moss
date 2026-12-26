@@ -21,8 +21,8 @@ internal static class Program
                 using var renderer = new PetRenderer();
                 foreach (var pet in Enum.GetValues<Species>())
                 {
-                    var frame = renderer.Render(new() { Pet = pet }, Choreography.Preview(Act.Speak,.3f,.45f),.68f);
-                    if (frame.GetPixel(0,0).A != 0 || frame.GetPixel(frame.Width/2,frame.Height/2).A == 0)
+                    var frame = renderer.Render(new() { Pet = pet }, Choreography.Preview(Act.Speak, .3f, .45f), .68f);
+                    if (frame.GetPixel(0, 0).A != 0 || frame.GetPixel(frame.Width / 2, frame.Height / 2).A == 0)
                         return 2;
                 }
                 return 0;

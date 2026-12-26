@@ -95,7 +95,7 @@ internal sealed class Yarn : IDisposable
         {
             dragging = false;
             // Short steps preserve rebounds even at low frame rates.
-            for (float time = dt; time > 0 && velocity != Vector2.Zero; )
+            for (float time = dt; time > 0 && velocity != Vector2.Zero;)
             {
                 float h = MathF.Min(time, 1f / 120);
                 float decay = MathF.Exp(-1.1f * h);

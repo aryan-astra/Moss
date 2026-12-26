@@ -29,12 +29,16 @@ internal static class StudioArt
     {
         using var font = new Font(face switch
         {
-            Face.Title => "Georgia", Face.Strong => "Segoe UI Semibold", _ => "Segoe UI"
+            Face.Title => "Georgia",
+            Face.Strong => "Segoe UI Semibold",
+            _ => "Segoe UI"
         }, size, face == Face.Title ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         using var fill = new SolidBrush(color);
         using var format = new StringFormat(StringFormat.GenericTypographic)
         {
-            Alignment = align, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap
+            Alignment = align,
+            LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap
         };
         g.DrawString(text, font, fill, rect, format);
     }
@@ -99,8 +103,10 @@ internal sealed class ChoiceTile : RadioButton
     {
         int step = keyData switch
         {
-            Keys.Left => -1, Keys.Right => 1,
-            Keys.Up => portrait == null ? -1 : -6, Keys.Down => portrait == null ? 1 : 6,
+            Keys.Left => -1,
+            Keys.Right => 1,
+            Keys.Up => portrait == null ? -1 : -6,
+            Keys.Down => portrait == null ? 1 : 6,
             _ => 0
         };
         if (step == 0 || Parent == null) return base.ProcessCmdKey(ref msg, keyData);
@@ -279,9 +285,13 @@ internal sealed class StudioSlider : Control
     {
         int? next = keyData switch
         {
-            Keys.Left or Keys.Down => Value - 1, Keys.Right or Keys.Up => Value + 1,
-            Keys.PageUp => Value + 10, Keys.PageDown => Value - 10,
-            Keys.Home => min, Keys.End => max, _ => null
+            Keys.Left or Keys.Down => Value - 1,
+            Keys.Right or Keys.Up => Value + 1,
+            Keys.PageUp => Value + 10,
+            Keys.PageDown => Value - 10,
+            Keys.Home => min,
+            Keys.End => max,
+            _ => null
         };
         if (!next.HasValue) return base.ProcessCmdKey(ref msg, keyData);
         SetValue(next.Value);

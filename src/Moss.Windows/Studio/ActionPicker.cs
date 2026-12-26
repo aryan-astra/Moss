@@ -57,8 +57,12 @@ internal sealed class ActionPicker : StudioButton
         {
             var item = new ToolStripMenuItem(action switch
             {
-                Act.Left => "Left paw", Act.Right => "Right paw", Act.Both => "Both paws",
-                Act.Lie => "Lie down", Act.Wake => "Wake up", _ => action.ToString()
+                Act.Left => "Left paw",
+                Act.Right => "Right paw",
+                Act.Both => "Both paws",
+                Act.Lie => "Lie down",
+                Act.Wake => "Wake up",
+                _ => action.ToString()
             });
             item.Click += (_, _) => SelectAction(action);
             menu.Items.Add(item);

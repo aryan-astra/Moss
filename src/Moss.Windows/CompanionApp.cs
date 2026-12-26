@@ -30,14 +30,14 @@ internal sealed class CompanionApp : ApplicationContext
     {
         this.signal = signal;
         options = storage.Load();
-        menu.Items.Add("Open studio…", null, (_,_) => OpenStudio());
+        menu.Items.Add("Open studio…", null, (_, _) => OpenStudio());
         foreach (var pet in Enum.GetValues<Species>())
             choose.DropDownItems.Add($"{Roster.Name(pet)}  ·  {Roster.Kind(pet)}", null,
-                (_,_) => Change(options with { Pet = pet }));
+                (_, _) => Change(options with { Pet = pet }));
         menu.Items.Add(choose);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(toy);
-        toy.Click += (_,_) =>
+        toy.Click += (_, _) =>
         {
             if (yarn.Active) yarn.Hide();
             else
@@ -46,14 +46,14 @@ internal sealed class CompanionApp : ApplicationContext
                 yarn.Toss(Cursor.Position, input.WorkArea, input.DpiScale);
             }
         };
-        menu.Items.Add("Dance", null, (_,_) => Play(Act.Dance));
-        menu.Items.Add("Say hello", null, (_,_) => Play(Act.Speak));
+        menu.Items.Add("Dance", null, (_, _) => Play(Act.Dance));
+        menu.Items.Add("Say hello", null, (_, _) => Play(Act.Speak));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(pause);
         if (input.HotkeyRegistered) pause.ShortcutKeyDisplayString = "Ctrl+Alt+Shift+M";
-        pause.Click += (_,_) => Toggle();
-        menu.Items.Add("Exit Moss", null, (_,_) => ExitThread());
-        menu.Opening += (_,_) =>
+        pause.Click += (_, _) => Toggle();
+        menu.Items.Add("Exit Moss", null, (_, _) => ExitThread());
+        menu.Opening += (_, _) =>
         {
             toy.Text = yarn.Active ? "Put yarn away" : "Toss yarn";
             pause.Text = paused ? "Resume" : "Pause";
@@ -62,7 +62,7 @@ internal sealed class CompanionApp : ApplicationContext
         };
         tray.ContextMenuStrip = menu;
         tray.Icon = icon;
-        tray.MouseClick += (_,e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
         UpdateTray();
         tray.Visible = true;
         input.ToggleRequested += Toggle;
@@ -85,7 +85,7 @@ internal sealed class CompanionApp : ApplicationContext
     {
         if (!next.Sound) sounds.Stop();
         options = next;
-        if (studio is { IsDisposed:false }) studio.Sync(options);
+        if (studio is { IsDisposed: false }) studio.Sync(options);
         UpdateTray();
         saveAt = clock.Elapsed.TotalSeconds + .4;
         view.Invalidate();
@@ -134,15 +134,15 @@ internal sealed class CompanionApp : ApplicationContext
     void Tick(object? sender, EventArgs args)
     {
         double now = clock.Elapsed.TotalSeconds;
-        float dt = (float)Math.Min(.1,now-lastTick);
+        float dt = (float)Math.Min(.1, now - lastTick);
         lastTick = now;
         if (saveAt > 0 && now >= saveAt) Save();
         if (signal.WaitOne(0)) OpenStudio();
 
         var sample = input.Read();
         bool demo = now < demoUntil;
-        bool overStudio = studio is { Visible:true, IsDisposed:false, WindowState:not FormWindowState.Minimized }
-            && studio.Bounds.Contains((int)sample.Position.X,(int)sample.Position.Y);
+        bool overStudio = studio is { Visible: true, IsDisposed: false, WindowState: not FormWindowState.Minimized }
+            && studio.Bounds.Contains((int)sample.Position.X, (int)sample.Position.Y);
         if (paused || !input.Available || input.WorkArea.IsEmpty || (options.HideFullscreen && input.Fullscreen)
             || menu.Visible || (overStudio && !demo))
         {
@@ -152,11 +152,11 @@ internal sealed class CompanionApp : ApplicationContext
         }
         hidden = false;
         if (demo) sample = new(sample.Position);
-        if (yarn.Active) sample = yarn.Update(sample,dt,input.WorkArea,input.DpiScale);
+        if (yarn.Active) sample = yarn.Update(sample, dt, input.WorkArea, input.DpiScale);
         var next = follower.Step(sample, options, dt, input.DpiScale);
         var act = next.Pose.Action;
         if (act != previous && options.Sound && (!options.FadeTyping || !input.Typing))
-            sounds.Play(options.Pet,act);
+            sounds.Play(options.Pet, act);
         previous = act;
         byte opacity = options.FadeTyping && input.Typing && !demo ? (byte)65 : (byte)255;
         view.Update(next, sample.Position, input.WorkArea, input.DpiScale, opacity, options, now);

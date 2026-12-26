@@ -22,26 +22,26 @@ public static class RigChecks
     static void CheckPoses(Skeleton rig)
     {
         foreach (var pet in Enum.GetValues<Species>())
-        foreach (var action in Enum.GetValues<Act>())
-        for (int i = 0; i < 24; i++)
-        {
-            var pose = Choreography.Preview(action, Choreography.Duration(action) * i / 24, i * PI / 4);
-            rig.Solve(pet, pose);
-            Check(Abs(rig.HeadRotation.LengthSquared() - 1) < .001f, "head rotation");
-            Check(Abs(rig.BodyRotation.LengthSquared() - 1) < .001f, "body rotation");
-            Check(rig.Lid is >= 0 and <= 1 && rig.Mouth is >= 0 and <= 1 && float.IsFinite(rig.Ear), "expression");
-            Check(Inside(rig.Head) && Inside(rig.Chest) && Inside(rig.Hip), "torso outside view");
-            for (int j = 0; j < 4; j++)
-            {
-                Check(Inside(rig.Feet[j]) && Inside(rig.Knees[j]) && Inside(rig.Roots[j]), "limb outside view");
-                Check(rig.Feet[j].Y >= 5.99f && rig.Knees[j].Y >= 5.99f, "limb below floor");
-            }
-            for (int j = 1; j < rig.Tail.Length; j++)
-            {
-                Check(Inside(rig.Tail[j]) && rig.Tail[j].Y >= 5.99f, "tail outside view");
-                Check(Distance(rig.Tail[j], rig.Tail[j - 1]) <= 5.01f, "tail stretched");
-            }
-        }
+            foreach (var action in Enum.GetValues<Act>())
+                for (int i = 0; i < 24; i++)
+                {
+                    var pose = Choreography.Preview(action, Choreography.Duration(action) * i / 24, i * PI / 4);
+                    rig.Solve(pet, pose);
+                    Check(Abs(rig.HeadRotation.LengthSquared() - 1) < .001f, "head rotation");
+                    Check(Abs(rig.BodyRotation.LengthSquared() - 1) < .001f, "body rotation");
+                    Check(rig.Lid is >= 0 and <= 1 && rig.Mouth is >= 0 and <= 1 && float.IsFinite(rig.Ear), "expression");
+                    Check(Inside(rig.Head) && Inside(rig.Chest) && Inside(rig.Hip), "torso outside view");
+                    for (int j = 0; j < 4; j++)
+                    {
+                        Check(Inside(rig.Feet[j]) && Inside(rig.Knees[j]) && Inside(rig.Roots[j]), "limb outside view");
+                        Check(rig.Feet[j].Y >= 5.99f && rig.Knees[j].Y >= 5.99f, "limb below floor");
+                    }
+                    for (int j = 1; j < rig.Tail.Length; j++)
+                    {
+                        Check(Inside(rig.Tail[j]) && rig.Tail[j].Y >= 5.99f, "tail outside view");
+                        Check(Distance(rig.Tail[j], rig.Tail[j - 1]) <= 5.01f, "tail stretched");
+                    }
+                }
 
         static bool Inside(Vector3 joint) => Abs(joint.X) < 99 && .927f * joint.Y - .375f * joint.Z is > -59 and < 134;
     }

@@ -26,7 +26,8 @@ internal sealed class Overlay : NativeWindow, IDisposable
             Caption = "Moss",
             Style = Popup,
             ExStyle = Layered | Transparent | ToolWindow | NoActivate | Topmost,
-            Width = 1, Height = 1
+            Width = 1,
+            Height = 1
         });
         dc = CreateCompatibleDC(0);
         if (dc == 0)
@@ -100,8 +101,10 @@ internal sealed class Overlay : NativeWindow, IDisposable
         var info = new BitmapInfoHeader
         {
             Size = (uint)Marshal.SizeOf<BitmapInfoHeader>(),
-            Width = next.Width, Height = -next.Height, // top-down, uncompressed BGRA
-            Planes = 1, BitCount = 32
+            Width = next.Width,
+            Height = -next.Height, // top-down, uncompressed BGRA
+            Planes = 1,
+            BitCount = 32
         };
         nint replacement = CreateDIBSection(dc, in info, 0, out var address, 0, 0);
         if (replacement == 0) throw new Win32Exception();

@@ -16,9 +16,17 @@ public static class StorageChecks
 
             var first = new Preferences
             {
-                Pet = Species.Axolotl, Coat = Coat.Mist, Size = 160, Speed = 40, Gap = 80,
-                Outline = false, Effects = false, ReducedMotion = true, Sound = true,
-                HideFullscreen = false, FadeTyping = false
+                Pet = Species.Axolotl,
+                Coat = Coat.Mist,
+                Size = 160,
+                Speed = 40,
+                Gap = 80,
+                Outline = false,
+                Effects = false,
+                ReducedMotion = true,
+                Sound = true,
+                HideFullscreen = false,
+                FadeTyping = false
             };
             Check(store.Save(first) && new PreferenceStore(directory).Load() == first, "Round trip");
             string original = File.ReadAllText(path);

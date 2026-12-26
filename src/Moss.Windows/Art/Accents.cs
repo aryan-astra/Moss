@@ -77,7 +77,9 @@ internal static class Accents
 
     static Pen RoundPen(Color color, float width) => new(color, width)
     {
-        StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
+        StartCap = LineCap.Round,
+        EndCap = LineCap.Round,
+        LineJoin = LineJoin.Round
     };
 
     static void Sticker(Graphics g, GraphicsPath path, Color color)

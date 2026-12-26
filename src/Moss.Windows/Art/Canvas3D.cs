@@ -55,8 +55,8 @@ internal sealed partial class Canvas3D
         var z = Transform(Toward, inv) / radii;
         var p = Project(center);
         float rx = (x * radii).Length(), ry = (y * radii).Length();
-        int x0 = Math.Max(1, (int)((p.X - rx) * scale)), x1 = Math.Min(width-2, (int)((p.X + rx) * scale));
-        int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width-2, (int)((p.Y + ry) * scale));
+        int x0 = Math.Max(1, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 2, (int)((p.X + rx) * scale));
+        int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 2, (int)((p.Y + ry) * scale));
         float bias = Dot(center, Toward);
         float invZZ = 1 / Dot(z, z);
         x /= radii;
@@ -89,46 +89,46 @@ internal sealed partial class Canvas3D
     void Stroke(Vector3 a, Vector3 b, float start, float end, int color)
     {
         PointF p = Project(a), q = Project(b);
-        int x0 = Math.Max(1, (int)(Math.Min(p.X-start,q.X-end)*scale));
-        int x1 = Math.Min(width-2, (int)(Math.Max(p.X+start,q.X+end)*scale));
-        int y0 = Math.Max(1, (int)(Math.Min(p.Y-start,q.Y-end)*scale));
-        int y1 = Math.Min(width-2, (int)(Math.Max(p.Y+start,q.Y+end)*scale));
-        float bias = Dot(a,Toward), vx = q.X-p.X, vy = q.Y-p.Y, vz = Dot(b-a,Toward);
-        float dr = end-start;
-        float planar = vx*vx+vy*vy-dr*dr, total = planar + vz*vz;
-        float step = 1/scale;
-        for(int row=y0; row<=y1; row++)
+        int x0 = Math.Max(1, (int)(Math.Min(p.X - start, q.X - end) * scale));
+        int x1 = Math.Min(width - 2, (int)(Math.Max(p.X + start, q.X + end) * scale));
+        int y0 = Math.Max(1, (int)(Math.Min(p.Y - start, q.Y - end) * scale));
+        int y1 = Math.Min(width - 2, (int)(Math.Max(p.Y + start, q.Y + end) * scale));
+        float bias = Dot(a, Toward), vx = q.X - p.X, vy = q.Y - p.Y, vz = Dot(b - a, Toward);
+        float dr = end - start;
+        float planar = vx * vx + vy * vy - dr * dr, total = planar + vz * vz;
+        float step = 1 / scale;
+        for (int row = y0; row <= y1; row++)
         {
-            float y = (row+.5f)*step-p.Y, x = (x0+.5f)*step-p.X;
-            int i = row*width+x0;
-            for(int col=x0; col<=x1; col++,i++,x+=step)
+            float y = (row + .5f) * step - p.Y, x = (x0 + .5f) * step - p.X;
+            int i = row * width + x0;
+            for (int col = x0; col <= x1; col++, i++, x += step)
             {
-                float h = start*start - x*x - y*y;
-                float k = vx*x + vy*y + dr*start;
-                float det = k*k + h*planar;
+                float h = start * start - x * x - y * y;
+                float k = vx * x + vy * y + dr * start;
+                float det = k * k + h * planar;
                 float z;
                 if (planar > .0001f && det > 0)
                 {
-                    float u = k + vz*Sqrt(det/total);
+                    float u = k + vz * Sqrt(det / total);
                     if (u >= 0 && u <= planar)
-                        z = (k*vz + Sqrt(det*total))/planar;
+                        z = (k * vz + Sqrt(det * total)) / planar;
                     else if (u < 0 && h > 0) z = Sqrt(h);
-                    else if (u > planar && h+2*k-planar > 0) z = vz+Sqrt(h+2*k-planar);
+                    else if (u > planar && h + 2 * k - planar > 0) z = vz + Sqrt(h + 2 * k - planar);
                     else continue;
                 }
                 else
                 {
-                    float h2 = h+2*k-planar;
+                    float h2 = h + 2 * k - planar;
                     if (h <= 0 && h2 <= 0) continue;
-                    z = Math.Max(h>0 ? Sqrt(h) : Far,h2>0 ? vz+Sqrt(h2) : Far);
+                    z = Math.Max(h > 0 ? Sqrt(h) : Far, h2 > 0 ? vz + Sqrt(h2) : Far);
                 }
-                if (bias+z <= depth[i]) continue;
-                depth[i] = bias+z;
+                if (bias + z <= depth[i]) continue;
+                depth[i] = bias + z;
                 paint[i] = color;
-                left = Math.Min(left,col);
-                right = Math.Max(right,col);
-                top = Math.Min(top,row);
-                bottom = Math.Max(bottom,row);
+                left = Math.Min(left, col);
+                right = Math.Max(right, col);
+                top = Math.Min(top, row);
+                bottom = Math.Max(bottom, row);
             }
         }
     }
@@ -137,21 +137,21 @@ internal sealed partial class Canvas3D
     {
         var p = Project(new(center.X + center.Y * .095f, 0, center.Z - center.Y * .1f));
         float rx = radius + Abs(center.Y) * .27f, ry = rx * .43f;
-        int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width-1, (int)((p.X + rx) * scale));
-        int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width-1, (int)((p.Y + ry) * scale));
-        float density = opacity / (1 + Math.Max(0,center.Y - 7) * .035f);
-        shadowLeft = Math.Min(shadowLeft,x0);
-        shadowTop = Math.Min(shadowTop,y0);
-        shadowRight = Math.Max(shadowRight,x1);
-        shadowBottom = Math.Max(shadowBottom,y1);
+        int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 1, (int)((p.X + rx) * scale));
+        int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 1, (int)((p.Y + ry) * scale));
+        float density = opacity / (1 + Math.Max(0, center.Y - 7) * .035f);
+        shadowLeft = Math.Min(shadowLeft, x0);
+        shadowTop = Math.Min(shadowTop, y0);
+        shadowRight = Math.Max(shadowRight, x1);
+        shadowBottom = Math.Max(shadowBottom, y1);
         for (int y = y0; y <= y1; y++)
         {
             float dy = ((y + .5f) / scale - p.Y) / ry;
             for (int x = x0; x <= x1; x++)
             {
                 float dx = ((x + .5f) / scale - p.X) / rx;
-                float t = Math.Max(0, 1 - dx*dx - dy*dy);
-                shade[y*width+x] += density * t * t * t;
+                float t = Math.Max(0, 1 - dx * dx - dy * dy);
+                shade[y * width + x] += density * t * t * t;
             }
         }
     }
@@ -159,16 +159,16 @@ internal sealed partial class Canvas3D
     // Two-pass chamfer field unites overlapping parts into a single sticker.
     void Silhouette(int padding)
     {
-        int a = Math.Max(1, left - padding), b = Math.Min(width-2, right + padding);
-        int c = Math.Max(1, top - padding), d = Math.Min(width-2, bottom + padding);
+        int a = Math.Max(1, left - padding), b = Math.Min(width - 2, right + padding);
+        int c = Math.Max(1, top - padding), d = Math.Min(width - 2, bottom + padding);
         Array.Fill(distance, 1000);
         for (int row = c; row <= d; row++)
         {
             int i = row * width + a;
             for (int col = a; col <= b; col++, i++)
                 distance[i] = depth[i] != Far ? 0 : Math.Min(
-                    1 + Math.Min(distance[i-1], distance[i-width]),
-                    1.4142f + Math.Min(distance[i-width-1], distance[i-width+1]));
+                    1 + Math.Min(distance[i - 1], distance[i - width]),
+                    1.4142f + Math.Min(distance[i - width - 1], distance[i - width + 1]));
         }
         for (int row = d; row >= c; row--)
         {
@@ -176,109 +176,109 @@ internal sealed partial class Canvas3D
             for (int col = b; col >= a; col--, i--)
                 if (distance[i] > 0)
                     distance[i] = Math.Min(distance[i], Math.Min(
-                        1 + Math.Min(distance[i+1], distance[i+width]),
-                        1.4142f + Math.Min(distance[i+width+1], distance[i+width-1])));
+                        1 + Math.Min(distance[i + 1], distance[i + width]),
+                        1.4142f + Math.Min(distance[i + width + 1], distance[i + width - 1])));
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static int Rgb(int r, int g, int b) => (Math.Min(255,r) << 16) | (Math.Min(255,g) << 8) | Math.Min(255,b);
+    static int Rgb(int r, int g, int b) => (Math.Min(255, r) << 16) | (Math.Min(255, g) << 8) | Math.Min(255, b);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static int Blend(int c, int d, float u)
     {
-        int t = (int)(Math.Clamp(u,0,1)*256);
-        int rb = (c & 0xff00ff) * (256-t) + (d & 0xff00ff) * t;
-        int g = (c & 0xff00) * (256-t) + (d & 0xff00) * t;
+        int t = (int)(Math.Clamp(u, 0, 1) * 256);
+        int rb = (c & 0xff00ff) * (256 - t) + (d & 0xff00ff) * t;
+        int g = (c & 0xff00) * (256 - t) + (d & 0xff00) * t;
         return ((rb >> 8) & 0xff00ff) | ((g >> 8) & 0xff00);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     float Slope(int i, int step, float d)
     {
-        float a = d - depth[i-step], b = depth[i+step] - d;
+        float a = d - depth[i - step], b = depth[i + step] - d;
         // Prefer the continuous side at a depth discontinuity.
         if (Abs(a - b) > 2.3f) return Abs(a) < Abs(b) ? a : b;
-        return (a+b) * .5f;
+        return (a + b) * .5f;
     }
 
     int Light(int i, float d)
     {
         int c = paint[i];
         if ((c & Shine) != 0) return c & 0xffffff;
-        float dx = Slope(i,1,d)*scale, dy = Slope(i,width,d)*scale;
-        float nz = 1 / Sqrt(1 + dx*dx + dy*dy);
-        float light = (.37f*dx + .64f*dy + .68f)*nz;
+        float dx = Slope(i, 1, d) * scale, dy = Slope(i, width, d) * scale;
+        float nz = 1 / Sqrt(1 + dx * dx + dy * dy);
+        float light = (.37f * dx + .64f * dy + .68f) * nz;
         float rim = 1 - nz;
-        float value = .87f + .17f*light;
-        float specular = rim*rim*19 + Math.Max(0, light-.64f)*24;
+        float value = .87f + .17f * light;
+        float specular = rim * rim * 19 + Math.Max(0, light - .64f) * 24;
         if ((c & Enamel) != 0)
         {
-            value = .9f + light*.1f;
+            value = .9f + light * .1f;
             specular *= .36f;
         }
         else
         {
             // Contact darkening from higher nearby surfaces, e.g. the chin.
-            int t = Math.Max(1,(int)(3 * scale));
-            if (i > t*width && i < depth.Length-t*width)
+            int t = Math.Max(1, (int)(3 * scale));
+            if (i > t * width && i < depth.Length - t * width)
             {
-                float occlusion = Math.Max(0, depth[i-t*width]-d-3) + Math.Max(0,depth[i-t]-d-3)
-                    + Math.Max(0,depth[i+t]-d-3) + Math.Max(0,depth[i+t*width]-d-3);
+                float occlusion = Math.Max(0, depth[i - t * width] - d - 3) + Math.Max(0, depth[i - t] - d - 3)
+                    + Math.Max(0, depth[i + t] - d - 3) + Math.Max(0, depth[i + t * width] - d - 3);
                 value -= Math.Min(.18f, occlusion * .009f);
             }
         }
-        return Rgb((int)(((c>>16)&255)*value + specular),
-                   (int)(((c>>8)&255)*value + specular*.91f),
-                   (int)((c&255)*(.96f*value+.04f) + specular*.88f));
+        return Rgb((int)(((c >> 16) & 255) * value + specular),
+                   (int)(((c >> 8) & 255) * value + specular * .91f),
+                   (int)((c & 255) * (.96f * value + .04f) + specular * .88f));
     }
 
     uint Pixel(int i, bool outline)
     {
         float d = depth[i];
-        if (d != Far) return 0xff000000u | (uint)Light(i,d);
+        if (d != Far) return 0xff000000u | (uint)Light(i, d);
         float opacity = Math.Min(.42f, shade[i]);
         float paper = 0;
         if (outline)
         {
-            float delta = distance[i] - 2.45f*scale;
+            float delta = distance[i] - 2.45f * scale;
             paper = Math.Clamp(1 - delta, 0, 1);
-            opacity = Math.Max(opacity,.22f * Math.Clamp(1 - delta/(scale*2.8f),0,1));
+            opacity = Math.Max(opacity, .22f * Math.Clamp(1 - delta / (scale * 2.8f), 0, 1));
         }
         if (paper + opacity == 0) return 0;
-        opacity *= 1-paper;
-        int alpha = (int)(255*(opacity+paper));
-        return (uint)((alpha << 24) | Rgb((int)(255*paper+40*opacity),
-            (int)(252*paper+29*opacity),(int)(241*paper+39*opacity)));
+        opacity *= 1 - paper;
+        int alpha = (int)(255 * (opacity + paper));
+        return (uint)((alpha << 24) | Rgb((int)(255 * paper + 40 * opacity),
+            (int)(252 * paper + 29 * opacity), (int)(241 * paper + 39 * opacity)));
     }
 
     public unsafe void Finish(Bitmap target, bool outline)
     {
-        if (outline) Silhouette((int)(7*scale + 2));
-        var data = target.LockBits(new(0,0,target.Width,target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        if (outline) Silhouette((int)(7 * scale + 2));
+        var data = target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
         try
         {
             // The frame needs room for a tumble and a speech balloon, but most
             // of it is transparent. Don't run the lighting pass on that margin.
             int pad = (int)(7 * scale + 2);
-            int x0 = Math.Max(0, Math.Min(shadowLeft,left-pad) / samples);
-            int y0 = Math.Max(0, Math.Min(shadowTop,top-pad) / samples);
-            int x1 = Math.Min(target.Width-1, Math.Max(shadowRight,right+pad) / samples);
-            int y1 = Math.Min(target.Height-1, Math.Max(shadowBottom,bottom+pad) / samples);
-            new Span<byte>((void*)data.Scan0, data.Stride*target.Height).Clear();
+            int x0 = Math.Max(0, Math.Min(shadowLeft, left - pad) / samples);
+            int y0 = Math.Max(0, Math.Min(shadowTop, top - pad) / samples);
+            int x1 = Math.Min(target.Width - 1, Math.Max(shadowRight, right + pad) / samples);
+            int y1 = Math.Min(target.Height - 1, Math.Max(shadowBottom, bottom + pad) / samples);
+            new Span<byte>((void*)data.Scan0, data.Stride * target.Height).Clear();
             for (int row = y0; row <= y1; row++)
             {
-                var dst = (uint*)((byte*)data.Scan0 + row*data.Stride);
+                var dst = (uint*)((byte*)data.Scan0 + row * data.Stride);
                 int i = (row * width + x0) * samples;
-                for (int col = x0; col <= x1; col++, i+=samples)
+                for (int col = x0; col <= x1; col++, i += samples)
                 {
                     if (samples == 1) { dst[col] = Pixel(i, outline); continue; }
-                    uint a = Pixel(i,outline), b = Pixel(i+1,outline);
-                    uint c = Pixel(i+width,outline), d = Pixel(i+width+1,outline);
+                    uint a = Pixel(i, outline), b = Pixel(i + 1, outline);
+                    uint c = Pixel(i + width, outline), d = Pixel(i + width + 1, outline);
                     const uint mask = 0x00ff00ff;
-                    uint rb = (a&mask)+(b&mask)+(c&mask)+(d&mask);
-                    uint ag = ((a>>8)&mask)+((b>>8)&mask)+((c>>8)&mask)+((d>>8)&mask);
-                    dst[col] = ((rb>>2)&mask) | (((ag>>2)&mask)<<8);
+                    uint rb = (a & mask) + (b & mask) + (c & mask) + (d & mask);
+                    uint ag = ((a >> 8) & mask) + ((b >> 8) & mask) + ((c >> 8) & mask) + ((d >> 8) & mask);
+                    dst[col] = ((rb >> 2) & mask) | (((ag >> 2) & mask) << 8);
                 }
             }
         }

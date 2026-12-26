@@ -23,18 +23,18 @@ internal sealed partial class Canvas3D
             };
         return pet switch
         {
-            Species.Cat => new(0xf3a453,0xb65d32,Milk,0x76b498),
-            Species.Bean => new(0x92aa4a,0x516526,0xffebbd,0x905330),
-            Species.Dog => new(0xd89756,0x80452f,Milk,0xc28643),
-            Species.Bird => new(0x6dbed0,0x35799e,0xffefc7,0x754735),
-            Species.Octopus => new(0xb08ad7,0x7756ad,0xffcadd,0x8762b4),
-            Species.Rabbit => new(0xe2d3c8,0xb69e94,0xfff6e8,0x995d4c),
-            Species.Penguin => new(0x394765,0x202640,0xfff6dd,0x6687a0),
-            Species.Duck => new(0xffdb65,0xeaa632,0xfff4c4,0xb2683a),
-            Species.Bear => new(0xb8774b,0x704132,0xffcf92,0x9a5a36),
-            Species.Fox => new(0xe77b39,0x60382c,Milk,0xb3793c),
-            Species.Panda => new(0xfff4df,0x373342,0xfff9e8,0x875635),
-            _ => new(0xffbdca,0xe05780,0xffe6e2,0xab5479)
+            Species.Cat => new(0xf3a453, 0xb65d32, Milk, 0x76b498),
+            Species.Bean => new(0x92aa4a, 0x516526, 0xffebbd, 0x905330),
+            Species.Dog => new(0xd89756, 0x80452f, Milk, 0xc28643),
+            Species.Bird => new(0x6dbed0, 0x35799e, 0xffefc7, 0x754735),
+            Species.Octopus => new(0xb08ad7, 0x7756ad, 0xffcadd, 0x8762b4),
+            Species.Rabbit => new(0xe2d3c8, 0xb69e94, 0xfff6e8, 0x995d4c),
+            Species.Penguin => new(0x394765, 0x202640, 0xfff6dd, 0x6687a0),
+            Species.Duck => new(0xffdb65, 0xeaa632, 0xfff4c4, 0xb2683a),
+            Species.Bear => new(0xb8774b, 0x704132, 0xffcf92, 0x9a5a36),
+            Species.Fox => new(0xe77b39, 0x60382c, Milk, 0xb3793c),
+            Species.Panda => new(0xfff4df, 0x373342, 0xfff9e8, 0x875635),
+            _ => new(0xffbdca, 0xe05780, 0xffe6e2, 0xab5479)
         };
     }
 
@@ -46,73 +46,73 @@ internal sealed partial class Canvas3D
     int Pattern(Vector3 n, int color, Mark mark)
     {
         float x = Abs(n.X), y = n.Y, z = n.Z;
-        int u = (int)(n.X*69+117), v = (int)(n.Y*58+113), w = (int)(n.Z*67+102);
-        uint hash = unchecked((uint)(u*374761393 + v*668265263 + w*134775813));
+        int u = (int)(n.X * 69 + 117), v = (int)(n.Y * 58 + 113), w = (int)(n.Z * 67 + 102);
+        uint hash = unchecked((uint)(u * 374761393 + v * 668265263 + w * 134775813));
         hash = unchecked((hash ^ (hash >> 13)) * 1274126177u);
-        float noise = (hash >> 24)/255f - .5f;
-        float edge = noise*.032f;
+        float noise = (hash >> 24) / 255f - .5f;
+        float edge = noise * .032f;
         float t = 0;
         if (mark == Mark.Head)
         {
             if (pet == Species.Cat)
             {
-                float band = Min(x - (.085f-.045f*z), Abs(x-.27f+.06f*z) - (.095f-.052f*z));
-                if (y > .27f + x*.47f + edge && band < edge && z > -.56f)
+                float band = Min(x - (.085f - .045f * z), Abs(x - .27f + .06f * z) - (.095f - .052f * z));
+                if (y > .27f + x * .47f + edge && band < edge && z > -.56f)
                     color = dye.Stripe;
                 if (x > .67f && z > -.3f && z < .61f)
                 {
-                    float h = y - .32f*x + .42f;
-                    if (Min(Abs(h),Abs(h-.195f)) < .1f - .105f*z + edge) color = dye.Stripe;
+                    float h = y - .32f * x + .42f;
+                    if (Min(Abs(h), Abs(h - .195f)) < .1f - .105f * z + edge) color = dye.Stripe;
                 }
                 // A pair of white cheeks, meeting just below the bridge.
-                t = (.14f - y - 1.22f*x + .44f*x*x + edge) * 25;
-                t = Max(t,(-y - .37f + .23f*z + .06f*Sin(8*x) + edge)*26);
-                if (z < 0) t *= Max(0,1+z*5);
+                t = (.14f - y - 1.22f * x + .44f * x * x + edge) * 25;
+                t = Max(t, (-y - .37f + .23f * z + .06f * Sin(8 * x) + edge) * 26);
+                if (z < 0) t *= Max(0, 1 + z * 5);
             }
             else if (pet == Species.Panda)
             {
-                float a = x-.405f + .28f*y, b = y+.045f;
-                color = Blend(color,dye.Stripe,(1-12*a*a-8*b*b+edge)*7);
+                float a = x - .405f + .28f * y, b = y + .045f;
+                color = Blend(color, dye.Stripe, (1 - 12 * a * a - 8 * b * b + edge) * 7);
             }
             else if (pet == Species.Fox)
-                t = (-y - .26f + .38f*x*x + edge)*25;
+                t = (-y - .26f + .38f * x * x + edge) * 25;
             else if (pet == Species.Bean)
-                t = (z - .49f - .38f*y + edge + .03f*Sin(24*x))*22;
+                t = (z - .49f - .38f * y + edge + .03f * Sin(24 * x)) * 22;
             else if (pet == Species.Penguin)
-                t = (z - .51f - .62f*y + .2f*Sin(x*4) + edge)*20;
+                t = (z - .51f - .62f * y + .2f * Sin(x * 4) + edge) * 20;
             else if (pet == Species.Dog)
             {
-                if (n.X > .14f+.24f*y && z>.2f && y>-.4f && x<.82f)
-                    color = Blend(color,dye.Stripe,.66f);
-                t = Max(.14f-x-.17f*y, -.25f-y+.12f*z)*18;
+                if (n.X > .14f + .24f * y && z > .2f && y > -.4f && x < .82f)
+                    color = Blend(color, dye.Stripe, .66f);
+                t = Max(.14f - x - .17f * y, -.25f - y + .12f * z) * 18;
             }
             else if (pet is Species.Bird or Species.Rabbit or Species.Bear)
-                t = (-y-.44f+.21f*z+edge)*24;
+                t = (-y - .44f + .21f * z + edge) * 24;
             if (pet is Species.Octopus or Species.Axolotl)
             {
-                float r = (x-.68f)*(x-.68f)+(y-.42f)*(y-.42f);
-                if (r<.011f || (x-.49f)*(x-.49f)+(y-.58f)*(y-.58f)<.004f)
-                    color = Blend(color,dye.Cream,.8f);
+                float r = (x - .68f) * (x - .68f) + (y - .42f) * (y - .42f);
+                if (r < .011f || (x - .49f) * (x - .49f) + (y - .58f) * (y - .58f) < .004f)
+                    color = Blend(color, dye.Cream, .8f);
             }
             if (z > .2f && pet is not (Species.Panda or Species.Penguin))
             {
-                float blush = 1 - (x-.59f)*(x-.59f)*34 - (y+.225f)*(y+.225f)*90;
-                color = Blend(color,0xfa8975,blush*.65f);
+                float blush = 1 - (x - .59f) * (x - .59f) * 34 - (y + .225f) * (y + .225f) * 90;
+                color = Blend(color, 0xfa8975, blush * .65f);
             }
         }
         else if (mark == Mark.Body)
         {
-            if (pet == Species.Cat && y > -.12f && Abs(z)<.89f)
+            if (pet == Species.Cat && y > -.12f && Abs(z) < .89f)
             {
-                float ring = Abs(z * 3.15f + .14f*x*x - .08f*y);
+                float ring = Abs(z * 3.15f + .14f * x * x - .08f * y);
                 float tip = Abs(ring - Round(ring));
-                if (tip < .12f + y*.15f + edge && y+.02f > .18f*Sin(8*z)) color = dye.Stripe;
+                if (tip < .12f + y * .15f + edge && y + .02f > .18f * Sin(8 * z)) color = dye.Stripe;
             }
             t = pet is Species.Penguin or Species.Duck or Species.Bird or Species.Bean
-                ? (z - .5f - .23f*y)*18 : (-y - .38f + edge) * 24;
+                ? (z - .5f - .23f * y) * 18 : (-y - .38f + edge) * 24;
         }
-        if (t > 0) color = Blend(color,dye.Cream,t);
+        if (t > 0) color = Blend(color, dye.Cream, t);
         float ink = pet == Species.Bean ? .12f : .055f;
-        return Blend(color,noise < 0 ? 0x301919 : 0xfff8de,Abs(noise)*ink);
+        return Blend(color, noise < 0 ? 0x301919 : 0xfff8de, Abs(noise) * ink);
     }
 }
