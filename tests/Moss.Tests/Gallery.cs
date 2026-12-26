@@ -16,7 +16,59 @@ internal static class Gallery
         Directory.CreateDirectory(directory);
         using var renderer = new PetRenderer();
         Portraits(directory, renderer);
+        Cottages(directory, renderer);
         Playtime(directory, renderer);
+    }
+
+    static void Cottages(string directory, PetRenderer renderer)
+    {
+        const int width = 1312, height = 288;
+        using var scene = new Bitmap(width, height);
+        using var g = Graphics.FromImage(scene);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        using var sky = new LinearGradientBrush(new Rectangle(0, 0, width, height),
+            Color.FromArgb(25, 39, 64), Color.FromArgb(111, 110, 150), 90);
+        g.FillRectangle(sky, 0, 0, width, height);
+        using var distant = new SolidBrush(Color.FromArgb(50, 78, 84));
+        using var hill = new SolidBrush(Pine);
+        using var star = new SolidBrush(Color.FromArgb(230, 255, 236, 182));
+        var rng = new Random(24);
+        for (int i = 0; i < 165; i++)
+        {
+            int x = rng.Next(width), y = rng.Next(180), d = rng.Next(1, 4);
+            g.FillEllipse(star, x, y, d, d);
+        }
+        for (int i = 0; i < 8; i++)
+            g.FillEllipse(distant, i * 212 - 140, 150 + rng.Next(33), 400, 242);
+        for (int i = 0; i < 9; i++)
+            g.FillEllipse(hill, i * 165 - 90, 202 + rng.Next(16), 311, 169);
+
+        using var house = new Bitmap(576, 528);
+        using var lit = new Bitmap(576, 528);
+        var options = new Preferences { Pet = Species.BlackCat };
+        var outing = new Outing();
+        outing.Start(Moss.Core.Activity.Build, new(344, 229), new(0, 0, 420, 260), 1, false);
+        float[] times = [1.92f, 5.3f, 11.75f, 22f];
+        int tick = 0;
+        FollowerFrame frame = default;
+        for (int i = 0; i < times.Length; i++)
+        {
+            while (tick < times[i] * 60)
+            {
+                frame = outing.Step(1f / 60);
+                tick++;
+            }
+            const float scale = .9f;
+            float door = i * 322 + 199;
+            CottageArt.Build(house, options.Pet, outing.Progress, false);
+            if (outing.Progress >= 1) CottageArt.Occupy(lit, house, times[i], false);
+            g.DrawImage(outing.Progress >= 1 ? lit : house, door - 144 * scale, 241 - 244 * scale, 288 * scale, 264 * scale);
+            var pet = renderer.Render(options, frame.Pose, 2.5f);
+            var offset = frame.Origin - outing.Door;
+            g.DrawImage(pet, door + (offset.X - 110) * scale, 241 + (offset.Y - 145) * scale, 220 * scale, 220 * scale);
+        }
+        scene.Save(Path.Combine(directory, "cottage.png"), ImageFormat.Png);
     }
 
     static void Portraits(string directory, PetRenderer renderer)
