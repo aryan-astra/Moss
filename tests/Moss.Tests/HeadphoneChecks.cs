@@ -6,6 +6,7 @@ public static class HeadphoneChecks
 {
     public static void Run()
     {
+        CheckVectorProfile();
         CheckScaleChanges();
         using var renderer = new PetRenderer();
         foreach (var pet in Enum.GetValues<Species>())
@@ -45,6 +46,25 @@ public static class HeadphoneChecks
         if (Fingerprint(renderer.Render(prefs, profile, 1.75f)) !=
             Fingerprint(renderer.Render(prefs, profile with { Beat = 1 }, 1.75f)))
             throw new Exception("Headphone meters moved with reduced motion enabled");
+    }
+
+    static void CheckVectorProfile()
+    {
+        using var phones = new VectorHeadphones();
+        var mask = new HeadsetMask();
+        foreach (int size in new[] { 64, 123, 264 })
+        {
+            using var frame = new Bitmap(size, size);
+            // Pass through both profiles, including a shrinking far arc that
+            // previously triggered a native GDI+ error between exact poses.
+            foreach (int direction in new[] { -1, 1 })
+                for (int i = -8; i <= 8; i++)
+                {
+                    var pose = new Pose(Heading: direction * (PI / 2 + .01f * i), Listening: true);
+                    var area = phones.Draw(frame, new(110, 90), new(86, 69, 48, 42), pose, mask);
+                    if (area.IsEmpty) throw new Exception("Headphones disappeared while turning sideways");
+                }
+        }
     }
 
     static void CheckScaleChanges()

@@ -37,7 +37,7 @@ internal sealed class VectorHeadphones : IDisposable
             float turn = Sin(pose.Heading);
             float beat = pose.ReducedMotion || !float.IsFinite(pose.Beat) ? 0 : Math.Clamp(pose.Beat, 0, 1);
             g.ScaleTransform(headBounds.Width / (turn < 0 ? -48 : 48), headBounds.Height / 42);
-            Paint(g, Abs(turn), beat);
+            Paint(g, Abs(turn), beat, scale * headBounds.Width / 48);
         }
         var bounds = Resolve(layer, mask);
         if (bounds.IsEmpty) return RectangleF.Empty;
@@ -46,7 +46,7 @@ internal sealed class VectorHeadphones : IDisposable
         return RectangleF.FromLTRB(bounds.Left / scale, bounds.Top / scale, bounds.Right / scale, bounds.Bottom / scale);
     }
 
-    void Paint(Graphics g, float turn, float beat)
+    void Paint(Graphics g, float turn, float beat, float pixelsPerUnit)
     {
         const int ink = 0x202038, gold = 0xffc466;
         // As the head turns, the far cushion disappears behind the cheek,
@@ -54,6 +54,9 @@ internal sealed class VectorHeadphones : IDisposable
         float near = 26 - 17 * turn * turn;
         float far = Max(0, 1 - 1.85f * turn);
         float sweep = 68 * Math.Clamp((1 - turn) * 2.25f, 0, 1);
+        // Near a profile view the far arc can collapse to a single GDI+
+        // point and DrawArc fails. The round cap covers the last quarter pixel.
+        bool showFarArc = sweep * (PI / 180) * 22 * pixelsPerUnit >= .25f;
         float crown = -4 * turn;
         float radius = near + crown;
         var light = Color.FromArgb(129 + (int)(126 * beat), 231 + (int)(13 * beat), 199 - (int)(23 * beat));
@@ -62,7 +65,7 @@ internal sealed class VectorHeadphones : IDisposable
         {
             Stroke(color, width);
             g.DrawArc(pen, crown - radius, y, 2 * radius, 44, 202, 68);
-            if (sweep > .01f)
+            if (showFarArc)
                 g.DrawArc(pen, 2 * crown - 26, y, 2 * (26 - crown), 44, 270, sweep);
         }
 
