@@ -22,6 +22,9 @@ public static class ListeningChecks
         Check(!listen.Wearing && !listen.Holding, "Inactive on startup");
         Move(2, track, ear, Buttons.Left);
         Check(listen.Wearing && !listen.Holding && listen.Beat is > 0 and <= 1, "An existing drag should pass through");
+        Move(2.01, track, ear);
+        listen.Update(track, new(ear), Rectangle.Empty, pet, Rectangle.Empty, 1, 2.195, .033f, false);
+        Check(!listen.Open && !listen.Holding, "A transparent gap opened the media controls");
         Move(2.2, track, ear);
         Check(listen.Holding && !listen.Open, "Pet should stop on approach");
         Move(2.4, track, ear);

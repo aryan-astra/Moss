@@ -85,8 +85,10 @@ internal sealed class Listening
         var tolerance = Target;
         int margin = (int)Math.Ceiling(4 * dpi);
         if (!tolerance.IsEmpty) tolerance.Inflate(margin, margin);
-        bool onPet = overEars || !tolerance.IsEmpty && tolerance.Contains(point) ||
-            Open && Anchor.Contains(point);
+        // Before opening, require a visible earcup or band. Once open,
+        // allow the hand to cross the pet on the way to the player.
+        bool onPet = overEars || Open && (Anchor.Contains(point) ||
+            !tolerance.IsEmpty && tolerance.Contains(point));
         if (down && onPet && !overCard) pinnedUntil = now + 6;
         if (overCard || onPet)
         {
