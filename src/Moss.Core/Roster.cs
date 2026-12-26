@@ -4,7 +4,7 @@ public static class Roster
 {
     private static readonly (string Name, string Kind, string Voice)[] Residents =
     [
-        ("Miso", "Cat", "Meow!"),
+        ("Snorlax", "Cat", "Meow!"),
         ("Moss", "Woodland bean", "Pip!"),
         ("Pip", "Dog", "Woof!"),
         ("Lark", "Bird", "Chirp!"),

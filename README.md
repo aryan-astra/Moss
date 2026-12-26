@@ -2,11 +2,11 @@
 
 # Moss
 
-Miso trots after your pointer, catches a drag with both paws and falls asleep when you stop. Keep the cat or choose another of twelve companions. Moss runs locally on **Windows 10 and 11, x64**.
+Snorlax trots after your pointer, catches a drag with both paws and falls asleep when you stop. Keep the cat or choose another of sixteen companions. Moss runs locally on **Windows 10 and 11, x64**.
 
-<p align="center"><img src="assets/miso.gif" width="640" alt="Miso chases the pointer, swats, rolls and settles down"></p>
+<p align="center"><img src="assets/snorlax.gif" width="640" alt="Snorlax chases the pointer, swats, rolls and settles down"></p>
 
-## Start with Miso
+## Start with Snorlax
 
 Run **Moss-2.0.0-windows-x64.exe** or extract the portable ZIP and run **Moss.exe**. Both packages include the .NET runtime. You can also build them from this checkout.
 
@@ -16,7 +16,7 @@ Run **Moss-2.0.0-windows-x64.exe** or extract the portable ZIP and run **Moss.ex
 
 The studio lets you rotate the preview by dragging, try 19 actions and play them on the desktop. Set the coat, size, pointer gap and response speed. Changes apply immediately. Sound starts off.
 
-![Miso, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba and Peach](assets/residents.png)
+![Snorlax, Moss, Pip, Lark, Inky, Clover, Puck, Waffle, Maple, Ember, Boba, Soot, Skipper, Sunny, Pipkin and Bramble](assets/residents.png)
 
 ## Play
 

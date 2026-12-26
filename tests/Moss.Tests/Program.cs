@@ -41,14 +41,14 @@ internal static class Program
     {
         // Reproduce the live WinForms case where the backing buffer still
         // contains a different control and no background pass precedes paint.
-        using var card = new ChoiceTile("Miso", new Bitmap(40, 40));
+        using var card = new ChoiceTile(Roster.Name(Species.Cat), new Bitmap(40, 40));
         using var swatch = new ChoiceTile("Natural", Coat.Natural);
         using var toggle = new StudioSwitch("Outline");
         using var picker = new ActionPicker(_ => { });
         using var play = new StudioButton("Play") { Primary = true };
-        Check(card, 75, 82, StudioArt.Paper);
-        Check(swatch, 75, 57, StudioArt.Paper);
-        Check(toggle, 229, 36, StudioArt.Paper);
+        Check(card, 119, 81, StudioArt.Paper);
+        Check(swatch, 75, 63, StudioArt.Paper);
+        Check(toggle, 229, 40, StudioArt.Paper);
         Check(picker, 118, 41, StudioArt.Pine);
         Check(play, 149, 41, StudioArt.Pine);
 
