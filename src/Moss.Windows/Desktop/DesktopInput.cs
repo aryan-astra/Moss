@@ -16,6 +16,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
 
     private readonly OutputVolume volume = new();
     private readonly PointerDisplay display = new();
+    private readonly EditMonitor edits = new();
     private readonly bool registeredMouse;
     private readonly nint wait = Cursors.WaitCursor.Handle, working = Cursors.AppStarting.Handle;
     private Buttons previousHeld;
@@ -31,6 +32,8 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     public bool Fullscreen => display.Fullscreen;
     public bool Typing { get; private set; }
     public bool Available { get; private set; }
+    public bool HiddenPointer { get; private set; }
+    public EditFocus Edit { get; private set; }
     public bool HotkeyRegistered { get; }
     public event Action? ToggleRequested;
 
@@ -41,13 +44,16 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         HotkeyRegistered = RegisterHotKey(Handle, ToggleId, AltCtrlShiftNoRepeat, (uint)Keys.M);
     }
 
-    public PointerSample Read()
+    public PointerSample Read(bool workAlong = false)
     {
         ObjectDisposedException.ThrowIf(Handle == 0, this);
         long now = Environment.TickCount64;
         var cursor = new CursorInfo { Size = (uint)Marshal.SizeOf<CursorInfo>() };
         bool accessible = GetCursorInfo(ref cursor);
         Available = accessible && (cursor.Flags & CursorShowing) != 0;
+        // Some editors hide the mouse during typing. Never treat touch/pen
+        // suppression, an inaccessible cursor or another desktop as hidden.
+        HiddenPointer = workAlong && accessible && cursor.Flags == 0 && EditWindow.OnInputDesktop();
         bool busy = Available && (cursor.Handle == wait || cursor.Handle == working);
         var held = accessible ? ReadButtons() : Buttons.None;
         if (accessible)
@@ -58,7 +64,10 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         }
 
         bool changed = volume.Changed(now);
-        DetectTyping(now, changed);
+        bool pulse = DetectTyping(now, changed);
+        if (workAlong && (Available || HiddenPointer))
+            Edit = edits.Read(now, pulse, mouseActivity || changed || held != Buttons.None);
+        else ResetWork();
         var buttons = LogicalButtons(held, previousHeld, presses.Take(held), SystemInformation.MouseButtonsSwapped);
         var sample = new PointerSample(new Vector2(position.X, position.Y), buttons.Held,
             buttons.Pressed, wheel, busy, changed);
@@ -116,24 +125,41 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         }
     }
 
-    private void DetectTyping(long now, bool volumeChanged)
+    public void ResetWork()
+    {
+        Edit = default;
+        edits.Reset();
+    }
+
+    private bool DetectTyping(long now, bool volumeChanged)
     {
         // Only inspect the session's activity timestamp. It carries no key
         // codes or text. Allow a little slack for input/message queue ordering.
-        if (mouseActivity || volumeChanged || !Available)
+        if (mouseActivity || volumeChanged || !(Available || HiddenPointer))
         {
             lastMouse = now;
             typingUntil = 0;
         }
         var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        bool pulse = false;
         if (GetLastInputInfo(ref info))
         {
             if (lastInput.HasValue && lastInput != info.Time && now - lastMouse > 80)
+            {
+                pulse = Fresh(lastInput.Value, info.Time, now);
                 typingUntil = now + 850;
+            }
             lastInput = info.Time;
         }
+        else lastInput = null;
         Typing = now < typingUntil;
+        return pulse;
     }
+
+    // The session timestamp is a 32-bit tick count. Reject late and
+    // out-of-order notifications while accepting the normal wrap at 49 days.
+    internal static bool Fresh(uint previous, uint current, long now) =>
+        unchecked((int)(current - previous)) > 0 && unchecked((uint)now - current) <= 180;
 
     private static Buttons ReadButtons()
     {
@@ -178,6 +204,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     public void Dispose()
     {
         if (Handle == 0) return;
+        edits.Dispose();
         if (HotkeyRegistered) UnregisterHotKey(Handle, ToggleId);
         if (registeredMouse) RegisterMouse(Remove, 0);
         DestroyHandle();
