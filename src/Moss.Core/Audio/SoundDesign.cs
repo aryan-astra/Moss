@@ -31,7 +31,7 @@ internal sealed partial class SoundDesign
     private readonly Random random;
     private readonly Species species;
     private readonly Body body;
-    private readonly string? guestVoice;
+    private readonly string? guest;
     private readonly double register;
     private readonly double pitch;
     private readonly double time;
@@ -40,11 +40,20 @@ internal sealed partial class SoundDesign
     {
         random = new Random(seed);
         species = pet;
-        body = Profile(pet);
-        guestVoice = breed switch
+        guest = breed;
+        body = breed switch
         {
-            "frog" => "Frog", "capybara" => "Capybara", "hermit" => "Shell",
-            _ => null
+            "quire" => new(Foot.Leaf, 465, 1130, 2290, .04),
+            "vesper" => new(Foot.Feather, 385, 786, 1680, .02),
+            "nib" => new(Foot.Claw, 710, 1470, 3100, .04),
+            "tamar" => new(Foot.Claw, 258, 330, 1200, .3),
+            "hermit" => new(Foot.Claw, 517, 358, 1620, .31),
+            "frog" => new(Foot.Web, 219, 209, 944, .52),
+            "capybara" => new(Foot.Web, 186, 271, 950, .13),
+            "wolf" => new(Foot.Claw, 172, 242, 799, .49),
+            "lion" => new(Foot.Pad, 148, 133, 599, .75),
+            "tiger" => new(Foot.Pad, 163, 165, 670, .64),
+            _ => Profile(pet)
         };
         // Give relatives their own register, independent of the small
         // change in delivery from one interaction to the next.
@@ -55,7 +64,7 @@ internal sealed partial class SoundDesign
             "pug" => .91, "persian" => .92, "collie" => .94, "fold" => .95, "shorthair" => .97,
             "bobtail" => 1.02, "bengal" => 1.04, "dachshund" => 1.06,
             "sphynx" => 1.08, "spitz" => 1.1, "munchkin" or "terrier" => 1.14,
-            "axolotl" => 1.16,
+            "axolotl" => 1.16, "midnight" => .96, "ducky" => 1.13,
             _ => 1
         };
         pitch = register * (.956 + .088 * random.NextDouble());
@@ -137,6 +146,14 @@ internal sealed partial class SoundDesign
                 if (action == Act.Tumble) { Step(.51, .61); Hit(.57, .12, .76 * body.Step, .67); }
                 return .043;
             case Act.Purr:
+                if (guest is "quire" or "vesper")
+                {
+                    // Two settling wing strokes, with the softer one last.
+                    Stroke(0, .67);
+                    Stroke(.35, .41);
+                    Murmur(.218);
+                    return .037;
+                }
                 if (Feline && Sample("Purr", species == Species.BlackCat ? .94 : 1.07))
                 {
                     // A soft chest vibration sits beneath the natural breath cycle.
@@ -149,7 +166,7 @@ internal sealed partial class SoundDesign
                 Brush(0, 1.21, .23 * h, .48, 23);
                 return .056;
             case Act.Speak:
-                if (guestVoice != null && Sample(guestVoice)) return .083;
+                if (GuestGreeting()) return .082;
                 bool black = species == Species.BlackCat;
                 bool alternate = Feline && random.Next(2) == 0 && Sample(black ? "Mrow" : "Mew", black ? .91 : 1.04);
                 if (!alternate && !Sample(species.ToString())) Voice(species);
@@ -162,7 +179,10 @@ internal sealed partial class SoundDesign
                 Stroke(.039, .52);
                 Brush(0, .21, h, .79, 34); Brush(.313, .224, 1.21 * h, .66, 29);
                 Hit(.26, .055, 543, .13, .15, true); return .03;
-            case Act.Sniff: Sniff(0, 1); return .037;
+            case Act.Sniff:
+                if (guest == "tamar") Sample("Snuffle", .81);
+                else Sniff(0, 1);
+                return .037;
             case Act.Wave:
                 if (Feline)
                 {
@@ -179,7 +199,7 @@ internal sealed partial class SoundDesign
             case Act.Shake:
                 Brush(0, .48, h, 1, 14); Brush(.061, .405, h * 1.45, .84, 17); return .038;
             case Act.Build:
-                Sample("Timber", .89, .12, .68);
+                // The outing supplies the material impact at actual contact.
                 Brush(0, .26, 1257, .54, 34); Step(.13, .48); return .035;
             default: throw new ArgumentOutOfRangeException(nameof(action));
         }
@@ -194,7 +214,7 @@ internal sealed partial class SoundDesign
                 Stroke(0, .42);
                 if (Feline)
                     Sample("Purr", species == Species.Cat ? 1.09 : .94, .005, .72, .86 * random.NextDouble(), .42);
-                else
+                else if (guest is not ("quire" or "vesper" or "nib" or "tamar"))
                     Call(.019, .322, .44 * body.Pitch, .39 * body.Pitch, 24, .073, 19);
                 return .033;
             case SoundCue.Toss: Step(0, .45); Swoosh(.015, .25, 1); return .046;
@@ -203,6 +223,11 @@ internal sealed partial class SoundDesign
                 Sample("Cushion", 1.16, .003, .63); return .052;
             case SoundCue.Kick: Step(0, .8); Hit(.014, .18, 118, 1.2, .44); Brush(.016, .19, 902, 1); return .077;
             case SoundCue.Goal: Brush(0, .41, 1860, 1, 28); Hit(.064, .2, 151, .9); Sparkles(.15); return .07;
+            case SoundCue.Victory:
+                // One last bounce, the winner's two feet, then a quiet reply.
+                Hit(0, .134, 194, .66, .31);
+                Step(.092, .59); Step(.155, .38, .95);
+                Murmur(.204); return .059;
             case SoundCue.BubbleBlow:
                 Brush(0, .31, 544, .73);
                 Sample("Bubble", .86, .09, .69);
@@ -211,7 +236,8 @@ internal sealed partial class SoundDesign
                 Sample("Bubble", 1.17 + .26 * random.NextDouble(), amount: .95);
                 Hit(.012, .069, 639, .52, .08, true); Brush(0, .072, 2740, .41); return .055;
             case SoundCue.Flutter:
-                Sample("Wings", 1.2, amount: .8, start: .12 * random.NextDouble(), length: .283);
+                if (guest is "quire" or "vesper") Stroke(0, .58);
+                else Sample("Wings", 1.2, amount: .8, start: .12 * random.NextDouble(), length: .283);
                 Brush(.035, .212, 1490, .29, 19); return .022;
             case SoundCue.ButterflyCatch:
                 Sample("Wings", .94, amount: .56, length: .153);
@@ -241,17 +267,7 @@ internal sealed partial class SoundDesign
             case SoundCue.Wood:
                 Sample("Timber", .88 + .21 * random.NextDouble());
                 Hit(.027, .119, 327, .49, .78); Brush(.022, .033, 1580, .87); return .056;
-            case SoundCue.Complete:
-                Sample("Timber", .8, amount: .91); Sample("Latch", 1.15, .11, .54);
-                Hit(.015, .199, 298, .59, .64); Sparkles(.143); return .059;
-            case SoundCue.Enter:
-                Sample("Hinge", 1.26, amount: .52);
-                Step(.108, .6); Step(.254, .41, .85);
-                Sample("Latch", .92, .319, .74); return .043;
-            case SoundCue.Exit:
-                Sample("Latch", 1.2, amount: .61); Sample("Hinge", 1.51, .056, .41);
-                Step(.256, .42, .91); Step(.413, .78);
-                Sample("Timber", .73, .52, .48); return .046;
+            case SoundCue.Complete or SoundCue.Enter or SoundCue.Exit: return Home(cue);
             case SoundCue.Sparkle: Sparkles(0); return .035;
             case SoundCue.Drag:
                 Sample("Wool", .91, amount: .47); Brush(0, .278, h * .49, .74, 33); return .028;

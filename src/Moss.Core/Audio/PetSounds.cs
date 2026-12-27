@@ -276,7 +276,7 @@ internal sealed class SoundCooldown
             SoundCue.Rub => 315,
             SoundCue.Enter or SoundCue.Exit => 550,
             SoundCue.BubbleBlow => 330,
-            SoundCue.Goal or SoundCue.Complete => 750,
+            SoundCue.Goal or SoundCue.Complete or SoundCue.Victory => 750,
             null => sound.Action switch
             {
                 Act.Idle or Act.Busy => 18000,

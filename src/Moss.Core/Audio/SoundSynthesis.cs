@@ -35,7 +35,10 @@ internal sealed partial class SoundDesign
             double p = first + i * speed;
             int a = (int)p;
             double sample = pcm[a] + (pcm[a + 1] - pcm[a]) * (p - a);
-            double fade = Math.Min(1, i / 96d) * Math.Min(1, (count - i - 1) / 552d);
+            // Ease both ends to zero slope, including cuts in the middle of
+            // a continuous purr. Keep the attack short enough for a fingertip.
+            double fade = Math.Min(1, Math.Min(i / 96d, (count - i - 1) / 552d));
+            fade *= fade * (3 - 2 * fade);
             output[i] += (float)(sample * fade * amount / 32768);
         }
         return true;

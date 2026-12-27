@@ -8,18 +8,11 @@ public static class AudioChecks
     public static void Run()
     {
         CheckDefaults();
-        var voices = new HashSet<(Act, int)>();
         foreach (var pet in Enum.GetValues<Species>())
         {
             foreach (var action in Enum.GetValues<Act>())
             {
-                var sound = new SoundEvent(pet, action);
-                var samples = CheckRender(sound);
-                if (action is not (Act.Speak or Act.Pat or Act.Dizzy)) continue;
-                var fingerprint = new HashCode();
-                foreach (var sample in samples) fingerprint.Add(sample);
-                Require(voices.Add((action, fingerprint.ToHashCode())), $"Duplicated {action} for {pet}");
-                Require(!samples.SequenceEqual(SoundDesign.Render(sound, 42)), $"No {action} variation for {pet}");
+                if (!VoiceActions.Contains(action)) CheckRender(new(pet, action));
             }
             foreach (var cue in Enum.GetValues<SoundCue>())
                 CheckRender(new SoundEvent(pet, cue));
@@ -27,7 +20,8 @@ public static class AudioChecks
         CheckLevels();
         CheckCooldown();
         CheckFelineGestures();
-        CheckGuestVoices();
+        CheckAllVoices();
+        CheckHomesAndGames();
     }
 
     private static void CheckDefaults()
@@ -44,24 +38,49 @@ public static class AudioChecks
         Require(CompanionApp.EffectiveVolume(audible with { Volume = 0 }, true) == 0 &&
             CompanionApp.EffectiveVolume(audible with { Sound = false }, false) == 0, "Mute must override playback");
         foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch",
-            "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp", "Frog", "Capybara", "Shell" })
+            "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp", "Frog", "Capybara", "Shell",
+            "Fold", "Peep", "Paper", "Silk", "Snuffle", "Hoot" })
         {
             using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");
             Require(pcm is { Length: > 1000 and < 48000 } && pcm.Length % 2 == 0, $"Missing tactile layer {layer}");
         }
     }
 
-    private static void CheckGuestVoices()
+    private static readonly Act[] VoiceActions = [Act.Speak, Act.Pat, Act.Dizzy];
+
+    private static void CheckAllVoices()
     {
-        foreach (var pet in Roster.Companions.Where(pet => pet.Breed != null))
+        // Ducky and Midnight are legacy guests without a stored breed.
+        var voices = new HashSet<(Act, int)>();
+        foreach (var pet in Roster.Companions)
         {
-            foreach (var action in new[] { Act.Speak, Act.Pat, Act.Dizzy })
+            foreach (var action in VoiceActions)
             {
-                var guest = CheckRender(new(pet.Pet, action, pet.Breed));
-                var resident = SoundDesign.Render(new(pet.Pet, action), 41);
-                Require(!guest.SequenceEqual(resident), $"No distinct {action} for {pet.Id}");
+                var sound = new SoundEvent(pet.Pet, action, pet.Guest ? pet.Id : null);
+                var samples = CheckRender(sound);
+                var fingerprint = new HashCode();
+                foreach (var sample in samples) fingerprint.Add(sample);
+                Require(voices.Add((action, fingerprint.ToHashCode())), $"Duplicated {action} for {pet.Id}");
+                Require(!samples.SequenceEqual(SoundDesign.Render(sound, 42)), $"No {action} variation for {pet.Id}");
             }
-            CheckRender(new(pet.Pet, SoundCue.Land, pet.Breed));
+            if (!pet.Guest) continue;
+            CheckRender(new(pet.Pet, SoundCue.Land, pet.Id));
+            CheckRender(new(pet.Pet, SoundCue.Victory, pet.Id));
+            CheckRender(new(pet.Pet, SoundCue.Rub, pet.Id));
+        }
+    }
+
+    private static void CheckHomesAndGames()
+    {
+        var finishes = new List<float[]>();
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            float[] Render(SoundCue cue) => SoundDesign.Render(new(pet, cue), 41);
+            var finish = Render(SoundCue.Complete);
+            Require(!finishes.Any(other => finish.SequenceEqual(other)), $"Shared home finish for {pet}");
+            finishes.Add(finish);
+            Require(!finish.SequenceEqual(Render(SoundCue.Victory)), $"Played home finish after a win for {pet}");
+            Require(!Render(SoundCue.Enter).SequenceEqual(Render(SoundCue.Exit)), $"Matched entry and exit for {pet}");
         }
     }
 
@@ -161,6 +180,8 @@ public static class AudioChecks
         Require(gate.Accept(new(Species.Bean, Act.Kick), 301) &&
             !gate.Accept(new(Species.Bean, SoundCue.Kick), 302), "Duplicate contact");
         Require(gate.Accept(new(Species.Bean, SoundCue.Goal), 303), "Suppressed goal");
+        var win = new SoundEvent(Species.Bean, SoundCue.Victory);
+        Require(gate.Accept(win, 304) && !gate.Accept(win, 504), "Missing or repeated celebration");
         var busy = new SoundEvent(Species.Bean, Act.Busy);
         Require(gate.Accept(busy, 310) && !gate.Accept(busy, 2100), "Busy notification repeated");
         var rub = new SoundEvent(Species.Bean, SoundCue.Rub);

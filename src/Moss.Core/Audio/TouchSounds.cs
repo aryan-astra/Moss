@@ -10,13 +10,32 @@ internal sealed partial class SoundDesign
         double contact = .028 + .009 * random.NextDouble();
         bool brushed = random.Next(2) == 0;
         Brush(0, .068, .83 * body.Throat, .24);
-        Sample(brushed ? "PawBrush" : "Paw", side, contact - .014, .94);
+        Tap(contact, brushed, side, .94);
         Step(contact, body.Foot == Foot.Pad ? .48 : .82, side);
         if (action != Act.Both) return;
 
         double second = contact + .064 + .018 * random.NextDouble();
-        Sample(brushed ? "Paw" : "PawBrush", .91, second - .014, .68);
+        Tap(second, !brushed, .91, .68);
         Step(second, .44, .89);
+    }
+
+    private void Tap(double at, bool brushed, double speed, double amount)
+    {
+        string layer = guest switch
+        {
+            "quire" => "Fold",
+            "vesper" => "Silk",
+            "nib" => brushed ? "Paper" : "Paw",
+            "hermit" => "Shell",
+            _ => body.Foot switch
+            {
+                Foot.Feather or Foot.Leaf => "Silk",
+                Foot.Suction => "Bubble",
+                Foot.Bristle => "Paper",
+                _ => brushed ? "PawBrush" : "Paw"
+            }
+        };
+        Sample(layer, speed, at - .014, amount, length: .184);
     }
 
     private void Chirrup(double at) =>
@@ -26,6 +45,16 @@ internal sealed partial class SoundDesign
     private void Stroke(double at, double amount)
     {
         double speed = .92 + .3 * random.NextDouble();
+        switch (guest)
+        {
+            case "quire": Sample("Paper", .85 * speed, at, amount); return;
+            case "vesper":
+                Sample("Silk", .62 * speed, at, amount * .62);
+                Sample("Wings", speed, at + .016, amount, .104, .279);
+                return;
+            case "nib": Sample("Paper", speed, at, amount * .21); break;
+            case "tamar": Sample("Wool", .77 * speed, at, amount * .5); break;
+        }
         switch (body.Foot)
         {
             case Foot.Feather or Foot.Web:
@@ -50,7 +79,25 @@ internal sealed partial class SoundDesign
     // Each touch gets a short inflection of the resident's greeting.
     private void Murmur(double at)
     {
-        if (guestVoice != null && Sample(guestVoice, 1.08, at, .46, length: .318)) return;
+        switch (guest)
+        {
+            case "quire": Sample("Peep", .93, at, .42); return;
+            case "vesper": Sample("Hoot", .71, at, .34); return;
+            case "nib": Sample("Peep", 1.31, at, .43); return;
+            case "tamar": Sample("Snuffle", .93, at, .59); return;
+            case "hermit": Sample("Shell", 1, at, .57, .418, .306); return;
+            case "frog": Sample("Frog", 1.08, at, .46, .21, .266); return;
+            case "capybara": Sample("Capybara", 1.05, at, .43, .319, .221); return;
+            case "wolf": Call(at, .22, 257, 175, 76, .17); return;
+            case "lion" or "tiger":
+                Sample("Purr", .83, at, .68, .85, .385);
+                Call(at, .28, body.Pitch, .75 * body.Pitch, 12, .17, 24); return;
+            case "pug" or "retriever":
+                Sample("Snuffle", 1.14, at, .53); return;
+        }
+        // Choose a whole syllable at a quiet boundary, not a fixed-length
+        // prefix. The second squeak or final snuffle is often the soft reply.
+        bool alternate = random.Next(2) != 0;
         switch (species)
         {
             case Species.Cat or Species.BlackCat:
@@ -58,14 +105,16 @@ internal sealed partial class SoundDesign
                 // Let some strokes settle directly into purring.
                 if (random.Next(3) != 0) Chirrup(at + .035);
                 break;
-            case Species.Bird or Species.Finch:
-                Sample(species.ToString(), .93, at, .37, .02, .186);
-                break;
-            case Species.Mouse or Species.Dog or Species.Hedgehog or Species.Octopus or Species.Bean:
+            case Species.Bird: Sample("Bird", .93, at, .37, alternate ? .54 : .018, .154); break;
+            case Species.Finch: Sample("Finch", .95, at, .37, alternate ? .62 : .031, .167); break;
+            case Species.Mouse: Sample("Mouse", 1.03, at, .48, alternate ? .292 : .022, .17); break;
+            case Species.Dog: Bark(at, alternate, .45); break;
+            case Species.Hedgehog: Sample("Hedgehog", 1, at, .55, alternate ? .531 : 0, .298); break;
+            case Species.Octopus or Species.Bean:
                 Sample(species.ToString(), 1.03, at, .48, length: .241);
                 break;
             case Species.Rabbit:
-                Sample("Hedgehog", 1.27, at, .45, .54, .292);
+                Sample("Snuffle", 1.27, at, .45);
                 Brush(at + .162, .1, 1650, .24); break;
             case Species.Panda or Species.Bear:
                 Call(at, .261, body.Pitch, 1.39 * body.Pitch, -27, .19, 22);
