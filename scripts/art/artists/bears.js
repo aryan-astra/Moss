@@ -13,6 +13,13 @@ const ink = '#301f32';
 const clamp = v => min(1, max(0, v));
 const mix = (a, b, t) => a + (b - a) * t;
 
+// The second hand crosses the body before it takes any load. During
+// that swing the pointer stays attached to the first painted pad.
+export function gripWeights(p, s) {
+  const phase = supportWeight(p, s);
+  return [min(1, phase / .64), max(0, (phase - .64) / .36)];
+}
+
 function fill(c, color, line = 0) {
   c.closePath();
   c.fillStyle = color;
@@ -373,7 +380,7 @@ export function drawBear(c, p, eyes, pet) {
   const targetY = hasAim ? p.aimY * clearance : 1.58 + 12 * p.gazeY;
   const lean = (contact - .65 * wind) * targetX / 6.45;
   const dip = (targetY * .1 + .69) * contact - 1.68 * wind;
-  const pair = side ? 0 : min(supportWeight(p, -1), supportWeight(p, 1));
+  const pair = side ? 0 : min(gripWeights(p, -1)[0], gripWeights(p, 1)[0]);
   const liftChest = rear * (panda ? 2.39 : 3.14);
   const show = flourish && !side ? paw : 0;
   const sway = sin(stride - (panda ? .24 : 0)) * travel;
@@ -402,7 +409,7 @@ export function drawBear(c, p, eyes, pet) {
       const fore = end > 0;
       const depth = end * z - s * x;
       const chosen = fore && (!side || s === side);
-      const support = chosen ? supportWeight(p, s) : 0;
+      const [support, load] = chosen ? gripWeights(p, s) : [0, 0];
       const grab = press * support;
       const brace = fore ? rear * (1 - support) : 0;
       const active = chosen && flourish ? paw : 0;
@@ -453,12 +460,14 @@ export function drawBear(c, p, eyes, pet) {
       if (grab) {
         // Start at the breast, then swing around the cheek. When the other
         // paw joins, both pads rotate around their common point of contact.
-        const spread = pair * (hasAim ? 5.54 : 13.83);
-        const px = targetX * (1 - .39 * rear) + s * axisX * mix(spread, 14.17, rear);
+        const spread = pair * (hasAim ? 3.9 : 13.83);
+        const crown = mix(8.73, 3.32, pair);
+        const px = targetX * (1 - .39 * rear) + s * axisX * mix(spread, crown, rear);
         const py = targetY - 18 + s * spread * aim;
         const land = contact * support;
         fx = mix(fx, px, land) + (6.42 * s - .12 * targetX) * wind * support;
         fy = mix(fy, py, land) - (panda ? 10.61 : 12.38) * wind * support;
+        fx += 9.24 * s * clamp((-py - 23) / 11) * sin(PI * land);
       }
       if (fore && reach)
         [fx, fy] = limitReach(ax, ay, fx, fy, panda ? 17.92 : 18.36);
@@ -468,7 +477,7 @@ export function drawBear(c, p, eyes, pet) {
       const tilt = .44 * drive * x * step.roll + .42 * reach * s + grab * (.014 * targetX - .35 * s)
         + seated * s * (fore ? -.16 : .31);
       // The humerus rolls behind the cheek. Only the palm overlaps the head.
-      const bend = reach * (clamp((ay - fy) / 12) * -4.77 * s - (fx - ax) * .13);
+      const bend = reach * (clamp((ay - fy) / 12) * -(4.77 + 2.63 * rear) * s - (fx - ax) * .13);
       leg(c, p, ax, ay, fx, fy, reach, color, panda, fore, x, shadow, bend);
       if (fore && reach > .05) palms.push({ fx, fy, tilt, reach, sock, ax, ay });
       else if (fore && p.mittens) mitten(c, p, fx, fy, 3.34, tilt);
@@ -477,9 +486,9 @@ export function drawBear(c, p, eyes, pet) {
         fore ? max(seated, p.purr) : 0, clamp(high * 3));
       c.anchor?.('foot', fx, fy + 3.12, weight);
       if (chosen) {
-        touchX += fx * support;
-        touchY += fy * support;
-        contacts += support;
+        touchX += fx * load;
+        touchY += fy * load;
+        contacts += load;
       }
     }
   }

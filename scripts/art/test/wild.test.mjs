@@ -13,7 +13,7 @@ const held = { action: 'drag', side: 0, paw: 1, attack: 1, drag: 1, aimX: 0, aim
 const noop = () => {};
 
 function project(id, pose) {
-  const stack = [], feet = [], hands = [], heads = [], shapes = [];
+  const stack = [], feet = [], hands = [], heads = [], shapes = [], pads = [];
   let x = 0, y = 0, a = 1, b = 0, c = 0, d = 1;
   const ctx = new Proxy({
     save() { stack.push([a, b, c, d, x, y]); },
@@ -25,6 +25,8 @@ function project(id, pose) {
     },
     scale(u, v) { a *= u; b *= u; c *= v; d *= v; },
     ellipse(u, v) { shapes.push(x + a * u + c * v, y + b * u + d * v); },
+    // The mitten cuff is drawn with the origin at the painted wrist.
+    roundRect() { pads.push({ x, y }); },
     createLinearGradient() { return { addColorStop: noop }; },
     anchor(kind, u, v, w) {
       const pt = { x: x + u * a + v * c, y: y + u * b + v * d, w };
@@ -38,7 +40,7 @@ function project(id, pose) {
   assert.equal(heads.length, 1, id);
   assert.equal(feet.length, id === 'hermit' ? 6 : 4, id);
   assert.ok(shapes.every(Number.isFinite), id);
-  return { hand: hands[0], head: heads[0], feet, shapes };
+  return { hand: hands[0], head: heads[0], feet, shapes, pads };
 }
 
 test('a grip crosses straight overhead without exchanging wrists or jolting the head', () => {
@@ -78,17 +80,30 @@ test('the first paw remains in place when a press becomes a grip', () => {
   }
 });
 
-test('the reported grip stays between the painted pads as the second paw joins', () => {
-  for (const id of residents) {
-    if (id === 'hermit') continue;
-    const sole = id === 'maple' || id === 'boba' ? 3.12 : 2.14;
-    for (const facing of [0, .84, -1.4, Math.PI]) for (const supportPaw of [-.6, 0, .6]) {
-      const { hand, feet } = project(id, { ...held, aimX: 20, aimY: 0, facing, supportPaw });
-      const [a, b] = feet.filter(f => f.w < 1);
-      const x = (a.x * (1 - a.w) + b.x * (1 - b.w)) / (2 - a.w - b.w);
-      const y = (a.y * (1 - a.w) + b.y * (1 - b.w)) / (2 - a.w - b.w) - sole;
-      assert.ok(Math.hypot(hand.x - x, hand.y - y) < 1e-7, id);
+test('the first pad carries the grip until the second arrives, then both close around it', () => {
+  for (const id of residents) for (const facing of [0, .84, -1.4, Math.PI]) {
+    for (const [aimX, aimY] of [[20, 0], [0, -23], [8, -21]]) {
+      const pose = { ...held, aimX, aimY, facing, mittens: true };
+      for (const supportPaw of [-.8, -.45, .45, .8]) {
+        const { hand, pads } = project(id, { ...pose, supportPaw });
+        assert.equal(pads.length, 2, id);
+        assert.ok(pads.some(pad => Math.hypot(hand.x - pad.x, hand.y - pad.y) < 1e-7), id);
+      }
+      const { hand, pads: [a, b] } = project(id, pose);
+      const gap = Math.hypot(a.x - b.x, a.y - b.y);
+      assert.ok(gap > 4 && gap < (id === 'hermit' ? 14 : 12), id + ' wrist separation ' + gap);
+      assert.ok(Math.hypot(hand.x - (a.x + b.x) / 2, hand.y - (a.y + b.y) / 2) < 1e-7, id);
     }
+  }
+});
+
+test('the crab keeps the pincers together above its shell as the pull unwinds', () => {
+  for (const side of [-1, 1]) for (const press of [1, .91, .8, .68]) {
+    const { pads: [a, b] } = project('hermit', {
+      ...held, action: 'both', attack: press, drag: press, paw: press, mittens: true,
+      aimX: side * 6.8, aimY: -21.95, facing: Math.PI / 2 - side * 2.8,
+    });
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 14, 'pincers released before clearing the shell');
   }
 });
 

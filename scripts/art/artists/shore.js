@@ -1,7 +1,8 @@
 import { tint } from './look.js';
 import { hasPawTarget, pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
-import { limitReach, rise, supportWeight } from './reach.js';
+import { limitReach, rise } from './reach.js';
+import { gripWeights } from './bears.js';
 import { garment, mitten, sleeve } from './wardrobe.js';
 
 const { PI, abs, cos, sin, sqrt, min, max } = Math;
@@ -344,7 +345,7 @@ function claw(c, p, v, side, raise, press) {
   c.save();
   c.scale(side * width, width);
   c.translate(-1.62, 2.26);
-  c.rotate(.38 + .29 * v.sway);
+  c.rotate(.38 + .29 * v.sway * (1 - press) - .34 * press * v.pair);
   for (const s of sides) {
     c.save();
     c.rotate(open * s);
@@ -440,8 +441,8 @@ function arm(c, p, v, sx, sy, tx, ty, side, lift, far) {
   const dx = tx - sx, dy = ty - sy;
   const length = Math.hypot(dx, dy);
   if (length < .1) return;
-  const bend = (dy * side * (3.68 + 1.68 * v.rear) - dx * 2.23) * lift / max(10, length)
-    - v.x * (1 - lift) + (v.crab ? 2.88 * side : 0);
+  const bend = (dy * side * (3.68 + 4.1 * v.rear) - dx * 2.23) * lift / max(10, length)
+    - v.x * (1 - lift) + (v.crab ? (2.88 - 3.91 * v.rear) * side : 0);
   const color = far ? v.colors.shade : v.colors.base;
   c.save();
   c.translate(sx, sy);
@@ -485,7 +486,7 @@ function arm(c, p, v, sx, sy, tx, ty, side, lift, far) {
 function forelimb(c, p, v, s) {
   const { x, z, small, crab, colors, bx, by, walk, tuck, sit } = v;
   const hand = z < 0 ? -s : s;
-  const support = !p.side || p.side === hand ? supportWeight(p, hand) : 0;
+  const [support, load] = !p.side || p.side === hand ? gripWeights(p, hand) : [0, 0];
   const tap = v.tap * support;
   const press = v.hit * support;
   const brace = (1 - support) * v.rear;
@@ -518,13 +519,19 @@ function forelimb(c, p, v, s) {
   tx = mix(tx, bx + hand * (crab ? 12.17 : 4.2), brace);
   ty = mix(ty, by + 3.81, brace);
   if (tap) {
-    const spread = v.pair * (small ? 3.88 : crab ? 5.76 : 4.46);
+    const spread = v.pair * (small ? 2.83 : crab ? 3.98 : 3.17);
+    const crown = mix(8.37, small ? .59 : crab ? 5.59 : 2.48, v.pair);
     const tipX = v.aimed ? p.aimX * v.clearance * (1 - .38 * v.rear)
-      + hand * mix(spread, crab ? 15.83 : 15.19, v.rear) * sqrt(max(0, 1 - v.aim * v.aim)) : hand * 15.72;
+      + hand * mix(spread, crown, v.rear) * sqrt(max(0, 1 - v.aim * v.aim)) : hand * 15.72;
     const tipY = v.aimed ? p.aimY * v.clearance - 18 + hand * v.aim * spread : by - 6.51;
     // Wind up with a folded wrist, then hand the motion over to the elbow.
     tx = mix(tx, tipX, press) + (bx + hand * (small ? 8.13 : 13.81) - tx) * (tap - press);
     ty = mix(ty, tipY, press) + (by - 2.93 - ty) * (tap - press);
+    // Sweep around the eyes as the claw or paw comes up from the chest.
+    // The pinching tips open only after they have cleared the shell.
+    const high = unit((-tipY - 23) / 11);
+    tx += hand * (crab ? 6.4 : 9.63) * high * sin(PI * press);
+    if (crab) tx = mix(tx, tipX, v.pair * high * unit((press - .32) / .25));
   }
   if (v.climb) {
     root = mix(root, bx + 5.64 * v.wall, v.climb);
@@ -536,8 +543,8 @@ function forelimb(c, p, v, s) {
   }
   arm(c, p, v, root, joint, tx, ty, hand, lift, s * x > .4 && !lift);
   if (!crab) {
-    const load = 1 - max(tuck, lift, small ? max(sit, v.munch, p.purr) : 0);
-    c.anchor?.('foot', tx, ty + 2.14, load * (1 - walk * step.lift));
+    const pressure = 1 - max(tuck, lift, small ? max(sit, v.munch, p.purr) : 0);
+    c.anchor?.('foot', tx, ty + 2.14, pressure * (1 - walk * step.lift));
   }
   const roll = -.32 * hand * lift + x * walk * step.roll * .4;
   const palm = () => {
@@ -551,9 +558,9 @@ function forelimb(c, p, v, s) {
   };
   if (lift > .04) v.palms.push(palm);
   else palm();
-  v.tipX += tx * support;
-  v.tipY += ty * support;
-  v.tips += support;
+  v.tipX += tx * load;
+  v.tipY += ty * load;
+  v.tips += load;
 }
 
 function barrel(c, p, v, iris) {
@@ -619,7 +626,7 @@ export function drawShore(c, p, iris, pet) {
   const rear = rise(p);
   const front = mix(z, 1, rear);
   const tap = p.action === 'wave' || p.action === 'dance' ? 0 : max(drag, p.paw * (1 - climb));
-  const pair = p.side ? 0 : min(supportWeight(p, -1), supportWeight(p, 1));
+  const pair = p.side ? 0 : min(gripWeights(p, -1)[0], gripWeights(p, 1)[0]);
   const hit = min(tap, max(p.attack ?? 0, drag));
   const radius = Math.hypot(p.aimX || 0, p.aimY || 0);
   const aim = (p.aimX || 0) / max(3, radius);
