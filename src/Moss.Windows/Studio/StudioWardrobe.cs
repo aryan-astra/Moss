@@ -9,13 +9,13 @@ internal sealed partial class StudioForm
     private WardrobePage AddWardrobe()
     {
         var page = new WardrobePage();
-        Place(looks, page, 0, 46, Content, 458);
-        var clothing = Row("Outfit", 35, Content, 100);
+        Place(looks, page, 0, 89, Content, 414);
+        var clothing = Row("Outfit", 30, Content, 96);
         foreach (var item in Enum.GetValues<Outfit>())
         {
             var card = new WardrobeCard(item);
             card.Click += (_, _) => Apply(options with { Outfit = item });
-            Place(clothing, card, (int)item * 127, 0, 119, 100);
+            Place(clothing, card, (int)item * 127, 0, 119, 96);
             bindings.Add(value =>
             {
                 card.Checked = card.TabStop = value.Outfit == item;
@@ -23,7 +23,7 @@ internal sealed partial class StudioForm
             });
         }
 
-        var colors = Row("Thread color", 176, 255, 64);
+        var colors = Row("Thread color", 158, 255, 64);
         foreach (var color in Enum.GetValues<ThreadColor>())
         {
             var swatch = new ThreadSwatch(color);
@@ -37,10 +37,10 @@ internal sealed partial class StudioForm
             AccessibleDescription = "Wear mittens in the selected thread color, with or without an outfit."
         };
         mittens.Click += (_, _) => Apply(options with { Mittens = mittens.Checked });
-        Place(page, mittens, 271, 186, 229, 40);
+        Place(page, mittens, 271, 168, 229, 40);
         bindings.Add(value => mittens.Checked = value.Mittens);
 
-        var homes = Row("Home decorations", 288, Content, 126);
+        var homes = Row("Home decorations", 258, Content, 126);
         foreach (var style in Enum.GetValues<HomeDecor>())
         {
             var card = new WardrobeCard(style);
@@ -95,7 +95,7 @@ internal sealed class WardrobePage : Panel
         string next = Roster.Home(pet);
         if (next == home) return;
         home = next;
-        AccessibleDescription = $"Choose an outfit for all companions and decorate the {home}.";
+        AccessibleDescription = $"Choose an outfit and decorate the {home}.";
         Invalidate();
     }
 
@@ -103,16 +103,15 @@ internal sealed class WardrobePage : Panel
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 500, 458);
-        Label(g, "Outfit", new(0, 0, 160, 32), Ink, 22, Face.Title);
-        Label(g, "For all companions", new(175, 3, 323, 27), Muted, 15, align: StringAlignment.Far);
-        Label(g, "Thread color", new(0, 146, 126, 27), Ink, 17, Face.Strong);
+        Prepare(g, ClientSize, 500, 414);
+        Label(g, "Outfit", new(0, 0, 160, 28), Ink, 22, Face.Title);
+        Label(g, "Thread color", new(0, 129, 126, 27), Ink, 17, Face.Strong);
         using var line = new Pen(Line);
-        g.DrawLine(line, 113, 160, 500, 160);
-        Label(g, "Home", new(0, 251, 120, 32), Ink, 22, Face.Title);
-        Label(g, home, new(130, 253, 368, 29), Muted, 15, align: StringAlignment.Far);
+        g.DrawLine(line, 113, 143, 500, 143);
+        Label(g, "Home", new(0, 224, 120, 32), Ink, 22, Face.Title);
+        Label(g, home, new(130, 226, 368, 29), Muted, 15, align: StringAlignment.Far);
         Label(g, "Choose “Build a home” in Play to see it on your desktop.",
-            new(0, 422, 500, 26), Muted, 14);
+            new(0, 386, 500, 26), Muted, 14);
     }
 }
 

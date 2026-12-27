@@ -27,9 +27,17 @@ internal sealed partial class StudioForm
             Coat = Coat.Natural, CoatColor = null, EyeColor = null, EarColor = null, EyeSize = 1, EarSize = 1
         });
         Place(looks, reset, 383, 1, 117, 34);
+        var personal = new StudioSwitch("Only this pet")
+        {
+            AccessibleDescription = "Keep a separate face, coat, outfit and home for this pet. " +
+                "Turn off to use the shared look without erasing this pet’s choices."
+        };
+        personal.Click += (_, _) => Apply(PersonalLooks.SetPersonal(options, personal.Checked));
+        hints.SetToolTip(personal, personal.AccessibleDescription);
+        Place(looks, personal, 271, 44, 229, 40);
         var live = new LookButton("Use Live 2D", 120) { BackColor = LookPage.LockBackground };
         live.Click += (_, _) => Apply(options with { Sculpted = false });
-        Place(looks, live, 364, 59, 120, 34);
+        Place(looks, live, 368, 94, 120, 34);
 
         Colors("Coat", 145, ["#302b42", "#8d5647", "#d77e46", "#f5c075", "#eee3d2", "#81ac97", "#9d8fcd"],
             p => p.CoatColor, hex => options with { Coat = Coat.Natural, CoatColor = hex });
@@ -41,7 +49,7 @@ internal sealed partial class StudioForm
         SizeControl("Ear size", 407, p => p.EarSize, size => options with { EarSize = size });
 
         var details = looks.Controls.Cast<Control>().Where(control =>
-            control != sections && control != reset && control != live).ToArray();
+            control != sections && control != reset && control != live && control != personal).ToArray();
         var wardrobe = AddWardrobe();
         face.Click += (_, _) => SelectSection(false);
         styles.Click += (_, _) => SelectSection(true);
@@ -57,7 +65,7 @@ internal sealed partial class StudioForm
             reset.Text = reset.AccessibleName = dress ? "Reset styles" : "Reset look";
             reset.AccessibleDescription = dress
                 ? "Remove clothing and mittens and restore the original thread and home."
-                : "Restore the original colors, eyes and ears for all companions.";
+                : "Restore the original colors, eyes and ears for this look.";
             hints.SetToolTip(reset, reset.AccessibleDescription);
             ShowMode(options);
         }
@@ -65,9 +73,10 @@ internal sealed partial class StudioForm
         void ShowMode(Preferences value)
         {
             bool locked = value.Sculpted && !value.Guest;
+            personal.Checked = value.SharedLook != null;
             reset.Enabled = styles.Checked || !locked;
             live.Visible = locked && !styles.Checked;
-            looks.SetMode(locked, styles.Checked);
+            looks.SetMode(locked, styles.Checked, personal.Checked ? Roster.Current(value).Name : null);
         }
 
         void Colors(string name, int y, string[] colors, Func<Preferences, string?> read,
@@ -129,6 +138,7 @@ internal sealed class LookPage : Panel
 {
     public static Color LockBackground => HighContrast ? Paper : Color.FromArgb(253, 237, 207);
     private bool locked, wardrobe;
+    private string scope = "";
 
     public LookPage()
     {
@@ -138,13 +148,14 @@ internal sealed class LookPage : Panel
         DoubleBuffered = true;
     }
 
-    public void SetMode(bool sculpted, bool dress)
+    public void SetMode(bool sculpted, bool dress, string? name)
     {
         locked = sculpted;
         wardrobe = dress;
-        AccessibleDescription = wardrobe ? "Choose clothing, mittens, thread color and home decorations."
+        scope = name == null ? "Shared look" : $"{name}’s look";
+        AccessibleDescription = scope + ". " + (wardrobe ? "Choose clothing, mittens, thread color and home decorations."
             : locked ? "Switch to Live 2D to customize face and coat."
-            : "Changes apply to all Live 2D companions. Use the first swatch to restore a color.";
+            : "Use the first swatch to restore a color.");
         Invalidate();
     }
 
@@ -152,16 +163,20 @@ internal sealed class LookPage : Panel
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        if (wardrobe) return;
         Prepare(g, ClientSize, 500, 509);
-        Round(g, new(1, 46, 498, 60), 12, locked ? LockBackground : Sage);
-        Label(g, locked ? "Sculpted 3D uses coat presets" : "One look for all Live 2D companions",
-            new(16, 52, 345, 23), Pine, 16, Face.Strong);
-        Label(g, locked ? "Switch to Live 2D to edit eyes, ears and colors." : "Changes appear in the meadow and on your desktop.",
-            new(16, 75, 460, 23), Ink, 14);
+        Label(g, scope, new(2, 44, 260, 40), Pine, 17, Face.Strong);
+        if (wardrobe) return;
         using var line = new Pen(Line);
-        Label(g, "Colors", new(0, 115, 68, 26), Ink, 17, Face.Strong);
-        g.DrawLine(line, 66, 129, 500, 129);
+        if (locked)
+        {
+            Round(g, new(1, 88, 498, 46), 12, LockBackground);
+            Label(g, "Switch to Live 2D to edit eyes, ears and colors.", new(13, 88, 349, 46), Ink, 15);
+        }
+        else
+        {
+            Label(g, "Colors", new(0, 101, 68, 30), Ink, 17, Face.Strong);
+            g.DrawLine(line, 66, 117, 500, 117);
+        }
         Label(g, "Coat", new(0, 145, 65, 42), locked ? Muted : Ink, 16);
         Label(g, "Eyes", new(0, 202, 65, 42), locked ? Muted : Ink, 16);
         Label(g, "Ears", new(0, 259, 65, 42), locked ? Muted : Ink, 16);

@@ -166,7 +166,7 @@ internal sealed partial class StudioForm : Form
                 int index = grid.Controls.Count;
                 hints.SetToolTip(tile, $"{name}\n{Roster.Home(pet.Pet)}");
                 Place(grid, tile, index % columns * (width + 7), index / columns * (height + 6), width, height);
-                tile.Click += (_, _) => Apply(pet.Select(options));
+                tile.Click += (_, _) => Apply(PersonalLooks.Select(options, pet));
                 bindings.Add(value =>
                 {
                     tile.SetStyle(value);
@@ -314,6 +314,7 @@ internal sealed partial class StudioForm : Form
 
     public void Sync(Preferences value)
     {
+        value = PersonalLooks.Update(options, value);
         options = value;
         foreach (var update in bindings) update(value);
         foreach (var page in pages) page.Invalidate();
@@ -324,7 +325,7 @@ internal sealed partial class StudioForm : Form
     {
         if (options == value) return;
         Sync(value);
-        changed(value);
+        changed(options);
     }
 
     private void Place(Control parent, Control control, int x, int y, int width, int height)

@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Numerics;
+using System.Text.Json.Serialization;
 
 namespace Moss.Core;
 
@@ -32,6 +34,23 @@ public enum SoundCue
     Victory
 }
 
+// Only the appearance fields travel with a companion. A disabled entry
+// keeps its previous colors and clothing for the next time it is enabled.
+public sealed record SavedAppearance
+{
+    public bool Enabled { get; init; } = true;
+    public Coat Coat { get; init; }
+    public Outfit Outfit { get; init; }
+    public ThreadColor Thread { get; init; }
+    public bool Mittens { get; init; }
+    public HomeDecor Decor { get; init; }
+    public string? CoatColor { get; init; }
+    public string? EyeColor { get; init; }
+    public string? EarColor { get; init; }
+    public float EyeSize { get; init; } = 1f;
+    public float EarSize { get; init; } = 1f;
+}
+
 public sealed record Preferences
 {
     public Species Pet { get; init; } = Species.Cat;
@@ -39,6 +58,12 @@ public sealed record Preferences
     // Stable web identifier for alternate companions sharing a resident's
     // home and skeleton. The first two guests predate this field.
     public string? Breed { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableDictionary<string, SavedAppearance>? PetLooks { get; init; }
+    // The normal fields hold the appearance being rendered. On disk those
+    // fields always hold the shared original, even for an individual look.
+    [JsonIgnore]
+    public SavedAppearance? SharedLook { get; init; }
     public Coat Coat { get; init; }
     public Outfit Outfit { get; init; }
     public ThreadColor Thread { get; init; }

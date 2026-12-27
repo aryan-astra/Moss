@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Moss.Core;
@@ -13,7 +14,7 @@ internal sealed class PreferenceStore
         Converters =
         {
             new Choice<Species>(), new Choice<Coat>(), new Choice<Outfit>(),
-            new Choice<ThreadColor>(), new Choice<HomeDecor>()
+            new Choice<ThreadColor>(), new Choice<HomeDecor>(), new LookMap()
         }
     };
 
@@ -34,6 +35,46 @@ internal sealed class PreferenceStore
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
             => writer.WriteStringValue(value.ToString());
+    }
+
+    // A damaged optional look must not discard the rest of a valid profile.
+    // Accept only exact roster IDs and serialize at most one entry per pet.
+    private sealed class LookMap : JsonConverter<ImmutableDictionary<string, SavedAppearance>>
+    {
+        private static readonly HashSet<string> Ids =
+            Roster.Companions.Select(pet => pet.Id).ToHashSet(StringComparer.Ordinal);
+
+        public override ImmutableDictionary<string, SavedAppearance>? Read(
+            ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            using var entries = JsonDocument.ParseValue(ref reader);
+            if (entries.RootElement.ValueKind != JsonValueKind.Object) return null;
+            var looks = ImmutableDictionary.CreateBuilder<string, SavedAppearance>();
+            foreach (var entry in entries.RootElement.EnumerateObject())
+            {
+                if (!Ids.Contains(entry.Name) || entry.Value.ValueKind != JsonValueKind.Object) continue;
+                try
+                {
+                    if (entry.Value.Deserialize<SavedAppearance>(options) is { } look)
+                        looks[entry.Name] = Normalize(look);
+                }
+                catch (JsonException) { /* Leave just this companion on the shared look. */ }
+            }
+            return looks.Count == 0 ? null : looks.ToImmutable();
+        }
+
+        public override void Write(Utf8JsonWriter writer, ImmutableDictionary<string, SavedAppearance> value,
+            JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            foreach (string id in Ids)
+            {
+                if (!value.TryGetValue(id, out var look) || look == null) continue;
+                writer.WritePropertyName(id);
+                JsonSerializer.Serialize(writer, Normalize(look), options);
+            }
+            writer.WriteEndObject();
+        }
     }
 
     private readonly string directory;
@@ -57,7 +98,7 @@ internal sealed class PreferenceStore
             Directory.CreateDirectory(directory);
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, Normalize(value), Json);
+                JsonSerializer.Serialize(stream, Normalize(PersonalLooks.ForStorage(value)), Json);
                 stream.Flush(flushToDisk: true);
             }
 
@@ -87,7 +128,7 @@ internal sealed class PreferenceStore
             using var stream = File.OpenRead(file);
             if (stream.Length > 64 * 1024) return null;
             var value = JsonSerializer.Deserialize<Preferences>(stream, Json);
-            return value is null ? null : Normalize(value);
+            return value is null ? null : PersonalLooks.Resolve(Normalize(value));
         }
         catch (Exception error) when (IsStorageError(error))
         {
@@ -107,17 +148,25 @@ internal sealed class PreferenceStore
 
     private static float Scale(float size) => float.IsFinite(size) ? Math.Clamp(size, .75f, 1.25f) : 1f;
 
-    private static Preferences Normalize(Preferences value)
+    private static SavedAppearance Normalize(SavedAppearance value)
     {
         var custom = Color(value.CoatColor);
-        return Roster.Current(value).Select(value) with
+        return value with
         {
             Coat = custom == null && Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
             Outfit = Enum.IsDefined(value.Outfit) ? value.Outfit : Outfit.None,
             Thread = Enum.IsDefined(value.Thread) ? value.Thread : ThreadColor.Pine,
             Decor = Enum.IsDefined(value.Decor) ? value.Decor : HomeDecor.Natural,
             CoatColor = custom, EyeColor = Color(value.EyeColor), EarColor = Color(value.EarColor),
-            EyeSize = Scale(value.EyeSize), EarSize = Scale(value.EarSize),
+            EyeSize = Scale(value.EyeSize), EarSize = Scale(value.EarSize)
+        };
+    }
+
+    private static Preferences Normalize(Preferences value)
+    {
+        var look = Normalize(PersonalLooks.Capture(value));
+        return PersonalLooks.Apply(Roster.Current(value).Select(value), look) with
+        {
             Size = Math.Clamp(value.Size, 36, 160),
             Tempo = Math.Clamp(value.Tempo, 50, 150),
             Volume = Math.Clamp(value.Volume, 0, 100),

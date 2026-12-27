@@ -48,7 +48,7 @@ internal static class Program
             foreach (var pet in Roster.Companions)
                 if (pet.Id.Equals(args[index + 1], StringComparison.OrdinalIgnoreCase))
                 {
-                    saved = pet.Select(saved);
+                    saved = PersonalLooks.Select(saved, pet);
                     break;
                 }
         return args.Contains("--anime") ? saved with { Anime = true } : saved;
