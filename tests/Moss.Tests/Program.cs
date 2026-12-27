@@ -35,6 +35,11 @@ internal static class Program
             MotionQa.Export(qaFolder);
             return;
         }
+        if (args is ["--sculpted-motion-qa", var sculptedFolder])
+        {
+            MotionQa.ExportSculpted(sculptedFolder);
+            return;
+        }
         if (args is ["--render-bench"])
         {
             RenderBench.Run();

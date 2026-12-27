@@ -71,6 +71,131 @@ internal static class MotionQa
         Console.WriteLine($"Motion QA captured {cast.Count} companions in both styles in {folder}");
     }
 
+    // One sheet per rig. Use a large desktop size and a wide pointer gap so
+    // the shoulders reach their limits before the body steps into contact.
+    public static void ExportSculpted(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        using var art = new PetRenderer();
+        foreach (var pet in new[] { Species.Cat, Species.BlackCat, Species.Dog, Species.Bird, Species.Bean })
+        {
+            var options = new Preferences { Pet = pet, Sculpted = true, Size = 130, Gap = 50, Effects = false };
+            string path = Path.Combine(folder, $"sculpted-{pet.ToString().ToLowerInvariant()}.png");
+            SculptedSheet(art, options, path);
+            Console.WriteLine(path);
+        }
+    }
+
+    static void SculptedSheet(PetRenderer art, Preferences options, string path)
+    {
+        const int width = 294, height = 294, margin = 124;
+        const float dt = 1f / 60;
+        float scale = options.Size * .01f;
+        var start = new Vector2(-960, 650);
+        string[] rows = ["Crown", "Side", "Diagonal", "Upward", "Reverse", "Idle", "Sit", "Lie down"];
+        using var sheet = new Bitmap(margin + Samples.Length * width, Header + rows.Length * height);
+        using var g = Graphics.FromImage(sheet);
+        using var title = new Font("Segoe UI", 12, FontStyle.Bold);
+        using var label = new Font("Segoe UI", 10);
+        using var ring = new Pen(Color.DeepPink, 1.5f);
+        g.Clear(Color.FromArgb(239, 243, 247));
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        g.DrawString($"{Roster.Name(options.Pet)}   /   {Roster.Kind(options.Pet)}   /   Sculpted 3D   /   60 Hz",
+            title, Brushes.MidnightBlue, 12, 13);
+        g.DrawString("Pink ring = pointer during holds and release", label, Brushes.DimGray, 550, 15);
+        for (int row = 0; row < rows.Length; ++row)
+        {
+            int top = Header + row * height;
+            if (row % 2 == 0) g.FillRectangle(Brushes.White, 0, top, sheet.Width, height);
+            g.DrawString(rows[row], title, Brushes.MidnightBlue, 12, top + height / 2 - 10);
+        }
+
+        Bitmap Render(Pose pose)
+        {
+            var image = art.Render(options, pose, scale);
+            if (art.LiveFrame || art.Bounds.IsEmpty || art.HeadBounds.IsEmpty)
+                throw new InvalidOperationException($"Missing sculpted frame for {options.Pet} {pose.Action}");
+            return image;
+        }
+
+        void Draw(int row, int column, string caption, Bitmap image, Point? pointer = null, Point offset = default)
+        {
+            int x = margin + column * width, y = Header + row * height;
+            g.SetClip(new Rectangle(x, y, width, height));
+            if (pointer is Point p)
+            {
+                // A fixed cursor reveals any jump as the pinned window lets go.
+                int cx = x + p.X, cy = y + p.Y;
+                g.DrawImageUnscaled(image, cx + offset.X, cy + offset.Y);
+                g.DrawEllipse(Pens.White, cx - 5, cy - 5, 10, 10);
+                g.DrawEllipse(ring, cx - 4, cy - 4, 8, 8);
+            }
+            else
+            {
+                // Keep the model origin fixed across gait and turntable views.
+                g.DrawImageUnscaled(image, x + (width - image.Width) / 2, y + (height - image.Height) / 2);
+            }
+            g.ResetClip();
+            g.DrawString(caption, label, Brushes.DimGray, x + 9, y + 8);
+        }
+
+        Follower Settle(Vector2 direction)
+        {
+            var follower = new Follower(53);
+            follower.Resume(start - direction * (56 * scale + options.Gap) + Vector2.UnitY * (40 * scale), scale);
+            for (int i = 0; i < 96; ++i) follower.Step(new(start), options, dt);
+            return follower;
+        }
+
+        void Hold(int row, Vector2 direction, Buttons button)
+        {
+            var follower = Settle(direction);
+            var pointer = Point.Round(new PointF(width / 2 + 84 * direction.X, height / 2 + 84 * direction.Y));
+            for (int tick = 0; tick <= Samples[^1].Tick; ++tick)
+            {
+                var cursor = start + direction * (5 * Math.Clamp(tick - 24, 0, 20));
+                var frame = follower.Step(new(cursor, tick < 50 ? button : Buttons.None), options, dt);
+                int col = Array.FindIndex(Samples, s => s.Tick == tick);
+                if (col < 0) continue;
+                var image = Render(frame.Pose with { Floor = frame.Origin / (scale * 2.36f) });
+                bool paw = frame.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
+                var point = CompanionView.Place(paw ? frame with { Contact = follower.Grip } : frame,
+                    paw ? follower.GripPoint : cursor, Work, scale, art.Contact, art.Bounds);
+                var offset = new Point(point.X - (int)MathF.Round(cursor.X), point.Y - (int)MathF.Round(cursor.Y));
+                string phase = tick == 23 ? "Hold" : Samples[col].Title;
+                Draw(row, col, $"{tick} · {phase}", image, pointer, offset);
+            }
+        }
+
+        Hold(0, -Vector2.UnitY, Buttons.Left);
+        Hold(1, Vector2.UnitX, Buttons.Right);
+        Hold(2, Vector2.Normalize(new Vector2(-1, -1)), Buttons.Left | Buttons.Right);
+
+        // A continuous vertical sweep crosses the old clearance circle on
+        // reversal. Advance every tick even when only sampling the turn.
+        var moving = Settle(-Vector2.UnitY);
+        for (int tick = 0; tick <= 80; ++tick)
+        {
+            var cursor = start - Vector2.UnitY * (10 * Math.Min(tick, 80 - tick));
+            var frame = moving.Step(new(cursor), options, dt);
+            if (tick % 5 != 0 && tick != 41) continue;
+            var pose = frame.Pose with { Floor = frame.Origin / (scale * 2.36f) };
+            Draw(tick <= 40 ? 3 : 4, tick <= 40 ? tick / 5 : (tick - 40) / 5,
+                $"{tick} · {pose.Action} · {pose.Heading * 180 / MathF.PI:F0}°", Render(pose));
+        }
+
+        // Repeat the first heading at the end to expose a seam at 360°.
+        for (int col = 0; col < Samples.Length; ++col)
+        {
+            float angle = col * MathF.PI / 4;
+            string caption = $"{col * 45}°";
+            Draw(5, col, caption, Render(Choreography.Preview(Act.Idle, 1.4f, angle)));
+            Draw(6, col, caption, Render(Choreography.Preview(Act.Sit, 1.4f, angle)));
+            Draw(7, col, caption, Render(Choreography.Preview(Act.Lie, 2.8f, angle)));
+        }
+        sheet.Save(path, ImageFormat.Png);
+    }
+
     static void Compare(PetRenderer art, Preferences options, Graphics g, int y,
         TextWriter trace, TextWriter summary, string id, string style)
     {
