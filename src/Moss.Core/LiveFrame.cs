@@ -1,0 +1,381 @@
+using System.Drawing;
+using System.Globalization;
+
+namespace Moss.Core;
+
+// The desktop.js input layout and stable gallery identifiers are identical
+// for the native JavaScript engines on Windows and Linux.
+public sealed class LiveArtists
+{
+    public const int Capacity = 65536;
+    readonly int[] artists = new int[Roster.Companions.Count];
+
+    public LiveArtists(string names)
+    {
+        var ids = names.Split(',');
+        for (int i = 0; i < artists.Length; i++)
+        {
+            string id = Roster.Companions[i].Id;
+            artists[i] = Array.IndexOf(ids, id);
+            if (artists[i] < 0) throw new InvalidOperationException($"Missing live artwork for {id}");
+        }
+    }
+
+    // RGB 0 is a valid choice. A negative number preserves the pet's palette.
+    static int Pigment(string? color) => color is { Length: 7 } && color[0] == '#' &&
+        int.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)
+        ? rgb : -1;
+
+    public void WritePose(Span<double> args, Preferences options, Pose pose)
+    {
+        args[0] = artists[Roster.ArtIndex(options)];
+        args[1] = options.Anime ? 1 : 0;
+        args[2] = (int)pose.Action;
+        args[3] = pose.Time;
+        args[4] = pose.Progress;
+        args[5] = pose.Heading;
+        args[6] = pose.Phase;
+        args[7] = pose.Speed;
+        args[8] = pose.Turn;
+        args[9] = pose.Gaze;
+        args[10] = pose.Blink;
+        args[11] = pose.Twitch;
+        args[12] = pose.Direction;
+        args[13] = pose.ReducedMotion ? 1 : 0;
+        args[14] = pose.Lift;
+        args[15] = (int)pose.Travel;
+        args[16] = pose.Listening ? pose.Beat : 0;
+        args[17] = pose.AimX;
+        args[18] = pose.AimY;
+        args[19] = pose.StrideDistance;
+        args[20] = pose.Push;
+        args[21] = pose.TravelWeight;
+        args[22] = pose.Seated;
+        args[23] = pose.Resting;
+        args[24] = pose.Floor.HasValue ? 1 : 0;
+        args[25] = pose.Floor.GetValueOrDefault().X;
+        args[26] = pose.Floor.GetValueOrDefault().Y;
+        args[27] = Pigment(options.CoatColor);
+        args[28] = Pigment(options.EyeColor);
+        args[29] = Pigment(options.EarColor);
+        args[30] = options.EyeSize;
+        args[31] = options.EarSize;
+        args[32] = args[27] >= 0 || args[28] >= 0 || args[29] >= 0 ||
+            args[30] != 1 || args[31] != 1 ? 1 : 0;
+    }
+}
+
+// Both rasterizers paint into square, tightly packed premultiplied ARGB
+// images. Geometry exposed to the follower stays in 220-unit model space.
+public abstract class LiveFrame
+{
+    readonly (PointF Sole, float Pressure)[] feet = new (PointF, float)[4];
+    int footCount;
+    Pigments? breed;
+    float[] distance = [];
+
+    public RectangleF Bounds { get; private set; }
+    public RectangleF HeadBounds { get; private set; }
+    public PointF Head { get; private set; }
+    public PointF Contact { get; private set; }
+
+    protected abstract double PathWidth { get; }
+
+    protected float BeginFrame(Preferences options, float shelter = 0)
+    {
+        // Folded feet sit higher than the extended paws of the cats and dogs.
+        // Ease them behind the foreground rim as the animal enters its bed.
+        float inset = shelter * (options.Pet switch
+        {
+            Species.Cat or Species.BlackCat or Species.Dog or Species.Fox or Species.Rabbit => 0,
+            Species.Bean or Species.Bear or Species.Panda => 5,
+            Species.Mouse => 12,
+            _ => 8
+        });
+        Head = Contact = PointF.Empty;
+        HeadBounds = RectangleF.Empty;
+        footCount = 0;
+        breed = options.Coat == Coat.Natural ? null : BreedPigments(options.Breed, options.Anime);
+        return inset;
+    }
+
+    protected void Anchor(int kind, PointF anchor, float r, float inset = 0)
+    {
+        anchor.Y += inset;
+        if (anchor.X is not (>= 0 and <= 220) || anchor.Y is not (>= 0 and <= 220)) return;
+        if (kind == 1 && r is > 0 and <= 110)
+        {
+            Head = anchor;
+            HeadBounds = new(Head.X - r, Head.Y - .87f * r, 2 * r, 1.74f * r);
+        }
+        if (kind == 2) Contact = anchor;
+        if (kind == 3 && footCount < feet.Length && float.IsFinite(r))
+            feet[footCount++] = (anchor, Math.Clamp(r, 0, 1));
+    }
+
+    void FitAnchors(Pose pose)
+    {
+        if (Bounds.IsEmpty) return;
+        float mid = Bounds.Left + Bounds.Width / 2;
+        if (HeadBounds.IsEmpty || !Bounds.Contains(Head))
+        {
+            float r = Math.Min(Bounds.Width * .37f, Bounds.Height * .34f);
+            Head = new(mid, Bounds.Top + .41f * Bounds.Height);
+            HeadBounds = new(Head.X - r, Head.Y - r, 2 * r, 2 * r);
+        }
+        else if (!Bounds.Contains(HeadBounds))
+        {
+            // The scalar anchor can overestimate one axis as the head
+            // squashes on landing. Keep the center locked to the artwork.
+            float rx = Math.Min(HeadBounds.Width / 2, Math.Min(Head.X - Bounds.Left, Bounds.Right - Head.X));
+            float ry = Math.Min(HeadBounds.Height / 2, Math.Min(Head.Y - Bounds.Top, Bounds.Bottom - Head.Y));
+            HeadBounds = new(Head.X - rx, Head.Y - ry, 2 * rx, 2 * ry);
+        }
+        if (!Contact.IsEmpty) return;
+        int side = pose.Action switch
+        {
+            Act.Left => -1,
+            Act.Right => 1,
+            Act.Build or Act.Kick or Act.Wave => pose.Direction < 0 ? -1 : 1,
+            _ => 0
+        };
+        Contact = new(mid + side * .18f * Bounds.Width, Bounds.Bottom - .08f * Bounds.Height);
+    }
+
+    // Scope the guest palettes by ID so a pale coat on one animal doesn't
+    // recolor the highlights or accessories of another.
+    readonly record struct Pigments(int Fur, int Shade, int Stripe, int Light = -1)
+    {
+        public int Remap(int rgb, int fur, int shade, int stripe, int light)
+        {
+            if (rgb == Fur) return fur;
+            if (rgb == Shade) return shade;
+            if (rgb == Stripe) return stripe;
+            return rgb == Light ? light : rgb;
+        }
+    }
+
+    static Pigments? BreedPigments(string? id, bool anime) => id switch
+    {
+        "tiger" => new(0xff913b, 0xd65b2c, 0x49252a),
+        "lion" => new(0xf6b44f, 0xce7530, 0x923b2b, 0xc8532c),
+        "persian" => new(0xfff8ec, 0xd6c5df, 0x9984b2),
+        "sphynx" => new(0xf8b8b0, 0xcb7b8d, 0x9d617d),
+        "bengal" => new(0xedac57, 0xc67335, 0x633326),
+        "ragdoll" => new(0xf6e3cc, 0xccb09e, 0x735366),
+        "munchkin" => new(0x414361, 0x292743, 0x8284a6),
+        "shorthair" => new(0x889ec5, 0x596d95, 0x49547a),
+        "bobtail" => new(0xfffbef, 0xe8c6a2, 0xdf713c),
+        "fold" => new(0xdec0a0, 0xad826e, 0x825346),
+        "spitz" => anime ? new(0xfffdf9, 0xdad6ef, 0xf5e5e2) : new(0xfffaf2, 0xddd8dc, 0xf5e6dc),
+        "collie" => anime ? new(0x464565, 0x312c4f, 0x242039) : new(0x404356, 0x2c2e40, 0x242535),
+        "terrier" => anime ? new(0xfffdf4, 0xefd3c3, 0xd66a32) : new(0xfffcf1, 0xe9d6c6, 0xaa532a),
+        "pug" => anime ? new(0xffd59b, 0xda9467, 0x694252) : new(0xe7bc85, 0xc08b62, 0x594046),
+        "dachshund" => anime ? new(0x75403c, 0x55283b, 0x412237) : new(0x603930, 0x43272c, 0x38212b),
+        "retriever" => anime ? new(0xffcb5e, 0xef9737, 0xdb712e) : new(0xefb448, 0xd78d30, 0xbf6726),
+        "wolf" => anime ? new(0x8e9fc4, 0x566689, 0x353b60) : new(0x78859e, 0x4f5978, 0x38435d),
+        "capybara" => new(0xcf9058, 0xa05d3a, 0x81462f, 0xedb980),
+        "hamster" => new(0xf7ad69, 0xd57846, 0xa95336, 0xffd295),
+        "hermit" => new(0xf66b49, 0xc33832, 0x8d2734, 0xffac67),
+        "frog" => new(0x72c779, 0x37947c, 0xd9ef78, 0xbcf787),
+        "axolotl" => new(0xffbac6, 0xe57a9d, 0xed507b, 0xfff0df),
+        _ => null
+    };
+
+    // Remap only the shared artists' coat pigments. Leave linework, irises,
+    // paws, beaks and accessories in their original colors.
+    protected Color Tint(double argb, Preferences options)
+    {
+        var color = Color.FromArgb(unchecked((int)(long)argb));
+        if (options.Coat == Coat.Natural || options.Pet == Species.Finch) return color;
+        var (fur, shade, stripe, light) = options.Coat switch
+        {
+            Coat.Midnight => (0x39354f, 0x2a253e, 0x211e33, 0x585378),
+            Coat.Ginger   => (0xe98439, 0xcf562b, 0x91362a, 0xffbd70),
+            Coat.Snow     => (0xf5ede5, 0xdccbc1, 0xbfa899, 0xfffdf5),
+            Coat.Cocoa    => (0x986047, 0x794431, 0x60342c, 0xbf8662),
+            _             => (0x94afbc, 0x728da3, 0x56687d, 0xc4d9e2)
+        };
+        int rgb = color.ToArgb() & 0xffffff;
+        int dye = breed?.Remap(rgb, fur, shade, stripe, light) ?? rgb switch
+        {
+            // Ducky shares pure white with the small highlights on the glasses.
+            0xffffff when options.Guest && options.Pet == Species.Aviator && PathWidth > 8 => fur,
+            0x22202c or 0x302b4a or 0x252334 when options.Pet == Species.BlackCat && options.Guest => shade,
+            0x516792 or 0xfff19a or 0xddf87a or 0xd9ec71 => light,
+            0xffa957 or 0xffab64 or 0x28273d or 0x353358 or 0x050508 or 0x17152e or // cats
+            0xdf9b58 or 0xf7b263 or 0xed7937 or 0xff8538 or // canids
+            0x73c9df or 0x79dafe or 0x354771 or 0xffe06a or 0xfffdf5 or // birds
+            0x9acd51 or 0xa6bd4c or 0xc990ff or 0xbc92df or 0xfff5e9 or // spring
+            0xfff8e9 or 0xdb8952 or 0xc5804e or 0xdc937a or 0xc78961 or 0xa25b36 or 0xab653a => fur,
+            0xe67b3e or 0xe67554 or 0x1b192e or 0x23203d or 0xbf7541 or 0xde8246 or 0xc95129 or
+            0xdc502e or 0x438db9 or 0x519fef or 0x304066 or 0xffcd48 or 0xfff9ef or 0x68a449 or
+            0x809639 or 0xb37ce4 or 0xb67bef or 0xa279cc or 0xefd8d0 or 0xded4d7 or 0xb56342 or
+            0xa45e40 or 0x975237 or 0x925339 => shade,
+            0xb64b29 or 0xcb5137 or 0x82432f or 0x9a503e or 0x54312d or 0x523139 or 0x326798 or
+            0x466ac9 or 0x243052 or 0xffb841 or 0xeadfea or 0x9465ba or 0x754330 or 0x85472e => stripe,
+            _ => rgb
+        };
+        return Color.FromArgb(color.A, Color.FromArgb(dye));
+    }
+
+    // Measure only the drawing. Changing sticker, lift or bedding never
+    // moves the pointer target or the clamp against the monitor edge.
+    public static Rectangle Measure(ReadOnlySpan<uint> pixels, int size)
+    {
+        int left = size, top = size, right = 0, bottom = 0;
+        for (int y = 0; y < size; y++)
+        {
+            var row = pixels.Slice(y * size, size);
+            int x = row.IndexOfAnyExcept(0u);
+            if (x < 0) continue;
+            left = Math.Min(left, x);
+            right = Math.Max(right, row.LastIndexOfAnyExcept(0u) + 1);
+            top = Math.Min(top, y);
+            bottom = y + 1;
+        }
+        return top == size ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right, bottom);
+    }
+
+    protected void FinishPixels(Span<uint> pixels, int size, Preferences options, Pose pose,
+        float shelter = 0, float inset = 0)
+    {
+        float scale = size / 220f;
+        var body = Measure(pixels, size);
+        Bounds = new(body.X / scale, body.Y / scale, body.Width / scale, body.Height / scale);
+        FitAnchors(pose);
+        if (body.IsEmpty) return;
+
+        float rim = options.Outline ? 1 - shelter : 0;
+        float lift = pose.ReducedMotion || options.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
+        float weight = (.38f + .16f * shelter) * (1 - lift) * (1 - lift);
+        if (weight == 0 && rim == 0 && shelter == 0) return;
+
+        // Keep the fading shadow on the ground as the window rises.
+        float rise = (pose.Action == Act.Jump ? Choreography.JumpHeight : 28) * lift;
+        float cx = 110 * scale, cy = (147 + inset + rise) * scale;
+        float rx = (options.Pet is Species.Mouse or Species.Finch ? 36 : 44) * scale;
+        float ry = .255f * rx;
+        // Rotate an elliptical pool of shade on the same floor as the
+        // legs. Compression happens after rotation in the rig's camera.
+        float forward = 1, depth = 0, across = 1;
+        if (footCount > 0)
+        {
+            (forward, depth) = MathF.SinCos(pose.Heading);
+            if (pose.StrideDistance > 0)
+            {
+                depth /= .62f;
+                float length = MathF.Sqrt(forward * forward + depth * depth);
+                forward /= length;
+                depth /= length;
+            }
+            ry = .62f * rx;
+            across = 2.2f;
+            weight *= .67f;
+        }
+        int pad = (int)MathF.Ceiling((footCount > 0 ? 14 : 7) * scale) + 1;
+        var area = Rectangle.Inflate(body, pad, pad);
+        if (weight > 0)
+            area = Rectangle.Union(area, Rectangle.FromLTRB((int)(cx - rx), (int)(cy - ry),
+                (int)(cx + rx) + 1, (int)(cy + ry) + 1));
+        area.Intersect(new Rectangle(0, 0, size, size));
+        if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
+
+        float pressure = weight * Math.Max(0, 1 - rise / 7);
+        Span<float> contacts = footCount > 0 && pressure > 0 ? stackalloc float[size] : [];
+        for (int y = area.Top; y < area.Bottom; y++)
+        {
+            if (!contacts.IsEmpty) ContactShadows(contacts, scale, y, pressure, rise);
+            float dy = (y + .5f - cy) / ry;
+            float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
+            float light = 1 - shelter * (.045f + .12f * low);
+            int index = y * size + area.Left;
+            int d = (y - area.Top + 1) * (area.Width + 2) + 1;
+            for (int x = area.Left; x < area.Right; x++, index++, d++)
+            {
+                uint pixel = pixels[index];
+                if (shelter > 0 && pixel != 0)
+                    pixels[index] = (pixel & 0xff000000) |
+                        ((uint)(((pixel >> 16) & 255) * light) << 16) |
+                        ((uint)(((pixel >> 8) & 255) * light) << 8) | (uint)((pixel & 255) * light);
+                if (pixel >= 0xff000000) continue;
+
+                float dx = (x + .5f - cx) / rx;
+                float along = dx * forward + dy * depth;
+                float lateral = (dy * forward - dx * depth) * across;
+                float t = Math.Max(0, 1 - along * along - lateral * lateral);
+                float shadow = weight * t * t, paper = 0;
+                if (!contacts.IsEmpty) shadow += (1 - shadow) * contacts[x];
+                if (rim > 0 || shelter > 0)
+                {
+                    float delta = distance[d] - 2.4f * scale;
+                    paper = rim * Math.Clamp(1 - delta, 0, 1);
+                    float close = Math.Max(0, 1 - distance[d] / (7 * scale));
+                    shadow = Math.Max(shadow, (.17f * rim + .28f * shelter) * close * close);
+                }
+                if (paper == 0 && shadow == 0) continue;
+                // Destination-over in premultiplied space. Fractional
+                // coverage from the ink and whiskers survives both layers.
+                float free = 255 - (pixel >> 24);
+                float white = free * paper, dark = (free - white) * shadow;
+                pixels[index] += ((uint)(white + dark + .5f) << 24) |
+                    ((uint)(white + .157f * dark + .5f) << 16) |
+                    ((uint)(.988f * white + .114f * dark + .5f) << 8) |
+                    (uint)(.965f * white + .153f * dark + .5f);
+            }
+        }
+    }
+
+    // Each sole casts a small, denser shadow only while it bears weight.
+    // Overlapping paws share one patch. Keep these out of the sticker mask,
+    // bounds and gesture targets, and reuse one scanline for all four feet.
+    void ContactShadows(Span<float> row, float scale, int y, float weight, float rise)
+    {
+        row.Clear();
+        float radius = 13 * scale;
+        for (int i = 0; i < footCount; i++)
+        {
+            var (sole, pressure) = feet[i];
+            float dy = (y + .5f - (sole.Y + 1 + rise) * scale) / (6 * scale);
+            float height = 1 - dy * dy;
+            if (height <= 0 || pressure <= 0) continue;
+            float cx = sole.X * scale;
+            int start = Math.Max(0, (int)(cx - radius));
+            int end = Math.Min(row.Length, (int)(cx + radius) + 1);
+            for (int x = start; x < end; x++)
+            {
+                float dx = (x + .5f - cx) / radius;
+                float t = Math.Max(0, height - dx * dx);
+                row[x] = Math.Max(row[x], pressure * weight * 1.35f * t * t);
+            }
+        }
+    }
+
+    // Two-pass chamfer distance from the union of all painted parts. Seed
+    // it with fractional coverage so slowly moving curves have a stable rim.
+    void Silhouette(ReadOnlySpan<uint> pixels, int size, Rectangle area)
+    {
+        int stride = area.Width + 2, n = stride * (area.Height + 2);
+        if (distance.Length < n) distance = new float[(size + 2) * (size + 2)];
+        Array.Fill(distance, 1000, 0, n);
+        int i = 1 + stride;
+        for (int y = area.Top; y < area.Bottom; y++, i += 2)
+        {
+            int src = y * size + area.Left;
+            for (int x = area.Left; x < area.Right; x++, i++, src++)
+            {
+                uint alpha = pixels[src] >> 24;
+                distance[i] = alpha > 0 ? 1 - alpha / 255f : Math.Min(
+                    1 + Math.Min(distance[i - 1], distance[i - stride]),
+                    1.4142f + Math.Min(distance[i - stride - 1], distance[i - stride + 1]));
+            }
+        }
+        i = n - stride - 2;
+        for (int y = area.Bottom; y > area.Top; y--, i -= 2)
+            for (int x = area.Right; x > area.Left; x--, i--)
+                if (distance[i] > 1)
+                    distance[i] = Math.Min(distance[i], Math.Min(
+                        1 + Math.Min(distance[i + 1], distance[i + stride]),
+                        1.4142f + Math.Min(distance[i + stride - 1], distance[i + stride + 1])));
+    }
+}
