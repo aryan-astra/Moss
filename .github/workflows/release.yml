@@ -2,6 +2,7 @@ name: release
 
 on:
   push:
+    branches: [feature/linux-release]
     tags: ['v*.*.*']
   # A manual run rehearses the full build without publishing.
   workflow_dispatch:
