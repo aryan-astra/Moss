@@ -465,7 +465,16 @@ internal sealed class CompanionApp : ApplicationContext
             player.Present(state, listening.Anchor, area, dpi, options.ReducedMotion);
             displayed = state;
         }
-        timer.Interval = next.Pose.Action == Act.Sleep && !toys.Active && !listening.Wearing ? 45 : 15;
+        bool quiet = !toys.Active && !desk.Active && !play.Active && !listening.Wearing &&
+            !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
+            (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
+            next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
+        timer.Interval = quiet ? next.Pose.Action switch
+        {
+            Act.Sleep => 45,
+            Act.Sit or Act.Lie or Act.Idle => 25,
+            _ => 15
+        } : 15;
     }
 
     // Input can change between poses, and a new pose can move the hit

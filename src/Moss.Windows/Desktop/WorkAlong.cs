@@ -162,6 +162,7 @@ internal sealed class WorkAlong
             }
         }
         slide *= Exp(-dt * 7);
+        if (Abs(slide) < .01f) slide = 0;
         float mouse = Ease((.38f - mouseAge) / .25f);
         Frame = new(opening, Tap(leftAge), Tap(rightAge), mouse, Ease(1 - clickAge / .16f), slide);
         next = Seated(mouse * .68f + .23f * (Frame.RightTap - Frame.LeftTap), dt, false);

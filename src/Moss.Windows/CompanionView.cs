@@ -91,22 +91,31 @@ internal sealed class CompanionView : IDisposable
         position = point;
     }
 
+    internal static double RenderPeriod(Pose pose, bool reduced, bool propsChanged, ReactionKind reaction)
+    {
+        if (propsChanged) return 0;
+        if (pose.Speed > 5 || MathF.Abs(pose.Turn) > .05f || pose.TravelWeight > .02f) return 0;
+        double period = pose.Action switch
+        {
+            Act.Sleep => .18,
+            Act.Lie or Act.Sit when pose.Progress > .4f => .08,
+            Act.Idle => .066,
+            _ => 0
+        };
+        if (period == 0) return 0;
+        if (reduced) return .16;
+        if (pose.Listening || reaction != ReactionKind.None) return Math.Min(period, .026);
+        return period;
+    }
+
     bool TryRender()
     {
         var (next, _, work, dpi, options, now, inside, desk, reaction) = latest;
         var pose = next.Pose;
         // Animate movement on every input tick, including short ticks
         // around the nominal 15 ms cadence. Throttle only settled poses.
-        double interval = pose.Action switch
-        {
-            Act.Sleep => .16,
-            Act.Lie or Act.Sit when pose.Progress > .4f => .066,
-            Act.Idle when MathF.Abs(pose.Turn) < .05f && pose.TravelWeight <= .02f => .05,
-            _ => 0
-        };
-        if (pose.Listening && !options.ReducedMotion) interval = Math.Min(interval, .026);
-        if (desk != previousDesk || reaction.Kind != previousReaction) interval = 0;
-        else if (reaction.Kind != ReactionKind.None) interval = Math.Min(interval, .028);
+        double interval = RenderPeriod(pose, options.ReducedMotion,
+            desk != previousDesk || reaction.Kind != previousReaction, reaction.Kind);
         if (pose.Action == previous && now < submitted + interval) return false;
 
         float worldScale = options.Size * .01f * dpi;
@@ -125,13 +134,21 @@ internal sealed class CompanionView : IDisposable
         previousDesk = desk;
         previousReaction = reaction.Kind;
         submitted = now;
+        Submit(options, pose, detail, inside, desk, reaction, size);
+        return true;
+    }
+
+    // Keep task and callback allocations off the common idle path where
+    // the existing bitmap still matches the requested frame.
+    void Submit(Preferences options, Pose pose, float detail, float inside,
+        WorkFrame desk, DesktopReaction reaction, int size)
+    {
         var render = Task.Run(() => Fit(renderer.Render(options, pose, detail, inside, desk, reaction), size));
         job = render;
         // Capture the running WinForms context. Hosts without a message
         // pump still collect the result on their next Update.
         dispatched = Application.MessageLoop && SynchronizationContext.Current is WindowsFormsSynchronizationContext;
         if (dispatched) render.GetAwaiter().OnCompleted(() => Complete(render));
-        return true;
     }
 
     void Complete(Task<Bitmap> render)

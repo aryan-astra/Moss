@@ -9,6 +9,15 @@ internal static class OverlayChecks
 {
     public static void Run()
     {
+        var stillPose = new Pose(Act.Idle);
+        var sitting = new Pose(Act.Sit, Progress: .8f);
+        if (CompanionView.RenderPeriod(stillPose, false, false, ReactionKind.None) < .06 ||
+            CompanionView.RenderPeriod(sitting, true, false, ReactionKind.None) < .14 ||
+            CompanionView.RenderPeriod(sitting, false, true, ReactionKind.None) != 0 ||
+            CompanionView.RenderPeriod(stillPose with { Speed = 16 }, false, false, ReactionKind.None) != 0 ||
+            CompanionView.RenderPeriod(stillPose with { Listening = true }, false, false, ReactionKind.None) > .03 ||
+            CompanionView.RenderPeriod(new(Act.Drag), false, false, ReactionKind.None) != 0)
+            throw new InvalidOperationException("Settled frames and active motions need distinct render rates");
         var desktop = SystemInformation.VirtualScreen;
         Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
         var cursor = new Vector2(area.Left + 1200, area.Top + 600);
