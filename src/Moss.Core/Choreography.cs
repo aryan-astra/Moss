@@ -7,6 +7,9 @@ public static class Choreography
     public const float JumpHeight = 40;
     internal const float DefaultTempo = .8f;
     internal const float JumpSeconds = .58f;
+    internal const float HoldSeconds = .22f;
+    internal const float GripSeconds = .135f;
+    internal const float OpenPawsAt = .55f;
 
     /// <summary>Authored seconds, before the user's animation tempo is applied.</summary>
     public static float Duration(Act action) => action switch

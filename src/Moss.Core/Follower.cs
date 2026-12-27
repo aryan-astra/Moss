@@ -256,7 +256,7 @@ public sealed class Follower(int? seed = null)
         float progress = _age / Duration(visible);
         // A real drag acquires its grip once. Its feet keep cycling with
         // phase, but the reaching arm must not restart on every loop.
-        if (dragging) progress = Math.Clamp(_hold / .135f, 0, 1);
+        if (dragging) progress = Math.Clamp(_hold / GripSeconds, 0, 1);
         else if (_action is Act.Sit or Act.Lie or Act.Sleep || _timed)
             progress = MathF.Min(progress, 1);
         else
@@ -609,7 +609,7 @@ public sealed class Follower(int? seed = null)
         bool chord = (_held & input.Held & ~pressed) != 0;
         _held = input.Held;
         if (_support != 0 && _held != Buttons.None)
-            _support = MathF.CopySign(MathF.Max(0, MathF.Abs(_support) - dt / .135f), _support);
+            _support = MathF.CopySign(MathF.Max(0, MathF.Abs(_support) - dt / GripSeconds), _support);
         if (_action == Act.Drag && !_demo && _held != Buttons.None && (pressed == Buttons.None || chord))
         {
             _hold = Math.Min(1, _hold + dt);
@@ -652,7 +652,7 @@ public sealed class Follower(int? seed = null)
         {
             _hold += dt;
             _pulling = Vector2.DistanceSquared(_pressPoint, input.Position) >= 16 * dpi * dpi;
-            if (_hold >= .22f || _pulling)
+            if (_hold >= HoldSeconds || _pulling)
             {
                 _presses.Clear();
                 // Keep the striking paw fully engaged. Bring its partner
@@ -667,8 +667,8 @@ public sealed class Follower(int? seed = null)
         {
             // Open both paws from contact. If released during the first
             // step, unwind only the fraction of that step already taken.
-            Start(Act.Both, progress: .55f);
-            _releaseStep = Ease(_hold / .135f);
+            Start(Act.Both, progress: OpenPawsAt);
+            _releaseStep = Ease(_hold / GripSeconds);
         }
         else if (!_demo && PawStrike && (_grip > 0 || _presses.Count > 0 || _age < Duration(_action) * .32f))
             return;
