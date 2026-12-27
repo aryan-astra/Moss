@@ -14,8 +14,7 @@ public sealed class Follower(int? seed = null)
     private Vector2 _trail;
     private float _heading, _course, _turn, _gaze, _phase, _speed;
     private float _drive, _travelWeight, _sitWeight, _restWeight;
-    private float _air, _travelSide, _travelPhase, _facing;
-    private bool _steering;
+    private float _air, _wingPhase, _glide;
     private bool _placed, _resuming, _ignoreHeld;
     private double _clock;
 
@@ -46,9 +45,8 @@ public sealed class Follower(int? seed = null)
         _clock = _nextRoll = 0;
         _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = _approach = 0;
         _velocity = default;
-        _air = _travelPhase = 0;
+        _air = _wingPhase = _glide = 0;
         _drive = _travelWeight = _sitWeight = _restWeight = 0;
-        _steering = false;
         _direction = 1;
         _action = _gait = Act.Idle;
         _held = Buttons.None;
@@ -245,14 +243,7 @@ public sealed class Follower(int? seed = null)
             }
         }
 
-        // A flick can stop while Inky is still catching up. Keep the sniff
-        // interruptible, but let the arms release and turn before it starts.
         Act visible = _action;
-        if (_steering && pet.Travel == TravelMode.Grip && _action == Act.Sniff && !_demo && !options.ReducedMotion)
-        {
-            visible = _gait;
-            _age = 0;
-        }
         float progress = _age / Duration(visible);
         // A real drag acquires its grip once. Its feet keep cycling with
         // phase, but the reaching arm must not restart on every loop.
@@ -285,7 +276,8 @@ public sealed class Follower(int? seed = null)
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
         if (live && !_demo && visible is Act.Lie or Act.Yawn)
             pose = pose with { Blink = MathF.Max(pose.Blink, Ease((_idle - 14.4f) / .6f)) };
-        pose = Elevation(pose, pet, dt, (start.Y - _body.Y) / scale);
+        pose = Flight(pose, pet, dt, (start.Y - _body.Y) / scale,
+            moved && !input.Toy ? travel / dpi : default);
         // Only a real flick launches the body. A toy has its own impact
         // anchor, and the Studio animation can be sampled at arbitrary times.
         if (!input.Toy && !_demo && !pose.ReducedMotion && pose.Action == Act.Pounce)
@@ -316,60 +308,44 @@ public sealed class Follower(int? seed = null)
     private static Vector2 Limit(Vector2 value, float length) =>
         value.LengthSquared() > length * length ? value * (length / value.Length()) : value;
 
-    // Short pointer corrections stay grounded. During a sustained ascent
-    // the pet uses the same holds and wing strokes as a trip to a ledge.
-    private Pose Elevation(Pose pose, Personality pet, float dt, float rise)
+    // Cursor travel is a path across the floor, in all directions. Only
+    // Excursion knows about a physical ledge and may request wall contact.
+    // A flier can take off on an upward stroke or a fast horizontal run.
+    private Pose Flight(Pose pose, Personality pet, float dt, float rise, Vector2 hand)
     {
-        if (pose.ReducedMotion || _demo || pet.Travel == TravelMode.Hop ||
-            pose.Action is not (Act.Walk or Act.Run or Act.Bound or Act.Idle))
+        if (pet.Travel != TravelMode.Fly || pose.ReducedMotion || _demo)
         {
-            _air = 0;
-            // A paw strike may interrupt a climb while the body is still
-            // facing sideways. Carry the last drawn angle into the strike.
-            return _steering ? Face(pose, _heading, dt) : pose;
+            _air = _glide = 0;
+            return pose;
         }
-        bool bird = pet.Travel == TravelMode.Fly;
-        bool grip = pet.Travel == TravelMode.Grip;
-        // Separate launch and landing thresholds keep a shallow turn from
-        // repeatedly switching between leg strokes and wingbeats. Inky can
-        // descend the wall with the same signed holds used on the way up.
-        bool aloft = _air > 0;
-        bool ascent = rise > MathF.Max(aloft ? 55 : 75, (aloft ? .60f : .72f) * _speed) * dt;
-        bool descent = grip && -rise > MathF.Max(65, (aloft ? .76f : .90f) * _speed) * dt;
-        bool lifting = _speed > 0 && (ascent || descent || bird && _speed > (aloft ? 185 : 245) * pet.Speed);
-        bool entering = _air == 0 && lifting;
-        if (entering)
-        {
-            _travelSide = MathF.Sin(_heading) < 0 ? -1 : 1;
-            _travelPhase = _phase;
-        }
-        _air = Math.Clamp(_air + (lifting ? 6 : grip ? -6 : -9) * dt, 0, 1);
-        if (!_steering) _facing = _heading;
-        if (_air == 0 && !_steering) return pose;
-        float angle = _heading;
-        if (_air > 0)
-        {
-            float cycle = bird ? 4.4f * pet.Speed * dt :
-                grip ? Math.Clamp(rise / 53, -2.4f * dt, 2.4f * dt) : Math.Clamp(rise / 72, -6 * dt, 6 * dt);
-            // The first step already advanced on the ground. Carry the
-            // last airborne step through landing without changing phase.
-            if (!entering)
-                _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
-            _phase = _travelPhase;
-            if (pose.Action == Act.Idle) pose = pose with { Action = Act.Walk };
-            float side = _travelSide * (grip ? .95f : 1.32f);
-            if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
-            pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };
-        }
-        return Face(pose, angle, dt);
-    }
 
-    private Pose Face(Pose pose, float angle, float dt)
-    {
-        float delta = MathF.IEEERemainder(angle - _facing, MathF.Tau);
-        _facing += Math.Clamp(delta, -12 * dt, 12 * dt);
-        _steering = _air > 0 || MathF.Abs(delta) > 12 * dt;
-        return pose with { Heading = _facing };
+        bool locomotion = pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Idle;
+        bool aloft = _air > 0;
+        float takeoff = (aloft ? 142 : 211) * pet.Speed;
+        bool ascending = rise > MathF.Max(aloft ? 36 : 54, (aloft ? .4f : .58f) * _speed) * dt;
+        // A slow upward hand can pass through the cursor gap first.
+        // The bird should open its wings before its body starts to follow.
+        bool sweep = -hand.Y > MathF.Max(48 * dt, .62f * hand.Length());
+        bool flying = locomotion && (sweep || _speed > 0 && (ascending || _speed > takeoff));
+        // Carry momentum over the speed trough in a tight turn. Extend
+        // the feet before the wings fold, even after a single fast flick.
+        _glide = flying ? .115f : locomotion ? MathF.Max(0, _glide - dt) : 0;
+        if (!aloft && !flying) return pose;
+        float rate = _glide > 0 ? 5.4f : locomotion ? -4.2f : -8;
+        _air = Math.Clamp(_air + rate * dt, 0, 1);
+        if (_air == 0 || !locomotion) return pose;
+        // Independent of pointer displacement, so a glide never freezes
+        // at the top of a wingbeat. Keep the stride phase for touchdown.
+        float beats = pet.Speed * (3.45f + .65f * Ease(_speed / 380));
+        // Takeoff has already advanced a ground step. Hand the last
+        // airborne phase to the next walking step on landing.
+        _wingPhase = aloft ? (_wingPhase + MathF.Tau * beats * dt) % MathF.Tau : _phase;
+        _phase = _wingPhase;
+        return pose with
+        {
+            Travel = TravelMode.Fly, Phase = _wingPhase, Lift = Ease(_air),
+            Action = pose.Action == Act.Idle ? Act.Walk : pose.Action
+        };
     }
 
     private void PlanRest(Personality pet)
@@ -520,15 +496,15 @@ public sealed class Follower(int? seed = null)
                 _trail = end - Vector2.Normalize(steer) * lead;
             }
             float aim = pointer ? _course : MathF.Atan2(normal.X, normal.Y);
-            // Inky glides in any direction without turning its face away or
-            // abruptly spinning its skirt when a vertical path crosses zero.
-            if (pet.Travel == TravelMode.Grip && !PawStrike && _action != Act.Drag)
-                aim = 1.18f * normal.X;
             // Side-to-side turns show the face even if a small upward
             // component would make turning through the back slightly shorter.
             float arc = aim - _heading;
             if (MathF.Abs(aim) > 2 || MathF.Abs(_heading) > 2)
                 arc = MathF.IEEERemainder(arc, MathF.Tau);
+            // At an exact reversal either arc is equally short. Stay on
+            // the turning side instead of flipping on noisy one-pixel input.
+            if (MathF.Abs(arc) > MathF.PI - .14f && MathF.Abs(_turn) > .18f)
+                arc = MathF.CopySign(MathF.Abs(arc), _turn);
             float errorAngle = _wiggling ? -_heading : (1 - settle) * arc - settle * _heading;
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);
@@ -562,14 +538,16 @@ public sealed class Follower(int? seed = null)
         // invites a pounce only after the cursor actually comes to rest.
         float range = Vector2.Distance(pointer, _body);
         float speed = dt > 0 ? travel.Length() / (dpi * dt) : 0;
-        if (range < 23 * scale && Vector2.Distance(_previous, _body) >= 23 * scale && speed < 380)
+        // Reversing through a moving companion is a turn. Reserve a
+        // curious sniff for an intentional close approach to a resting pet.
+        if (pet.Travel == TravelMode.Fly && (_air > 0 || speed > 250)) return;
+        if (_speed < 45 && range < 23 * scale && Vector2.Distance(_previous, _body) >= 23 * scale && speed < 380)
             Start(Act.Sniff);
         else if (range > radius + 58 * dpi && speed > 1050 && Vector2.Dot(travel, pointer - _body) > 0)
             _flick = .18f;
         else if (_flick > 0 && speed < 60 && range > radius + 24 * dpi && range < radius + 320 * dpi)
             Start(pet.Travel switch
             {
-                TravelMode.Fly => pet.Habit == Act.Speak ? Act.Speak : Act.Wave,
                 TravelMode.Grip => Act.Sniff,
                 _ when pet.Habit == Act.Tumble => Act.Tumble,
                 _ when pet.Leap < 50 => pet.Habit == Act.Shake ? Act.Shake : Act.Sniff,

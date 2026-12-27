@@ -10,7 +10,7 @@ internal static class ChaseChecks
         QuietPointer();
         RestTransitions();
         ContinuingWiggles();
-        InterruptedClimb();
+        UpwardClick();
         Rolling();
         CloseFollow();
     }
@@ -172,7 +172,7 @@ internal static class ChaseChecks
         }
     }
 
-    static void InterruptedClimb()
+    static void UpwardClick()
     {
         var settings = new Preferences();
         var f = new Follower(2);
@@ -180,14 +180,15 @@ internal static class ChaseChecks
         Pose last = default;
         for (int i = 0; i <= 60; i++)
             last = f.Step(new(new Vector2(0, -4 * i)), settings, dt).Pose;
-        Check(last.Travel == TravelMode.Climb, "failed to enter climb");
+        Check(last.Travel == TravelMode.Ground && MathF.Cos(last.Heading) < -.99f,
+            "moving up did not show the back of the walking cat");
         for (int i = 0; i < 15; i++)
         {
             var press = i == 0 ? Buttons.Left : Buttons.None;
             var pose = f.Step(new(new Vector2(0, -240), Pressed: press), settings, dt).Pose;
             Check(pose.Action == Act.Left &&
                 MathF.Abs(MathF.IEEERemainder(pose.Heading - last.Heading, MathF.Tau)) < 12.01f * dt,
-                "click during climb snapped the body");
+                "click during upward pursuit snapped the body");
             last = pose;
         }
     }

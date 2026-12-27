@@ -71,40 +71,46 @@ public static class MovementChecks
 
     private static void FollowUpward()
     {
-        foreach (Species pet in Enum.GetValues<Species>())
+        foreach (var companion in Roster.Companions)
+        foreach (int fps in new[] { 30, 60, 144 })
+        foreach (bool sculpted in new[] { false, true })
         {
             var follower = new Follower(53);
-            var prefs = Options with { Pet = pet };
+            var prefs = companion.Select(Options with { Sculpted = sculpted });
+            bool flies = companion.Pet is Species.Bird or Species.Finch or Species.Aviator or Species.Duck;
+            float dt = 1f / fps;
             FollowerFrame frame = default;
-            for (int i = 0; i <= 60; ++i)
-                frame = follower.Step(new(new Vector2(300, 800 - 5 * i)), prefs, Tick);
-            var style = Personality.For(pet).Travel;
-            if (style != TravelMode.Hop)
-                Check(frame.Pose.Travel == style && frame.Pose.Lift > .99f, $"missing ascent for {pet}");
-            if (style == TravelMode.Grip)
+            for (int i = 0; i <= 2 * fps; ++i)
             {
-                var rising = follower.Step(new(new Vector2(300, 495)), prefs, Tick);
-                float phase = MathF.IEEERemainder(rising.Pose.Phase - frame.Pose.Phase, MathF.Tau);
-                Check(MathF.Abs(rising.Pose.Heading) < 1 && MathF.Abs(phase) <= 2.401f * MathF.Tau * Tick,
-                    "octopus spun away or overran climbing cadence");
+                var position = new Vector2(300, 500 + 300 * MathF.Abs(i * dt - 1));
+                var previous = frame.Pose;
+                frame = follower.Step(new(position), prefs, dt);
+                var pose = frame.Pose;
+                if (i > 0)
+                    Check(MathF.Abs(MathF.IEEERemainder(pose.Heading - previous.Heading, MathF.Tau)) < 16 * dt,
+                        $"{companion.Id} snapped on a vertical reversal at {fps} Hz");
+                Check(pose.Travel == TravelMode.Ground || flies && pose.Travel == TravelMode.Fly,
+                    $"{companion.Id} found a wall in open space");
+                if (i == fps)
+                {
+                    Check(MathF.Cos(pose.Heading) < -.985f, $"{companion.Id} failed to face away on ascent");
+                    Check(flies ? pose.Lift > .99f : pose.Lift == 0, $"{companion.Id} wrong ascent pose");
+                }
             }
-            for (int i = 0; i < 60; ++i)
-                frame = follower.Step(new(new Vector2(300, 500)), prefs, Tick);
-            Check(frame.Pose is { Travel: TravelMode.Ground, Lift: 0 }, $"did not settle after ascent for {pet}");
-            if (style != TravelMode.Grip) continue;
-            // Start above the cursor. Crossing through the animal from
-            // below would deliberately trigger a sniff before the descent.
-            follower.Resume(new Vector2(300, 500 - (56 + prefs.Gap) + 40), 1);
-            frame = follower.Step(new(new Vector2(300, 500)), prefs, Tick);
-            for (int i = 1; i <= 60; ++i)
-            {
-                var last = frame.Pose;
-                frame = follower.Step(new(new Vector2(300, 500 + 4 * i)), prefs, Tick);
-                if (i < 30) continue;
-                float phase = MathF.IEEERemainder(frame.Pose.Phase - last.Phase, MathF.Tau);
-                Check(frame.Pose is { Travel: TravelMode.Grip, Lift: 1 } &&
-                    phase < 0 && phase >= -2.401f * MathF.Tau * Tick, "suction stroke did not reverse on descent");
-            }
+            Check(MathF.Cos(frame.Pose.Heading) > .985f, $"{companion.Id} failed to face viewer on descent");
+            for (int i = 0; i < fps; ++i)
+                frame = follower.Step(new(new Vector2(300, 800)), prefs, dt);
+            Check(frame.Pose is { Travel: TravelMode.Ground, Lift: 0 }, $"failed to land {companion.Id}");
+
+            if (!flies) continue;
+            follower.Reset();
+            for (int i = 0; i <= fps; ++i)
+                frame = follower.Step(new(new Vector2(540 * i * dt, 0)), prefs, dt);
+            Check(frame.Pose is { Travel: TravelMode.Fly, Lift: 1 }, $"missing fast flight for {companion.Id}");
+            follower.Reset();
+            for (int i = 0; i <= fps; ++i)
+                frame = follower.Step(new(new Vector2(0, -105 * i * dt)), prefs, dt);
+            Check(frame.Pose is { Travel: TravelMode.Fly, Lift: 1 }, $"missed gentle takeoff for {companion.Id}");
         }
     }
 

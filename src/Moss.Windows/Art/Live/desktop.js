@@ -115,7 +115,7 @@ var mossFrame = (function () {
     var pose = {
       action: act, time: t, facing: yaw, stride: phase, travel: travel,
       sprint: sprint, strideDistance: 24 + 24 * sprint, turn: turn, push: still ? 0 : b[20],
-      jump: act === 'jump' ? air : 0, climb: climb, flying: b[15] === 2 && air > .1,
+      jump: act === 'jump' ? air : 0, climb: climb, flying: b[15] === 2 ? air : 0,
       lift: act === 'jump' ? 0 : air, wallSide: b[12] < 0 ? -1 : 1, planned: !following,
       gazeX: (cos(yaw) * .65 + .42 * gaze) * (1 - lead) + lead * ax / range,
       gazeY: (sin(yaw) * .3 - .26 * climb) * (1 - lead) + lead * ay / range,
