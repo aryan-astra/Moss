@@ -12,14 +12,22 @@ const recorder = runInNewContext(readFileSync(script, 'utf8') + '\ncreateRecorde
 const buffer = new Float64Array(65536);
 const c = recorder(buffer);
 const anchor = c.anchor;
-let tips;
+const translate = c.translate;
+let tips, raised;
 c.anchor = (kind, x, y, size) => {
   if (kind === 'paw') tips.push([x, y]);
   anchor(kind, x, y, size);
 };
+c.translate = (x, y) => {
+  // In a frontal high hold only the webbed fingertips and their mittens
+  // translate above the brow. Inky's mittens sit on the suction cups.
+  if (y < -31) raised.push([x, y]);
+  translate(x, y);
+};
 
 function frame(pet, change) {
   tips = [];
+  raised = [];
   c.reset();
   const p = {
     action: 'idle', time: .3, facing: Math.PI / 2, stride: 0, travel: 0, sprint: 0,
@@ -32,7 +40,7 @@ function frame(pet, change) {
   const count = c.finish();
   assert.ok(buffer.subarray(0, count).every(Number.isFinite));
   assert.equal(tips.length, 1);
-  return { x: tips[0][0], y: tips[0][1], count };
+  return { x: tips[0][0], y: tips[0][1], count, raised };
 }
 
 test('Inky reaches past the amphibians without shifting the window', () => {
@@ -82,6 +90,25 @@ test('a drag starts on the same painted tip as the preceding tap', () => {
           supportPaw: side, outfit, mittens: true, thread: 2, beat: 1 });
         assert.ok(dressed.count > drag.count);
         assert.ok(Math.hypot(drag.x - dressed.x, drag.y - dressed.y) < .1, pet);
+      }
+    }
+  }
+});
+
+test('the cursor stays on a raised pad as the other hand closes overhead', () => {
+  for (const pet of ['inky', 'frog', 'axolotl']) {
+    for (const lead of [-1, 1]) {
+      for (let i = 0; i <= 24; i++) {
+        const join = i / 24;
+        const hold = frame(pet, { action: 'drag', side: 0, supportPaw: lead * (1 - join),
+          drag: join, attack: 1, paw: 1, mittens: true, aimY: pet === 'inky' ? -40 : -23 });
+        const gap = Math.min(...hold.raised.map(([x, y]) => Math.hypot(x - hold.x, y - hold.y)));
+        assert.ok(gap < 5, pet + ' contact drift at ' + join + ': ' + gap);
+        if (join === 1) {
+          const left = Math.min(...hold.raised.map(([x]) => x));
+          const right = Math.max(...hold.raised.map(([x]) => x));
+          assert.ok(left < 0 && right > 0 && right - left < 8, pet + ' hands stayed open');
+        }
       }
     }
   }

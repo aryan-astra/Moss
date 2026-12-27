@@ -319,6 +319,7 @@ export function drawWetland(c, p, iris, pet) {
     const step = pawStep(stride + (jumping ? .42 : -s * PI / 2), distance, jumping ? stance : .54);
     const forward = step.forward * travel + 3.56 * stretch + 3.78 * landing;
     const support = supportWeight(p, s);
+    const partner = p.side ? 0 : supportWeight(p, -s);
     const tuck = high * (p.side && p.side !== s ? 1 : 1 - support);
     const root = chest + (4.22 + 1.68 * high) * s;
     const joint = body - 1.5 - 2.34 * high;
@@ -327,17 +328,18 @@ export function drawWetland(c, p, iris, pet) {
       + .62 * depth * forward + 4.2 * landing - 6.24 * tuck;
     const tip = hand(p, g, s, homeX, homeY, 21.55);
     if (!p.side && g.aim > 1) {
-      const close = 4 * s * g.hit * (1 - supportWeight(p, -s));
+      const close = 4 * s * g.hit * (1 - partner);
       tip.x += close * g.dy;
       tip.y -= close * g.dx;
     }
     tip.x = homeX + support * (tip.x - homeX);
     tip.y = homeY + support * (tip.y - homeY);
     tip.reach *= support;
-    // Cock the wrist outside the eye ridge on a vertical reach. Both
-    // hands keep the same midpoint when they meet above the head.
+    // Cock one wrist outside the eye ridge. When the second hand joins,
+    // keep the elbows wide and close the webbed fingertips overhead.
     const overhead = high * tip.reach * (1 - abs(g.dx)) ** 2;
-    tip.x += s * overhead * (9.05 - (p.side ? 0 : 4 * supportWeight(p, -s)));
+    const sweep = 10.75 * high * sin(PI * support) ** 2;
+    tip.x += s * (sweep + overhead * (9.05 - 9.52 * partner));
     tip.y -= overhead;
     if (wall) {
       const hold = pawStep(stride + (s < 0 ? PI : 0), 53 / 2.36, .56);
@@ -348,14 +350,17 @@ export function drawWetland(c, p, iris, pet) {
     if (p.plant) [tip.x, tip.y] = contactPoint(p, 1, s, tip.x, tip.y,
       jumping ? max(step.lift, air) : step.lift, 1, tip.reach + tuck > 0);
     [tip.x, tip.y] = limitReach(root, joint, tip.x, tip.y, jumping ? 20.3 : 19.86);
-    const bend = s * (2.71 + 1.36 * load - 1.84 * landing - 6.35 * tip.reach - 8.1 * overhead);
+    const bend = s * (2.71 + 1.36 * load - 1.84 * landing - 6.35 * tip.reach
+      - (8.1 + 3.44 * partner) * overhead);
     const visible = max(1 - back, tip.reach);
     if (visible) limb(c, root, joint, tip.x, tip.y, bend, coat.base,
       (jumping ? 2.29 : 1.93) * visible);
     if (tip.contact && (!p.side || p.side === s)) {
-      contactX += tip.x * support;
-      contactY += tip.y * support;
-      weight += support;
+      // A lifted hand shares the load only when its pads reach the grip.
+      const pressure = support ** 5;
+      contactX += tip.x * pressure;
+      contactY += tip.y * pressure;
+      weight += pressure;
     }
     if (tip.reach) pads.push({ s, tip });
     else if (visible) {

@@ -144,7 +144,9 @@ export function drawInky(c, p, iris, pet) {
         const endY = aimed ? -17 + distance * g.dy + s * gap * g.dx : -15 + 5 * g.dy;
         const liftX = s * (18.5 + 2.26 * cos(6 * time + s));
         const liftY = -22 - 4.62 * sin(6 * time + s) - 5.2 * high;
-        tx = mix(tx, liftX, raise) + hit * (endX - liftX);
+        // Sweep the joining arm around the mantle, clear of the eyes.
+        const sweep = 10.2 * high * sin(PI * support) ** 2;
+        tx = mix(tx, liftX, raise) + hit * (endX - liftX) + s * sweep;
         ty = mix(ty, liftY, raise) + hit * (max(-53, endY) - liftY);
         unfurl = hit;
       }
@@ -163,9 +165,12 @@ export function drawInky(c, p, iris, pet) {
         c.anchor?.('foot', tx, ty + 2.48, clamp(1 + (ty + 2.48) * .51 - jump));
       if (loaded) held = [tx, ty];
       if (active) {
-        contactX += tx * support;
-        contactY += ty * support;
-        weight += support;
+        // Keep the first suction cup pinned while the second uncoils.
+        // Only transfer load over the last fifth of that long stroke.
+        const pressure = ease((support - .8) / .2);
+        contactX += tx * pressure;
+        contactY += ty * pressure;
+        weight += pressure;
       }
       if (pair === 2 || climbing) tips.push({ tx, ty, reach, angle: atan2(shoulder - tx, ty - joint) });
     }
