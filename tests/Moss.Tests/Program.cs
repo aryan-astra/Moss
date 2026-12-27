@@ -19,6 +19,11 @@ internal static class Program
             Task.Run(AudioOutputChecks.Device).GetAwaiter().GetResult();
             return;
         }
+        if (args is ["--motion-qa", var qaFolder])
+        {
+            MotionQa.Export(qaFolder);
+            return;
+        }
         if (args is ["--live-gallery", var liveFolder])
         {
             LiveGallery.Export(liveFolder);
