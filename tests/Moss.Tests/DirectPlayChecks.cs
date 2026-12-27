@@ -68,7 +68,11 @@ internal static class DirectPlayChecks
             toys.Toss(kind, middle, area, 1);
             play.Show(Rectangle.Empty, new(origin), false, false);
             var target = VisibleTarget();
+            if (kind == Activity.Bubble && target.HitTest(new(middle.X + 20, middle.Y)))
+                throw new Exception("A clear pixel beside the bubble blocked the desktop");
             Button(target, middle, true);
+            if (kind == Activity.Bubble && (!target.Held || !target.Bounds.IsEmpty || target.HitTest(middle)))
+                throw new Exception("A popped bubble retained a hit surface or lost the original release");
             var pressed = play.Read(new(origin, Buttons.Left, Buttons.Left));
             var filtered = toys.Update(pressed, .02f, area, 1, origin, .56f);
             if ((filtered.Pressed | filtered.Held) != Buttons.None)

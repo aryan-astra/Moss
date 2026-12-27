@@ -17,13 +17,13 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     private IReadOnlyList<Rectangle> surfaces = [];
     private Rectangle area;
     private Vector2 extent, origin, previous, center, velocity, grip, grabPoint;
-    private Vector2 flightStart, landing, takeoff, impact;
+    private Vector2 flightStart, landing, takeoff, impact, bubblePointer;
     private const float FeintTime = .23f;
     private float feint, wingOpenness;
     private float dpi, time, rotation, retreat, idle, flight, duration, windup, celebration;
-    private float pointerDelay, petDelay, bounceDelay, hover, gripTime, rollDelay, followThrough;
+    private float pointerDelay, petDelay, bounceDelay, hover, gripTime, rollDelay;
     private int side, taps, goals;
-    private bool held, dragged, nativeEdge, nativeDown, rawBubbleDown, hoverPop;
+    private bool held, dragged, nativeEdge, nativeDown, rawBubbleDown, autoDismiss;
 
     public bool Active { get; private set; }
     public Activity Kind { get; private set; }
@@ -40,16 +40,14 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     private float Reach => Kind switch
     {
         Activity.Butterfly => 34,
-        Activity.Bubble => 23,
+        Activity.Bubble => 18, // painted film and rim, excluding the clear space around the burst
         _ => held || velocity.LengthSquared() > 240 * 240 ? 31 : 25
     };
     public Rectangle HitBounds
     {
         get
         {
-            // Catch a click already aimed at a bubble that just burst on
-            // approach. Retire this guard as soon as the visible ring fades.
-            if (!CanGrab && !(hoverPop && celebration > .30f)) return Rectangle.Empty;
+            if (!CanGrab) return Rectangle.Empty;
             int r = (int)Ceiling(Reach * dpi);
             return new((int)Round(Position.X) - r, (int)Round(Position.Y) - r, 2 * r, 2 * r);
         }
@@ -71,8 +69,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         if (held || !HitTest(screen)) return;
         nativeEdge = nativeDown = true;
         previous = (new Vector2(screen.X, screen.Y) - origin) / dpi;
-        if (CanGrab) Grab(previous);
-        else hoverPop = false;
+        Grab(previous);
     }
 
     public void Release(Point screen)
@@ -97,7 +94,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     private float DistanceAhead => side > 0 ? extent.X - center.X : center.X;
     private bool AtRest => Kind == Activity.Yarn && !held && velocity == default && taps >= 2;
 
-    public void Toss(Activity kind, Point cursor, Rectangle area, float dpiScale)
+    public void Toss(Activity kind, Point cursor, Rectangle area, float dpiScale, bool automatic = false)
     {
         Hide();
         if (kind is not (Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly or Activity.VillainBall) ||
@@ -110,6 +107,8 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         extent = new Vector2(area.Width, area.Height) / dpi;
         origin = new(area.Left, area.Top);
         previous = (new Vector2(cursor.X, cursor.Y) - origin) / dpi;
+        bubblePointer = previous;
+        autoDismiss = automatic;
         center = Bound(previous);
         Contact = Position;
         side = center.X < extent.X / 2 ? 1 : -1;
@@ -118,7 +117,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         impact = default;
         taps = goals = 0;
         pointerDelay = .22f;
-        petDelay = kind == Activity.Bubble ? 1.65f : .55f;
+        petDelay = kind == Activity.Bubble ? 4 : .55f;
         Active = true;
         velocity = kind switch
         {
@@ -186,13 +185,14 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
 
         // Integrate the flight in short steps even after an idle frame.
         int count = (int)Ceiling(dt * 120);
+        bool aiming = Kind == Activity.Bubble && close && hover > 0;
         for (int i = 1; i <= count && Active; ++i)
         {
             float step = dt / count;
             impact *= Exp(-19 * step);
             // Slow free flight for an approaching hand without stretching
             // the contact frame of a paw animation already in progress.
-            if (!held && !wasHeld) Advance(hover > 0 && CanGrab && windup <= 0 ? step * .1f : step);
+            if (!held && !wasHeld && !aiming) Advance(hover > 0 && CanGrab && windup <= 0 ? step * .1f : step);
             if (Kind == Activity.Butterfly)
             {
                 float open = held ? 0 : Math.Clamp(flight / .32f, 0, 1);
@@ -207,7 +207,9 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         }
         if (!Active) return real;
         if (held || wasHeld) Roll(center - start);
-        if (idle >= 25 && !held)
+        // With bursts off, a popped bubble has no remaining visible frames.
+        // Consume the original down above before retiring its overlay.
+        if ((idle >= 25 && !held) || (Kind == Activity.Bubble && celebration > 0 && (!Effects || ReducedMotion)))
         {
             Hide();
             return real;
@@ -235,20 +237,15 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         bool down = nativeDown || (real.Held & Buttons.Left) != 0;
         if (!held)
         {
-            // Count only retreat by the user, never the toy's own travel.
-            // A hand can continue past the release point during a flick.
-            if (followThrough > 0) followThrough -= dt;
-            else retreat = Max(0, retreat + distance - before);
+            // A selected toy stays in play while the hand moves to catch
+            // it. Only a surprise toy or finished yarn game yields to retreat.
+            retreat = autoDismiss || AtRest ? Max(0, retreat + distance - before) : 0;
             if (!close && !usedLeft && (real.Pressed != Buttons.None || real.Wheel != 0))
             {
                 Hide();
                 return;
             }
-            if (celebration > 0)
-            {
-                if (press) hoverPop = false;
-                return;
-            }
+            if (celebration > 0) return;
             if (press)
             {
                 Grab(cursor);
@@ -256,21 +253,38 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
                 return;
             }
             // Give an approaching hand a moment to close. Only a complete
-            // sweep past a ball bats it away. A bubble bursts on contact.
+            // sweep past a ball bats it away.
             float along = Vector2.Dot(center - previous, delta) / Max(1, delta.LengthSquared());
             bool approach = dt > 0 && pointerDelay <= 0 && real.Held == Buttons.None && along > 0;
             bool touches = approach && Vector2.Distance(previous + delta * Min(1, along), center) <= 19;
-            if (Kind == Activity.Bubble && touches)
+            if (approach && distance < Reach + 12 && before > distance)
             {
-                hoverPop = close && Effects && !ReducedMotion;
-                Pop();
-                return;
+                hover = .44f;
+                idle = 0;
             }
-            if (approach && distance < Reach + 12 && before > distance) hover = .44f;
+            if (Kind == Activity.Bubble)
+            {
+                // Crossing the film is never a click. Let the player aim
+                // before the pet takes a turn, even during its windup.
+                // Measure from the last meaningful move so slow motion counts.
+                if (Vector2.DistanceSquared(cursor, bubblePointer) >= 9)
+                {
+                    bubblePointer = cursor;
+                    petDelay = Max(petDelay, 3);
+                    windup = 0;
+                }
+                if (close && (hover > 0 || (pointerDelay <= 0 && delta != default)))
+                {
+                    hover = .44f;
+                    windup = 0;
+                    if (delta != default) idle = 0;
+                }
+            }
             if (Kind is Activity.Yarn or Activity.Football or Activity.VillainBall && touches && !close && along < 1 &&
                 delta.Length() > dt * 210)
             {
                 idle = retreat = windup = hover = feint = 0;
+                autoDismiss = false;
                 pointerDelay = .28f;
                 petDelay = .65f;
                 taps = 0;
@@ -285,7 +299,8 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
 
     private void Grab(Vector2 cursor)
     {
-        idle = retreat = windup = hover = gripTime = followThrough = feint = 0;
+        idle = retreat = windup = hover = gripTime = feint = 0;
+        autoDismiss = false;
         impact = default;
         taps = 0;
         if (Kind == Activity.Bubble) { Pop(); return; }
@@ -320,7 +335,6 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         held = down;
         if (!held)
         {
-            if (dragged && velocity.LengthSquared() > 130 * 130) followThrough = .18f;
             if (Kind == Activity.Butterfly) Dart(true);
             else if (dragged || gripTime > .23f)
                 Sound?.Invoke(Kind == Activity.Yarn && velocity.Length() > 130 ? SoundCue.YarnToss : SoundCue.Drop);
@@ -572,7 +586,15 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     {
         if (Kind == Activity.VillainBall)
             return Vector2.Clamp(point, new(20, 23), extent - new Vector2(20, YarnFoot));
-        float pad = Kind switch { Activity.Butterfly => 36, Activity.Football => 16, Activity.Yarn => YarnFoot, _ => 19 };
+        // The outer sparkles of a burst reach 40 logical pixels from
+        // the center. Keep the entire effect on this work area.
+        float pad = Kind switch
+        {
+            Activity.Bubble => 42,
+            Activity.Butterfly => 36,
+            Activity.Yarn => YarnFoot,
+            _ => 16
+        };
         return Vector2.Clamp(point, new(pad), extent - new Vector2(pad));
     }
 
@@ -601,8 +623,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     {
         art?.Hide();
         surfaces = [];
-        followThrough = 0;
-        Active = held = dragged = nativeEdge = nativeDown = rawBubbleDown = hoverPop = false;
+        Active = held = dragged = nativeEdge = nativeDown = rawBubbleDown = autoDismiss = false;
     }
 
     public void Dispose()

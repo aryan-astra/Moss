@@ -247,7 +247,7 @@ internal sealed partial class StudioForm : Form
                 hints.SetToolTip(button, kind switch
                 {
                     Activity.Yarn or Activity.Football => "Click to tap. Drag and release to toss.",
-                    Activity.Bubble => "Click the bubble or brush it with the pointer to pop it.",
+                    Activity.Bubble => "Click to pop. Leave it alone and your pet will pounce.",
                     Activity.Butterfly => "Hold to catch the butterfly. Release to let it fly.",
                     Activity.VillainBall => "Tap or toss the ball. Watch it dodge twice before your pet pins it.",
                     _ => Roster.Label(kind)

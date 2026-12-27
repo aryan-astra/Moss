@@ -42,7 +42,7 @@ Open **Play** and pick an activity. The studio minimizes so you can watch. Choos
 | --- | --- |
 | Yarn | Hold the ball and swing it to see the thread trail behind. Toss it onto a window ledge, then move the window to let it fall. |
 | Football | Tap to kick or drag and release to throw. The goal switches sides after a score. A match lasts three goals. |
-| Bubble | Brush it with the pointer or click to pop it. |
+| Bubble | Aim to steady the bubble, then click to pop it. Leave it alone and your pet will pounce. |
 | Butterfly | Approach to slow its flight. Hold to catch it, carry it across the screen and release to let it fly away. |
 | Villain ball | Toss the purple ball. It tries to dodge twice before your pet pins it. |
 | Explore desktop | Tour the four corners or send the pet to one corner to settle down. |

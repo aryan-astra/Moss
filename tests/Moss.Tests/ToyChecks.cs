@@ -24,6 +24,8 @@ public static class ToyChecks
         CheckInput();
         CheckCapture();
         CheckNativeOwnership();
+        CheckPointerMotion();
+        CheckBubble();
         CheckStrand();
         CheckLedges();
         CheckDodge();
@@ -80,19 +82,92 @@ public static class ToyChecks
         var point = new Point((int)toy.Position.X, (int)toy.Position.Y);
         var touch = new Vector2(point.X, point.Y);
         Tick(new(touch));
-        if (!toy.HitTest(point) || toy.CanGrab) throw new Exception("No click guard on hover pop");
-        int popped = cues.Count;
+        if (!toy.HitTest(point) || !toy.CanGrab || cues.Contains(SoundCue.Pop))
+            throw new Exception("Aiming at a bubble popped it before the click");
         toy.Press(point);
         var result = Tick(click with { Position = touch });
         if (result.Pressed != Buttons.None || result.Held != Buttons.None ||
-            cues.Count != popped || !toy.HitBounds.IsEmpty)
-            throw new Exception("Click on a burst bubble replayed the pop or triggered a swat");
+            cues.Count(c => c == SoundCue.Pop) != 1 || !toy.HitBounds.IsEmpty)
+            throw new Exception("Aimed click missed, replayed the pop or triggered a swat");
         toy.Release(point);
-        toy.Toss(Activity.Bubble, start, area, 1);
-        Tick(new(click.Position), .25f);
-        Tick(new(toy.Position));
-        Tick(new(toy.Position), .20f);
-        if (!toy.HitBounds.IsEmpty) throw new Exception("Faded bubble retained a click guard");
+        if (Tick(foreign) != foreign) throw new Exception("A burst bubble swallowed a new drag");
+    }
+
+    static void CheckPointerMotion()
+    {
+        var area = new Rectangle(-2400, -130, 2400, 1350);
+        var start = new Point(-1350, 540);
+        var away = new PointerSample(new(-1875, 620));
+        using var toy = new Toys(onDesktop: false, nativeCapture: true);
+        PointerSample Tick(PointerSample sample) => toy.Update(sample, .016f, area, 1.5f, default, .84f);
+        foreach (var kind in Kinds)
+        {
+            toy.Toss(kind, start, area, 1.5f);
+            if (!Tick(away).Toy || !toy.Active) throw new Exception($"Hand movement dismissed selected {kind}");
+            for (int i = 0; i < 20; ++i) Tick(away);
+            Tick(new(toy.Position));
+            var point = new Point((int)toy.Position.X, (int)toy.Position.Y);
+            toy.Press(point);
+            if (kind == Activity.Bubble ? toy.CanGrab : !toy.Held)
+                throw new Exception($"Could not interact with {kind} after a return sweep");
+            toy.Release(point);
+
+            toy.Toss(kind, start, area, 1.5f, automatic: true);
+            if (Tick(away) != away || toy.Active)
+                throw new Exception($"Unattended {kind} did not yield to resumed work");
+        }
+        toy.Toss(Activity.Yarn, start, area, 1.5f, automatic: true);
+        toy.Press(start);
+        toy.Release(start);
+        for (int i = 0; i < 20; ++i) Tick(new(new(start.X, start.Y)));
+        if (!Tick(away).Toy) throw new Exception("A player who joined a surprise game lost it on retreat");
+    }
+
+    static void CheckBubble()
+    {
+        var area = new Rectangle(-2400, -130, 2400, 1350);
+        const float dpi = 1.5f;
+        var start = new Point(-1200, 500);
+        using var toy = new Toys(onDesktop: false);
+        int pops = 0, pounces = 0;
+        toy.Sound += cue => { if (cue == SoundCue.Pop) ++pops; };
+        toy.React += act => { if (act == Act.Pounce) ++pounces; };
+        void Tick(Vector2 pointer) =>
+            toy.Update(new(pointer), .05f, area, dpi, toy.Position + new Vector2(0, 40 * dpi), dpi);
+
+        // A hand repeatedly crosses the film while the pet is close enough
+        // to pop it. Neither crossing nor stopping to aim is a click.
+        toy.Toss(Activity.Bubble, start, area, dpi);
+        for (int i = 0; i < 120; ++i)
+            Tick(toy.Position + new Vector2(i % 2 == 0 ? -160 : 160, 0));
+        var aim = toy.Position;
+        for (int i = 0; i < 90; ++i) Tick(aim);
+        if (!toy.CanGrab || pops != 0 || pounces != 0 || toy.Position != aim)
+            throw new Exception("A bubble popped or slipped away while the player aimed");
+        for (int i = 0; i < 160 && toy.Active; ++i) Tick(new(start.X + 350, start.Y));
+        if (toy.Active || pops != 1 || pounces != 1)
+            throw new Exception("An unattended bubble did not finish in a single pounce");
+
+        foreach (var edge in new[] { area.Location, new Point(area.Right - 1, area.Bottom - 1) })
+        {
+            toy.Toss(Activity.Bubble, edge, area, dpi);
+            var p = toy.Position;
+            if (!Rectangle.Inflate(area, -(int)(40 * dpi), -(int)(40 * dpi)).Contains((int)p.X, (int)p.Y))
+                throw new Exception("The bubble burst would be clipped at the edge of the display");
+        }
+
+        foreach (bool reduced in new[] { false, true })
+        {
+            toy.ReducedMotion = reduced;
+            toy.Effects = reduced;
+            toy.Toss(Activity.Bubble, start, area, dpi);
+            toy.Press(start);
+            toy.Release(start);
+            var result = toy.Update(new(new(start.X, start.Y), Pressed: Buttons.Left),
+                .016f, area, dpi, default, dpi);
+            if (toy.Active || !toy.HitBounds.IsEmpty || result.Toy || result.Pressed != Buttons.None)
+                throw new Exception("An invisible burst kept control of the desktop");
+        }
     }
 
     static void CheckCapture()
@@ -111,7 +186,8 @@ public static class ToyChecks
             toy.Toss(kind, start, area, dpi);
             Tick(new(new(start.X, start.Y)), .12f);
             var bounds = toy.HitBounds;
-            if (bounds.Width != bounds.Height || bounds.Width < 40 * dpi || toy.HitTest(bounds.Location))
+            bool invalidSize = kind == Activity.Bubble ? bounds.Width != 36 * dpi : bounds.Width < 40 * dpi;
+            if (bounds.Width != bounds.Height || invalidSize || toy.HitTest(bounds.Location))
                 throw new Exception($"Invalid {kind} hit area");
             var press = new Point(bounds.Right - 1, bounds.Top + bounds.Height / 2);
             if (!toy.HitTest(press)) throw new Exception($"Lost {kind} target edge");
@@ -145,7 +221,7 @@ public static class ToyChecks
         toy.Toss(Activity.Bubble, start, area, dpi);
         Tick(new(new(start.X, start.Y)), .25f);
         Tick(new(toy.Position));
-        if (toy.CanGrab || cues.Last() != SoundCue.Pop) throw new Exception("Bubble ignored pointer contact");
+        if (!toy.CanGrab || cues.Last() == SoundCue.Pop) throw new Exception("The pointer alone popped a bubble");
         toy.Toss(Activity.Football, start, area, dpi);
         Tick(new(new(start.X, start.Y)), .25f);
         var approach = toy.Position;
@@ -239,7 +315,7 @@ public static class ToyChecks
             Activity.VillainBall => contact && actions.Count(a => a == Act.Pounce) == 1
                 && cues.Count(c => c == SoundCue.Jump) == 2 && cues.Count(c => c == SoundCue.Victory) == 1
                 && cues.Last() == SoundCue.Victory && elapsed < 25,
-            Activity.Bubble => contact && cues.Count(c => c == SoundCue.Pop) == 1 && elapsed < 5,
+            Activity.Bubble => contact && cues.Count(c => c == SoundCue.Pop) == 1 && elapsed is >= 4 and < 8,
             Activity.Butterfly => actions.Contains(Act.Wave) && cues.Count(c => c == SoundCue.Flutter) >= 2,
             _ => false
         };
@@ -310,7 +386,7 @@ public static class ToyChecks
         Tick(new(toy.Position + through * 240));
         if (!toy.Active || cues.Last() != SoundCue.Bounce) throw new Exception("Missed a swipe between frames");
         Tick(new(toy.Position + through * 440));
-        if (toy.Active) throw new Exception("A deliberate retreat kept playing");
+        if (!toy.Active) throw new Exception("Follow-through after a swipe dismissed a moving toy");
 
         toy.Toss(Activity.Bubble, start, area, 1);
         Tick(pointer with { Pressed = Buttons.Left });

@@ -20,11 +20,7 @@ internal sealed class DirectPlay : IDisposable
     {
         this.toys = toys;
         this.cue = cue;
-        toy = new((point, down) =>
-        {
-            if (down) toys.Press(point);
-            else toys.Release(point);
-        }, toys.CancelGrab);
+        toy = new(ToyButton, toys.CancelGrab);
         face = new((point, down) =>
         {
             if (!down) return;
@@ -41,6 +37,19 @@ internal sealed class DirectPlay : IDisposable
     public bool Started => affection.Started;
     public bool Touching => affection.Touching;
     public bool PatPressed => pressedHere && !ear;
+
+    void ToyButton(Point point, bool down)
+    {
+        if (!down)
+        {
+            toys.Release(point);
+            return;
+        }
+        toys.Press(point);
+        // A bubble pops synchronously on down. Stop hit-testing the
+        // transparent spot now, retaining capture only for the matching up.
+        if (!toys.CanGrab) toy.Show(Rectangle.Empty);
+    }
 
     public PointerSample Read(PointerSample sample)
     {

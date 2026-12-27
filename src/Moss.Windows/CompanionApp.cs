@@ -293,7 +293,7 @@ internal sealed class CompanionApp : ApplicationContext
         var from = ground ?? pointer;
         if (activity is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly or Activity.VillainBall)
         {
-            toys.Toss(activity, new((int)pointer.X, (int)pointer.Y), work, input.DpiScale);
+            toys.Toss(activity, new((int)pointer.X, (int)pointer.Y), work, input.DpiScale, automatic: byItself);
             if (activity == Activity.Yarn) RefreshSurfaces(lastTick);
             return;
         }
