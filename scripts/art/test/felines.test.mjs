@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { breeds } from '../artists/breeds.js';
 import { drawCompanion } from '../artists/companions.js';
-import { forepaw } from '../artists/felines.js';
+import { forearm, forepaw, shoulder } from '../artists/felines.js';
 
 const source = new URL('../../../src/Moss.Windows/Art/Live/commands.js', import.meta.url);
 const record = runInNewContext(readFileSync(source, 'utf8') + '\ncreateRecorder');
@@ -92,6 +92,65 @@ test('a reach bends within the foreleg span, through and above the origin', () =
       if (previous) assert.ok(Math.hypot(foot[0] - previous[0], foot[1] - previous[1]) < 2);
       previous = foot;
     }
+  }
+});
+
+test('raised shoulders, elbows, wrists and paws stay on their anatomical side throughout a turn', () => {
+  for (let i = 0; i < 72; i++) {
+    const facing = i * Math.PI / 36;
+    const pose = { ...base, facing, action: 'both', side: 0, paw: 1, attack: 1, aimY: -23 };
+    for (const width of [5.41, 6.74]) {
+      const hub = [0, -27], nose = [0, -28];
+      const arms = [-1, 1].map(s => {
+        const root = shoulder(hub, facing, s, width);
+        const foot = [0, 0];
+        forepaw(pose, root, nose, foot, s, 1, 1, hub);
+        const dx = foot[0] - root[0], dy = foot[1] - root[1], span = Math.hypot(dx, dy);
+        assert.ok(span <= 17.38);
+        const [elbow, wrist] = forearm(root, foot, facing, s, 1, .4);
+        const joint = (t, bend) => [root[0] + t * dx + dy * bend / span, root[1] + t * dy - dx * bend / span];
+        return [root, joint(.5, elbow), joint(.77, wrist), foot];
+      });
+      for (let j = 0; j < 4; j++) {
+        const [a, b] = [arms[0][j], arms[1][j]];
+        const apart = (b[0] - a[0]) * Math.sin(facing) - (b[1] - a[1]) * Math.cos(facing);
+        assert.ok(apart > 2.5, `heading ${i}, joint ${j}, separation ${apart}`);
+      }
+    }
+  }
+});
+
+test('both wrists touch the cursor for low, lateral and overhead drags', () => {
+  for (const id of ['snorlax', 'midnight']) for (let i = 0; i < 12; i++) {
+    const facing = i * Math.PI / 6;
+    for (let j = 0; j < 16; j++) {
+      const angle = j * Math.PI / 8;
+      const { feet, paw } = frame(id, { action: 'drag', facing, side: 0, paw: 1, attack: 1, drag: 1,
+        aimX: 23 * Math.cos(angle), aimY: 23 * Math.sin(angle) });
+      const hands = feet.filter(f => f[2] === 0);
+      assert.equal(hands.length, 2);
+      for (const [x, y] of hands) {
+        const gap = Math.hypot(x - paw[0], y - (id === 'midnight' ? 2.65 : 2.46) - paw[1]);
+        assert.ok(gap <= 2.18, `${id} heading ${i} aim ${j} gap ${gap}`);
+      }
+    }
+  }
+});
+
+test('paw pads rotate out of sight in profile and from behind', () => {
+  const fill = c.fill;
+  try {
+    for (const id of ['snorlax', 'midnight']) for (const facing of [0, Math.PI / 2, Math.PI, 1.5 * Math.PI]) {
+      let pads = 0;
+      c.fill = () => {
+        if (c.globalAlpha > .05 && c.fillStyle === (id === 'midnight' ? '#ffca58' : '#f4828e')) pads++;
+        fill();
+      };
+      frame(id, { action: 'both', facing, side: 0, paw: 1, attack: 1, aimY: -23 });
+      assert.equal(pads, facing === Math.PI / 2 ? 8 : 0, id);
+    }
+  } finally {
+    c.fill = fill;
   }
 });
 

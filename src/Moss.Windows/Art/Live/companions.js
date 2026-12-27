@@ -554,8 +554,9 @@ var mossArt = (function () {
     function specialEar(c, p, coat, s, turn, front, flick, depth) {
         var _a, _b;
         c.save();
-        c.translate(s * (6 + abs(front) * 2.12) - 2.15 * turn, -6.61 + .64 * s * turn);
-        c.scale(s * (1 - .16 * abs(turn)), 1);
+        var far = Math.max(0, s * turn);
+        c.translate(s * (2.21 + abs(front) * 5.91) - 2.15 * turn, -6.61 + .64 * s * turn);
+        c.scale(s * (1 - .41 * far), 1 - .18 * far);
         c.rotate(.14 * flick + .26 * p.sleep + .13 * p.purr + .21 * p.travel * sin(p.stride + s));
         var size = ((_a = p.look) === null || _a === void 0 ? void 0 : _a.earSize) || 1, color = (_b = p.look) === null || _b === void 0 ? void 0 : _b.earColor;
         if (size !== 1)
@@ -738,6 +739,8 @@ var mossArt = (function () {
         return to.concat(ar || Array.prototype.slice.call(from));
     };
     Object.defineProperty(exports, "__esModule", { value: true });
+    exports.shoulder = shoulder;
+    exports.forearm = forearm;
     exports.forepaw = forepaw;
     exports.catContact = catContact;
     exports.foldPaw = foldPaw;
@@ -805,19 +808,21 @@ var mossArt = (function () {
     function ear(c, p, coat, s, turn, front) {
         var _a, _b;
         var flick = Math.pow(max(0, cos(p.time * 1.7 - 1.4 * s)), 26) + (p.beat || 0) * (.45 + .17 * s);
-        var depth = unit((front + .55 * turn * s + .38) * 1.1);
+        var depth = unit((front - .42 * turn * s + .14) * 1.42);
         if (coat.roundEars || coat.id === 'fold') {
             (0, breeds_js_1.specialEar)(c, p, coat, s, turn, front, flick, depth);
             return;
         }
         c.save();
-        c.translate(s * (5.7 + 1.6 * abs(front)) - 1.55 * turn, -4.7 + .62 * s * turn);
+        var farEar = unit(turn * s);
+        c.translate(s * (2.38 + 4.92 * abs(front)) - 1.93 * turn, -4.7 + .54 * s * turn);
         var natural = (coat.earSize || 1) * (1 - .21 * unit(p.dizzy || 0));
         var size = ((_a = p.look) === null || _a === void 0 ? void 0 : _a.earSize) || 1;
         var tuck = max(p.curl, unit(4 * (p.dizzy || 0)), (p.attack || 0) * unit(-front * 3));
-        var height = size - 1.24 * tuck * max(0, size - 1);
-        c.scale(s * (1 - .16 * abs(turn)) * sqrt(natural * size), natural * height);
-        c.rotate(.26 * flick + .46 * p.sleep + .16 * p.purr - .39 * turn * s * p.sprint);
+        var lifted = (0, reach_js_1.rise)(p);
+        var height = (size - 1.24 * tuck * max(0, size - 1)) * (1 - .17 * lifted);
+        c.scale(s * (1 - .37 * farEar) * sqrt(natural * size), natural * height * (1 - .12 * farEar));
+        c.rotate(.26 * flick + .46 * p.sleep + .16 * p.purr - .39 * turn * s * p.sprint + .39 * lifted);
         c.beginPath();
         c.moveTo(-5, -.8);
         c.bezierCurveTo(-3, -4.15, 2.2, -9.88, 3.4, -9.35);
@@ -848,14 +853,14 @@ var mossArt = (function () {
     function eye(c, p, coat, iris, s, yaw) {
         var _a, _b, _c;
         var angle = yaw - s * .47;
-        var depth = sin(angle);
+        var depth = sin(angle) * unit((sin(yaw) + .36) * 4);
         if (depth < .015)
             return;
         var close = max(p.blink, unit(2 * p.sleep), unit(3 * p.purr), unit(1.6 * p.stretch), p.curl);
         var ink = ((_a = coat.lightInk) !== null && _a !== void 0 ? _a : coat.dark) ? '#ffdb77' : '#402332';
         c.save();
-        c.translate((10.18 - 2.51 * Math.pow(cos(yaw), 2)) * cos(angle), -.06 + .64 * p.gazeY);
-        c.scale(sqrt(depth), 1);
+        c.translate((10.18 - 4.23 * Math.pow(cos(yaw), 2)) * cos(angle), -.06 + .35 * p.gazeY);
+        c.scale(sqrt(depth), .63 + .37 * unit(depth * 4));
         if (iris || p.purr > .1 || !coat.dark) {
             var blush = coat.dark ? '#c8688a' : '#ff847c';
             (0, breeds_js_1.oval)(c, 1.83 * s, 3.02, 1.74, .82, blush);
@@ -907,12 +912,12 @@ var mossArt = (function () {
         c.restore();
     }
     function muzzle(c, p, coat, turn, front) {
-        var show = unit((front + .23) * 3.24);
+        var show = unit((front + .38) * 3.06);
         if (!show)
             return;
         c.save();
-        c.translate(turn * 9.4, 2.29 + .65 * p.gazeY);
-        c.scale((.56 + .44 * max(front, 0)) * show, 1);
+        c.translate(turn * 7.82, 2.34);
+        c.scale((.68 + .32 * max(front, 0)) * show, .82 + .18 * max(front, 0));
         var ink = coat.id === 'soot' && coat.lightInk !== false ? '#ffe0c5' : coat.ink;
         c.beginPath();
         c.moveTo(0, -1.44);
@@ -920,7 +925,8 @@ var mossArt = (function () {
         c.bezierCurveTo(-7.91, 1.1, -4.82, 5.44, 0, 5.45);
         c.bezierCurveTo(4.82, 5.44, 7.91, 1.1, 4.08, .57);
         c.bezierCurveTo(2.5, .48, 2.45, -1.44, 0, -1.44);
-        (0, breeds_js_1.fill)(c, coat.bib, .62 * unit(1 - 2.1 * front));
+        (0, breeds_js_1.fill)(c, coat.bib);
+        c.translate(turn * 1.79, 0);
         var meow = p.action === 'speak' ? .72 + .28 * sin(13 * p.time) : 0;
         var happy = max(p.purr, .72 * p.paw, p.stretch, meow);
         if (happy > .08) {
@@ -942,7 +948,7 @@ var mossArt = (function () {
         (0, breeds_js_1.fill)(c, coat.roundEars || coat.id === 'shorthair' ? coat.ink : '#fb7889', .41);
         c.restore();
     }
-    function skull(c, coat) {
+    function skull(c, coat, turn) {
         if (coat.round) {
             c.beginPath();
             c.ellipse(0, -.58, 11.8, 9.43, 0, 0, tau);
@@ -961,30 +967,34 @@ var mossArt = (function () {
         c.moveTo(-11.18, -.38);
         c.bezierCurveTo(-10.26, -6.84, -6.64, -9.31, 0, -9.31);
         c.bezierCurveTo(6.64, -9.31, 10.26, -6.84, 11.18, -.38);
-        c.lineTo(12.23, .92);
-        c.lineTo(11.32, 1.16);
-        c.quadraticCurveTo(12.33, 2.41, 12.31, 2.93);
-        c.lineTo(11.03, 2.78);
-        c.bezierCurveTo(9.95, 10.27, -9.95, 10.27, -11.03, 2.78);
-        c.lineTo(-12.31, 2.93);
-        c.quadraticCurveTo(-12.33, 2.41, -11.32, 1.16);
-        c.lineTo(-12.23, .92);
+        var right = unit(turn), left = unit(-turn);
+        c.quadraticCurveTo(11.84, .17, 12.03 - .47 * right, .88);
+        c.lineTo(11.26 + .31 * right, 1.14);
+        c.quadraticCurveTo(12.2 - .64 * right, 2.2, 12.15 - .96 * right, 2.73);
+        c.lineTo(11.06, 2.73);
+        c.bezierCurveTo(9.62, 10.16, -9.62, 10.16, -11.06, 2.73);
+        c.lineTo(-12.15 + .96 * left, 2.73);
+        c.quadraticCurveTo(-12.2 + .64 * left, 2.2, -11.26 - .31 * left, 1.14);
+        c.lineTo(-12.03 + .47 * left, .88);
+        c.quadraticCurveTo(-11.84, .17, -11.18, -.38);
         c.closePath();
     }
     function head(c, p, coat, iris, yaw) {
         var _a, _b;
         var turn = cos(yaw), front = sin(yaw);
         (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'head', 0, 0, 10.42);
+        c.save();
+        c.scale(1 - .17 * turn * turn, 1);
         (0, breeds_js_1.mane)(c, p, coat, turn);
         if (coat.id !== 'fold')
             for (var _i = 0, sides_2 = sides; _i < sides_2.length; _i++) {
                 var s = sides_2[_i];
                 ear(c, p, coat, s, turn, front);
             }
-        skull(c, coat);
+        skull(c, coat, turn);
         (0, breeds_js_1.fill)(c, coat.fur, 1.07);
         c.save();
-        skull(c, coat);
+        skull(c, coat, turn);
         c.clip();
         c.beginPath();
         c.moveTo(-12, 1.48);
@@ -1007,6 +1017,7 @@ var mossArt = (function () {
             for (var _e = 0, sides_3 = sides; _e < sides_3.length; _e++) {
                 var s = sides_3[_e];
                 c.save();
+                c.globalAlpha = unit(1 - 1.36 * turn * s);
                 c.scale(s, 1);
                 for (var _f = 0, _g = [-1.66, .84]; _f < _g.length; _f++) {
                     var y = _g[_f];
@@ -1022,8 +1033,9 @@ var mossArt = (function () {
         var light = coat.light || (coat.id === 'snorlax' ? '#ffcc85' : coat.bib);
         (0, breeds_js_1.oval)(c, -5.35, -6.4, 1.51, .56, light, 0, -.4);
         (0, breeds_js_1.oval)(c, -7.36, -5.07, .5, .45, light);
+        muzzle(c, p, coat, turn, front);
         c.restore();
-        skull(c, coat);
+        skull(c, coat, turn);
         (0, breeds_js_1.line)(c, coat.ink, .86);
         if (coat.id === 'fold')
             for (var _h = 0, sides_4 = sides; _h < sides_4.length; _h++) {
@@ -1039,7 +1051,6 @@ var mossArt = (function () {
             moon(c, 0, 0, 1.91);
             c.restore();
         }
-        muzzle(c, p, coat, turn, front);
         for (var _j = 0, sides_5 = sides; _j < sides_5.length; _j++) {
             var s = sides_5[_j];
             eye(c, p, coat, iris, s, yaw);
@@ -1047,7 +1058,7 @@ var mossArt = (function () {
             if (!visible)
                 continue;
             c.save();
-            c.translate(7.64 * turn + 5.3 * s * max(0, front), 3.79 + p.gazeY);
+            c.translate(6.87 * turn + 5.3 * s * max(0, front), 3.79);
             c.scale(s * visible * (1 - .17 * abs(turn)), 1);
             c.beginPath();
             c.moveTo(.66, 0);
@@ -1058,21 +1069,25 @@ var mossArt = (function () {
             (0, breeds_js_1.line)(c, ((_b = coat.lightInk) !== null && _b !== void 0 ? _b : coat.dark) ? '#ffe3c8' : '#723533', .52);
             c.restore();
         }
+        c.restore();
     }
     function tail(c, p, coat, hip, x, z, gather) {
-        var sway = sin(2.41 * p.time + .4) * 2.23 + 1.42 * p.travel * cos(p.stride - .63);
-        var flick = 3.14 * cos(2.41 * p.time) + 2 * p.tilt;
-        var run = p.sprint * (1 - (p.climb || 0));
+        var swing = function (lag) { return sin(2.18 * p.time - lag) + .73 * p.travel * sin(p.stride - 1.48 * lag); };
+        var run = p.travel * p.sprint * (1 - (p.climb || 0));
         var sit = p.sit * (1 - gather);
-        var sweep = -x * (12.4 + 3.66 * run) - z * (13.7 + sway - 2.22 * run + 2.62 * sit);
-        var reach = sweep + (p.turn || 0) * 5;
-        var a = hip;
-        var b = [a[0] + reach * (.93 - .37 * sit), a[1] + 1.21 + 7.25 * sit];
-        var d = [a[0] + reach * (.74 + .71 * sit) + flick, a[1] - 20.41 - sway + 21 * run + 27.2 * sit];
-        var e = [d[0] - reach * .34 * (1 - run) - 6.26 * x * run, d[1] - 1.12 - run * 2 - flick * .72 - 9.11 * sit];
+        var lean = Math.tanh(-1.62 * x - 2.02 * z * abs(z));
+        var reach = (15.71 + 3.93 * sit + 3.91 * run) * lean;
+        var trail = 3.32 * (p.turn || 0) + p.tilt;
+        var sway = 1.62 * swing(.64) + .7 * trail;
+        var flick = 2.61 * swing(1.6) + 1.48 * trail + 1.21 * (p.beat || 0);
         var rear = (0, reach_js_1.rise)(p);
-        d[1] = mix(d[1], a[1] - 5.71, rear);
-        e[1] = mix(e[1], a[1] - 7.85 - .46 * flick, rear);
+        var lift = (1 - .42 * rear) * (1 - sit);
+        var a = hip;
+        var b = [a[0] + reach * (.89 - .58 * sit) + .58 * swing(0), a[1] + 2.48 + 6.8 * sit - .63 * sway];
+        var d = [a[0] + reach * (1.15 + .23 * sit - .43 * run) + sway,
+            a[1] - (22.63 - 20.71 * run + 1.76 * swing(.87)) * lift + 9.25 * sit];
+        var e = [a[0] + reach * (.64 + .32 * sit + .4 * run) + flick,
+            a[1] - (19.42 - 13.3 * run + 2.34 * swing(1.62)) * lift + 1.37 * sit];
         if (p.climb) {
             b[1] = mix(b[1], a[1] + 4, p.climb);
             d[1] = mix(d[1], a[1] + 13, p.climb);
@@ -1102,8 +1117,10 @@ var mossArt = (function () {
         c.beginPath();
         c.moveTo.apply(c, a);
         c.bezierCurveTo.apply(c, __spreadArray(__spreadArray(__spreadArray([], b, false), d, false), e, false));
-        (0, breeds_js_1.line)(c, coat.ink, r * 2 + 1.78);
+        (0, breeds_js_1.line)(c, coat.ink, r * 2 + 1.61);
         (0, breeds_js_1.line)(c, coat.tailColor || coat.fur, r * 2);
+        if (z < -.47)
+            breeds_js_1.oval.apply(void 0, __spreadArray(__spreadArray([c], a, false), [r + 1.13, r + 1.13, coat.tailColor || coat.fur], false));
         if (coat.bands) {
             var tip = coat.id === 'tiger' || coat.id === 'bengal' ? coat.stripe : coat.sock;
             var _loop_1 = function (t) {
@@ -1184,9 +1201,9 @@ var mossArt = (function () {
         if (z < -.54)
             (0, breeds_js_1.saddle)(c, coat, hip, r, unit((-z - .54) / .46));
     }
-    function toes(c, coat, x, far, fore, roll, pad) {
-        var w = (fore ? 2.77 : 2.95) + .53 * pad + .32 * (coat.bulk || 0);
-        var h = 2.05 + 1.02 * pad;
+    function toes(c, coat, x, far, fore, roll, pad, open) {
+        var w = (fore ? 2.94 : 3.13) + .32 * (coat.bulk || 0) - .25 * open;
+        var h = 2.05 + .89 * open;
         var color = far ? (coat.id === 'snorlax' ? '#ffcf9b' : coat.shade) : coat.sock;
         c.rotate(roll);
         c.beginPath();
@@ -1200,15 +1217,15 @@ var mossArt = (function () {
         c.moveTo(-w * .83, -.53 * h);
         c.bezierCurveTo(-w * 1.19, .25 * h, -w, h, 0, h);
         c.bezierCurveTo(w, h, 1.18 * w, .38 * h, .86 * w, -.5 * h);
-        if (pad > .15)
+        if (open > .15)
             c.quadraticCurveTo(0, -1.58 * h, -w * .83, -.53 * h);
-        (0, breeds_js_1.line)(c, coat.dark && pad > .15 ? '#b7a5c9' : coat.ink, .84);
+        (0, breeds_js_1.line)(c, coat.dark && open > .15 ? '#b7a5c9' : coat.ink, .84);
         if (pad > .15) {
             c.globalAlpha = unit((pad - .15) * 2.6);
             var beans = coat.dark ? '#ff95a4' : '#f4828e';
             (0, breeds_js_1.oval)(c, 0, .9, 1.37, .93, beans);
             for (var i = -1; i <= 1; i++)
-                (0, breeds_js_1.oval)(c, i * 1.49, -1.27 + .46 * abs(i), .54, .65, beans, 0, .43 * i);
+                (0, breeds_js_1.oval)(c, i * 1.32, -1.27 + .46 * abs(i), .51, .62, beans, 0, .43 * i);
         }
         else if (!far) {
             for (var _i = 0, sides_6 = sides; _i < sides_6.length; _i++) {
@@ -1226,30 +1243,40 @@ var mossArt = (function () {
         var dx = foot[0] - root[0], dy = foot[1] - root[1], len = hypot(dx, dy);
         var far = !layer;
         var thickness = .46 * (coat.bulk || 0);
-        var shoulder = (fore ? 2.93 : 4.12) + thickness;
-        var ankle = (fore ? 1.96 : 2.12) + thickness;
-        var knee = curl * (fore ? -1.63 - 1.71 * flex : 1.67 + 1.45 * flex);
-        var wrist = curl * (fore ? -.69 - .88 * flex - .85 * leg.around : -1.58 - .98 * flex);
-        var radius = (fore ? 2.19 : 2.54) + thickness;
-        var thigh = len * (fore ? .44 : .35);
+        var shoulder = (fore ? 3.41 : 4.29 + .51 * p.sit) + thickness;
+        var ankle = (fore ? 2.21 : 2.37) + thickness;
+        var _a = fore ? forearm(root, foot, p.facing, leg.s, leg.lift, flex)
+            : [curl * (1.56 + 1.12 * flex), -curl * (1.31 + .87 * flex)], knee = _a[0], wrist = _a[1];
+        var radius = (fore ? 2.67 : 3.16) + thickness;
+        var thigh = len * (fore ? .49 : .35);
         var shin = len * .73;
         c.save();
         c.translate.apply(c, root);
         c.rotate(atan2(-dx, dy));
+        var color = far ? coat.shade : coat.fur;
         c.beginPath();
-        c.moveTo(-shoulder, 0);
-        c.bezierCurveTo(-shoulder, thigh * .48, knee - radius, thigh * .68, knee - radius, thigh);
-        c.bezierCurveTo(knee - radius, thigh * 1.38, wrist - ankle, shin - len * .09, wrist - ankle, shin);
-        c.quadraticCurveTo(wrist - ankle, shin + len * .12, -ankle, len);
-        c.lineTo(ankle, len);
-        c.quadraticCurveTo(wrist + ankle, shin + len * .12, wrist + ankle, shin);
-        c.bezierCurveTo(wrist + ankle, shin - len * .09, knee + radius, thigh * 1.38, knee + radius, thigh);
-        c.bezierCurveTo(knee + radius, thigh * .68, shoulder, thigh * .48, shoulder, 0);
-        if (far)
-            c.bezierCurveTo(shoulder, -3, -shoulder, -3, -shoulder, 0);
-        c.fillStyle = far ? coat.shade : coat.fur;
-        c.fill();
-        (0, breeds_js_1.line)(c, coat.ink, .86);
+        if (fore && leg.lift > .1) {
+            c.moveTo(0, 0);
+            c.bezierCurveTo(knee * .74, thigh * .55, knee * 1.14, thigh * .74, knee, thigh);
+            c.bezierCurveTo(knee * .86, thigh * 1.26, wrist, shin, 0, len);
+            (0, breeds_js_1.line)(c, coat.ink, 2 * ankle + 1.76);
+            (0, breeds_js_1.line)(c, color, 2 * ankle);
+        }
+        else {
+            c.moveTo(-shoulder, 0);
+            c.bezierCurveTo(-shoulder, thigh * .48, knee - radius, thigh * .68, knee - radius, thigh);
+            c.bezierCurveTo(knee - radius, thigh * 1.38, wrist - ankle, shin - len * .09, wrist - ankle, shin);
+            c.quadraticCurveTo(wrist - ankle, shin + len * .12, -ankle, len);
+            c.lineTo(ankle, len);
+            c.quadraticCurveTo(wrist + ankle, shin + len * .12, wrist + ankle, shin);
+            c.bezierCurveTo(wrist + ankle, shin - len * .09, knee + radius, thigh * 1.38, knee + radius, thigh);
+            c.bezierCurveTo(knee + radius, thigh * .68, shoulder, thigh * .48, shoulder, 0);
+            if (far || !fore)
+                c.bezierCurveTo(shoulder, -4.56, -shoulder, -4.56, -shoulder, 0);
+            c.fillStyle = color;
+            c.fill();
+            (0, breeds_js_1.line)(c, coat.ink, .86);
+        }
         if (coat.id === 'tiger' || coat.id === 'bengal') {
             c.beginPath();
             c.moveTo(knee - radius, thigh - 1.09);
@@ -1260,7 +1287,7 @@ var mossArt = (function () {
         if (fore && p.outfit)
             (0, wardrobe_js_1.sleeve)(c, p, 0, 0, shoulder, len, knee, far);
         c.restore();
-        if (!leg.raised)
+        if (!leg.present)
             paw(c, p, coat, leg, x);
     }
     function paw(c, p, coat, leg, x) {
@@ -1269,18 +1296,33 @@ var mossArt = (function () {
         c.translate.apply(c, leg.foot);
         (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'foot', 0, 2.46, leg.planted);
         if (p.mittens && leg.fore)
-            (0, wardrobe_js_1.mitten)(c, p, 0, 0, 2.67 + .5 * leg.pad, atan2(leg.root[0] - leg.foot[0], leg.foot[1] - leg.root[1]));
+            (0, wardrobe_js_1.mitten)(c, p, 0, 0, 2.67 + .31 * leg.open, atan2(leg.root[0] - leg.foot[0], leg.foot[1] - leg.root[1]));
         else
-            toes(c, coat, x, !leg.layer, leg.fore, leg.roll, leg.pad);
+            toes(c, coat, x, !leg.layer, leg.fore, leg.roll, leg.pad, leg.open);
         c.restore();
     }
-    function gripPoint(hub, root, tx, ty, span, spacing) {
+    function gripPoint(hub, root, tx, ty, span, offsetX, offsetY) {
         var dx = tx - hub[0], dy = ty - hub[1];
-        var sx = root[0] - hub[0] - spacing, sy = root[1] - hub[1];
+        var sx = root[0] - hub[0] - offsetX, sy = root[1] - hub[1] - offsetY;
         var along = abs(dx * sx + dy * sy) / max(.001, hypot(dx, dy));
         var across2 = sx * sx + sy * sy - along * along;
         var range = sqrt(max(0, span * span - across2)) - along;
         return (0, reach_js_1.limitReach)(hub[0], hub[1], tx, ty, range);
+    }
+    function shoulder(hub, facing, side, radius) {
+        return [hub[0] + side * radius * sin(facing), hub[1] - side * 1.38 * cos(facing)];
+    }
+    function forearm(root, foot, facing, side, lift, flex) {
+        var dx = foot[0] - root[0], dy = foot[1] - root[1];
+        var span = max(.01, hypot(dx, dy));
+        var spare = sqrt(max(0, Math.pow(8.74, 2) - .25 * span * span));
+        var arc = min(spare, 6.12, .51 * span);
+        var outward = side * sin(facing);
+        var outside = outward + .92 * cos(facing) * unit(-dy / span);
+        var bend = Math.tanh((2.43 * outside * dy - 1.14 * dx) / span);
+        var walk = -cos(facing) * (1.84 + 1.38 * flex) + .42 * outward;
+        var elbow = mix(min(arc, max(-arc, walk)), arc * bend, lift);
+        return [elbow, elbow * (.36 + .13 * lift)];
     }
     function forepaw(p, root, nose, foot, s, wave, rear, hub) {
         if (hub === void 0) { hub = root; }
@@ -1293,32 +1335,45 @@ var mossArt = (function () {
         var groom = p.action === 'groom';
         var arc = sin(13 * p.time + s);
         var high = unit((-ay - 4) / 14);
-        var tx = root[0] + s * (salute ? 8.3 + 2.1 * arc : 3.9 + 2.45 * high) + 2.6 * cos(p.facing);
+        var lateral = s * sin(p.facing), forward = cos(p.facing);
+        var tx = root[0] + lateral * (salute ? 8.3 + 2.1 * arc : 3.9 + 2.45 * high) + (2.6 + 4 * high) * forward;
         var ty = root[1] + (salute ? -6.52 - 1.54 * cos(13 * p.time) : 2.76 - 9.6 * high);
         if (groom) {
-            tx = nose[0] + s * 6.3;
+            tx = nose[0] + lateral * 6.3 + 6.9 * forward;
             ty = nose[1] + 4.13;
         }
+        var blend = 0, gripX = 0, gripY = 0;
         if (attack) {
             var room = unit((15 - abs(ax - nose[0])) / 9);
-            var brow = mix(ax, nose[0] + .26 * (ax - nose[0]), high * room);
-            var clearance = unit((21 - abs(ax - nose[0])) / 16);
-            var center = mix(brow, nose[0] + 14.16, sin(PI * high) * clearance);
+            var brow = mix(ax, nose[0] + 8.64 * forward + .26 * (ax - nose[0]), high * room);
+            var clearance = unit((24 - abs(ax - nose[0])) / 21);
+            var cheek = Math.tanh((ax + 3 * forward + 3.8) / 12);
+            var center = mix(brow, nose[0] + 14.16 * cheek, sin(PI * high) * clearance);
             var low = max(ay - 18, mix(hub[1] - 2.11, nose[1] + 8.92, room));
-            var height = mix(min(-2.51, low), nose[1] - 10.72, high);
-            var spacing = s * 1.93;
-            var pair = gripPoint(hub, root, center, height, span, spacing);
+            var height = mix(min(-2.51, low), nose[1] - 15.68 + 3.95 * forward * forward, high);
+            var dx = center - nose[0], dy = height - nose[1];
+            var clear = hypot(dx / 12.28, dy / 8.26);
+            if (clear < 1) {
+                center = nose[0] + dx / max(.001, clear);
+                height = nose[1] + dy / max(.001, clear);
+            }
             var progress = unit(attack / wave);
             var curve = sin(PI * progress);
-            tx = mix(tx, mix(center + s * 1.31 * high, pair[0] + spacing, join), progress)
-                + s * (1.82 + 3.6 * high) * curve;
-            ty = mix(ty, mix(height, pair[1], join), progress) - 1.61 * curve;
+            tx = mix(tx, center + lateral * 1.31 * high, progress) + (lateral + forward * .68) * (1.82 + 3.6 * high) * curve;
+            ty = mix(ty, height, progress) - 1.61 * curve;
+            if (join) {
+                var sx = lateral * 2.17, sy = -s * forward * 1.68;
+                var pair = gripPoint(hub, root, center, height, span, sx, sy);
+                blend = progress * join;
+                gripX = pair[0] + sx;
+                gripY = pair[1] + sy;
+            }
         }
         var end = (0, reach_js_1.limitReach)(root[0], root[1], tx, ty, span);
-        foot[0] = mix(foot[0], end[0], wave);
-        foot[1] = mix(foot[1], end[1], wave);
+        foot[0] = mix(foot[0], mix(end[0], gripX, blend), wave);
+        foot[1] = mix(foot[1], mix(end[1], gripY, blend), wave);
         if (high && wave < 1) {
-            var x = mix(foot[0], nose[0] + s * 13.86, sin(PI * wave) * high);
+            var x = mix(foot[0], nose[0] + 13.86 * lateral + 10 * forward, sin(PI * wave) * high);
             var tip = (0, reach_js_1.limitReach)(root[0], root[1], x, foot[1], span);
             foot[0] = tip[0];
             foot[1] = tip[1];
@@ -1383,7 +1438,7 @@ var mossArt = (function () {
         var turnIn = -turn * z;
         var leg = (coat.leg || 0) * (1 - nest) * (1 - .38 * sit - .69 * stretch);
         var joint = function (along, height) { return [x * along, .32 * z * along - height - heave - leg - 7.3 * curl]; };
-        var hip = joint(-7.52 * length, 13.64 - 6.15 * sit - 6.53 * nest + 2.11 * stretch
+        var hip = joint(-7.52 * length, 13.64 - 5.46 * sit - 6.53 * nest + 2.11 * stretch
             - 1.45 * rock - .8 * push + .54 * breath);
         var chest = joint(6.92 * length, 14.7 + breath - 7.47 * nest - 6.12 * stretch
             + 1.52 * rock + climb + 1.1 * push);
@@ -1399,7 +1454,8 @@ var mossArt = (function () {
         chest[1] -= overhead * (10.14 - min(0, leg));
         hip[1] -= overhead * .84;
         nose[0] -= overhead * 3.91 * min(1, max(-1, (p.aimX || 0) / 11));
-        nose[1] -= overhead * (3.22 - min(0, leg));
+        nose[1] -= overhead * (3.22 - 2.2 * z * z - min(0, leg));
+        var hub = [chest[0] + 1.79 * x * overhead, chest[1] + 2.3 - 4.75 * overhead];
         var legs = [];
         for (var _i = 0, _h = [false, true]; _i < _h.length; _i++) {
             var fore = _h[_i];
@@ -1408,10 +1464,8 @@ var mossArt = (function () {
                 var lead = fore && s === (p.side || 1);
                 var wave = fore ? max(drag, lead || !p.side ? paw : 0) * (1 - climb) * (0, reach_js_1.supportWeight)(p, s) : 0;
                 var tuck = fore ? unit(overhead * 1.67) * (1 - wave) : 0;
-                var near = (fore ? z : -z) - 1.33 * x * s > 0 || (!fore && sit > .3 && z > -.45);
-                var raised = wave > .15 && overhead > .31;
-                var present = wave > .15 || (fore && curl > .55);
-                var layer = present && !raised ? 2 : near || raised ? 1 : 0;
+                var near = (fore ? z : -z) - 1.33 * x * s > 0;
+                var layer = near && !(fore && z < -.47) ? 1 : 0;
                 var phase = stride - (s > 0 ? PI - 2.39 * sprint : 0) - (fore ? 1.44 + 1.7 * sprint : 0);
                 var step = (0, gait_js_1.pawStep)(phase, strideDistance, .54 - .29 * sprint);
                 var swing = step.lift * gait;
@@ -1430,29 +1484,30 @@ var mossArt = (function () {
                     foot[0] += tumble * (s * 1.13 + .91 * wriggle);
                     foot[1] -= tumble * (2.57 + 1.79 * wriggle);
                 }
-                var base = fore ? chest : hip;
-                var root = [base[0] + mix(z, 1, overhead * wave) * s * (fore ? 3.36 : 4.15 + .78 * sit),
-                    base[1] + (fore ? 2.3 : .96) - 1.08 * x * s];
+                var root = fore ? shoulder(hub, p.facing, s, 3.36 + 3.38 * overhead)
+                    : [hip[0] + z * s * (4.15 + .78 * sit), hip[1] + .96 - 1.08 * x * s];
                 (_a = p.plant) === null || _a === void 0 ? void 0 : _a.call(p, fore, s, foot, step.lift);
                 if (tuck)
-                    foldPaw(root, foot, s, tuck);
+                    foldPaw(root, foot, s * z, tuck);
                 if (wave)
-                    forepaw(p, root, nose, foot, s, wave, overhead, [chest[0], chest[1] + 2.3]);
+                    forepaw(p, root, nose, foot, s, wave, overhead, hub);
                 var wall = climb ? wallStep(p, root, foot, s, fore) : 0;
                 var bend = mix(x, min(1, max(-1, (foot[0] - root[0]) / 3)), wave);
-                var outward = overhead * wave * unit((18 - abs(p.aimX || 0)) / 11);
+                var open = max(wave, fore ? curl : 0, tumble);
+                var clear = hypot((foot[0] - nose[0]) / (11.3 - 1.62 * unit(-2 * z)), (foot[1] - nose[1]) / 7.28);
                 var extension = unit(hypot(foot[0] - root[0], foot[1] - root[1]) / 7);
                 legs.push({
                     root: root,
                     foot: foot,
                     fore: fore,
                     layer: layer,
-                    raised: raised,
-                    around: outward,
-                    curl: mix(bend, 4.35 * s, outward) * extension,
+                    s: s,
+                    open: open,
+                    present: fore && open > .15 && clear >= 1,
+                    lift: max(wave, tuck, climb), curl: x * extension,
                     flex: unit(swing + .65 * jump + .75 * wind + .39 * wave + tuck + wall * climb),
-                    roll: .64 * x * step.roll * gait * (1 - wave) + wave * (.52 * bend + .19 * s) - x * 1.24 * climb,
-                    pad: max(wave * unit(1.16 + .86 * z), fore ? curl : 0, tumble),
+                    roll: .64 * x * step.roll * gait * (1 - wave) + wave * (.42 * bend + .19 * s * z) - x * 1.24 * climb,
+                    pad: open * unit(z * 1.56),
                     planted: (1 - unit(height / 3.5)) * (1 - wave) * (1 - curl) * (1 - tumble) * (1 - tuck) * (1 - climb),
                 });
             }
@@ -1478,7 +1533,7 @@ var mossArt = (function () {
             c.rotate(.72 * p.tilt + .06 * sway + .22 * sleep - .13 * purr + .1 * x * sprint + .09 * lean);
             var size = (eyes ? 1.035 : 1) - .064 * sprint;
             c.scale(size * (coat.width || 1), size);
-            var yaw = p.facing + .16 * turn + x * (.16 * sit + .11 + .05 * (1 - travel)) + .13 * (x * p.gazeY - z * p.gazeX);
+            var yaw = p.facing + .16 * turn + x * (.1 * sit + .06 * (1 - travel)) + .13 * (x * p.gazeY - z * p.gazeX);
             head(c, p, coat, eyes, yaw);
             c.restore();
         }
@@ -1519,11 +1574,10 @@ var mossArt = (function () {
             }
             face();
         }
-        feet(2);
         var near = x > 0 ? 2 : 3;
         for (var _i = 0, _e = [legs[5 - near], legs[near]]; _i < _e.length; _i++) {
             var leg = _e[_i];
-            if (leg.raised)
+            if (leg.present)
                 paw(c, p, coat, leg, x);
         }
         c.restore();
@@ -1636,20 +1690,21 @@ var mossArt = (function () {
         chest[0] += 3.37 * lean;
         var head = project(10.62 * length - 3.24 * guard + 3 * bow + 1.5 * push + 1.7 * run, 1.2 * sway + .6 * p.gazeX, headZ);
         head[0] += 3.1 * curl + 1.1 * sleep + 1.46 * lean - rear * 3.2 * Math.tanh(aimX / 10) - 1.83 * forward * climb;
-        head[1] -= 3.6 * curl + .61 * paw + 1.84 * run * depth;
+        head[1] -= 3.6 * curl + .61 * paw + 1.84 * run * depth - 1.28 * rear * depth * depth;
         c.save();
         c.lineCap = c.lineJoin = 'round';
         c.fillStyle = fur;
         function tail() {
             var rest = max(sit, gather);
             var drape = Math.tanh(3.4 * forward + 2.4 * depth);
-            var swish = sin(2.35 * time - .4) + .65 * walk * sin(stride - .8);
-            var drift = sin(2.35 * time - 1.2) + .65 * walk * sin(stride - 1.6);
+            var swish = sin(2.35 * time - .4) + .72 * move * sin(stride - .8);
+            var drift = sin(2.35 * time - 1.2) + .72 * move * sin(stride - 1.6);
             var diagonal = clamp(-2 * forward * depth);
             var lift = (1 - .61 * rear) * (1 - .37 * diagonal) * (1 - 1.7 * climb);
             function knot(reach, height, across, floorX, floorY) {
                 var side = depth * abs(depth);
-                var tx = hip[0] - reach * forward - across * side * (1.15 - .46 * diagonal);
+                var tx = hip[0] - reach * forward - across * side * (1.02 - .46 * diagonal)
+                    + (height * .24 + reach * .12) * (turn + .23 * drift);
                 var ty = hip[1] - height * lift - .24 * reach * depth + 1.6 * side + 2 * clamp(p.dizzy);
                 return [mix(tx, hip[0] + floorX * (1 - .72 * curl - .24 * sleep) * drape, rest),
                     mix(ty, floorY - 10 * curl, rest)];
@@ -1669,14 +1724,14 @@ var mossArt = (function () {
             contour(c, points, [2.55, 2.34, 2.06, 1.75, 1.45, 1.14, .91]);
             oval(c, points[6], .91);
         }
+        var hub = [chest[0] + 1.28 * forward * rear, chest[1] + 1.42 - 3.13 * rear];
         function leg(front, flank) {
             var _a;
             var hand = -flank;
             var wave = front ? max(drag, !side || hand === side ? paw : 0) * (1 - climb) * (0, reach_js_1.supportWeight)(p, hand) : 0;
             var folded = front ? clamp(rear * 1.67) * (1 - wave) : 0;
-            var base = front ? chest : hip;
-            var root = [base[0] + hand * mix(depth, 1, rear * wave) * (front ? 2.72 : 3.22),
-                base[1] + (front ? 1.42 : .83) - hand * forward * 1.14];
+            var root = front ? (0, felines_js_1.shoulder)(hub, p.facing, hand, 2.98 + 2.43 * rear)
+                : [hip[0] + hand * depth * 3.22, hip[1] + .83 - hand * forward * 1.14];
             var offset = (front ? .21 + .26 * sprint : 0) + (flank > 0 ? .5 - .41 * sprint : 0);
             var step = (0, gait_js_1.pawStep)(stride - tau * offset, p.strideDistance || 24 + 24 * sprint, .57 - .31 * sprint);
             var lift = step.lift * move;
@@ -1689,25 +1744,25 @@ var mossArt = (function () {
             var toe = project(x, across, z, reach);
             (_a = p.plant) === null || _a === void 0 ? void 0 : _a.call(p, front, hand, toe, step.lift);
             if (folded)
-                (0, felines_js_1.foldPaw)(root, toe, hand, folded);
+                (0, felines_js_1.foldPaw)(root, toe, hand * depth, folded);
             if (wave)
-                (0, felines_js_1.forepaw)(p, root, head, toe, hand, wave, rear, [chest[0], chest[1] + 1.42]);
+                (0, felines_js_1.forepaw)(p, root, head, toe, hand, wave, rear, hub);
             var wall = climb ? (0, felines_js_1.wallStep)(p, root, toe, hand, front) : 0;
             var dx = toe[0] - root[0], dy = toe[1] - root[1];
             var span = hypot(dx, dy);
             var stop = clamp((16.8 - span) / 7);
             var flex = (.29 + .71 * stop) * (1 + .42 * lift + .28 * wall);
             var raised = max(wave, folded, climb);
-            var arc = wave * rear * clamp((18 - abs(aimX)) / 11);
-            var bend = mix((front ? -2.27 : 3.26) * forward + hand * .79 * abs(depth), 2.56 * hand - .08 * dx, raised) * flex + 10.28 * hand * arc;
-            var tuckY = raised * (1.45 + 1.64 * stop);
-            var elbow = [root[0] + dx * .41 + bend, root[1] + dy * .41 + tuckY];
-            var ankle = [root[0] + dx * .81 + mix((front ? -.94 : -2.87) * forward * flex
-                    - 1.04 * step.roll * move * forward, (.42 + .29 * arc) * bend, raised),
-                root[1] + dy * .78 + .57 * tuckY - (front ? 0 : .84 * flex)];
+            var joint = function (t, distance) { return [root[0] + dx * t + dy * distance / max(.01, span),
+                root[1] + dy * t - dx * distance / max(.01, span)]; };
+            var _b = front ? (0, felines_js_1.forearm)(root, toe, p.facing, hand, raised, flex)
+                : [(3.16 * forward + hand * .79 * depth) * flex,
+                    -2.54 * forward * flex - 1.04 * step.roll * move * forward], knee = _b[0], wrist = _b[1];
+            var elbow = joint(front ? .5 : .39, knee);
+            var ankle = joint(.78, wrist);
             var roll = front && p.mittens ? Math.atan2(-dx, dy) :
-                mix(.48 * step.roll * move * forward, .46 * Math.tanh(dx / 6) + hand * .19, wave) - 1.12 * forward * climb;
-            var behind = (front ? depth : -depth) + 1.36 * flank * forward < 0 && wave < .01;
+                mix(.48 * step.roll * move * forward, .46 * Math.tanh(dx / 6) + hand * depth * .19, wave) - 1.12 * forward * climb;
+            var behind = (front ? depth : -depth) + 1.36 * flank * forward < 0 || (front && depth < -.44);
             return { front: front, hand: hand, wave: wave, root: root, elbow: elbow, ankle: ankle, toe: toe, lift: lift, roll: roll, folded: folded, behind: behind };
         }
         function limb(_a) {
@@ -1758,12 +1813,14 @@ var mossArt = (function () {
             c.lineWidth = .5;
             c.strokeStyle = iris ? '#9183a9' : '#665c70';
             c.stroke();
-            c.globalAlpha = wave * clamp(1 + .92 * depth);
-            c.fillStyle = iris ? '#f78bab' : gold;
-            oval(c, [0, .62], 1.23, .9);
-            for (var _i = 0, _b = [-1, 0, 1]; _i < _b.length; _i++) {
-                var i = _b[_i];
-                oval(c, [i * 1.22, -1.33 + abs(i) * .45], .48);
+            if (depth > .01) {
+                c.globalAlpha = wave * clamp(depth * 1.56);
+                c.fillStyle = iris ? '#f78bab' : gold;
+                oval(c, [0, .62], 1.23, .9);
+                for (var _i = 0, _b = [-1, 0, 1]; _i < _b.length; _i++) {
+                    var i = _b[_i];
+                    oval(c, [i * 1.22, -1.33 + abs(i) * .45], .48);
+                }
             }
             c.restore();
         }
@@ -1781,12 +1838,13 @@ var mossArt = (function () {
         }
         function face() {
             var _a;
-            var yaw = p.facing + .13 * turn + forward * (.53 * sit + .3 * sleep + .13 * (1 - move));
+            var yaw = p.facing + .13 * turn + forward * (.21 * sit + .3 * sleep + .09 * (1 - move));
             var look = cos(yaw), view = sin(yaw);
             c.save();
             c.translate.apply(c, head);
             (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'head', 0, 0, 8.3);
             c.rotate(p.tilt + .044 * walk * sin(stride) + .25 * sleep + .07 * bound + .058 * lean);
+            c.scale(1 - .11 * look * look, 1);
             if (iris)
                 c.scale(1.07, 1.07);
             for (var _i = 0, sides_1 = sides; _i < sides_1.length; _i++) {
@@ -1795,8 +1853,9 @@ var mossArt = (function () {
                 var flick = Math.pow(max(0, sin(time * 1.91 + sign)), 24);
                 var back = (.36 * run + .2 * push) * sign * look;
                 c.translate(sign * (1.3 + 4.05 * abs(view)) - look * 1.7, -3.7);
-                c.scale(sign, 1);
-                c.rotate(.12 + .22 * flick + .42 * gather - back + (.12 + .04 * sign) * beat);
+                var farEar = clamp(sign * look);
+                c.scale(sign * (1 - .37 * farEar), 1 - .17 * farEar - .14 * rear);
+                c.rotate(.12 + .22 * flick + .42 * gather - back + (.12 + .04 * sign) * beat + .31 * rear);
                 if (earSize !== 1) {
                     var fold = max(rear, climb, clamp(4 * (p.dizzy || 0))) * max(0, earSize - 1);
                     c.scale(earSize, earSize - fold);
@@ -1859,7 +1918,7 @@ var mossArt = (function () {
                 if (visible <= .01)
                     continue;
                 c.save();
-                c.translate(7.74 * cos(angle) + .26 * p.gazeX * visible, (iris ? 1 : 1.7) - visible * .55 + .74 * p.gazeY);
+                c.translate((7.74 - 1.8 * look * look) * cos(angle) + .26 * p.gazeX * visible, (iris ? 1 : 1.7) - visible * .55 + .74 * p.gazeY);
                 c.scale(sqrt(visible), 1);
                 if (iris) {
                     c.fillStyle = '#f78bab';
@@ -1911,13 +1970,13 @@ var mossArt = (function () {
         var contact = (0, felines_js_1.catContact)(p, legs[2].toe, legs[3].toe);
         (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'paw', contact[0], contact[1], 0);
         tail();
-        if (depth < -.44)
-            face();
         for (var _i = 0, legs_1 = legs; _i < legs_1.length; _i++) {
             var foot = legs_1[_i];
             if (foot.behind)
                 limb(foot);
         }
+        if (depth < -.44)
+            face();
         body();
         if (p.outfit && p.outfit !== 3)
             (0, felines_js_1.dressCat)(c, p, hip, chest, depth, .32 + sit);
@@ -1933,7 +1992,8 @@ var mossArt = (function () {
         var near = forward > 0 ? 2 : 3;
         for (var _o = 0, _p = [legs[5 - near], legs[near]]; _o < _p.length; _o++) {
             var foot = _p[_o];
-            if (foot.wave >= .01)
+            var clear = hypot((foot.toe[0] - head[0]) / 9.41, (foot.toe[1] - head[1]) / 6.58);
+            if (foot.wave >= .01 && clear >= 1)
                 palm(foot);
         }
         c.restore();
@@ -2061,8 +2121,11 @@ var mossArt = (function () {
     exports.wingContact = wingContact;
     exports.reachWing = reachWing;
     exports.claspWing = claspWing;
+    exports.wingStroke = wingStroke;
+    exports.featherWing = featherWing;
     exports.paddleGait = paddleGait;
     exports.pondWing = pondWing;
+    exports.paddleTail = paddleTail;
     exports.drawPond = drawPond;
     var look_js_1 = require("./look.js");
     var gait_js_1 = require("./gait.js");
@@ -2116,7 +2179,7 @@ var mossArt = (function () {
         var _a, _b, _c;
         var drag = p.drag > .01 ? p.drag : 0;
         var show = p.action === 'wave' || p.action === 'dance';
-        var reach = show || p.jump || p.climb ? 0 : max(p.paw, drag);
+        var reach = show || p.jump ? 0 : max(p.paw, drag);
         var hit = min(reach, max(drag, (_a = p.attack) !== null && _a !== void 0 ? _a : reach));
         var high = reach ? (0, reach_js_1.rise)(p) : 0;
         var left = p.side === 1 ? 0 : (0, reach_js_1.supportWeight)(p, -1);
@@ -2252,56 +2315,177 @@ var mossArt = (function () {
         c.restore();
         return true;
     }
+    var flightProfiles = {
+        lark: { span: 21.5, stroke: 16.4, sweep: 12.3, coast: 2.93 },
+        ayush: { span: 18.9, stroke: 15.2, sweep: 10.7, coast: 3.82 },
+        waffle: { span: 15.6, stroke: 12.9, sweep: 9.1, coast: 3.43 },
+        skipper: { span: 20.1, stroke: 15.8, sweep: 11.5, coast: 2.25 },
+        ducky: { span: 18.7, stroke: 15.2, sweep: 11.8, coast: 2.63 },
+    };
+    function wingStroke(p, pet, rest, reach) {
+        var _a, _b;
+        var profile = flightProfiles[pet];
+        if (!profile || p.action === 'dance' || p.action === 'wave')
+            return null;
+        var airborne = p.flying === true ? (_a = p.lift) !== null && _a !== void 0 ? _a : 1 : (_b = p.flying) !== null && _b !== void 0 ? _b : 0;
+        var flight = unit(airborne) * (1 - max(reach, rest, p.jump || 0));
+        if (!flight)
+            return null;
+        var span = profile.span, stroke = profile.stroke, sweep = profile.sweep, coast = profile.coast;
+        var turn = p.turn || 0;
+        var cruise = unit((-cos(p.time * coast) - .48) * 2.6);
+        var glide = cruise * cruise * (3 - 2 * cruise) * unit(2 * flight - 1) *
+            (1 - .72 * abs(turn)) * (.26 + .74 * p.sprint);
+        var beat = p.stride + .19 * sin(p.stride);
+        var flap = mix(sin(beat), .16 + .045 * sin(4 * p.time), glide);
+        var wrist = cos(beat) * (1 - glide);
+        var fold = max(0, wrist);
+        var heave = mix(sin(beat - .79), .34 * sin(p.time * coast - .74), glide);
+        var fan = flight * (.72 + .28 * max(glide, abs(turn)) - .3 * fold);
+        var extent = span * (1 - .26 * flap * flap - .36 * fold + .04 * glide);
+        var wind = sweep + 2.8 * flap + 1.98 * fold;
+        var drop = -stroke * flap - 1.7;
+        var bow = -3.51 - 4.48 * wrist;
+        return {
+            flight: flight,
+            heave: heave,
+            fan: fan,
+            spread: flight * (1 - .49 * fold),
+            shoulder: flight * (.78 * flap + .54 * wrist),
+            project: function (x, side, depth, dx, dy, bend) {
+                var far = max(0, depth);
+                return [
+                    mix(dx, side * (extent + 4.1 * far) - x * (wind - 3.2 * depth - 1.8 * far), flight),
+                    mix(dy, drop - 3.25 * depth - 3.21 * far * max(0, flap) + side * 3.3 * turn, flight),
+                    mix(bend, side * bow + 3.16 * x, flight),
+                ];
+            },
+        };
+    }
+    function featherWing(c, p, coat, ax, ay, dx, dy, bend, spread, flight, depth, contact) {
+        var _a;
+        var length = Math.hypot(dx, dy);
+        var outline = coat.ink || ink, down = coat.crown || coat.down;
+        var tips = coat.tips || coat.shade;
+        var far = unit(2.4 * depth) * flight;
+        c.save();
+        c.translate(ax, ay);
+        c.rotate(Math.atan2(dy, dx));
+        c.strokeStyle = outline;
+        if (length < 4.4) {
+            c.beginPath();
+            c.ellipse(.42 * length, 0, 3.15, 3.41, 0, 0, 2 * PI);
+            c.fillStyle = coat.wing;
+            c.fill();
+            c.lineWidth = .94;
+            c.stroke();
+        }
+        else {
+            var root = 3.32 + .37 * spread;
+            var width = 3.46 + 1.07 * spread + .54 * flight;
+            var rake = max(-1, min(1, dx / 8)) * flight;
+            var cut = (coat.crown ? 2.48 : 1.54) + 1.33 * spread;
+            var split = max(length * .54, length - cut);
+            var left = split + .62 * rake, right = split - .62 * rake;
+            var wrist = min(.35 * length, max(-.35 * length, bend));
+            var sweep = wrist * min(.46, 5.8 / length);
+            var quill = 1.13 + .32 * spread;
+            var tip = length - min(.29 * length, 2.08 + .77 * spread);
+            var edge = 1.06 * wrist + .86 * rake;
+            c.beginPath();
+            c.moveTo(0, -root);
+            c.bezierCurveTo(.35 * length, wrist - width - 1.18, .58 * length, edge - width, tip + rake, sweep - width + .66 * rake);
+            c.bezierCurveTo(tip + rake + 2.28, sweep - width + .66 * rake, length + rake - .46, sweep - quill - .61, left, sweep - quill);
+            c.bezierCurveTo(length - .62, -1.92, length, -1.04, length, 0);
+            c.bezierCurveTo(length, 1.04, length - .62, 1.92, right, sweep + quill);
+            c.bezierCurveTo(length - rake - .46, sweep + quill + .61, tip - rake + 2.28, sweep + width + .66 * rake, tip - rake, sweep + width + .66 * rake);
+            c.bezierCurveTo(.58 * length, edge + width, .35 * length, wrist + width + 1.18, 0, root);
+            c.bezierCurveTo(-4.46, root, -4.46, -root, 0, -root);
+            c.closePath();
+            var feathers = c.createLinearGradient(-1, -2, length, 2);
+            feathers.addColorStop(0, coat.crown ? coat.wing : down);
+            feathers.addColorStop(.64 - .38 * far, coat.wing);
+            feathers.addColorStop(1, tips);
+            c.fillStyle = feathers;
+            c.fill();
+            if (far) {
+                c.save();
+                c.globalAlpha *= .16 * far;
+                c.fillStyle = outline;
+                c.fill();
+                c.restore();
+            }
+            c.lineWidth = .94;
+            c.stroke();
+            for (var _i = 0, sides_2 = sides; _i < sides_2.length; _i++) {
+                var i = sides_2[_i];
+                var start = i > 0 ? right : left;
+                arc(c, start, sweep + i * quill, start * .86, wrist * .53 + i * 1.98, start * .72, wrist * .66 + i * 1.47, outline, .54);
+            }
+            var row = split * (.47 + .12 * flight);
+            var ridge = wrist * .64;
+            c.beginPath();
+            c.moveTo(-1.32, -1.68);
+            c.quadraticCurveTo(row * .59, ridge * .56 - 3.74, row, ridge - 1.74);
+            c.quadraticCurveTo(row + .51, ridge - 1, row - .78, ridge - .71);
+            c.quadraticCurveTo(row + 1.98, ridge, row - .78, ridge + .71);
+            c.quadraticCurveTo(row + .51, ridge + 1, row, ridge + 1.74);
+            c.quadraticCurveTo(row * .59, ridge * .56 + 3.74, -1.32, 1.68);
+            c.quadraticCurveTo(-2.93, 0, -1.32, -1.68);
+            fill(c, down, 0);
+            if (flight) {
+                var light = coat.shine || coat.light || '#ffffff';
+                var opacity = c.globalAlpha;
+                c.globalAlpha = opacity * flight;
+                arc(c, -.47, -.88, .93, -1.43, row * .6, ridge * .52 - 1.18, light, .77);
+                c.globalAlpha = opacity;
+            }
+        }
+        if (p.mittens)
+            (0, wardrobe_js_1.mitten)(c, p, max(0, length - 1.83), 0, 3.24, -PI / 2);
+        if (contact)
+            (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'paw', length, 0, 0);
+        c.restore();
+    }
     function paddleGait(c, p, pet) {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         var penguin = pet === 'puck', duckling = pet === 'waffle';
         var wings = wingPose(p, pet);
         var travel = p.travel, sprint = p.sprint, stride = p.stride, time = p.time, drag = p.drag;
         var x = cos(p.facing), z = sin(p.facing);
         var rest = max(p.sleep, p.curl);
         var sit = p.sit * (1 - p.stretch) * (1 - rest);
-        var jump = (_a = p.jump) !== null && _a !== void 0 ? _a : 0, climb = (_b = p.climb) !== null && _b !== void 0 ? _b : 0;
-        var chase = unit((sprint - .38) * 1.66) * travel;
-        var airborne = p.flying ? ((_c = p.lift) !== null && _c !== void 0 ? _c : 1) : p.flying === false ? 0 : chase;
-        var flapping = penguin || p.action === 'dance' ? 0 :
-            (duckling ? .51 * chase : airborne) * (1 - max(rest, drag, p.paw, climb));
-        var flight = duckling ? 0 : flapping;
-        var beat = stride + .19 * sin(stride);
-        var flap = sin(beat);
-        var ground = travel * (1 - max(rest, jump, flight, climb, wings.carry));
-        var distance = (_d = p.strideDistance) !== null && _d !== void 0 ? _d : (24 + 24 * sprint);
+        var jump = (_a = p.jump) !== null && _a !== void 0 ? _a : 0;
+        var stroke = wingStroke(p, pet, rest, wings.reach);
+        var flight = (_b = stroke === null || stroke === void 0 ? void 0 : stroke.flight) !== null && _b !== void 0 ? _b : 0;
+        var ground = travel * (1 - max(rest, jump, flight, wings.carry));
+        var distance = (_c = p.strideDistance) !== null && _c !== void 0 ? _c : (24 + 24 * sprint);
         var stance = (penguin ? .545 : .505) - sprint * .235;
         var phase = stride - PI * stance;
         var sway = ground * cos(phase);
         var bounce = (.5 + .5 * cos(phase * 2)) * ground;
         var bob = bounce * ((penguin ? 1.2 : duckling ? 2.1 : 1.75) + sprint) +
-            flight * (4.12 - sin(beat - .75)) + (p.action === 'dance' ? 1.75 * p.paw : 0);
+            flight * (4.12 - ((_d = stroke === null || stroke === void 0 ? void 0 : stroke.heave) !== null && _d !== void 0 ? _d : 0)) + (p.action === 'dance' ? 1.75 * p.paw : 0);
         var turn = (_e = p.turn) !== null && _e !== void 0 ? _e : 0, push = (_f = p.push) !== null && _f !== void 0 ? _f : 0;
         var bank = turn * z * (.08 + .13 * flight);
         var roll = z * sway * (penguin ? .18 : duckling ? .119 : .097);
         var lean = roll + bank + x * (.076 * sprint + .14 * flight + .11 * push);
-        var tuck = max(rest, jump, flight, wings.carry, climb);
+        var tuck = max(rest, jump, flight, wings.carry);
         var near = x < 0 ? 1 : -1;
-        var wall = p.wallSide || (x < 0 ? -1 : 1);
-        for (var _i = 0, _h = [-near, near]; _i < _h.length; _i++) {
-            var s = _h[_i];
+        for (var _i = 0, _j = [-near, near]; _i < _j.length; _i++) {
+            var s = _j[_i];
             var step = (0, gait_js_1.pawStep)(stride + (s < 0 ? PI : 0), distance, stance);
             var lift = ground * step.lift;
             var carry = wings.carry * s * sin((penguin ? 10 : duckling ? 15 : 12) * time - .51);
-            var reach = step.forward * ground + (penguin ? 2.1 : 1.2) * sit - 6.5 * flight;
-            var hip = s * z * (penguin ? 5.1 : 4.33);
+            var reach = step.forward * ground + (penguin ? 2.1 : 1.2) * sit - 7.2 * flight;
+            var hip = s * z * (penguin ? 5.1 : 4.33 - 1.35 * flight);
             var ankleX = hip + x * reach + 1.25 * carry + s * z * lift;
-            var depth = .62 * z * reach - .97 * s * x;
+            var depth = (.62 * z * reach - .97 * s * x) * (1 - .68 * flight);
             var ankleY = -2.65 + depth - (penguin ? 3.28 : 4.32) * lift - 6.6 * tuck -
-                3.46 * flight + 1.68 * carry;
-            var _j = (0, footing_js_1.contactPoint)(p, 0, s, ankleX + 1.27 * x, ankleY, max(tuck, step.lift)), toe = _j[0], y = _j[1];
-            if (climb) {
-                var brace = (0, gait_js_1.pawStep)(stride + (s < 0 ? PI : 0) + .58 * PI, 72 / 2.36, .54);
-                toe = mix(toe, wall * (12.7 - 5.5 * brace.lift), climb);
-                y = mix(y, -8.6 - brace.forward, climb);
-            }
+                4.4 * flight + flight * ((_g = stroke === null || stroke === void 0 ? void 0 : stroke.heave) !== null && _g !== void 0 ? _g : 0) + 1.68 * carry;
+            var _k = (0, footing_js_1.contactPoint)(p, 0, s, ankleX + 1.27 * x, ankleY, max(tuck, step.lift)), toe = _k[0], y = _k[1];
             var heel = toe - 1.27 * x;
-            (_g = c.anchor) === null || _g === void 0 ? void 0 : _g.call(c, 'foot', toe, y + 2.52, (1 - tuck) * (1 - lift));
+            (_h = c.anchor) === null || _h === void 0 ? void 0 : _h.call(c, 'foot', toe, y + 2.52, (1 - tuck) * (1 - lift));
             var knee = hip + .34 * (heel - hip) - x * (1.56 + 1.94 * lift);
             var joint = min(-6.65 - (bob + wings.lift) * .55, y - 2.35);
             var far = s * x > .45;
@@ -2313,10 +2497,9 @@ var mossArt = (function () {
             fill(c, far ? '#d36529' : ember, .8);
             c.save();
             c.translate(heel, y);
-            c.rotate(.56 * x * step.roll * ground - .12 * s * z + .41 * carry + .62 * flight * x -
-                1.21 * wall * climb);
+            c.rotate(.56 * x * step.roll * ground - .12 * s * z + .41 * carry + .96 * flight * x);
             c.translate(1.27 * x * (1 - flight), 0);
-            c.scale((penguin ? 1.18 : 1.06) * (1 - .14 * lift), .86 + .22 * lift + .2 * drag);
+            c.scale((penguin ? 1.18 : 1.06) * (1 - .14 * lift - .24 * flight), .86 + .22 * lift + .2 * drag);
             var base = -1.22 * x * (1 - flight);
             c.beginPath();
             c.moveTo(base - 1.55, -1.1);
@@ -2325,124 +2508,94 @@ var mossArt = (function () {
             c.quadraticCurveTo(0, 3.92, -1.6, 1.91);
             c.bezierCurveTo(-4.2, 2.85, -4.75, .1, base - 1.55, -1.1);
             fill(c, far ? '#e87a26' : orange, .82);
-            for (var _k = 0, sides_2 = sides; _k < sides_2.length; _k++) {
-                var i = sides_2[_k];
+            for (var _l = 0, sides_3 = sides; _l < sides_3.length; _l++) {
+                var i = sides_3[_l];
                 arc(c, i * 1.55, 1.9, i * 1.5, 1.6, i * 1.21, 1.1, '#b64b27', .49);
             }
             if (!far)
                 oval(c, -.93, -.13, .74, .37, '#ffe188');
             c.restore();
         }
-        return { x: x, z: z, near: near, roll: roll, lean: lean, sway: sway, ground: ground, flight: flight, flapping: flapping, flap: flap, beat: beat, bob: bob, sit: sit, rest: rest, jump: jump, turn: turn, push: push, wings: wings, wall: wall };
+        return { x: x, z: z, near: near, roll: roll, lean: lean, sway: sway, ground: ground, flight: flight, stroke: stroke, bob: bob, sit: sit, rest: rest, jump: jump, turn: turn, push: push, wings: wings };
     }
     function pondWing(c, p, coat, motion, s, gesture, contact) {
-        var _a, _b;
-        var x = motion.x, z = motion.z, sway = motion.sway, flight = motion.flapping, flap = motion.flap, beat = motion.beat, jump = motion.jump, ground = motion.ground, rest = motion.rest, turn = motion.turn, wings = motion.wings;
+        var _a;
+        var _b, _c;
+        var x = motion.x, z = motion.z, sway = motion.sway, flight = motion.flight, stroke = motion.stroke, jump = motion.jump, ground = motion.ground, rest = motion.rest, turn = motion.turn, wings = motion.wings;
         var penguin = coat.penguin;
         var side = s * z, hand = z < 0 ? -s : s;
         var pulse = ground * sin(2 * p.stride - .89);
-        var climb = (_a = p.climb) !== null && _a !== void 0 ? _a : 0;
         var wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .16) :
             p.action === 'dance' ? .48 + .43 * sin(p.stride + hand * 1.57) : 0;
         var open = max(wave, jump, p.stretch);
         var sweep = x * abs(x) * (penguin ? .56 : 1.1) - side *
-            (.21 + (penguin ? .36 : .62) * ground + (penguin ? .19 : .38) * pulse);
+            (.21 + (penguin ? .36 + .49 * p.sprint : .62) * ground + (penguin ? .19 : .38) * pulse);
         var folded = mix(sweep + s * x * .43 * sway, .62 * side + x, rest);
-        var angle = mix(folded - hand * .22 * wings.music, -hand * (2.34 + .35 * wave), open);
+        var counter = penguin ? .33 * s * sway + .19 * turn * ground : 0;
+        var angle = mix(folded + counter - hand * .22 * wings.music, -hand * (2.34 + .35 * wave), open);
         var ax = 8.82 * side + .58 * x, ay = -2.15 - 1.75 * s * x;
         var length = (penguin ? 11.18 : 9.72) * (1 - .19 * rest) + 1.95 * open;
         var dx = -sin(angle) * length, dy = cos(angle) * length;
-        var fold = max(0, cos(beat));
-        var span = (coat.chick ? 13.2 : 17.74) - 4.61 * flap * flap - 5.13 * fold;
-        var wind = x * (10.34 + 3.3 * flap + 2.4 * fold);
-        dx = mix(dx, side * span - wind + 3.1 * s * x, flight);
-        dy = mix(dy, -15.2 * flap - 1.63 - 2.76 * s * x + side * 3.3 * turn, flight);
-        ay -= flight * sin(beat + .4);
-        var bow = -side * (.78 * ground + 4.39 * flight * cos(beat) + 1.6 * open);
-        var fan = max(flight * (1 - .58 * fold), open);
-        if (climb && motion.wallTarget) {
-            var wall = motion.wall;
-            var _c = motion.wallTarget(s), tx = _c[0], ty = _c[1];
-            ax = mix(ax, wall * 6.91, climb);
-            ay = mix(ay, -2.24, climb);
-            var _d = (0, reach_js_1.limitReach)(ax, ay, tx, ty, 21), tipX = _d[0], tipY = _d[1];
-            dx = mix(dx, tipX - ax, climb);
-            dy = mix(dy, tipY - ay, climb);
-            bow = mix(bow, 2.74 * wall, climb);
-            fan = climb;
+        var bow = side * (.78 * ground + 1.6 * open);
+        var fan = max((_b = stroke === null || stroke === void 0 ? void 0 : stroke.spread) !== null && _b !== void 0 ? _b : 0, open);
+        if (stroke) {
+            _a = stroke.project(x, side, s * x, dx, dy, bow), dx = _a[0], dy = _a[1], bow = _a[2];
+            ay -= stroke.shoulder;
         }
-        else if (gesture) {
+        if (gesture) {
             var reach = reachWing(p, gesture, ax, ay, dx, dy, penguin ? 17.8 : coat.chick ? 18.3 : 19.6);
             (ax = reach.ax, ay = reach.ay, dx = reach.dx, dy = reach.dy);
             if (claspWing(c, p, coat, gesture, reach))
                 return [ax + dx, ay + dy];
             fan = gesture.raise;
-            bow = mix(bow, -reach.bend, gesture.raise);
+            bow = mix(bow, reach.bend, gesture.raise);
         }
         else if (wings.high) {
             dx = mix(dx, hand * (3.8 + 1.3 * wings.flutter), wings.high);
             dy = mix(dy, 6.3, wings.high);
+        }
+        if (!penguin) {
+            featherWing(c, p, coat, ax, ay, dx, dy, bow, fan, flight, s * x, contact && !wings.reach);
+            return [ax + dx, ay + dy];
         }
         length = Math.hypot(dx, dy);
         c.save();
         c.translate(ax, ay);
         c.rotate(Math.atan2(-dx, dy));
         c.scale(s, 1);
-        var edge = 3.45 + 2.05 * fan;
-        var end = length - min(length * .31, 1.34 + .77 * fan);
-        var bend = s * min(.36 * length, max(-.36 * length, bow));
+        var bend = -s * min(.36 * length, max(-.36 * length, bow));
         c.beginPath();
         c.moveTo(-3.12, .9);
         c.bezierCurveTo(-3.54, -4.86, 3.71, -4.01, 3.64, .94);
         if (length < 4.2) {
             c.bezierCurveTo(3.7, 4.84, -3.32, 4.64, -3.12, .9);
         }
-        else if (penguin) {
+        else {
             c.bezierCurveTo(4.42 + bend, length * .41, 2.51 + .24 * bend, length, 0, length);
             c.bezierCurveTo(-2.33 + .24 * bend, length, -3.51 + bend, length * .42, -3.12, .9);
-        }
-        else {
-            var cut = 1.36 + .39 * fan;
-            c.bezierCurveTo(edge + bend, .38 * length, edge + .46 * bend, length + .83, cut, end);
-            c.bezierCurveTo(cut * .84, length, .68, length, 0, length);
-            c.bezierCurveTo(-.77, length, -cut * .97, length, -cut, end);
-            c.bezierCurveTo(-edge + .46 * bend, length + .63, -edge + bend, .42 * length, -3.12, .9);
         }
         var surface = c.createLinearGradient(0, -1, 0, length);
         surface.addColorStop(0, coat.down);
         surface.addColorStop(.55, coat.wing);
         surface.addColorStop(1, coat.shade);
         fill(c, surface);
-        if (penguin) {
-            arc(c, -2.12, .17 * length, -2.1 + 1.08 * bend, .61 * length, -.31 + .62 * bend, .73 * length, '#172740', 1.13);
-        }
-        else if (length >= 4.2) {
-            var row = .53 * length;
-            c.beginPath();
-            c.moveTo(-2.74, 1.58);
-            c.quadraticCurveTo(-2.98 + bend, row, -1.22 + .63 * bend, row - .7);
-            c.quadraticCurveTo(bend * .63, row + 1.8, 1.05 + .63 * bend, row - .76);
-            c.quadraticCurveTo(3.61 + bend, row, 2.91, 1.42);
-            fill(c, coat.down, 0);
-            for (var _i = 0, sides_3 = sides; _i < sides_3.length; _i++) {
-                var i = sides_3[_i];
-                arc(c, i * (1.36 + .39 * fan), end, i * 1.55 + .15 * bend, end - .68, i * 1.23 + .38 * bend, end - 1.42 - .86 * fan, ink, .54);
-            }
-        }
-        arc(c, .05, -.8, 1.58, -.78, 1.91, .74, penguin ? '#8194bd' : '#fff5d3', .78);
+        arc(c, -2.12, .17 * length, -2.1 + 1.08 * bend, .61 * length, -.31 + .62 * bend, .73 * length, '#172740', 1.13);
+        arc(c, .05, -.8, 1.58, -.78, 1.91, .74, '#8194bd', .78);
         if (p.mittens)
-            (0, wardrobe_js_1.mitten)(c, p, 0, max(0, length - 1.9), penguin ? 2.92 : 3.46);
+            (0, wardrobe_js_1.mitten)(c, p, 0, max(0, length - 1.9), 2.92);
         if (contact && !wings.reach)
-            (_b = c.anchor) === null || _b === void 0 ? void 0 : _b.call(c, 'paw', 0, length, 0);
+            (_c = c.anchor) === null || _c === void 0 ? void 0 : _c.call(c, 'paw', 0, length, 0);
         c.restore();
         return [ax + dx, ay + dy];
     }
-    function tail(c, coat, x, z, wag) {
+    function paddleTail(c, coat, x, z, wag, fan) {
         var penguin = coat.penguin;
+        var back = max(0, -z);
         c.save();
-        c.translate(-x * 6.5, 1 - 1.4 * z);
-        c.rotate(x * (penguin ? -1.95 : -1.16) + .14 * wag);
-        c.scale(1, penguin ? .66 : 1);
+        c.translate(-x * (6.5 + 1.42 * fan), 1 - 1.4 * z);
+        var direction = penguin ? -1.95 * x : Math.atan2(-x, .42 + .98 * z - .24 * fan);
+        c.rotate(direction + .14 * wag);
+        c.scale(1 + .56 * fan, penguin ? .66 : 1 + .35 * fan - .36 * back * (1 - fan));
         c.beginPath();
         c.moveTo(-3.75, 0);
         c.quadraticCurveTo(-5, -8.75, -1.92, -6.95);
@@ -2468,14 +2621,14 @@ var mossArt = (function () {
         arc(c, -1.61 + flutter, 6.2, .33 + flutter, 5.98, 1.34 + flutter, 5.69, '#fff0a4', .92);
         c.restore();
     }
-    function torso(c, p, coat, x, z, wag, ribbon) {
+    function torso(c, p, coat, x, z, wag, ribbon, fan) {
         var penguin = coat.penguin, chick = coat.chick;
         var width = (penguin ? 10.05 : 9.55) + (penguin ? .88 : chick ? 2.02 : 2.7) * abs(x);
         var back = max(0, min(1, -z * 3));
         if (ribbon && back < 1)
             scarf(c, p, x, ribbon);
         if (back < 1)
-            tail(c, coat, x, z, wag);
+            paddleTail(c, coat, x, z, wag, fan);
         var h = penguin ? 9.91 : chick ? 9.27 : 8.92;
         var w = width, rear = -2.52 * x;
         var down = c.createLinearGradient(0, -8, 0, h);
@@ -2500,7 +2653,7 @@ var mossArt = (function () {
         if (back > 0) {
             c.save();
             c.globalAlpha = back;
-            tail(c, coat, x, z, wag);
+            paddleTail(c, coat, x, z, wag, fan);
             if (ribbon)
                 scarf(c, p, x, ribbon);
             c.restore();
@@ -2750,7 +2903,7 @@ var mossArt = (function () {
         bill(c, p, x, z, penguin);
     }
     function drawPond(c, p, eyes, pet) {
-        var _a, _b, _c;
+        var _a, _b, _c, _d, _e, _f, _g;
         var coat = plumage(coats[pet], (_a = p.look) === null || _a === void 0 ? void 0 : _a.coatColor);
         var penguin = pet === 'puck', chick = pet === 'waffle';
         var time = p.time, travel = p.travel, sprint = p.sprint, sleep = p.sleep, stretch = p.stretch, gazeX = p.gazeX, gazeY = p.gazeY;
@@ -2762,7 +2915,7 @@ var mossArt = (function () {
         c.lineCap = c.lineJoin = 'round';
         var motion = paddleGait(c, p, pet);
         var x = motion.x, z = motion.z, near = motion.near, sway = motion.sway, sit = motion.sit, rest = motion.rest, flight = motion.flight, turn = motion.turn, push = motion.push;
-        var _d = motion.wings, reach = _d.reach, hit = _d.hit, high = _d.high, lift = _d.lift, music = _d.music, right = _d.right, left = _d.left, carry = _d.carry, flutter = _d.flutter;
+        var _h = motion.wings, reach = _h.reach, hit = _h.hit, high = _h.high, lift = _h.lift, music = _h.music, right = _h.right, left = _h.left, carry = _h.carry, flutter = _h.flutter;
         var wind = reach - hit;
         var lean = hit * aimX / 23 - .54 * wind * p.side;
         var idle = (1 - max(rest, stretch, travel, p.paw, drag, p.purr)) *
@@ -2781,42 +2934,33 @@ var mossArt = (function () {
         c.translate(bodyX, bodyY);
         c.rotate(twist);
         c.scale(width, height);
-        if (p.climb)
-            motion.wallTarget = function (s) {
-                var hold = (0, gait_js_1.pawStep)(p.stride + (s < 0 ? PI : 0), 72 / 2.36, .54);
-                var u = motion.wall * (35 / 2.36 - 4.18 * hold.lift) - bodyX;
-                var v = -22.39 - hold.forward - bodyY;
-                return [(u * cos(twist) + v * sin(twist)) / width,
-                    (v * cos(twist) - u * sin(twist)) / height];
-            };
         var arm = abs(x) > .45 ? near : z < 0 ? -lead : lead;
         var active = function (s) { return reach * ((s === arm ? lead : -lead) > 0 ? right : left); };
         var front = unit((.64 - abs(x)) / .23);
         if (front < 1 && !active(-near))
             pondWing(c, p, coat, motion, -near, null, arm === -near && front === 0);
-        torso(c, p, coat, x, z, sway - 1.33 * turn + .8 * music - .63 * carry * flutter, ribbon);
+        var wake = flight * ((_e = (_d = motion.stroke) === null || _d === void 0 ? void 0 : _d.heave) !== null && _e !== void 0 ? _e : 0);
+        torso(c, p, coat, x, z, sway - 1.33 * turn + .8 * music - .63 * carry * flutter + .56 * wake, ribbon, (_g = (_f = motion.stroke) === null || _f === void 0 ? void 0 : _f.fan) !== null && _g !== void 0 ? _g : 0);
         if (front && !active(-near)) {
             c.save();
             c.globalAlpha = front;
             pondWing(c, p, coat, motion, -near, null, arm === -near);
             c.restore();
         }
-        var out = max(motion.flapping, show ? p.paw : 0, stretch, motion.jump, p.climb || 0);
+        var out = max(show ? p.paw : 0, stretch, motion.jump);
         if (out < .24 && !active(near))
             pondWing(c, p, coat, motion, near, null, arm === near);
         c.save();
-        var climb = p.climb || 0;
-        var neck = (penguin ? 1.57 : chick ? 3.52 : 4.42) + 1.2 * sprint + 1.76 * sleep;
+        var neck = (penguin ? 1.57 : chick ? 3.52 : 4.42) + 1.2 * sprint + 1.76 * sleep + 2.14 * flight;
         var yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .11 * x * sit - .22 * lean * z +
-            .17 * turn + (chick ? .1 : .37) * peek + (.68 * high + .61 * climb) * x;
+            .17 * turn + (chick ? .1 : .37) * peek + .68 * high * x;
         var dodge = hit * unit(-aimY / 17);
         var nod = (chick ? 2.3 : -.72) * idle + (chick ? .95 : .26) * peek;
-        c.translate(neck * x * (1 - .63 * dodge) + .71 * gazeX - 1.15 * lean - 5.21 * (right - left) * dodge -
-            5.72 * motion.wall * climb, -12.26 + breath + 5.47 * rest - 1.45 * stretch * (1 - travel) + press + nod +
+        c.translate(neck * x * (1 - .63 * dodge) + .71 * gazeX - 1.15 * lean - 5.21 * (right - left) * dodge, -12.26 + breath + 5.47 * rest - 1.45 * stretch * (1 - travel) + press + nod + .91 * flight - .51 * wake +
             .42 * gazeY + .44 * motion.ground * sin(2 * p.stride - 1) - 1.24 * hit + 1.89 * high + .6 * music);
         c.rotate(p.tilt - .48 * motion.roll + sleep * .38 + .15 * p.purr * sin(7 * time) +
             .069 * x * sprint + .12 * push * x + (chick ? .17 * idle : -.2 * peek) -
-            high * (.17 * (right - left) + .09 * x) - .068 * music - .16 * motion.wall * climb);
+            high * (.17 * (right - left) + .09 * x) - .068 * music - .16 * flight * x - .14 * turn * z * flight);
         if (eyes)
             c.scale(1.048, 1.048);
         if (penguin)
@@ -2912,23 +3056,10 @@ var mossArt = (function () {
         round(c, 0, -2.39, 1.22, 1.21, '#569fff', .62);
         c.restore();
     }
-    function body(c, p, x, z, wag, flight, plumage) {
-        var width = 9.45 + 2.26 * abs(x);
-        var tail = function () {
-            c.save();
-            c.translate(-x * 7.13, -.86 - 2.45 * z);
-            c.rotate(-1.14 * x - .27 * x * flight + .13 * wag);
-            c.beginPath();
-            c.moveTo(-3.55, 0);
-            c.bezierCurveTo(-6.27, -6.93, -3.85, -9.1, -1.91, -6.76);
-            c.quadraticCurveTo(.21, -12.27, 1.79, -6.94);
-            c.bezierCurveTo(4.99, -10.68, 5.17, -3, 3.6, 0);
-            c.quadraticCurveTo(0, 4.48, -3.55, 0);
-            paint(c, plumage.down);
-            c.restore();
-        };
+    function body(c, p, x, z, wag, fan, plumage) {
+        var width = 9.45 + 2.26 * abs(x) + .86 * fan;
         if (z > -.35)
-            tail();
+            (0, pond_js_1.paddleTail)(c, plumage, x, z, wag, fan);
         var down = c.createLinearGradient(0, -6.4, 0, 8.88);
         down.addColorStop(0, plumage.collar);
         down.addColorStop(.54, plumage.down);
@@ -2945,7 +3076,7 @@ var mossArt = (function () {
         if (z < 0) {
             c.save();
             c.globalAlpha = unit(-z / .35);
-            tail();
+            (0, pond_js_1.paddleTail)(c, plumage, x, z, wag, fan);
             c.restore();
         }
         if (p.outfit === 3)
@@ -2955,6 +3086,7 @@ var mossArt = (function () {
         c.translate(6.87 * x, -1.61);
         c.rotate(.22 * wag + .29 * x);
         c.scale(1 - .46 * abs(x), 1);
+        c.globalAlpha *= unit(5 * abs(z));
         if (z > 0) {
             c.beginPath();
             c.moveTo(-3.89, -.44);
@@ -2991,14 +3123,13 @@ var mossArt = (function () {
         var lower = iris ? (-6.38 + .55 * glance) * (1 - p.sleep) * show : 3.8 * peek + .61 * p.blink;
         var bridge = turn * 7 * show + 7.98 * (1 - show);
         c.lineWidth = 1.11;
-        c.beginPath();
-        c.moveTo(-8 + 14.8 * Math.pow(max(0, -z), 1.8), -1.45);
-        c.quadraticCurveTo(bridge - 4.6 * show, .8 + lower, bridge, .24 + lower);
-        if (z < -.87) {
-            c.moveTo(-8, -.38);
-            c.lineTo(-8 + 12 * (-z - .87), .07);
+        var arm = unit(1 + z * 1.63);
+        if (arm) {
+            c.beginPath();
+            c.moveTo(mix(bridge, -8, arm), mix(.24, -1.45, arm));
+            c.quadraticCurveTo(bridge - 4.6 * show, .8 * arm + lower, bridge, .24 + lower);
+            c.stroke();
         }
-        c.stroke();
         for (var _i = 0, sides_2 = sides; _i < sides_2.length; _i++) {
             var s = sides_2[_i];
             var span = (7.65 - (s > 0 ? 7.65 * turn : turn - 1.85 * sin(PI * turn))) * show;
@@ -3100,7 +3231,8 @@ var mossArt = (function () {
             }
             c.restore();
         };
-        if (z < -.12)
+        var front = unit((z + .31) / .46);
+        if (front < 1)
             bill();
         var down = c.createLinearGradient(0, -8.66, 0, 8.65);
         down.addColorStop(0, plumage.down);
@@ -3124,14 +3256,18 @@ var mossArt = (function () {
         c.lineTo(tuft, -6.83);
         paint(c, ((_c = p.look) === null || _c === void 0 ? void 0 : _c.earColor) || plumage.down, 0);
         c.restore();
-        if (z >= -.12)
+        if (front) {
+            c.save();
+            c.globalAlpha *= front;
             bill();
+            c.restore();
+        }
         c.scale(x < 0 ? -1.068 : 1.068, 1);
         c.translate(0, p.gazeY - .36);
         shades(c, p, abs(x), z, iris);
     }
     function drawDuck(c, p, iris) {
-        var _a, _b, _c, _d;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         var time = p.time, gazeX = p.gazeX, gazeY = p.gazeY, facing = p.facing, sprint = p.sprint, stretch = p.stretch;
         var color = (_a = p.look) === null || _a === void 0 ? void 0 : _a.coatColor;
         var plumage = color ? {
@@ -3144,7 +3280,7 @@ var mossArt = (function () {
         c.lineCap = c.lineJoin = 'round';
         var motion = (0, pond_js_1.paddleGait)(c, p, 'ducky');
         var x = motion.x, z = motion.z, near = motion.near, sway = motion.sway, rest = motion.rest, flight = motion.flight, turn = motion.turn, push = motion.push, sit = motion.sit;
-        var _e = motion.wings, attack = _e.reach, hit = _e.hit, high = _e.high, lift = _e.lift, carry = _e.carry, flutter = _e.flutter, music = _e.music, left = _e.left, right = _e.right;
+        var _j = motion.wings, attack = _j.reach, hit = _j.hit, high = _j.high, lift = _j.lift, carry = _j.carry, flutter = _j.flutter, music = _j.music, left = _j.left, right = _j.right;
         var wind = attack - hit;
         var lean = hit * ((_b = p.aimX) !== null && _b !== void 0 ? _b : 0) / 23 - .75 * p.side * wind;
         var arm = abs(x) > .49 ? near : z < 0 ? -hand : hand;
@@ -3160,32 +3296,32 @@ var mossArt = (function () {
         if (front < 1 && !active(-near))
             (0, pond_js_1.pondWing)(c, p, plumage, motion, -near, null, arm !== near && !front);
         c.strokeStyle = ink;
-        body(c, p, x, z, sway - turn + sin(3.6 * time) * .35 + .92 * music, flight, plumage);
+        var wake = flight * ((_d = (_c = motion.stroke) === null || _c === void 0 ? void 0 : _c.heave) !== null && _d !== void 0 ? _d : 0);
+        body(c, p, x, z, sway - turn + sin(3.6 * time) * .35 + .92 * music + .58 * wake, (_f = (_e = motion.stroke) === null || _e === void 0 ? void 0 : _e.fan) !== null && _f !== void 0 ? _f : 0, plumage);
         if (front && !active(-near)) {
             c.save();
             c.globalAlpha = front;
             (0, pond_js_1.pondWing)(c, p, plumage, motion, -near, null, arm !== near);
             c.restore();
         }
-        if (flight < .2 && !active(near))
+        if (!active(near))
             (0, pond_js_1.pondWing)(c, p, plumage, motion, near, null, arm === near);
         c.save();
         c.strokeStyle = ink;
         var yaw = facing + .26 * (gazeY * x - gazeX * z) + .22 * turn - .24 * lean * z + .66 * high * x;
-        var dodge = hit * unit(-((_c = p.aimY) !== null && _c !== void 0 ? _c : 0) / 17);
-        c.translate((4.28 + sprint + 1.85 * rest) * x * (1 - .65 * dodge) + gazeX * .76 -
-            5.17 * (right - left) * dodge - 1.04 * lean, -11.48 + breath + 5.51 * rest - stretch + .49 * gazeY + 1.11 * idle + .37 * sway - hit + 1.49 * high);
+        var dodge = hit * unit(-((_g = p.aimY) !== null && _g !== void 0 ? _g : 0) / 17);
+        c.translate((4.28 + sprint + 1.85 * rest + 2.18 * flight) * x * (1 - .65 * dodge) + gazeX * .76 -
+            5.17 * (right - left) * dodge - 1.04 * lean, -11.48 + breath + 5.51 * rest - stretch + .49 * gazeY + 1.11 * idle + .37 * sway - hit + 1.49 * high +
+            .94 * flight - .52 * wake);
         c.rotate(p.tilt + .11 * x * sprint + .48 * x * rest - .52 * motion.roll - .23 * idle + .11 * push * x -
-            .21 * (right - left) * high + .08 * music);
+            .21 * (right - left) * high + .08 * music - .16 * flight * x - .14 * turn * z * flight);
         if (iris)
             c.scale(1.088, 1.088);
-        (_d = c.anchor) === null || _d === void 0 ? void 0 : _d.call(c, 'head', 0, 0, 9.31);
+        (_h = c.anchor) === null || _h === void 0 ? void 0 : _h.call(c, 'head', 0, 0, 9.31);
         head(c, p, cos(yaw), sin(yaw), .62 * sway - .51 * sprint * x + turn + .59 * music + .38 * carry * flutter, iris, plumage);
         c.restore();
-        if (flight >= .2 && !active(near))
-            (0, pond_js_1.pondWing)(c, p, plumage, motion, near, null, arm === near);
         if (attack && p.side && !drag && (p.attack || p.aimX || p.aimY || p.action === 'left' || p.action === 'right')) {
-            var _f = motion.wings.target(hand, bx, by, twist), targetX = _f.targetX, targetY = _f.targetY;
+            var _k = motion.wings.target(hand, bx, by, twist), targetX = _k.targetX, targetY = _k.targetY;
             duelingWing(c, p, motion, arm, hand, attack, hit, targetX, targetY, plumage);
         }
         else if (attack) {
@@ -5555,7 +5691,7 @@ var mossArt = (function () {
         c.quadraticCurveTo(rx * sin(mid) * .68, ry * (cos(arc) - .14), rx * cos(start), ry * sin(start));
         paint(c, colors.belly, 0);
     }
-    function feet(c, p, x, z, canary, scale, ground, hop, tuck, flight, wings) {
+    function feet(c, p, x, z, canary, scale, ground, hop, tuck, flight, wings, heave) {
         var _a, _b;
         var distance = ((_a = p.strideDistance) !== null && _a !== void 0 ? _a : 24 + 24 * p.sprint) / scale;
         var near = x < 0 ? 1 : -1;
@@ -5564,16 +5700,17 @@ var mossArt = (function () {
             var phase = canary || s > 0 ? p.stride : p.stride + PI;
             var step = (0, gait_js_1.pawStep)(phase, distance, canary ? .41 : .51 - .22 * p.sprint);
             var lift = step.lift * ground;
-            var hip = 3.87 * s * z;
+            var hip = (3.87 - 1.36 * flight) * s * z;
             var kick = wings.carry * s * sin(p.time * (canary ? 18 : 14));
             var reach = step.forward * ground - 7.28 * flight + 1.62 * kick;
+            var depth = (.62 * z * reach - .73 * x * s) * (1 - .72 * flight);
             var sole = -2.21 - lift * (canary ? 2.19 : 3.45) - hop - 7.11 * tuck -
-                3.19 * flight + .62 * z * reach - .73 * x * s + 1.4 * kick;
+                4.87 * flight + depth + heave + 1.4 * kick;
             var _d = (0, footing_js_1.contactPoint)(p, 0, s, hip + x * (reach + 1), sole, max(tuck, step.lift), scale), tip = _d[0], y = _d[1];
             var toe = tip - x;
             (_b = c.anchor) === null || _b === void 0 ? void 0 : _b.call(c, 'foot', tip, y + 2.14, (1 - tuck) * (1 - lift));
             var ankle = hip + .52 * (toe - hip) - 1.66 * x * lift;
-            var leg = s === near ? '#ffb422' : '#e4861b';
+            var leg = s * x > .46 ? '#e4861b' : '#ffb422';
             c.beginPath();
             c.moveTo(hip - .89, -10.82 - hop - wings.lift);
             c.quadraticCurveTo(ankle - 1.23, y - 2.49, toe - .95, y + .35);
@@ -5582,7 +5719,7 @@ var mossArt = (function () {
             paint(c, leg, .78);
             c.save();
             c.translate(toe, y);
-            c.rotate(.11 * s * z + x * (.66 * tuck + .54 * step.roll * ground) + .32 * kick);
+            c.rotate(.11 * s * z + x * (.66 * tuck + .52 * flight + .54 * step.roll * ground) + .32 * kick);
             c.scale(1 - .27 * tuck, 1);
             c.beginPath();
             c.moveTo(-.86, -.4);
@@ -5600,15 +5737,15 @@ var mossArt = (function () {
         surface.addColorStop(1, colors.wing);
         return surface;
     }
-    function tail(c, colors, x, z, rise, flight) {
+    function tail(c, colors, x, z, rise, fan) {
         var base = -x * (4 + 6.62 * x * x);
         var root = 1.03 + 1.97 * abs(z);
         for (var _i = 0, _a = [-1, 1, 0]; _i < _a.length; _i++) {
             var s = _a[_i];
-            var length = (colors.canary ? 13 : 16) + 3 * flight - abs(s) * 3;
-            var across = s * (4 + 1.5 * flight);
+            var length = (colors.canary ? 13 : 16) + 4.15 * fan - abs(s) * 3;
+            var across = s * (4 + 4.81 * fan);
             var dx = across * z - x * (length + 4) - base;
-            var dy = rise - z * 7 - x * s * 2.5 - 2 * abs(s);
+            var dy = rise - z * (7 + 3.51 * fan) - x * s * (2.5 + 1.75 * fan) - 2 * abs(s);
             c.save();
             c.translate(base, 1);
             c.rotate(atan2(dy, dx));
@@ -5623,63 +5760,6 @@ var mossArt = (function () {
                 oval(c, reach * .72, 0, reach * .16, .66, colors.wing);
             c.restore();
         }
-    }
-    function wing(c, p, colors, shoulder, height, dx, dy, bend, spread, contact) {
-        var _a, _b;
-        var tip = hypot(dx, dy);
-        bend = max(-.43 * tip, min(.43 * tip, bend));
-        var w = 3.4 + 1.09 * spread;
-        var fan = min(tip * .24, 1.3 + .95 * spread);
-        var split = max(.47 * tip, tip - 2.5 - spread * 1.47);
-        var sweep = bend * min(.51, 5.35 / max(1, tip));
-        c.save();
-        c.translate(shoulder, height);
-        c.rotate(atan2(dy, dx));
-        if (tip < 4.4) {
-            oval(c, tip * .42, 0, 3.15, 3.41, colors.wing, .94);
-            if (p.mittens)
-                (0, wardrobe_js_1.mitten)(c, p, tip * .42, 0, 3.27, -PI / 2);
-            if (contact)
-                (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'paw', tip, 0, 0);
-            c.restore();
-            return;
-        }
-        c.beginPath();
-        c.moveTo(0, -w);
-        c.quadraticCurveTo(.56 * tip, bend - w - 1.1, tip - fan - 1.1, sweep - w + .2);
-        c.quadraticCurveTo(tip + .78 - .46 * sweep, .56 * sweep - w + .82, split, sweep - 1.12);
-        c.bezierCurveTo(tip - .7, -1.83, tip, -1.08, tip, 0);
-        c.bezierCurveTo(tip, 1.08, tip - .7, 1.83, split, sweep + 1.12);
-        c.quadraticCurveTo(tip + .78 + .46 * sweep, .56 * sweep + w - .82, tip - fan - 1.1, sweep + w - .2);
-        c.quadraticCurveTo(.56 * tip, bend + w + 1.1, 0, w);
-        c.bezierCurveTo(-4.48, w, -4.48, -w, 0, -w);
-        var feathers = c.createLinearGradient(-1, 0, tip, 0);
-        feathers.addColorStop(0, colors.wing);
-        feathers.addColorStop(.64, colors.wing);
-        feathers.addColorStop(1, colors.tips);
-        paint(c, feathers);
-        for (var _i = 0, sides_1 = sides; _i < sides_1.length; _i++) {
-            var i = sides_1[_i];
-            c.beginPath();
-            c.moveTo(split, i * 1.12 + sweep);
-            c.quadraticCurveTo(split * .84, i * 1.82 + bend * .41, split * .7, i * 1.47 + bend * .48);
-            c.lineWidth = .56;
-            c.stroke();
-        }
-        var row = split * .44;
-        c.beginPath();
-        c.moveTo(-1.25, -1.8);
-        c.quadraticCurveTo(row * .63, bend * .27 - 3.6, row, bend * .42 - 1.68);
-        c.quadraticCurveTo(row + .44, bend * .42 - 1, row - .81, bend * .35 - .68);
-        c.quadraticCurveTo(row + 1.6, bend * .47, row - .81, bend * .35 + .68);
-        c.quadraticCurveTo(row + 1.06, bend * .42 + 2.76, -1.25, 1.8);
-        c.quadraticCurveTo(-2.93, 0, -1.25, -1.8);
-        paint(c, colors.crown, 0);
-        if (p.mittens)
-            (0, wardrobe_js_1.mitten)(c, p, tip - 1.83, 0, 3.24, -PI / 2);
-        if (contact)
-            (_b = c.anchor) === null || _b === void 0 ? void 0 : _b.call(c, 'paw', tip, 0, 0);
-        c.restore();
     }
     function pin(c, canary, yaw) {
         var angle = yaw + (canary ? .92 : -.92);
@@ -5711,8 +5791,8 @@ var mossArt = (function () {
     }
     function eyes(c, colors, p, yaw, iris) {
         var _a, _b, _c;
-        for (var _i = 0, sides_2 = sides; _i < sides_2.length; _i++) {
-            var s = sides_2[_i];
+        for (var _i = 0, sides_1 = sides; _i < sides_1.length; _i++) {
+            var s = sides_1[_i];
             var angle = yaw - s * .54;
             var visible = sin(angle);
             if (visible < .015)
@@ -5794,8 +5874,8 @@ var mossArt = (function () {
         var x = cos(yaw), z = sin(yaw);
         (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'head', 0, 0, 10.5);
         c.save();
-        c.translate(-x * 1.95, -8.34);
-        c.rotate(flick - .42 * x);
+        c.translate(-x * 1.95, -8.34 - .89 * abs(x));
+        c.rotate(flick - (canary ? .18 : .38) * x);
         var size = (_c = (_b = p.look) === null || _b === void 0 ? void 0 : _b.earSize) !== null && _c !== void 0 ? _c : 1;
         c.scale(size, size);
         c.beginPath();
@@ -5811,7 +5891,8 @@ var mossArt = (function () {
         }
         paint(c, ((_d = p.look) === null || _d === void 0 ? void 0 : _d.earColor) || (canary ? colors.crown : colors.wing));
         c.restore();
-        if (z < -.05)
+        var front = unit((z + .23) / .36);
+        if (front < 1)
             beak(c, x, z, sing);
         oval(c, 0, 0, 11.15, 10.04, down(c, colors, 10.04), .96);
         bib(c, colors, x, z, 10.62, 9.5, 1.16);
@@ -5821,42 +5902,44 @@ var mossArt = (function () {
         oval(c, -2.83, -7.61, .47, .42, colors.shine);
         c.restore();
         eyes(c, colors, p, yaw, iris);
-        if (z >= -.05)
+        if (front) {
+            c.save();
+            c.globalAlpha *= front;
             beak(c, x, z, sing);
+            c.restore();
+        }
         if (iris)
             pin(c, canary, yaw);
     }
     function drawSongbird(c, p, iris, pet) {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d, _e, _f, _g;
         var canary = pet === 'ayush';
         var colors = plumage(canary ? ayush : iris ? sky : lark, (_a = p.look) === null || _a === void 0 ? void 0 : _a.coatColor);
-        var time = p.time, stride = p.stride, travel = p.travel, sleep = p.sleep, stretch = p.stretch, purr = p.purr, curl = p.curl, _f = p.aimX, aimX = _f === void 0 ? 0 : _f, _g = p.aimY, aimY = _g === void 0 ? 0 : _g;
+        var time = p.time, stride = p.stride, travel = p.travel, sleep = p.sleep, stretch = p.stretch, purr = p.purr, curl = p.curl, _h = p.aimX, aimX = _h === void 0 ? 0 : _h, _j = p.aimY, aimY = _j === void 0 ? 0 : _j;
         var motion = (0, pond_js_1.wingPose)(p, pet);
         var tap = motion.reach, hit = motion.hit, high = motion.high, lift = motion.lift, carry = motion.carry, music = motion.music, left = motion.left, right = motion.right;
         var x = cos(p.facing), z = sin(p.facing);
         var rest = max(sleep, curl);
         var sit = p.sit * (1 - stretch) * (1 - rest);
         var turn = (_b = p.turn) !== null && _b !== void 0 ? _b : 0, push = (_c = p.push) !== null && _c !== void 0 ? _c : 0, jump = (_d = p.jump) !== null && _d !== void 0 ? _d : 0;
-        var show = p.action === 'wave' || p.action === 'dance';
         var lead = p.side || 1;
         var wind = tap - hit;
         var lean = hit * aimX / 23 - .45 * wind * p.side;
-        var takeoff = p.flying ? (_e = p.lift) !== null && _e !== void 0 ? _e : 1 : p.flying === false ? 0 : unit(p.sprint * (canary ? 1.69 : 1.29)) * travel;
-        var flight = show ? 0 : takeoff * (1 - max(tap, jump, rest, p.climb || 0));
-        var phase = stride * (p.flying || !canary ? 1 : 2) + (canary ? .48 : 0);
-        var beat = phase + .19 * sin(phase);
-        var flap = sin(beat), fold = max(0, cos(beat));
+        var stroke = (0, pond_js_1.wingStroke)(p, pet, rest, tap);
+        var flight = (_e = stroke === null || stroke === void 0 ? void 0 : stroke.flight) !== null && _e !== void 0 ? _e : 0;
+        var heave = flight * ((_f = stroke === null || stroke === void 0 ? void 0 : stroke.heave) !== null && _f !== void 0 ? _f : 0);
+        var fan = max((_g = stroke === null || stroke === void 0 ? void 0 : stroke.fan) !== null && _g !== void 0 ? _g : 0, .45 * carry);
         var ground = travel * (1 - max(flight, jump, rest, carry));
         var hop = ground * (canary ? (0, gait_js_1.pawStep)(stride, 0, .41).lift : .5 - .5 * cos(2 * stride));
         var breath = .37 * sin(time * (canary ? 3.35 : 2.64));
-        var rise = hop * (canary ? 4.35 : 2.25) + flight * (4.63 - 1.31 * sin(beat - .72)) + wind * 1.6;
+        var rise = hop * (canary ? 4.35 : 2.25) + flight * 4.63 - 1.31 * heave + wind * 1.6;
         var chirp = Math.pow(max(0, sin(time * (canary ? 1.91 : 1.27) - 1.2)), 8) * (1 - max(rest, travel, tap));
         var song = max(chirp, p.action === 'speak' ? 1 : 0);
         var trill = canary ? .59 + .25 * sin(24 * time) + .16 * sin(12 * time) : .64 + .27 * sin(14 * time);
         var sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch);
         var sway = ground * sin(stride);
         var wag = .88 * sin(time * 3.66) + .86 * sway + chirp * 2 - 2 * hit +
-            1.24 * flight * sin(beat - 1) - 2.39 * turn - .97 * push - 1.55 * music + carry * motion.flutter;
+            1.24 * heave - 2.39 * turn - .97 * push - 1.55 * music + carry * motion.flutter;
         var headTurn = p.facing + .21 * (p.gazeY * x - p.gazeX * z) + .25 * turn +
             chirp * (canary ? .08 : .28) + (.29 * hit + .49 * high) * x;
         var scale = canary ? .94 : 1;
@@ -5867,38 +5950,40 @@ var mossArt = (function () {
         c.lineCap = c.lineJoin = 'round';
         c.strokeStyle = colors.ink;
         c.scale(scale, scale);
-        feet(c, p, x, z, canary, scale, ground, canary ? hop * 4.35 : 0, max(rest, jump, flight, carry), flight, motion);
+        feet(c, p, x, z, canary, scale, ground, canary ? hop * 4.35 : 0, max(rest, jump, flight, carry), flight, motion, heave);
         c.translate(bx, by);
         c.rotate(tilt);
-        if (z >= 0)
-            tail(c, colors, x, z, wag, max(flight, carry));
+        var back = unit(-z * 3);
+        if (back < 1)
+            tail(c, colors, x, z, wag, fan);
         var leftTip, rightTip;
         function wings(layer) {
             var _a;
-            for (var _i = 0, sides_3 = sides; _i < sides_3.length; _i++) {
-                var hand = sides_3[_i];
-                var s = z < 0 ? -hand : hand;
+            var _b, _c;
+            for (var _i = 0, sides_2 = sides; _i < sides_2.length; _i++) {
+                var s = sides_2[_i];
+                var hand = z < 0 ? -s : s;
                 var side = s * z;
                 var reach = tap * (hand < 0 ? left : right);
                 var front = unit((.61 - x * s) / .21);
                 var wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .12) :
                     p.action === 'dance' ? .52 + .43 * sin(stride + hand * 1.57) : 0;
-                var open = max(stretch, wave, jump, (_a = p.climb) !== null && _a !== void 0 ? _a : 0);
+                var open = max(stretch, wave, jump);
                 var active = reach > 0;
-                var top = active || ((flight > .15 || open > .25) && front > .5);
+                var top = active || (open > .25 && front > .5);
                 if (top !== (layer === 'reach'))
                     continue;
                 if (layer === 'far' && front === 1 || layer === 'near' && front === 0)
                     continue;
-                var span = mix(2.4 + 4.86 * hop + 1.34 * music, (canary ? 18.35 : 20.08) -
-                    4.67 * flap * flap - 5.42 * fold, flight);
-                var sweep = 6.6 + 2.33 * hop + flight * (5.36 + 2.86 * flap + 1.96 * fold);
+                var span = 2.4 + 4.86 * hop + 1.34 * music;
+                var sweep = 6.6 + 2.33 * hop;
                 var shoulder = mix((7.6 + 1.35 * flight) * side, 9.67 * hand, open);
-                var height_1 = -2.4 - 1.55 * s * x + flight * (1.48 - .9 * sin(beat + .46)) + 1.61 * open;
-                var dx = mix(side * span - x * sweep + s * x * flight * 3.45, hand * 13.4 - x * 3, open);
-                var dy = mix(mix(7.4 - 3.6 * hop - 1.7 * music, -15.82 * flap - 1.21 - s * x * 2.87 +
-                    side * 3.7 * turn, flight), -11 - .86 * wave, open);
-                var bend = side * (flight * 4.55 * cos(beat) - open * 1.8) + 2.7 * x * flight;
+                var height_1 = -2.4 - 1.55 * s * x + flight * 1.48 - ((_b = stroke === null || stroke === void 0 ? void 0 : stroke.shoulder) !== null && _b !== void 0 ? _b : 0) + 1.61 * open;
+                var dx = mix(side * span - x * sweep, hand * 13.4 - x * 3, open);
+                var dy = mix(7.4 - 3.6 * hop - 1.7 * music, -11 - .86 * wave, open);
+                var bend = -side * open * 1.8;
+                if (stroke)
+                    _a = stroke.project(x, side, s * x, dx, dy, bend), dx = _a[0], dy = _a[1], bend = _a[2];
                 if (active) {
                     var target = motion.target(hand, bx * scale, by * scale, tilt, scale, scale);
                     var joint = (0, pond_js_1.reachWing)(p, target, shoulder, height_1, dx, dy, canary ? 20.1 : 21.2);
@@ -5920,7 +6005,7 @@ var mossArt = (function () {
                 if (layer === 'near')
                     c.globalAlpha = front;
                 var contact = !tap && hand === lead && (top || layer === (front ? 'near' : 'far'));
-                wing(c, p, colors, shoulder, height_1, dx, dy, bend, max(reach, flight * (1 - .48 * fold), open), contact);
+                (0, pond_js_1.featherWing)(c, p, colors, shoulder, height_1, dx, dy, bend, max(reach, (_c = stroke === null || stroke === void 0 ? void 0 : stroke.spread) !== null && _c !== void 0 ? _c : 0, open), flight, s * x, contact);
                 c.restore();
             }
         }
@@ -5931,19 +6016,23 @@ var mossArt = (function () {
         bib(c, colors, x, z, width - .64, height - .64, 2.03);
         if (p.outfit)
             (0, wardrobe_js_1.garment)(c, p, 0, 0, width, height, 0, z);
-        if (z < 0)
-            tail(c, colors, x, z, wag, max(flight, carry));
+        if (back) {
+            c.save();
+            c.globalAlpha = back;
+            tail(c, colors, x, z, wag, fan);
+            c.restore();
+        }
         wings('near');
         c.save();
         var dodge = hit * unit(-aimY / 17);
         c.translate((3.54 + 2.35 * flight + rest - .88 * hit) * x * (1 - .54 * dodge) +
-            .55 * p.gazeX - .88 * lean - 5.34 * dodge * (right - left), -11.12 + breath + .86 * sway + 5.1 * rest - stretch + 1.4 * purr + flight - .56 * hit -
+            .55 * p.gazeX - .88 * lean - 5.34 * dodge * (right - left), -11.12 + breath + .86 * sway + 5.1 * rest - stretch + 1.4 * purr + flight - .62 * heave - .56 * hit -
             .82 * sing + 1.69 * high + .56 * music);
         c.rotate(p.tilt + .14 * sway + .4 * rest + chirp * (canary ? -.09 : -.22) - .13 * turn * z -
-            .08 * x * sing - high * (.15 * (right - left) + .084 * motion.flutter) + .09 * music);
+            .08 * x * sing - high * (.15 * (right - left) + .084 * motion.flutter) + .09 * music - .17 * x * flight);
         if (iris)
             c.scale(1.05, 1.05);
-        head(c, colors, p, iris, headTurn, .18 * sway - .52 * x * flight - .29 * purr - .31 * lean +
+        head(c, colors, p, iris, headTurn, .18 * sway - .33 * x * flight - .29 * purr - .31 * lean +
             .34 * turn + .25 * music + .19 * carry * motion.flutter, sing);
         c.restore();
         wings('reach');

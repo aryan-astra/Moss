@@ -8,6 +8,7 @@ import { drawSongbird } from '../artists/songbirds.js';
 
 const birds = { lark: drawSongbird, ayush: drawSongbird, waffle: drawPond,
   puck: drawPond, skipper: drawPond, ducky: drawDuck };
+const fliers = ['lark', 'ayush', 'waffle', 'skipper', 'ducky'];
 const source = new URL('../../../src/Moss.Windows/Art/Live/commands.js', import.meta.url);
 const record = runInNewContext(readFileSync(source, 'utf8') + '\ncreateRecorder');
 const buffer = new Float64Array(65536);
@@ -83,17 +84,17 @@ test('the cursor touches a painted feather throughout pickup and both once close
   }
 });
 
-test('a flipper or wing braces against either wall while the body climbs past it', () => {
-  for (const pet of ['waffle', 'puck']) for (const wallSide of [-1, 1]) {
-    const sample = t => frame(pet, { action: 'walk', climb: 1, travel: 1, wallSide,
-      facing: wallSide > 0 ? .21 : Math.PI - .21, stride: tau * t });
-    const start = wallSide > 0 ? .51 : .01;
-    const a = sample(start), b = sample(start + .45);
-    assert.ok(a.feet.every(f => f.weight === 0), pet);
-    assert.ok(Math.abs(a.paw.x * 2.36 - 35 * wallSide) < .01, pet);
-    assert.ok(Math.abs(a.paw.x - b.paw.x) < .01, pet);
-    assert.ok(Math.abs((b.paw.y - a.paw.y) * 2.36 - .45 * 72) < .01, pet);
+test('no bird braces on a wall and Puck counterbalances each planted step', () => {
+  for (const pet in birds) {
+    const walk = { action: 'walk', travel: 1, stride: .53, flying: 0 };
+    const normal = frame(pet, walk);
+    assert.deepEqual(frame(pet, { ...walk, climb: 1, wallSide: -1 }), normal, pet);
+    assert.ok(normal.feet.some(f => f.weight === 1), pet);
   }
+  const step = stride => frame('puck', { action: 'walk', travel: 1, flying: 1, stride });
+  const a = step(.53), b = step(.53 + Math.PI);
+  assert.ok(a.feet[0].weight !== b.feet[0].weight);
+  assert.ok(Math.hypot(a.paw.x - b.paw.x, a.paw.y - b.paw.y) > 2);
 });
 
 test('a raised or crossing swipe ends on a painted tip within anatomical reach', () => {
@@ -132,14 +133,55 @@ test('both and drag preserve lateral reach while keeping a high catch above the 
 });
 
 test('flight releases both feet, opens the wing and loops without a reset', () => {
-  for (const pet of ['lark', 'ayush', 'ducky', 'skipper']) {
-    const sample = stride => frame(pet, { action: 'run', flying: true, travel: 1,
-      sprint: 1, lift: 1, stride });
+  for (const pet of fliers) {
+    const sample = stride => frame(pet, { action: 'run', flying: 1, travel: 1,
+      sprint: 1, lift: 0, stride });
     const high = sample(1.19), low = sample(4.33), next = sample(1.19 + tau);
     assert.ok(high.feet.every(f => f.weight === 0), pet);
     assert.ok(low.paw.y - high.paw.y > 20, pet);
     assert.ok(Math.abs(high.paw.x) > 15, pet);
     assert.ok(Math.abs(high.paw.y - next.paw.y) < 1e-8, pet);
+  }
+});
+
+test('lift and landing blend from the actual footfall at every flight weight', () => {
+  for (const pet of fliers) {
+    let prev;
+    for (let i = 0; i <= 40; i++) {
+      const flying = i / 40;
+      const pose = frame(pet, { action: 'run', travel: 1, sprint: 1, flying, lift: 1, stride: 1.19 });
+      assert.ok(pose.feet.some(f => Math.abs(f.weight - (1 - flying)) < 1e-8), pet);
+      if (prev) {
+        assert.ok(Math.hypot(pose.paw.x - prev.paw.x, pose.paw.y - prev.paw.y) < 1.1, pet);
+        assert.ok(Math.abs(pose.head.y - prev.head.y) < .4, pet);
+      }
+      prev = pose;
+    }
+  }
+});
+
+test('cruising includes a level, outstretched glide while the wingbeat continues', () => {
+  for (const pet of fliers) {
+    let gliding = 0;
+    for (let i = 0; i < 40; i++) {
+      const sample = stride => frame(pet, { action: 'run', time: i / 20, flying: 1, travel: 1, sprint: 1, stride });
+      const { paw } = sample(1.19), low = sample(4.33).paw;
+      if (Math.abs(paw.y - low.y) < 1 && Math.abs(paw.x) > 21) gliding++;
+    }
+    assert.ok(gliding >= 3 && gliding < 20, pet);
+  }
+});
+
+test('both tips stay extended and stable through vertical headings', () => {
+  for (const pet of fliers) for (const side of [-1, 1]) for (const vertical of [-1, 1]) {
+    for (const stride of [1.2, 3, 4.3, 5.9]) {
+      const sample = turn => frame(pet, { action: 'run', flying: 1, travel: 1,
+        sprint: 1, facing: vertical * Math.PI / 2 + turn, stride, side });
+      const a = sample(-.001), b = sample(.001);
+      assert.ok(a.paw.x * side > 15, pet);
+      assert.ok(Math.hypot(a.paw.x - b.paw.x, a.paw.y - b.paw.y) < .1, pet);
+      assert.ok(a.feet.every(f => f.weight === 0 && f.y < -8), pet);
+    }
   }
 });
 

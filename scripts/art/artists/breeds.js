@@ -138,8 +138,9 @@ export function mane(c, p, coat, turn) {
 
 export function specialEar(c, p, coat, s, turn, front, flick, depth) {
   c.save();
-  c.translate(s * (6 + abs(front) * 2.12) - 2.15 * turn, -6.61 + .64 * s * turn);
-  c.scale(s * (1 - .16 * abs(turn)), 1);
+  const far = Math.max(0, s * turn);
+  c.translate(s * (2.21 + abs(front) * 5.91) - 2.15 * turn, -6.61 + .64 * s * turn);
+  c.scale(s * (1 - .41 * far), 1 - .18 * far);
   c.rotate(.14 * flick + .26 * p.sleep + .13 * p.purr + .21 * p.travel * sin(p.stride + s));
   const size = p.look?.earSize || 1, color = p.look?.earColor;
   if (size !== 1) c.scale(size, size);
