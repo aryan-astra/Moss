@@ -329,8 +329,21 @@ internal sealed class PetScene : Control
         RefreshScene();
     }
 
-    private void UpdateTimer() => timer.Enabled = host != null && !minimized && Visible &&
-        (!options.ReducedMotion || affection.Active || paw.HasValue);
+    private void UpdateTimer()
+    {
+        // The scene is sampled from elapsed time. Giving breathing and
+        // sleeping fewer frames never stretches a gesture or delays input.
+        bool busy = headphones || WorkPreview || paw.HasValue || affection.Active ||
+                    pressing || meadowButton != MouseButtons.None;
+        timer.Interval = busy ? 15 : action switch
+        {
+            Act.Sleep => 75,
+            Act.Idle or Act.Lie or Act.Sit => 40,
+            _ => 15
+        };
+        timer.Enabled = host != null && !minimized && Visible &&
+            (!options.ReducedMotion || affection.Active || paw.HasValue);
+    }
 
     protected override void OnVisibleChanged(EventArgs e)
     {
@@ -350,7 +363,7 @@ internal sealed class PetScene : Control
         pressing = rotating = false;
         sampledAt = nextRub = 0;
         touchClock.Restart();
-        if (options.ReducedMotion) timer.Stop();
+        UpdateTimer();
     }
 
     // Process every mouse movement, even when two reversals fall between
@@ -415,6 +428,7 @@ internal sealed class PetScene : Control
         {
             meadowButton = e.Button;
             dragOrigin = e.Location;
+            UpdateTimer();
             if (wasTouching) RefreshScene();
         }
     }
@@ -469,6 +483,7 @@ internal sealed class PetScene : Control
                 Paw(e.Button switch { MouseButtons.Left => Act.Left, MouseButtons.Right => Act.Right, _ => Act.Both },
                     e.Location);
             rotating = false;
+            UpdateTimer();
             return;
         }
         if (e.Button != MouseButtons.Left) return;
@@ -493,6 +508,7 @@ internal sealed class PetScene : Control
         {
             pressing = rotating = false;
             meadowButton = MouseButtons.None;
+            if (!Disposing && !IsDisposed) UpdateTimer();
         }
     }
 

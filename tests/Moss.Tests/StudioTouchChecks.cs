@@ -135,6 +135,36 @@ internal static class StudioTouchChecks
         picker.SelectAction(Act.Pat);
         Check(pose().Action == Act.Pat && sounds.Count == 0, "Muted studio did not switch silently");
         CheckWorkDemo();
+        CheckCadence();
+    }
+
+    private static void CheckCadence()
+    {
+        using var host = new Form { TopLevel = false, Visible = true };
+        var scene = new PetScene();
+        host.Controls.Add(scene);
+        var timer = (System.Windows.Forms.Timer)typeof(PetScene).GetField("timer",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(scene)!;
+        Check(timer.Enabled && timer.Interval >= 30, "Idle meadow used the full interaction rate");
+        scene.Action = Act.Sleep;
+        Check(timer.Interval >= 45, "Sleep did not reduce preview work");
+        scene.Headphones = true;
+        Check(timer.Interval == 15, "Headphone pulses inherited the sleep cadence");
+        scene.Headphones = false;
+        scene.Action = Act.Sit;
+        Check(timer.Interval >= 30, "A resting companion kept the gesture cadence");
+        scene.PreviewWork();
+        Check(timer.Interval == 15, "Key taps inherited the sitting cadence");
+        scene.Action = Act.Idle;
+        SendMessageW(scene.Handle, Down, 1, 2 | (2 << 16));
+        Check(timer.Interval == 15, "Rotation did not wake up the preview");
+        SendMessageW(scene.Handle, Move, 1, 42 | (2 << 16));
+        SendMessageW(scene.Handle, Up, 0, 42 | (2 << 16));
+        Check(timer.Interval >= 30, "Rotation left the preview running at full speed");
+        StudioKey.Press(scene, Keys.Space);
+        Check(timer.Interval == 15, "Keyboard gesture did not wake up the preview");
+        scene.Options = new() { ReducedMotion = true };
+        Check(!timer.Enabled, "A stationary reduced-motion scene kept rendering");
     }
 
     private static void CheckWorkDemo()
