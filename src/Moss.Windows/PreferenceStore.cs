@@ -88,7 +88,7 @@ internal sealed class PreferenceStore
     }
 
     public Preferences Load() => Read(path) ?? Read(path + ".bak")
-        ?? new Preferences { Pet = Species.Bean };
+        ?? new Preferences { Pet = Species.Bean, Sculpted = true };
 
     public bool Save(Preferences value)
     {

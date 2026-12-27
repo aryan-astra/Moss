@@ -123,8 +123,7 @@ internal sealed class CompanionApp : ApplicationContext
             if (!paused) sounds.Prepare();
             pause.Text = paused ? "Resume" : "Pause";
             anime.Checked = options.Anime;
-            sculpted.Enabled = !options.Guest;
-            sculpted.Checked = options.Sculpted && !options.Guest;
+            sculpted.Checked = options.Sculpted;
             var state = menuSession = media.Current;
             nowPlaying.Enabled = options.Media && !paused && state.HasPlayer;
             foreach (ToolStripMenuItem transport in nowPlaying.DropDownItems)

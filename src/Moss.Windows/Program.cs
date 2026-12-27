@@ -51,6 +51,7 @@ internal static class Program
                     saved = PersonalLooks.Select(saved, pet);
                     break;
                 }
+        if (args.Contains("--sculpted")) saved = saved with { Sculpted = true };
         return args.Contains("--anime") ? saved with { Anime = true } : saved;
     }
 

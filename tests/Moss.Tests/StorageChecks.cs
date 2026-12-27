@@ -12,7 +12,7 @@ public static class StorageChecks
             string path = Path.Combine(directory, "companion.json");
             string legacy = Path.Combine(directory, "settings.json");
             var store = new PreferenceStore(directory);
-            var initial = new Preferences { Pet = Species.Bean };
+            var initial = new Preferences { Pet = Species.Bean, Sculpted = true };
             Check(store.Load() == initial && initial.Gap == 18 && Roster.Current(initial).Id == "moss"
                 && !Directory.Exists(directory), "Read-only first launch with Moss");
 
@@ -109,6 +109,8 @@ public static class StorageChecks
                 && Moss.Windows.Program.Preview(first, ["--pet", "unknown"]) == first
                 && Moss.Windows.Program.Preview(initial, ["--pet", "SOOT", "--anime"])
                     == (initial with { Pet = Species.BlackCat, Anime = true }), "Preview overrides");
+            Check(Moss.Windows.Program.Preview(first, ["--sculpted"]) == first with { Sculpted = true } &&
+                Moss.Windows.Program.Preview(first, []) == first, "Choose 3D for the preview without changing a saved style");
             Check(store.Load() == selected, "Preview leaves saved selection unchanged");
             var unknown = first with { Guest = true, Breed = "unknown" };
             Check(store.Save(unknown) && store.Load() == first, "Unknown guest recovers the base resident");
