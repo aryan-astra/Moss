@@ -29,9 +29,23 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Set up the desktop drawing tools
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check the artist sources and the bundled desktop artwork
+        working-directory: scripts/art
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run check
+
       - name: Test Windows and verify the three distributions and update feed
         shell: pwsh
         run: ./scripts/build.ps1
+      - name: Check grip, release and motion continuity for the Windows roster
+        run: dotnet run --project tests/Moss.Tests -c Release -- --motion-qa artifacts/motion
       - name: Stage Windows downloads
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

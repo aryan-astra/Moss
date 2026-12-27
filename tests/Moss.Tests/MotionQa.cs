@@ -162,6 +162,15 @@ internal static class MotionQa
         summary.WriteLine(Invariant($"{id},{style},{frames},{edges},{island},{gap:F2},{holdError:F2},{lockedError:F2},{grabStep:F2},{releaseStep:F2},{headStep:F2}"));
         if (!pinned || follower.Grip != 0 || lockedError > .72f)
             throw new InvalidOperationException($"Lost grip or release for {id} {style} ({lockedError:F2} px)");
+        // At the default desktop size allow a pixel for rounding and a
+        // small gap between a deliberate pair of fingertips. Check the
+        // artwork itself as well as the mathematical pointer anchor.
+        if (edges != 0 || island > 4 || gap > 3.25f || holdError > 1.25f)
+            throw new InvalidOperationException($"{id} {style} had {edges} clipped frames, " +
+                $"a {island}px detached part, a {gap:F2}px paw gap and {holdError:F2}px hold error");
+        if (grabStep > 6 || releaseStep > 4 || headStep > 12)
+            throw new InvalidOperationException($"{id} {style} jumped during the gesture " +
+                $"(grab {grabStep:F2}px, release {releaseStep:F2}px, peak {headStep:F2}px)");
     }
 
     // A paw marker may lie between two hands and some accessories are
