@@ -2,83 +2,92 @@ name: release
 
 on:
   push:
-    tags:
-      - 'v2.*.*'
+    tags: ['v*.*.*']
+  # A manual run rehearses the full build without publishing.
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-release:
-    runs-on: windows-latest
-    timeout-minutes: 25
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
-      - name: Check out
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Validate version and skip existing releases
-        id: release
+      - name: Validate the tag and skip existing releases
+        id: check
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
           [xml]$props = Get-Content -LiteralPath 'Directory.Build.props' -Raw
           $version = $props.Project.PropertyGroup.Version.Trim()
-          if ($tag -cnotmatch '^v2\.[0-9]+\.[0-9]+$' -or $tag -cne "v$version") {
-            throw "Expected a v2.x.y tag matching Directory.Build.props (v$version), got '$tag'"
-          }
-
-          $url = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/$tag"
-          $response = Invoke-WebRequest -Uri $url -SkipHttpErrorCheck -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
-          switch ($response.StatusCode) {
-            200 { Write-Host "Release $tag already exists." }
-            404 { "version=$version" >> $env:GITHUB_OUTPUT }
-            default { throw "Release check failed with HTTP $($response.StatusCode)" }
-          }
-
-      - name: Set up .NET 8 SDK
-        if: steps.release.outputs.version != ''
-        uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - name: Verify locally signed Android release against the tagged digest
-        if: steps.release.outputs.version != ''
-        shell: pwsh
-        run: ./android/scripts/fetch-release.ps1
-
-      - name: Test and package Windows and its Velopack feed
-        if: steps.release.outputs.version != ''
-        shell: pwsh
-        run: ./scripts/build.ps1
-
-      - name: Create GitHub release
-        if: steps.release.outputs.version != ''
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          $name = "Moss-$env:VERSION-windows-x64"
-          $android = Get-Content 'artifacts/moss-android.json' -Raw | ConvertFrom-Json
-          $notes = @"
-          Windows now keeps short sounds together on one audio output and retries if the device disconnects. The headphone panel reuses more of its drawing resources, releases old track details and fixes a crash when a pet turns sideways. Your volume and mute settings carry over.
-
-          * **Windows x64** — Download **$name-Setup.exe** for automatic updates. The standalone **$name.exe** and portable **$name.zip** include the runtime and use manual updates. The Windows downloads do not carry an Authenticode signature.
-          * **Android $($android.versionName)** — Download **Moss-Android.apk** for Android 8 or newer. Allow display over other apps for a roaming pet. Updates require Android's installation confirmation.
-          * **Web** — [Play in your browser](https://getmoss.pages.dev/) or [install getmoss from npm](https://www.npmjs.com/package/getmoss).
-
-          Windows checksums are in $name.sha256. Android SHA-256 is $($android.sha256).
-          The JSON and nupkg files support automatic updates.
-          "@
-          $files = @("$name-Setup.exe", "$name.exe", "$name.zip", "$name.sha256",
-            "AryanAstra.Moss-$env:VERSION-full.nupkg", 'releases.win.json',
-            'Moss-Android.apk', 'moss-android.json') | ForEach-Object {
-              (Get-Item -LiteralPath "artifacts/$_" -ErrorAction Stop).FullName
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid project version' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF -cne "refs/tags/v$version") { throw "Expected tag v$version" }
+            $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/tags/v$version"
+            $response = Invoke-WebRequest -Uri $uri -SkipHttpErrorCheck -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+            if ($response.StatusCode -eq 200) {
+              Write-Host "Release v$version already exists. Skipping."
+              exit 0
             }
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Moss $env:VERSION" --notes $notes `
-            --latest @files
-          if ($LASTEXITCODE) { throw 'Release publication failed' }
+            if ($response.StatusCode -ne 404) { throw "Release check failed with HTTP $($response.StatusCode)" }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+  builds:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [version, builds]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.builds.outputs.proof != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # No repository checkout, installers or code from the packages run here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Moss-*
+          path: candidates
+          merge-multiple: true
+      - name: Match the checked files and publish one complete release
+        working-directory: candidates
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PROOF: ${{ needs.builds.outputs.proof }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          [[ "$GITHUB_REF" == "refs/tags/v$VERSION" ]]
+          sha256sum -- * > ../SHA256SUMS
+          [[ $(sha256sum ../SHA256SUMS | cut -d' ' -f1) == "$PROOF" ]]
+          # Refuse to publish against a tag moved during the build.
+          target=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)
+          [[ "$target" == "$GITHUB_SHA" ]]
+          cat > ../notes.md <<'NOTES'
+          Choose a download for your device.
+
+          * **Windows x64** — Use the Setup EXE for automatic updates or the standalone EXE or ZIP for manual updates. The binaries have no Authenticode signature.
+          * **Android 8+** — Use the signed Moss-Android.apk. Allow display over other apps to let the pet roam.
+          * **macOS 14+** — The universal ZIP supports Apple silicon and Intel. The app has an ad-hoc signature and is not notarized. Gatekeeper may block it. [Mac guide](https://github.com/aryan-astra/Moss/blob/main/macos/README.md)
+          * **Linux x86-64** — Use the Debian package or portable tar.gz. Studio runs on Wayland and X11. The desktop overlay needs composited X11. [Linux guide](https://github.com/aryan-astra/Moss/blob/main/linux/README.md)
+          * **Web** — [Play in the meadow](https://getmoss.pages.dev/) or [install getmoss](https://www.npmjs.com/package/getmoss).
+
+          Check downloads against SHA256SUMS. The JSON and nupkg files support automatic updates.
+          NOTES
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Moss $VERSION" --notes-file ../notes.md --latest -- * ../SHA256SUMS
