@@ -43,7 +43,7 @@ Section: games
 Priority: optional
 Homepage: https://getmoss.pages.dev/
 Installed-Size: $(du -sk "$pkg/usr" | cut -f1)
-Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libgssapi-krb5-2, ca-certificates, tzdata, zlib1g, libicu72 | libicu74 | libicu76 | libicu78, libssl3 | libssl3t64, libgtk-3-0 | libgtk-3-0t64, libcairo2, libjavascriptcoregtk-4.1-0 (>= 2.38), libsdl2-2.0-0, libx11-6, libxext6
+Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libgssapi-krb5-2, ca-certificates, tzdata, zlib1g, libicu72 | libicu74 | libicu76 | libicu78, libssl3 | libssl3t64, libgtk-3-0 | libgtk-3-0t64, libcairo2, librsvg2-common, adwaita-icon-theme, shared-mime-info, libjavascriptcoregtk-4.1-0 (>= 2.38), libsdl2-2.0-0, libx11-6, libxext6
 Description: A small animated desktop companion and a native pet studio
  Choose a companion, change its appearance and play in the meadow.
  On a composited X11 desktop the pet also follows the pointer.

@@ -34,7 +34,7 @@ Moss uses GTK 3, Cairo, JavaScriptCoreGTK 4.1 and SDL 2. The drawing scripts and
 On Ubuntu 24.04, install the libraries for the portable build with the following command.
 
 ```sh
-sudo apt install libgtk-3-0t64 libcairo2 libjavascriptcoregtk-4.1-0 libsdl2-2.0-0 libx11-6 libxext6
+sudo apt install libgtk-3-0t64 libcairo2 librsvg2-common adwaita-icon-theme shared-mime-info libjavascriptcoregtk-4.1-0 libsdl2-2.0-0 libx11-6 libxext6
 ```
 
 On Debian 12, use `libgtk-3-0` in place of `libgtk-3-0t64`. Minimal systems also need the [native dependencies for .NET](https://learn.microsoft.com/dotnet/core/install/linux-debian#dependencies). On a typical desktop these are already present.
