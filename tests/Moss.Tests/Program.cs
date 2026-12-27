@@ -14,6 +14,11 @@ internal static class Program
             MediaStressChecks.Run();
             return;
         }
+        if (args is ["--media-session"])
+        {
+            Task.Run(MediaLifetimeChecks.SystemSession).GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--audio-device"])
         {
             AudioOutputChecks.EndpointMonitors();

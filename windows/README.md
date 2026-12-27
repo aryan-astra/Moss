@@ -134,13 +134,13 @@ For targeted checks, run the following commands. Motion QA exports frame sheets 
 
 ```powershell
 dotnet run --project tests/Moss.Tests -c Release -- --motion-qa artifacts/motion
-dotnet run --project tests/Moss.Tests -c Release -- --media-stress
 dotnet run --project tests/Moss.Tests -c Release -- --render-bench
 ```
 
-To check Windows resource use, run these optional tests on an interactive desktop. The first draws the headphones and player offscreen and measures memory and Windows handles. The second requires a working output device and sends silent audio through it.
+These optional tests need an interactive desktop. The first draws the headphones and player offscreen and measures memory and Windows handles. The second checks startup with both audio monitors and sends silence through a working output device. The third registers a temporary Windows media session with test metadata and checks the headphone response. It skips the check if a player is already present.
 
 ```powershell
 dotnet run --project tests/Moss.Tests -c Release -- --media-stress
 dotnet run --project tests/Moss.Tests -c Release -- --audio-device
+dotnet run --project tests/Moss.Tests -c Release -- --media-session
 ```
