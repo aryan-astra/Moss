@@ -1,6 +1,8 @@
 # Moss for Windows
 
-[Downloads](https://github.com/aryan-astra/Moss/releases/latest) · [All 40 companions](https://github.com/aryan-astra/Moss#meet-the-companions) · [Play online](https://getmoss.pages.dev/)
+[Stable downloads](https://github.com/aryan-astra/Moss/releases/latest) · [Published gallery](https://github.com/aryan-astra/Moss#meet-the-companions) · [Play online](https://getmoss.pages.dev/)
+
+This source preview adds four original visitors to the Windows roster. Look for Quire the paper crane under **Birds**, Vesper the star moth and Nib the harvest mouse under **Small**, and Tamar the coati under **Wild**. The linked galleries show the last published release.
 
 ## Start on Windows
 
@@ -12,17 +14,17 @@ On Windows 10 (1809 or later) or Windows 11 x64, download the file ending in **-
 
 The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn the preview, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 4**.
 
-Open **Looks** to pick custom colors or change eye and ear sizes from 75% to 125%. The look follows you across Live 2D pets. Use **Reset look** to restore each pet’s colors and proportions. A bird’s crest or an axolotl’s gills can take the place of ears.
+Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% to 125%. A bird’s crest or an axolotl’s gills can take the place of ears. Under **Outfits and home**, choose a sweater, T-shirt or scarf, five thread colors, matching mittens and home decorations. Turn on **Only this pet** to save a separate look. Turn it off to use the shared look again. Moss remembers the individual look for next time.
 
 **Try a swat.** Click the grass beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the meadow has focus. On the desktop, quick double-clicks produce two swats. Drag the pointer with a button down to engage both paws. Try the same gestures with [Snorlax in the browser](https://getmoss.pages.dev/?pet=snorlax).
 
-**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 40 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
+**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 44 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
 [Watch Inky climb, Waffle lean into a pat and Moss see stars](https://github.com/aryan-astra/Moss/blob/main/assets/reactions.gif)
 
 ## Try the Anime style
 
-Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 40 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
+Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 44 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
 
 [Watch five Anime reactions](https://github.com/aryan-astra/Moss/blob/main/assets/spring.gif)
 
@@ -40,6 +42,7 @@ Open **Play** and pick an activity. The studio minimizes so you can watch. Choos
 | Football | Tap to kick or drag and release to throw. The goal switches sides after a score. A match lasts three goals. |
 | Bubble | Brush it with the pointer or click to pop it. |
 | Butterfly | Approach to slow its flight. Hold to catch it, carry it across the screen and release to let it fly away. |
+| Villain ball | Toss the purple ball. It tries to dodge twice before your pet pins it. |
 | Explore desktop | Tour the four corners or send the pet to one corner to settle down. |
 | Visit a window | Climb, hop or fly to a clear ledge. If none is available, the pet heads to the top of the display. |
 | Home | Build a home, go back for a nap, or pack it up. Your companion gathers and arranges its own materials. |
@@ -60,13 +63,21 @@ Homes last for the current session. Switching pets, size or displays clears the 
 
 [Watch six companions with their headphones](https://github.com/aryan-astra/Moss/blob/main/assets/listening.gif)
 
-Start a song or video in a Windows player or browser. Hover over the headphones for the title and controls, or click the headphones to keep the panel open while you move to it. You can also use **Now playing** in the tray menu. Preview the headphones in the studio without starting playback.
+Start a song or video in a Windows player or browser. Your companion puts on headphones and moves with the audio. Click the headphones or choose **Now playing → Show player** in the tray menu to open a player beside the pet. The tray also offers keyboard-accessible playback controls. Preview the headphones in the studio without starting playback.
 
 - Previous, play or pause, and next depend on the commands the active player provides to Windows. Moss rechecks the session before each command.
-- For audio without a media session, the pet can respond to sound on the default output. The panel shows the available source. It cannot provide missing titles or transport controls.
+- For audio without a media session, the pet can respond to sound on the default output. If a player withholds the track name, Moss shows just the available controls. With neither a title nor controls, the headphones stay decorative.
 - Aim at an earcup or the band for controls. Pat the visible cheek, especially when your pet turns sideways. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
 - Moss lowers its own effects during playback and restores them when you pause, even while the headphones are still visible. Your Windows volume stays unchanged.
 - Pet sounds follow the default Windows output. Moss reuses it between footsteps, pauses the audio engine after 1.2 seconds of quiet and releases the device after 12 seconds. If the output stalls or disconnects, Moss retries once. Your next interaction can start playback again.
+
+## Work along
+
+Choose **Work along** in the meadow’s preview menu to see the keyboard fold open. On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
+
+Moss uses Windows UI Automation to check whether the focused field is editable and to receive change notifications. It matches those notifications to recent input times. It never requests the field’s text, clipboard or individual key codes. Password fields, read-only controls and editors that cannot confirm those properties stay quiet. **Settings → Work along** turns this feature off.
+
+**Settings → Reactions** lets pets notice a sustained wait cursor or a busy computer. CPU and memory readings are system totals. Short spikes are ignored and sustained pressure limits automatic outings. Reduced motion keeps the desk still and disables these reactions.
 
 ## Everyday gestures
 
@@ -76,7 +87,7 @@ Start a song or video in a Windows player or browser. Hover over the headphones 
 | --- | --- |
 | Move, sweep or change direction | Follows at a walk, run, hop or bound |
 | Left, right or middle click away from a toy or pet | Reaches with the corresponding paw or both paws |
-| Hold and drag | Grips the pointer while moving |
+| Hold and drag | Braces, lifts the body for high reaches and brings a second paw into the grip |
 | Scroll | Rolls in the wheel direction |
 | Wiggle slowly or quickly away from the head | Purrs or takes a tumble |
 | Change output volume or mute | Speaks in a voice bubble |
@@ -85,7 +96,7 @@ Start a song or video in a Windows player or browser. Hover over the headphones 
 
 ## Settings
 
-Windows starts with **Midnight**, a **56 px** size, an **18 px** pointer gap and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved pets, sizes and coats carry over. Ayush keeps his yellow plumage with preset coats and accepts custom colors in Looks. Pets keep their full color while idle and while you type.
+New Windows profiles start with **Moss**, a **56 px** size, an **18 px** pointer gap and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved pets, sizes and coats carry over. Ayush keeps his yellow plumage with preset coats and accepts custom colors in Looks. Pets keep their full color while idle and while you type.
 
 - **Sound** and **Headphones** start on. Pet volume starts at 45%. Existing preferences, including mute, carry over. Use **Volume** for voices, footfalls, petting, toys and home sounds.
 - **Idle adventures** chooses a favorite toy, a surprise ball, a ledge or a home after 32–58 seconds of quiet. Approach a ball to join in. A pet on an outing returns to the pointer when you resume work.
@@ -113,6 +124,14 @@ To run just the tests or open the studio from source, use the following commands
 ```powershell
 dotnet run --project tests/Moss.Tests -c Release
 dotnet run --project src/Moss.Windows -c Release -- --studio
+```
+
+For targeted checks, run the following commands. Motion QA exports frame sheets and measurements for a held press, pull and release. The benchmark measures rendering in a single process. Compare revisions under similar system load.
+
+```powershell
+dotnet run --project tests/Moss.Tests -c Release -- --motion-qa artifacts/motion
+dotnet run --project tests/Moss.Tests -c Release -- --media-stress
+dotnet run --project tests/Moss.Tests -c Release -- --render-bench
 ```
 
 To check Windows resource use, run these optional tests on an interactive desktop. The first draws the headphones and player offscreen and measures memory and Windows handles. The second requires a working output device and sends silent audio through it.

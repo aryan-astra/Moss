@@ -128,7 +128,7 @@ Android keeps its own version and signing identity. CI builds the Android source
 
 ### Artwork and previews
 
-The [shared drawings](src/Moss.Windows/Art/Live) power the desktop apps. Windows and Linux also share [motion and audio](src/Moss.Core). Android and the [web component](https://github.com/aryan-astra/moss-npm-package) use the same artists from the pinned npm package.
+This checkout contains a [Windows preview](windows/README.md) with 44 companions. The downloads and the other platform galleries above describe the published release. Edit the [desktop drawings](scripts/art/artists) here, then regenerate the [embedded bundle](src/Moss.Windows/Art/Live). Windows and Linux share [motion and audio](src/Moss.Core). Android and the [web component](https://github.com/aryan-astra/moss-npm-package) still use the published npm artwork.
 
 <details>
 <summary><strong>Regenerate artwork, portraits and README animations</strong></summary>
@@ -137,8 +137,9 @@ On Windows, use the following commands to refresh the embedded drawings and run 
 
 ```powershell
 npm ci --prefix scripts/art --ignore-scripts
-npm ci --prefix android --ignore-scripts
-npm --prefix scripts/art run sync -- ../../android/node_modules/getmoss/art
+npm --prefix scripts/art test
+npm --prefix scripts/art run sync
+npm --prefix scripts/art run check
 dotnet run --project tests/Moss.Tests -c Release
 ```
 
