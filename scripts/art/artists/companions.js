@@ -9,6 +9,8 @@ import { drawSongbird } from './songbirds.js';
 import { drawWoodland } from './woodland.js';
 import { drawShore } from './shore.js';
 import { drawWetland } from './wetlands.js';
+import { drawInky } from './inky.js';
+import { drawVisitor } from './visitors.js';
 import { normalizeLook } from './look.js';
 export { normalizeLook };
 export { createFooting } from './footing.js';
@@ -22,7 +24,7 @@ const tau = PI * 2;
 // so embeds and deep links always use the keys rather than the display text.
 const artists = {
   snorlax: drawFeline, moss: drawSpring, pip: drawCanid, lark: drawSongbird,
-  inky: drawSpring, clover: drawSpring, puck: drawPond, waffle: drawPond,
+  inky: drawInky, clover: drawSpring, puck: drawPond, waffle: drawPond,
   maple: drawBear, ember: drawCanid, boba: drawBear, soot: drawFeline,
   skipper: drawPond, ayush: drawSongbird, pipkin: drawWoodland, bramble: drawWoodland,
   ducky: drawDuck, midnight: drawCat,
@@ -32,6 +34,7 @@ const artists = {
   spitz: drawCanid, collie: drawCanid, terrier: drawCanid, hermit: drawShore,
   frog: drawWetland, axolotl: drawWetland, pug: drawCanid, dachshund: drawCanid,
   retriever: drawCanid, hamster: drawShore,
+  quire: drawVisitor, vesper: drawVisitor, nib: drawVisitor, tamar: drawVisitor,
 };
 export const petNames = Object.freeze(Object.keys(artists));
 const labels = {};

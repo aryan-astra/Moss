@@ -33,27 +33,29 @@ var mossFrame = (function () {
     var travel = !still && (gait || swipe || grip) ? Math.max(gait ? .24 : 0, ease(b[7] / 81), air) : 0;
     if (!still && following && b[21] >= 0) travel = Math.max(climb, clamp(b[21]));
     var radius = Math.sqrt(b[17] * b[17] + b[18] * b[18]);
-    var limit = Math.max(1, radius / 23);
+    // Only Inky can uncoil a full arm. The hermit crab and axolotl share
+    // the resident's room but move on their own shorter legs.
+    var limit = Math.max(1, radius / (pet === 'inky' ? 40 : 23));
     var ax = (swipe || grip) ? b[17] / limit : 0;
     var ay = (swipe || grip) ? b[18] / limit : 0;
-    var attack = 0;
+    var attack = 0, support = grip || act === 'both' ? b[36] : 0;
     var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
     var tilt = .046 * sin(2 * t) + .16 * turn - .05 * b[11];
     var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
     switch (act) {
-      case 'left': case 'right': case 'both':
+      case 'left': case 'right': case 'both': case 'drag':
         side = act === 'left' ? -1 : act === 'right' ? 1 : 0;
-        // Lift, reach past the cheek and linger at contact before settling.
-        var release = ease((1 - u) / .47);
-        paw = ease(u / .19) * release;
-        attack = ease((u - .13) / .18) * release;
+        // Use a single stroke through pickup, hold and release. The
+        // original paw keeps the weight until the other paw catches up.
+        var release = grip ? 1 : ease((1 - u) / .45);
+        paw = grip ? ease(u / .58) : ease(u / .19) * release;
+        attack = grip ? ease(u / .82) : ease((u - .13) / .18) * release;
         if (!still) {
-          tilt += .15 * (side || cos(yaw)) * (2 * attack - paw);
+          var shoulder = side || support + (1 - Math.abs(support)) * cos(yaw);
+          tilt += .15 * shoulder * (2 * attack - paw);
           squash = .054 * (paw - attack) - .024 * attack;
         }
         break;
-      case 'drag':
-        side = 0; paw = attack = 1; break;
       case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
       case 'jump':
         // Flex before takeoff and absorb the landing. The window supplies
@@ -65,7 +67,7 @@ var mossFrame = (function () {
       case 'kick': case 'pounce':
         stretch = pulse * .9; paw = pulse;
         squash = .19 * sin(2 * pi * u) * cos(pi * u);
-        lift = act === 'pounce' ? 4 * pulse : 0; break;
+        lift = act === 'pounce' && !following ? 4 * pulse : 0; break;
       case 'land': squash = .25 * pulse; break;
       case 'dance':
         phase = 16 * pi * u; yaw += .5 * sin(phase * .5); tilt += .17 * cos(phase * .5);
@@ -74,7 +76,9 @@ var mossFrame = (function () {
       case 'wake': sleep = 1 - ease(u * 2); stretch = pulse; break;
       case 'lie': sleep = .72 * ease(u * 3); break;
       case 'stretch': stretch = pulse; break;
-      case 'busy': gaze += .32 * cos(4 * pi * u); tilt += .11 * sin(4 * pi * u); break;
+      case 'busy':
+        if (!still) { gaze += .32 * cos(4 * pi * u); tilt += .11 * sin(4 * pi * u); }
+        break;
       case 'roll': case 'tumble': spin = side * 2 * pi * ease(u); curl = pulse; break;
       case 'pat': case 'purr': purr = pulse; tilt += .17 * side * pulse; squash = .1 * pulse; break;
       case 'shake': sway = .24 * pulse * sin(10 * pi * u); yaw += sway; tilt -= sway; break;
@@ -101,17 +105,25 @@ var mossFrame = (function () {
     // Deriving sprint from raw velocity again would let planted feet slide.
     var sprint = following ? clamp((b[19] - 24) / 24) : travel * ease((b[7] / 2.36 - 48) / 108);
     if (still) sprint = 0;
+    // Let the eyes find the target first. The moving hand has its own
+    // windup, so it never has to lift all four feet off the ground.
+    var lead = !still && (swipe || grip) && radius > 1 ? paw * .78 : 0;
+    var range = Math.max(1, Math.sqrt(ax * ax + ay * ay));
+    beat = swipe || grip || climb || air ? 0 : clamp(beat) * (1 - sleep);
     var pose = {
       action: act, time: t, facing: yaw, stride: phase, travel: travel,
       sprint: sprint, strideDistance: 24 + 24 * sprint, turn: turn, push: still ? 0 : b[20],
       jump: act === 'jump' ? air : 0, climb: climb, flying: b[15] === 2 && air > .1,
-      lift: swipe ? (paw - attack) * (side ? .72 : 1) : act === 'jump' ? 0 : air,
-      gazeX: cos(yaw) * .65 + .42 * gaze, gazeY: sin(yaw) * .3 - .26 * climb,
-      sleep: sleep, blink: act === 'yawn' ? Math.max(pulse, b[10]) : b[10], tilt: tilt + .06 * beat,
+      lift: act === 'jump' ? 0 : air, wallSide: b[12] < 0 ? -1 : 1, planned: !following,
+      gazeX: (cos(yaw) * .65 + .42 * gaze) * (1 - lead) + lead * ax / range,
+      gazeY: (sin(yaw) * .3 - .26 * climb) * (1 - lead) + lead * ay / range,
+      sleep: sleep, blink: act === 'yawn' ? Math.max(pulse, b[10]) : b[10], tilt: tilt + .05 * beat,
       aimX: ax, aimY: ay, attack: attack,
-      paw: paw, side: side, sit: sit,
+      paw: paw, side: side, sit: sit, supportPaw: support, beat: beat,
+      outfit: b[33], mittens: b[34] === 1, thread: b[35],
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
-      dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0, drag: act === 'drag' ? 1 : 0
+      dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0,
+      drag: grip || act === 'both' ? attack * (1 - Math.abs(support)) : 0
     };
     // This context is shared with independent Studio and gallery renders.
     // A preview must never release or replace a live paw contact.
@@ -121,7 +133,7 @@ var mossFrame = (function () {
       eyeSize: b[30], earSize: b[31]
     };
     c.reset();
-    c.translate(110, 145 - (still ? 0 : 2.3 * lift + 3 * beat));
+    c.translate(110, 145 - (still ? 0 : 2.3 * lift));
     c.scale(2.36 * (1 + squash * .5), 2.36 * (1 - squash));
     mossArt.drawCompanion(c, pose, pet, style);
     return c.finish();

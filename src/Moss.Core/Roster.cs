@@ -15,6 +15,7 @@ public readonly record struct Companion(Species Pet, string Name, string Kind, s
 
     public CompanionGroup Group => Pet switch
     {
+        Species.Bird when Breed == "vesper" => CompanionGroup.Small,
         Species.Cat or Species.BlackCat when Breed is not ("tiger" or "lion") => CompanionGroup.Cats,
         Species.Dog => CompanionGroup.Dogs,
         Species.Bird or Species.Duck or Species.Finch or Species.Aviator or Species.Penguin => CompanionGroup.Birds,
@@ -71,8 +72,21 @@ public static class Roster
         new(Species.Dog, "Pug", "Dog", "Curly tail", true, "pug"),
         new(Species.Dog, "Dachshund", "Dog", "Low to the ground", true, "dachshund"),
         new(Species.Dog, "Golden Retriever", "Dog", "Fetch champion", true, "retriever"),
-        new(Species.Mouse, "Golden Hamster", "Rodent", "Cheeky forager", true, "hamster")
+        new(Species.Mouse, "Golden Hamster", "Rodent", "Cheeky forager", true, "hamster"),
+        .. Visitors()
     ];
+
+    // Only expose the new visitors on the platform with their Studio,
+    // audio cues and tested drawing adapter. Existing gallery indices stay
+    // fixed, including on shared-core builds without these guests.
+    private static IEnumerable<Companion> Visitors()
+    {
+        if (!OperatingSystem.IsWindows()) yield break;
+        yield return new(Species.Bird, "Quire", "Paper crane", "Careful letter carrier", true, "quire");
+        yield return new(Species.Bird, "Vesper", "Garden moth", "Tends the evening stars", true, "vesper");
+        yield return new(Species.Mouse, "Nib", "Harvest mouse", "Collector of oats", true, "nib");
+        yield return new(Species.Fox, "Tamar", "Coati", "Curious jungle scout", true, "tamar");
+    }
 
     // The renderer receives the numeric index on each frame. Settings always
     // store a stable identity, so reordering the gallery cannot change a pet.
@@ -112,6 +126,7 @@ public static class Roster
         Activity.Football => "Play football",
         Activity.Bubble => "Blow a bubble",
         Activity.Butterfly => "Chase a butterfly",
+        Activity.VillainBall => "Catch the villain ball",
         _ => throw new ArgumentOutOfRangeException(nameof(activity))
     };
 }

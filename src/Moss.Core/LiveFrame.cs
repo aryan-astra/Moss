@@ -62,6 +62,10 @@ public sealed class LiveArtists
         args[31] = options.EarSize;
         args[32] = args[27] >= 0 || args[28] >= 0 || args[29] >= 0 ||
             args[30] != 1 || args[31] != 1 ? 1 : 0;
+        args[33] = (int)options.Outfit;
+        args[34] = options.Mittens ? 1 : 0;
+        args[35] = (int)options.Thread;
+        args[36] = pose.SupportPaw;
     }
 }
 
@@ -179,6 +183,10 @@ public abstract class LiveFrame
         "hermit" => new(0xf66b49, 0xc33832, 0x8d2734, 0xffac67),
         "frog" => new(0x72c779, 0x37947c, 0xd9ef78, 0xbcf787),
         "axolotl" => new(0xffbac6, 0xe57a9d, 0xed507b, 0xfff0df),
+        "quire" => new(0xffebcf, 0xeab197, 0xd76c65, 0xfff8e9),
+        "vesper" => new(0x57c6af, 0x267b83, 0x27485e, 0xabf1c6),
+        "nib" => new(0x829fc4, 0x506991, 0x38486c, 0xc9dfeb),
+        "tamar" => new(0xd98b43, 0xad532d, 0x64322c, 0xffc77a),
         _ => null
     };
 
