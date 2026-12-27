@@ -8,6 +8,7 @@ namespace Moss.Core;
 /// <summary>A trip between two physical screen contacts, planned in model units.</summary>
 public sealed class Excursion
 {
+    const float TopInset = 132;
     readonly record struct Hold(int Until, Vector2 From, Vector2 To, int Side = 0, Vector2 Wall = default);
     readonly record struct Leg(Act Action, Vector2 From, Vector2 To, float Duration,
         float Face, TravelMode Mode = TravelMode.Ground, float Arc = 0, float Windup = 0,
@@ -36,7 +37,7 @@ public sealed class Excursion
         bool right = kind is Activity.TopRight or Activity.BottomRight;
         var point = Floor(work, scale, right ? 1 : 0);
         if (kind is Activity.TopLeft or Activity.TopRight)
-            point.Y = Min(point.Y, work.Top + 132 * scale);
+            point.Y = Min(point.Y, work.Top + TopInset * scale);
         return point;
     }
 
@@ -80,7 +81,7 @@ public sealed class Excursion
         else Desktop(a, b, work.Width / scale);
 
         // Turn back to the viewer after the paws have settled.
-        legs.Add(new(Act.Idle, b, b, .2f, 0));
+        legs.Add(new(Act.Idle, b, b, legs.Count == 0 ? .2f : Max(.2f, Abs(legs[^1].Face) / 8), 0));
     }
 
     internal bool WatchingWindows => holds.Count > 0 && index < holds[^1].Until;
@@ -154,21 +155,28 @@ public sealed class Excursion
         }
     }
 
-    // The desktop itself supports corner visits when no window is involved.
+    // Only a trip to or from the top frame uses a screen wall. A pointer,
+    // doorway or arbitrary desktop position supplies no vertical support.
     void Desktop(Vector2 a, Vector2 b, float width)
     {
         bool down = a.Y < b.Y;
         float contact = traits.Travel == TravelMode.Grip ? 33 : 42;
         var (low, high) = down ? (b, a) : (a, b);
+        if (traits.Travel is TravelMode.Ground or TravelMode.Fly ||
+            Abs(high.Y - TopInset) > .01f || width < 148)
+        {
+            Cruise(a, b, TravelMode.Ground, Sign(b.X - a.X));
+            return;
+        }
         if (low.Y - high.Y <= traits.Leap * .8f)
         {
             Approach(a, b);
             return;
         }
-        bool left = high.X <= width * .5f, corner = high.Y <= 134 && width >= 148;
-        float wall = corner ? (left ? contact : width - contact) : high.X;
+        bool left = high.X <= width * .5f;
+        float wall = left ? contact : width - contact;
         int side = left ? -1 : 1;
-        Vector2 lip = new(corner ? (left ? 74 : width - 74) : high.X, high.Y);
+        Vector2 lip = new(left ? 74 : width - 74, high.Y);
         Vector2 grip = new(wall, high.Y + traits.Leap * .55f);
         Vector2 foot = new(wall, low.Y);
         if (down)
@@ -232,10 +240,10 @@ public sealed class Excursion
         });
         float time = length / speed;
         var action = mode == TravelMode.Fly || mode == TravelMode.Ground && length >= 110 ? Act.Run : Act.Walk;
-        float duration = Max(.2f, time + Min(time, .15f));
+        float heading = mode == TravelMode.Ground ? Atan2(b.X - a.X, b.Y - a.Y) : side * 1.32f;
+        float duration = Max(Max(.2f, Abs(heading) / 8), time + Min(time, .15f));
         float stride = mode == TravelMode.Ground ? traits.LiveStride(length / (duration - Min(.15f, duration / 2))) : 0;
-        Add(new(action, a, b, duration, side * (mode == TravelMode.Ground ? PI / 2 : 1.32f), mode,
-            DrawingStride: stride));
+        Add(new(action, a, b, duration, heading, mode, DrawingStride: stride));
     }
 
     void Springs(Vector2 a, Vector2 b, float reach, int wall = 0)

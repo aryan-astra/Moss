@@ -59,6 +59,10 @@ public static class LedgeChecks
         var floor = new Vector2(200, 888);
         var spot = Ledges.Find(area, floor, 1, covered, false, cat);
         Check(spot.HasValue && covered.Single().Supports(spot.Value, 1), "lost usable right-side route");
+        var penguin = Personality.For(Species.Penguin);
+        Check(Ledges.Find(area, floor, 1, covered, false, penguin) == null, "penguin accepted a wall climb");
+        var step = Ledges.Terrain(area, [(new(150, 870, 560, 100), true)], 1);
+        Check(Ledges.Find(area, floor, 1, step, false, penguin).HasValue, "penguin lost its short hop");
         var floating = Ledges.Terrain(area, [(new(400, 240, 560, 180), true)], 1);
         Check(Ledges.Find(area, floor, 1, floating, false, cat) == null, "claimed unreachable floating wall");
         Check(Ledges.Find(area, floor, 1, floating, false, Personality.For(Species.Finch)).HasValue,

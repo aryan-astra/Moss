@@ -8,10 +8,36 @@ public static class ExcursionChecks
     public static void Run()
     {
         Corners();
+        OpenDesktop();
         WindowRoutes();
         GapsAndHolds();
         Timing();
         Perches();
+    }
+
+    static void OpenDesktop()
+    {
+        Rectangle area = new(-1920, -260, 1920, 1020);
+        Vector2 pointer = new(-1140, 110), door = new(-1600, 736);
+        foreach (var pet in Enum.GetValues<Species>())
+        foreach (var (a, b) in new[] { (pointer, door), (door, pointer), (pointer, pointer - new Vector2(0, 146)) })
+        {
+            var trip = new Excursion();
+            trip.Start(a, b, 1, false, area, pet);
+            bool flying = Personality.For(pet).Travel == TravelMode.Fly;
+            float heading = MathF.Atan2(b.X - a.X, b.Y - a.Y);
+            bool oriented = false;
+            for (int i = 0; i < 1200 && !trip.Arrived; i++)
+            {
+                var frame = trip.Step(1f / 60);
+                var pose = frame.Pose;
+                if (flying) continue;
+                Check(pose.Travel == TravelMode.Ground && pose.Lift == 0, $"climbed empty space for {pet}");
+                if (pose.Speed > 0 && Math.Abs(pose.Heading - heading) < .001f) oriented = true;
+            }
+            Check(trip.Arrived && trip.Step(0).Origin == b && (flying || oriented),
+                $"missed open desktop direction for {pet}");
+        }
     }
 
     static void GapsAndHolds()
@@ -122,6 +148,15 @@ public static class ExcursionChecks
                         "overshot a screen edge");
                     Check(pose.Lift is >= 0 and <= 1 && pose.Progress is >= 0 and <= 1 &&
                         float.IsFinite(pose.Phase) && pose.Speed is >= 0 and < 900, "invalid rig timing");
+                    if (pose.Travel is TravelMode.Climb or TravelMode.Scramble or TravelMode.Grip)
+                    {
+                        float contact = pose.Travel == TravelMode.Grip ? 33 : 42;
+                        float edge = pose.Direction < 0 ? area.Left : area.Right;
+                        Check(Math.Abs(frame.Origin.X + pose.Direction * contact * scale - edge) < .01f,
+                            $"detached from monitor edge for {pet}");
+                    }
+                    if (pet == Species.Penguin)
+                        Check(pose.Travel == TravelMode.Ground && pose.Lift == 0, "penguin scaled screen wall");
                     if (pose.Action == Act.Jump)
                     {
                         if (previous.Pose.Action != Act.Jump) launch = frame.Origin;
@@ -133,7 +168,7 @@ public static class ExcursionChecks
                     landed |= pose.Action == Act.Land;
                 }
                 Check(trip.Arrived && frame.Origin == end && frame.Pose.Action == Act.Idle, "missed corner");
-                if (start.Y != end.Y)
+                if (start.Y != end.Y && traits.Travel != TravelMode.Ground)
                     Check(characteristic && landed, $"missing characteristic travel or landing for {pet}");
                 if (traits.Travel == TravelMode.Fly && start != end)
                     Check(flapped, "flight had no wingbeat");

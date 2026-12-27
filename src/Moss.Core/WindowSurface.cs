@@ -108,6 +108,9 @@ internal sealed record WindowRoute(Vector2 Base, bool Down, List<WindowRoute.Ste
                         Offer(new(land, span.Y), new(land, span.Y), new(land, span.Y), 0);
                         continue;
                     }
+                    // Ground travelers can jump onto a reachable top, but
+                    // they have no foothold on a vertical window side.
+                    if (traits.Travel is TravelMode.Ground or TravelMode.Fly) continue;
                     Side(span.Left, span.LeftBottom, 1);
                     Side(span.Right, span.RightBottom, -1);
 
@@ -116,7 +119,7 @@ internal sealed record WindowRoute(Vector2 Base, bool Down, List<WindowRoute.Ste
                         float x = lip - side * (WindowSurface.Half + contact);
                         if (bottom <= span.Y + WindowSurface.Feet || x < contact || x > width - contact) return;
                         float foot = Min(node.Point.Y, bottom);
-                        if (node.Point.Y - foot > traits.Leap || foot <= span.Y) return;
+                        if (node.Point.Y - foot > traits.Leap || foot <= span.Y + WindowSurface.Feet) return;
                         float grip = Min(foot, span.Y + traits.Leap * .55f);
                         Offer(new(x, foot), new(x, grip), new(lip, span.Y), side);
                     }
