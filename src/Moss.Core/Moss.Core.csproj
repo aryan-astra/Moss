@@ -6,5 +6,6 @@
     <EmbeddedResource Include="Audio/Voices/*.pcm" LogicalName="Voice.%(Filename)" />
     <InternalsVisibleTo Include="Moss" />
     <InternalsVisibleTo Include="Moss.Tests" />
+    <InternalsVisibleTo Include="Moss.Linux.Tests" />
   </ItemGroup>
 </Project>
