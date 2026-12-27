@@ -88,6 +88,56 @@ internal static class StudioLookChecks
             reset.PerformClick();
             Check(Pixels(scene) == before, "Reset did not restore the original appearance");
         }
+
+        var sections = looks.Controls.OfType<Panel>().Single(c => c.AccessibleName == "Look categories")
+            .Controls.OfType<LookSection>().ToArray();
+        var wardrobe = looks.Controls.OfType<WardrobePage>().Single();
+        var mittens = wardrobe.Controls.OfType<StudioSwitch>().Single();
+        Panel Choices(string group) => wardrobe.Controls.OfType<Panel>().Single(c => c.AccessibleName == group);
+        var outfits = Choices("Outfit").Controls.OfType<WardrobeCard>().ToArray();
+        var threads = Choices("Thread color").Controls.OfType<ThreadSwatch>().ToArray();
+        var homes = Choices("Home decorations").Controls.OfType<WardrobeCard>().ToArray();
+        Check(outfits.Length == 4 && threads.Length == 5 && homes.Length == 4,
+            "Outfit, thread or home choices are missing");
+        foreach (bool sculpted in new[] { false, true })
+        {
+            var plain = saved with { Sculpted = sculpted };
+            studio.Sync(plain);
+            int count = changes.Count;
+            StudioKey.Press(sections[0], Keys.Right);
+            Check(wardrobe.Visible && !live.Visible && !eyes.Visible && reset.Enabled && changes.Count == count &&
+                sections[1].TabStop && !sections[0].TabStop, "Opening outfits edited or locked the wardrobe");
+            Check(wardrobe.Controls.Cast<Control>().All(c => wardrobe.ClientRectangle.Contains(c.Bounds)),
+                "Wardrobe controls exceed the Looks page");
+            var undressed = Pixels(scene);
+            StudioKey.Press(outfits[0], Keys.Right);
+            var sweater = plain with { Outfit = Outfit.Sweater };
+            Check(changes.Last() == sweater && outfits[1].Checked && outfits[1].TabStop &&
+                outfits.Count(c => c.TabStop) == 1 && Pixels(scene) != undressed,
+                "Selecting a sweater failed to update the still preview");
+            var pine = Pixels(outfits[1]);
+            StudioKey.Press(threads[0], Keys.Right);
+            Check(changes.Last() == sweater with { Thread = ThreadColor.Berry } && threads[1].Checked &&
+                Pixels(outfits[1]) != pine, "Thread color did not update the outfit illustration");
+            mittens.AccessibilityObject.DoDefaultAction();
+            StudioKey.Press(homes[0], Keys.Left);
+            var styled = sweater with { Mittens = true, Thread = ThreadColor.Berry, Decor = HomeDecor.Moonlight };
+            Check(changes.Last() == styled && mittens.Checked && homes[^1].Checked && homes[^1].TabStop,
+                "Mittens or home selection did not preserve other settings");
+            var home = Pixels(homes[0]);
+            studio.Sync(styled with { Pet = Species.Bean });
+            Check(Pixels(homes[0]) != home, "Home preview stayed on the previous companion");
+            studio.Sync(styled);
+            outfits[0].PerformClick();
+            Check(changes.Last() == styled with { Outfit = Outfit.None } && mittens.Checked,
+                "Removing a top should preserve the independent mitten setting");
+            reset.PerformClick();
+            Check(changes.Last() == plain && !mittens.Checked && homes[0].Checked && threads[0].Checked &&
+                Pixels(scene) == undressed, "Wardrobe reset affected the face, coat or other preferences");
+            StudioKey.Press(sections[1], Keys.Left);
+            Check(!wardrobe.Visible && eyes.Visible && live.Visible == sculpted && reset.Enabled != sculpted,
+                "Returning to Face and coat lost the customization state");
+        }
     }
 
     private static int Pixels(Control scene)

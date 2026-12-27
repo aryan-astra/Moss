@@ -12,23 +12,24 @@ internal sealed partial class StudioForm
     private void AddLooks()
     {
         Place(this, looks, X, 84, Content, 509);
+        var sections = new Panel { AccessibleName = "Look categories", AccessibleRole = AccessibleRole.Grouping };
+        Place(looks, sections, 0, 0, 338, 36);
+        var face = new LookSection("Face and coat", false) { Checked = true };
+        var styles = new LookSection("Outfits and home", true);
+        Place(sections, face, 0, 0, 169, 36);
+        Place(sections, styles, 169, 0, 169, 36);
         var reset = new LookButton("Reset look", 117);
-        reset.Click += (_, _) => Apply(options with
+        reset.Click += (_, _) => Apply(styles.Checked ? options with
+        {
+            Outfit = Outfit.None, Thread = ThreadColor.Pine, Mittens = false, Decor = HomeDecor.Natural
+        } : options with
         {
             Coat = Coat.Natural, CoatColor = null, EyeColor = null, EarColor = null, EyeSize = 1, EarSize = 1
         });
-        hints.SetToolTip(reset, "Restore the original colors, eyes and ears for all companions.");
-        Place(looks, reset, 383, 0, 117, 34);
+        Place(looks, reset, 383, 1, 117, 34);
         var live = new LookButton("Use Live 2D", 120) { BackColor = LookPage.LockBackground };
         live.Click += (_, _) => Apply(options with { Sculpted = false });
         Place(looks, live, 364, 59, 120, 34);
-        bindings.Add(value =>
-        {
-            bool locked = value.Sculpted && !value.Guest;
-            reset.Enabled = !locked;
-            live.Visible = locked;
-            looks.SetMode(locked);
-        });
 
         Colors("Coat", 145, ["#302b42", "#8d5647", "#d77e46", "#f5c075", "#eee3d2", "#81ac97", "#9d8fcd"],
             p => p.CoatColor, hex => options with { Coat = Coat.Natural, CoatColor = hex });
@@ -38,6 +39,36 @@ internal sealed partial class StudioForm
             p => p.EarColor, hex => options with { EarColor = hex });
         SizeControl("Eye size", 354, p => p.EyeSize, size => options with { EyeSize = size });
         SizeControl("Ear size", 407, p => p.EarSize, size => options with { EarSize = size });
+
+        var details = looks.Controls.Cast<Control>().Where(control =>
+            control != sections && control != reset && control != live).ToArray();
+        var wardrobe = AddWardrobe();
+        face.Click += (_, _) => SelectSection(false);
+        styles.Click += (_, _) => SelectSection(true);
+        SelectSection(false);
+        bindings.Add(ShowMode);
+
+        void SelectSection(bool dress)
+        {
+            face.Checked = face.TabStop = !dress;
+            styles.Checked = styles.TabStop = dress;
+            wardrobe.Visible = dress;
+            foreach (var control in details) control.Visible = !dress;
+            reset.Text = reset.AccessibleName = dress ? "Reset styles" : "Reset look";
+            reset.AccessibleDescription = dress
+                ? "Remove clothing and mittens and restore the original thread and home."
+                : "Restore the original colors, eyes and ears for all companions.";
+            hints.SetToolTip(reset, reset.AccessibleDescription);
+            ShowMode(options);
+        }
+
+        void ShowMode(Preferences value)
+        {
+            bool locked = value.Sculpted && !value.Guest;
+            reset.Enabled = styles.Checked || !locked;
+            live.Visible = locked && !styles.Checked;
+            looks.SetMode(locked, styles.Checked);
+        }
 
         void Colors(string name, int y, string[] colors, Func<Preferences, string?> read,
             Func<string?, Preferences> write)
@@ -96,8 +127,8 @@ internal sealed partial class StudioForm
 
 internal sealed class LookPage : Panel
 {
-    public static readonly Color LockBackground = Color.FromArgb(253, 237, 207);
-    private bool locked;
+    public static Color LockBackground => HighContrast ? Paper : Color.FromArgb(253, 237, 207);
+    private bool locked, wardrobe;
 
     public LookPage()
     {
@@ -107,11 +138,12 @@ internal sealed class LookPage : Panel
         DoubleBuffered = true;
     }
 
-    public void SetMode(bool sculpted)
+    public void SetMode(bool sculpted, bool dress)
     {
         locked = sculpted;
-        AccessibleDescription = locked
-            ? "Sculpted 3D uses coat presets only. Switch to Live 2D to customize."
+        wardrobe = dress;
+        AccessibleDescription = wardrobe ? "Choose clothing, mittens, thread color and home decorations."
+            : locked ? "Switch to Live 2D to customize face and coat."
             : "Changes apply to all Live 2D companions. Use the first swatch to restore a color.";
         Invalidate();
     }
@@ -120,12 +152,12 @@ internal sealed class LookPage : Panel
     {
         var g = e.Graphics;
         g.Clear(Paper);
+        if (wardrobe) return;
         Prepare(g, ClientSize, 500, 509);
-        Label(g, "Pet appearance", new(0, 0, 350, 34), Ink, 23, Face.Title);
-        Round(g, new(1, 46, 498, 60), 12, locked ? LockBackground : Color.FromArgb(232, 241, 212));
-        Label(g, locked ? "Sculpted 3D uses coat presets only" : "One look for all Live 2D companions",
+        Round(g, new(1, 46, 498, 60), 12, locked ? LockBackground : Sage);
+        Label(g, locked ? "Sculpted 3D uses coat presets" : "One look for all Live 2D companions",
             new(16, 52, 345, 23), Pine, 16, Face.Strong);
-        Label(g, locked ? "Switch to Live 2D to customize your pet." : "Changes appear in the meadow and on your desktop.",
+        Label(g, locked ? "Switch to Live 2D to edit eyes, ears and colors." : "Changes appear in the meadow and on your desktop.",
             new(16, 75, 460, 23), Ink, 14);
         using var line = new Pen(Line);
         Label(g, "Colors", new(0, 115, 68, 26), Ink, 17, Face.Strong);
@@ -171,9 +203,9 @@ internal sealed class LookSwatch : StudioChoice
         {
             using var ring = new Pen(!Enabled ? Line : Checked ? Leaf : Mint, 2);
             g.DrawEllipse(ring, 2, 4, 34, 34);
-            if (Checked && Hex != null && Enabled) Tick(g, 19, 21, color.GetBrightness() < .54f ? Paper : Ink);
+            if (Checked && Hex != null && Enabled) Tick(g, 19, 21, OnSwatch(color));
         }
-        if (Focused && ShowFocusCues) Round(g, new(1, 1, 36, 40), 8, Color.Transparent, Pine, 1.5f);
+        if (Focused && ShowFocusCues) FocusRing(g, new(1, 1, 36, 40), 8, Pine);
     }
 }
 
@@ -201,7 +233,7 @@ internal sealed class LookButton : Button
         Prepare(g, ClientSize, width, 34);
         bool hot = Enabled && Hover(this);
         var ink = !Enabled ? Muted : !picker && hot ? Paper : Pine;
-        Round(g, new(1, 1, width - 2, 32), 10, !Enabled ? Paper : !hot ? Color.FromArgb(245, 242, 227) :
+        Round(g, new(1, 1, width - 2, 32), 10, !Enabled ? Paper : !hot ? Linen :
             picker ? Mint : Pine, hot ? Leaf : Line);
         if (picker)
         {
@@ -220,6 +252,6 @@ internal sealed class LookButton : Button
         }
         int left = picker ? 25 : 0;
         Label(g, Text, new(left, 0, width - left, 34), ink, 14.5f, Face.Strong, StringAlignment.Center);
-        if (Focused && ShowFocusCues) Round(g, new(4, 4, width - 8, 26), 7, Color.Transparent, ink, 1.5f);
+        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, width - 8, 26), 7, ink);
     }
 }
