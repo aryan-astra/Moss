@@ -17,19 +17,14 @@ public final class PetRenderer {
         public let size: CGSize
     }
 
-    private struct Page {
-        let surface: IOSurface
-        let context: CGContext
-    }
-
     private let engine: ArtEngine
     private let painter = PathPainter()
     private let slot: Int
     private var fresh = true
     private var live: Sticker?
     private var still: Sticker?
-    private var pages: [Page] = []
-    private var latest = 0
+    private let pages = SurfacePool()
+    private var previous: Picture?
 
     public init(engine: ArtEngine) {
         self.engine = engine
@@ -46,7 +41,7 @@ public final class PetRenderer {
         let pixels = Int((side * min(max(scale, 2), 3)).rounded())
         if live?.pixels != pixels {
             live = Sticker(pixels: pixels)
-            pages.removeAll()
+            previous = nil
         }
         guard let live else { throw ArtError.damaged("no room") }
         let drawing = try engine.record(
@@ -59,17 +54,22 @@ public final class PetRenderer {
 
         // An even number of rows is a whole number of points at 2x.
         let rows = Int((Double(pixels) * Artboard.aspect / 2).rounded(.up)) * 2
-        let page = try nextPage(pixels, rows)
-        page.surface.lock(options: [], seed: nil)
-        defer { page.surface.unlock(options: [], seed: nil) }
-        live.finish(
-            into: page.surface.baseAddress.assumingMemoryBound(to: UInt32.self),
-            rowLength: page.surface.bytesPerRow / 4, rows: rows,
-            pose: frame.pose, feet: painter.feet, rise: frame.rise / side * Artboard.units)
-        try react(drawing, page.context, rows, live.scale)
-        return Picture(
-            surface: page.surface, anchors: anchors,
+        let surface = try pages.draw(width: pixels, height: rows) { surface, context in
+            live.finish(
+                into: surface.baseAddress.assumingMemoryBound(to: UInt32.self),
+                rowLength: surface.bytesPerRow / 4, rows: rows,
+                pose: frame.pose, feet: painter.feet, rise: frame.rise / side * Artboard.units)
+            try react(drawing, context, rows, live.scale)
+        }
+        guard let surface else {
+            if let previous { return previous }
+            throw ArtError.damaged("no writable surface")
+        }
+        let picture = Picture(
+            surface: surface, anchors: anchors,
             size: CGSize(width: side, height: side * Double(rows) / Double(pixels)))
+        previous = picture
+        return picture
     }
 
     /// A square still for pickers and previews.
@@ -87,6 +87,7 @@ public final class PetRenderer {
             into: data.assumingMemoryBound(to: UInt32.self), rowLength: context.bytesPerRow / 4, rows: pixels,
             pose: pose, feet: painter.feet, rise: 0)
         try react(drawing, context, pixels, still.scale)
+        context.flush()
         guard let image = context.makeImage() else { throw ArtError.damaged("no memory") }
         return image
     }
@@ -100,34 +101,5 @@ public final class PetRenderer {
     private func react(_ drawing: ArtEngine.Drawing, _ context: CGContext, _ rows: Int, _ scale: Double) throws {
         if drawing.extra[0] == 0 { return }
         try painter.paint(drawing.extra, in: context, height: Double(rows), scale: scale)
-        context.flush()
-    }
-
-    /// Setting the same surface again wouldn't redraw a layer, and one still
-    /// on screen must not change. Two or three pages usually go round.
-    private func nextPage(_ width: Int, _ height: Int) throws -> Page {
-        for step in 1..<max(2, pages.count) where pages.count > 1 {
-            let index = (latest + step) % pages.count
-            if !pages[index].surface.isInUse {
-                latest = index
-                return pages[index]
-            }
-        }
-        if pages.count == 4 {
-            latest = (latest + 1) % pages.count
-            return pages[latest]
-        }
-        guard let surface = IOSurface(properties: [
-            .width: width, .height: height, .bytesPerElement: 4, .pixelFormat: 0x4247_5241 as UInt32, // BGRA
-        ]), let context = CGContext(
-            data: surface.baseAddress, width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: surface.bytesPerRow, space: artColorSpace, bitmapInfo: artBitmapInfo)
-        else { throw ArtError.damaged("no memory") }
-        if let profile = artColorSpace.copyPropertyList() {
-            IOSurfaceSetValue(surface as IOSurfaceRef, kIOSurfaceColorSpace, profile)
-        }
-        pages.append(Page(surface: surface, context: context))
-        latest = pages.count - 1
-        return pages[latest]
     }
 }

@@ -18,7 +18,7 @@ public struct YarnLayer {
 @MainActor
 public final class YarnRenderer {
     private struct Key: Equatable {
-        var position: CGPoint, radius: Double, rotation: Double, scale: Double, end: CGPoint
+        var position: CGPoint, radius: Double, rotation: Double, scale: Double, thread: [CGPoint]
     }
 
     private let wool: CGImage
@@ -44,24 +44,25 @@ public final class YarnRenderer {
     public func ball(_ yarn: YarnState, scale: Double) -> YarnLayer? {
         guard yarn.radius > 0, scale > 0 else { return nil }
         let key = Key(
-            position: yarn.position, radius: yarn.radius, rotation: yarn.roll, scale: scale, end: .zero)
+            position: yarn.position, radius: yarn.radius, rotation: yarn.roll, scale: scale, thread: [])
         if let ballCache, ballCache.key == key { return ballCache.layer }
         let area = CGRect(x: -1.01, y: -1.01, width: 2.02, height: 2.02)
         guard let layer = balls.draw(yarn, area: area, scale: scale, paint: { paintBall($0, yarn.roll) })
-        else { return nil }
+        else { return ballCache?.layer }
         ballCache = (key, layer)
         return layer
     }
 
     /// The loose thread and the shadow under the ball.
     public func thread(_ yarn: YarnState, scale: Double) -> YarnLayer? {
-        guard yarn.radius > 0, scale > 0, let end = yarn.thread.last else { return nil }
-        let key = Key(position: yarn.position, radius: yarn.radius, rotation: 0, scale: scale, end: end)
+        guard yarn.radius > 0, scale > 0, !yarn.thread.isEmpty else { return nil }
+        // Slack lets a middle segment move while both endpoints stay put.
+        let key = Key(position: yarn.position, radius: yarn.radius, rotation: 0, scale: scale, thread: yarn.thread)
         if let threadCache, threadCache.key == key { return threadCache.layer }
         // Twelve taut segments reach 3.36 radii from the bottom half of the ball.
         let area = CGRect(x: -3.5, y: -3, width: 7, height: 7)
         guard let layer = threads.draw(yarn, area: area, scale: scale, paint: { paintThread($0, yarn) })
-        else { return nil }
+        else { return threadCache?.layer }
         threadCache = (key, layer)
         return layer
     }
@@ -158,16 +159,7 @@ public final class YarnRenderer {
     }
 }
 
-/// A few surfaces of one size, drawn in turn so a frame on screen is never touched.
-@MainActor
-private final class SurfacePool {
-    private struct Buffer {
-        let surface: IOSurface, context: CGContext
-    }
-
-    private var buffers: [Buffer] = []
-    private var width = 0, height = 0, latest = 0
-
+private extension SurfacePool {
     /// `area` is what to show around the ball, in radii.
     func draw(_ yarn: YarnState, area: CGRect, scale: Double, paint: (CGContext) -> Void) -> YarnLayer? {
         let unit = yarn.radius * scale
@@ -175,59 +167,19 @@ private final class SurfacePool {
         let width = Int((area.width * unit).rounded(.up)) + 1, height = Int((area.height * unit).rounded(.up)) + 1
         let left = ((yarn.position.x + area.minX * yarn.radius) * scale).rounded(.down)
         let top = ((yarn.position.y + area.minY * yarn.radius) * scale).rounded(.down)
-        guard let buffer = next(width, height), buffer.surface.lock(options: [], seed: nil) == 0 else { return nil }
-        defer { buffer.surface.unlock(options: [], seed: nil) }
-        let c = buffer.context
-        c.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        c.saveGState()
-        c.translateBy(x: yarn.position.x * scale - left, y: Double(height) - (yarn.position.y * scale - top))
-        c.scaleBy(x: unit, y: -unit)
-        paint(c)
-        c.restoreGState()
+        let surface = draw(width: width, height: height) { _, c in
+            c.clear(CGRect(x: 0, y: 0, width: width, height: height))
+            c.saveGState()
+            c.translateBy(x: yarn.position.x * scale - left, y: Double(height) - (yarn.position.y * scale - top))
+            c.scaleBy(x: unit, y: -unit)
+            paint(c)
+            c.restoreGState()
+        }
+        guard let surface else { return nil }
         return YarnLayer(
-            surface: buffer.surface,
+            surface: surface,
             frame: CGRect(
                 x: left / scale, y: top / scale, width: Double(width) / scale, height: Double(height) / scale))
-    }
-
-    func purge() {
-        buffers = []
-        width = 0
-        height = 0
-        latest = 0
-    }
-
-    private func next(_ width: Int, _ height: Int) -> Buffer? {
-        if width != self.width || height != self.height {
-            purge()
-            self.width = width
-            self.height = height
-        }
-        let order = (1...max(1, buffers.count)).map { (latest + $0) % max(1, buffers.count) }
-        if buffers.count > 1, let free = order.dropLast().first(where: { !buffers[$0].surface.isInUse }) {
-            latest = free
-        } else if buffers.count < 4 {
-            guard let buffer = make(width, height) else { return nil }
-            buffers.append(buffer)
-            latest = buffers.count - 1
-        } else {
-            latest = order[0]
-        }
-        return buffers[latest]
-    }
-
-    private func make(_ width: Int, _ height: Int) -> Buffer? {
-        guard let surface = IOSurface(properties: [
-            .width: width, .height: height, .bytesPerElement: 4, .pixelFormat: 0x4247_5241 as UInt32, // BGRA
-        ]) else { return nil }
-        if let profile = sRGB.copyPropertyList() {
-            IOSurfaceSetValue(surface as IOSurfaceRef, kIOSurfaceColorSpace, profile)
-        }
-        guard let context = CGContext(
-            data: surface.baseAddress, width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: surface.bytesPerRow, space: sRGB, bitmapInfo: bgra)
-        else { return nil }
-        return Buffer(surface: surface, context: context)
     }
 }
 

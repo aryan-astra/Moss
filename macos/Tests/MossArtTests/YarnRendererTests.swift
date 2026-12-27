@@ -75,6 +75,35 @@ struct YarnRendererTests {
         #expect(renderer.ball(state(yarn), scale: 2) != nil)
     }
 
+    @Test func changesInTheMiddleOfTheThreadInvalidateOnlyTheThread() throws {
+        let renderer = try #require(YarnRenderer())
+        var yarn = state(ball())
+        let first = try #require(renderer.thread(yarn, scale: 2))
+        let wool = try #require(renderer.ball(yarn, scale: 2))
+        yarn.thread[6].y -= yarn.radius
+        let changed = try #require(renderer.thread(yarn, scale: 2))
+        #expect(changed.surface !== first.surface)
+        #expect(renderer.thread(yarn, scale: 2)?.surface === changed.surface)
+        #expect(renderer.ball(yarn, scale: 2)?.surface === wool.surface)
+    }
+
+    @Test func aBusyPoolRetriesTheSkippedFrame() throws {
+        let renderer = try #require(YarnRenderer())
+        var yarn = state(ball()), busy: [IOSurface] = []
+        defer { for surface in busy { IOSurfaceDecrementUseCount(surface as IOSurfaceRef) } }
+        for _ in 0..<4 {
+            let layer = try #require(renderer.ball(yarn, scale: 2))
+            #expect(!busy.contains { $0 === layer.surface })
+            IOSurfaceIncrementUseCount(layer.surface as IOSurfaceRef)
+            busy.append(layer.surface)
+            yarn.roll += 0.1
+        }
+        #expect(renderer.ball(yarn, scale: 2)?.surface === busy[3])
+        let free = busy.removeFirst()
+        IOSurfaceDecrementUseCount(free as IOSurfaceRef)
+        #expect(renderer.ball(yarn, scale: 2)?.surface === free)
+    }
+
     @Test func keepsTheThreadInsideItsPanel() throws {
         let renderer = try #require(YarnRenderer())
         var yarn = ball(size: 160)

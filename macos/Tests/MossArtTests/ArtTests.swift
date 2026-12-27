@@ -181,4 +181,26 @@ struct ArtTests {
         let next = try renderer.render(brain.advance(to: 0.02), settings: brain.settings, scale: 2)
         #expect(next.surface !== picture.surface)
     }
+
+    @Test func busyPagesKeepTheLastPictureUntilOneIsFree() throws {
+        let renderer = PetRenderer(engine: try Art.engine())
+        let brain = PetBrain(settings: PetSettings(), bounds: CGRect(x: 0, y: 0, width: 500, height: 500))
+        func draw(_ time: Double) throws -> PetRenderer.Picture {
+            try renderer.render(brain.advance(to: time), settings: brain.settings, scale: 2)
+        }
+        var busy: [IOSurface] = []
+        defer { for surface in busy { IOSurfaceDecrementUseCount(surface as IOSurfaceRef) } }
+        for i in 0..<4 {
+            let picture = try draw(Double(i) / 60)
+            #expect(!busy.contains { $0 === picture.surface })
+            IOSurfaceIncrementUseCount(picture.surface as IOSurfaceRef)
+            busy.append(picture.surface)
+        }
+        let skipped = try draw(4.0 / 60)
+        #expect(skipped.surface === busy[3])
+        let free = busy.removeFirst()
+        IOSurfaceDecrementUseCount(free as IOSurfaceRef)
+        let resumed = try draw(5.0 / 60)
+        #expect(resumed.surface === free)
+    }
 }
