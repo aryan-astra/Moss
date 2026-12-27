@@ -1,5 +1,7 @@
 import { tint } from './look.js';
-import { paddleGait, pondWing } from './pond.js';
+import { paddleGait, pondWing, wingContact } from './pond.js';
+import { rise } from './reach.js';
+import { garment } from './wardrobe.js';
 
 const { PI, sin, cos, abs, max, min } = Math;
 const ink = "#161520";
@@ -35,9 +37,12 @@ function duelingWing(c, p, motion, s, hand, raise, hit, tx, ty, plumage) {
   const tilt = .21 * hand + Math.atan2(tx - 14 * close * hand, 3.88 - ty);
   const length = 13.24 * (1 - .67 * (1 - raise));
   const angle = .24 * hand + hit * Math.atan2(sin(tilt - .24 * hand), cos(tilt - .24 * hand));
-  const x = mix(hand * (12.8 + 1.52 * wind), tx - length * sin(angle), hit);
-  const y = mix(-2.3 - 4.21 * wind, ty + length * cos(angle), hit);
+  const targetX = mix(hand * (12.8 + 1.52 * wind), tx - length * sin(angle), hit);
+  const targetY = mix(-2.3 - 4.21 * wind, ty + length * cos(angle), hit);
+  // Attach the hilt to the painted wrist, even at maximum extension.
+  const [x, y] = pondWing(c, p, plumage, motion, s, { dir: hand, raise, hit: raise, targetX, targetY });
   c.save();
+  c.strokeStyle = ink;
   c.translate(x, y);
   c.rotate(angle);
   c.scale(hand * raise, length / 13.24);
@@ -64,11 +69,9 @@ function duelingWing(c, p, motion, s, hand, raise, hit, tx, ty, plumage) {
   paint(c, '#ffcf45', .84);
   round(c, 0, -2.39, 1.22, 1.21, '#569fff', .62);
   c.restore();
-  // Grip the handle a little below the guard.
-  pondWing(c, p, plumage, motion, s, { dir: hand, raise, hit: raise, targetX: x, targetY: y });
 }
 
-function body(c, x, z, wag, flight, plumage) {
+function body(c, p, x, z, wag, flight, plumage) {
   const width = 9.45 + 2.26 * abs(x);
   const tail = () => {
     c.save();
@@ -95,12 +98,14 @@ function body(c, x, z, wag, flight, plumage) {
   c.bezierCurveTo(-width * .45, 8.83, -width, 7.08, -width, 1.11);
   c.bezierCurveTo(-width, -3, -.72 * width, -9.67, 0, -9.67);
   paint(c, down);
+  if (p.outfit) garment(c, p, 0, -.21, width, 8.93, 0, z);
   if (z < 0) {
     c.save();
     c.globalAlpha = unit(-z / .35);
     tail();
     c.restore();
   }
+  if (p.outfit === 3) return;
   round(c, 1.46 * x, -4.16, 8.21, 3.89, blue);
   c.save();
   c.translate(6.87 * x, -1.61);
@@ -135,7 +140,8 @@ function shades(c, p, turn, z, iris) {
   const size = p.look?.eyeSize ?? 1;
   const eye = p.look?.eyeColor;
   const show = min(1, max(0, 1 + z * 2.35));
-  const glance = max(0, sin(.87 * p.time - 1)) ** 18 * (1 - p.travel);
+  const glance = max(max(0, sin(.87 * p.time - 1)) ** 18 * (1 - p.travel),
+    rise(p) * (.79 + .12 * sin(6 * p.time)));
   const peek = glance * (1 - p.sleep) * show;
   // In Anime the aviators ride on the forehead, sliding down for naps.
   const lower = iris ? (-6.38 + .55 * glance) * (1 - p.sleep) * show : 3.8 * peek + .61 * p.blink;
@@ -224,7 +230,8 @@ function shades(c, p, turn, z, iris) {
 }
 
 function head(c, p, x, z, sway, iris, plumage) {
-  const quack = max(p.paw, p.purr, .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : 0);
+  const quack = max(p.paw * (1 - rise(p) * (.38 + .22 * sin(13 * p.time))), p.purr,
+    .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : 0);
   const bill = () => {
     c.save();
     c.translate(8.62 * x, 2.68 + z * 1.51 + .66 * p.gazeY);
@@ -278,29 +285,27 @@ export function drawDuck(c, p, iris) {
   } : feathers;
   // Drag decays exponentially. End the grip before the next sword draw.
   const drag = p.drag > .01 ? p.drag : 0;
-  const show = p.action === 'wave' || p.action === 'dance';
-  const attack = show || p.jump || p.climb ? 0 : max(p.paw, drag);
-  const hit = attack ? max(drag, p.attack ?? attack) : 0;
-  const hand = p.side || (p.aimX < 0 ? -1 : 1);
-  const wind = attack - hit;
-  const lean = hit * (p.aimX ?? 0) / 23 - .75 * hand * wind;
+  const hand = p.side || 1;
   c.save();
   c.lineCap = c.lineJoin = 'round';
   const motion = paddleGait(c, p, 'ducky');
   const { x, z, near, sway, rest, flight, turn, push, sit } = motion;
+  const { reach: attack, hit, high, lift, carry, flutter, music, left, right } = motion.wings;
+  const wind = attack - hit;
+  const lean = hit * (p.aimX ?? 0) / 23 - .75 * p.side * wind;
   const arm = abs(x) > .49 ? near : z < 0 ? -hand : hand;
   const breath = sin(time * 2.8) * .35;
-  const bx = motion.roll * 8.21 + lean * 2.64;
-  const by = -14.73 - motion.bob + breath + 5.34 * rest + 1.21 * sit + .88 * hit - wind;
-  const twist = motion.lean + .22 * lean;
+  const bx = motion.roll * 8.21 + lean * 3.51;
+  const by = -14.73 - motion.bob + breath + 5.34 * rest + 1.21 * sit + .88 * hit * (1 - high) - wind - lift;
+  const twist = motion.lean + .22 * lean + .06 * carry * flutter;
   const idle = max(0, sin(.87 * time - 1)) ** 18 * (1 - max(rest, p.travel, attack));
-  const active = s => attack && (!p.side || arm === s || drag > .01);
+  const active = s => attack * ((s === arm ? hand : -hand) > 0 ? right : left);
   const front = unit((.61 - abs(x)) / .24);
   c.translate(bx, by);
   c.rotate(twist);
   if (front < 1 && !active(-near)) pondWing(c, p, plumage, motion, -near, null, arm !== near && !front);
   c.strokeStyle = ink;
-  body(c, x, z, sway - turn + sin(3.6 * time) * .35, flight, plumage);
+  body(c, p, x, z, sway - turn + sin(3.6 * time) * .35 + .92 * music, flight, plumage);
   if (front && !active(-near)) {
     c.save();
     c.globalAlpha = front;
@@ -311,30 +316,27 @@ export function drawDuck(c, p, iris) {
 
   c.save();
   c.strokeStyle = ink;
-  const yaw = facing + .26 * (gazeY * x - gazeX * z) + .22 * turn - .24 * lean * z;
+  const yaw = facing + .26 * (gazeY * x - gazeX * z) + .22 * turn - .24 * lean * z + .66 * high * x;
   const dodge = hit * unit(-(p.aimY ?? 0) / 17);
-  c.translate((4.28 + sprint + 1.85 * rest) * x + gazeX * .76 - 4.38 * hand * dodge + .82 * lean,
-    -11.48 + breath + 5.51 * rest - stretch + .49 * gazeY + 1.11 * idle + .37 * sway);
-  c.rotate(p.tilt + .11 * x * sprint + .48 * x * rest - .52 * motion.roll - .23 * idle + .11 * push * x);
+  c.translate((4.28 + sprint + 1.85 * rest) * x * (1 - .65 * dodge) + gazeX * .76 -
+    5.17 * (right - left) * dodge - 1.04 * lean,
+    -11.48 + breath + 5.51 * rest - stretch + .49 * gazeY + 1.11 * idle + .37 * sway - hit + 1.49 * high);
+  c.rotate(p.tilt + .11 * x * sprint + .48 * x * rest - .52 * motion.roll - .23 * idle + .11 * push * x -
+    .21 * (right - left) * high + .08 * music);
   if (iris) c.scale(1.088, 1.088);
   c.anchor?.('head', 0, 0, 9.31);
-  head(c, p, cos(yaw), sin(yaw), .62 * sway - .51 * sprint * x + turn, iris, plumage);
+  head(c, p, cos(yaw), sin(yaw), .62 * sway - .51 * sprint * x + turn + .59 * music + .38 * carry * flutter, iris, plumage);
   c.restore();
   if (flight >= .2 && !active(near)) pondWing(c, p, plumage, motion, near, null, arm === near);
-  for (const s of [-arm, arm]) {
-    if (!active(s)) continue;
-    const first = s === arm;
-    const u = (p.aimX ?? 0) - bx - (first ? 0 : 5.24 * hand);
-    const v = (p.aimY ?? 0) - 18 - by + (first ? 0 : 2.88);
-    const tx = u * cos(twist) + v * sin(twist), ty = v * cos(twist) - u * sin(twist);
-    if (first && p.side && !drag && (p.attack || p.aimX || p.aimY || p.action === 'left' || p.action === 'right')) {
-      c.strokeStyle = ink;
-      duelingWing(c, p, motion, s, hand, attack, hit, tx, ty, plumage);
-    } else {
-      pondWing(c, p, plumage, motion, s, {
-        dir: first ? hand : -hand, raise: attack, hit, targetX: tx, targetY: ty,
-      }, first);
-    }
+  if (attack && p.side && !drag && (p.attack || p.aimX || p.aimY || p.action === 'left' || p.action === 'right')) {
+    const { targetX, targetY } = motion.wings.target(hand, bx, by, twist);
+    duelingWing(c, p, motion, arm, hand, attack, hit, targetX, targetY, plumage);
+  } else if (attack) {
+    const touch = dir => {
+      const target = motion.wings.target(dir, bx, by, twist);
+      if (target.raise) return pondWing(c, p, plumage, motion, dir * hand * arm, target);
+    };
+    wingContact(c, motion.wings, touch(-1), touch(1));
   }
   c.restore();
 }

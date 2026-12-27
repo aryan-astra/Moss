@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { drawDuck } from '../artists/duck.js';
+import { drawPond } from '../artists/pond.js';
+import { drawSongbird } from '../artists/songbirds.js';
+
+const birds = { lark: drawSongbird, ayush: drawSongbird, waffle: drawPond,
+  puck: drawPond, skipper: drawPond, ducky: drawDuck };
+const source = new URL('../../../src/Moss.Windows/Art/Live/commands.js', import.meta.url);
+const record = runInNewContext(readFileSync(source, 'utf8') + '\ncreateRecorder');
+const buffer = new Float64Array(65536);
+const c = record(buffer);
+const anchor = c.anchor;
+const held = { action: 'drag', aimY: -23, side: 0, drag: 1, paw: 1, attack: 1 };
+const tau = 2 * Math.PI;
+
+function frame(pet, options) {
+  const points = { head: [], foot: [], paw: [] };
+  c.reset();
+  c.anchor = (kind, x, y, weight) => {
+    // The recorder applies all body transforms, including the canary scale.
+    const start = c.finish() - 1;
+    anchor(kind, x, y, weight);
+    points[kind].push({ x: buffer[start + 2], y: buffer[start + 3], weight });
+  };
+  const p = { action: 'idle', time: .3, facing: Math.PI / 2, stride: 0, travel: 0, sprint: 0,
+    turn: 0, push: 0, jump: 0, climb: 0, lift: 0, gazeX: 0, gazeY: 0, sleep: 0,
+    blink: 0, tilt: 0, aimX: 0, aimY: 0, attack: 0, paw: 0, side: 1, sit: 0,
+    stretch: 0, curl: 0, spin: 0, purr: 0, dizzy: 0, drag: 0, ...options };
+  birds[pet](c, p, null, pet);
+  const count = c.finish();
+  assert.ok(buffer.subarray(0, count).every(Number.isFinite), pet);
+  assert.equal(points.paw.length, 1, pet);
+  assert.equal(points.head.length, 1, pet);
+  assert.equal(points.foot.length, 2, pet);
+  return { paw: points.paw[0], head: points.head[0], feet: points.foot };
+}
+
+test('an overhead hold lifts both feet, moves without stride, and keeps the grip centered', () => {
+  for (const pet in birds) {
+    const rest = frame(pet, {});
+    const kicks = [];
+    for (let i = 0; i < 30; i++) {
+      const { feet, head, paw } = frame(pet, { ...held, time: i / 60 });
+      assert.ok(feet.every(f => f.weight === 0 && f.y < -3), pet);
+      assert.ok(head.y < rest.head.y - 2, pet);
+      assert.ok(Math.abs(paw.x) < 2 && paw.y < -30, pet);
+      kicks.push(feet[0].y - feet[1].y);
+    }
+    assert.ok(Math.max(...kicks) - Math.min(...kicks) > 4, pet);
+  }
+});
+
+test('a flipper or wing braces against either wall while the body climbs past it', () => {
+  for (const pet of ['waffle', 'puck']) for (const wallSide of [-1, 1]) {
+    const sample = t => frame(pet, { action: 'walk', climb: 1, travel: 1, wallSide,
+      facing: wallSide > 0 ? .21 : Math.PI - .21, stride: tau * t });
+    const start = wallSide > 0 ? .51 : .01;
+    const a = sample(start), b = sample(start + .45);
+    assert.ok(a.feet.every(f => f.weight === 0), pet);
+    assert.ok(Math.abs(a.paw.x * 2.36 - 35 * wallSide) < .01, pet);
+    assert.ok(Math.abs(a.paw.x - b.paw.x) < .01, pet);
+    assert.ok(Math.abs((b.paw.y - a.paw.y) * 2.36 - .45 * 72) < .01, pet);
+  }
+});
+
+test('a raised or crossing swipe ends on a painted tip within anatomical reach', () => {
+  for (const pet in birds) for (const side of [-1, 1]) {
+    const strike = { action: side === 1 ? 'right' : 'left', side, paw: 1, attack: 1 };
+    const near = frame(pet, { ...strike, aimX: 20 * side });
+    const across = frame(pet, { ...strike, aimX: -20 * side });
+    const high = frame(pet, { ...strike, aimY: -23 });
+    assert.ok(near.paw.x * side > 16 && near.paw.x * side <= 20.1, pet);
+    assert.ok(across.paw.x * side < -12 && across.paw.x * side > -21, pet);
+    assert.ok(high.paw.y < -31 && high.paw.y >= -42, pet);
+  }
+});
+
+test('a second wing joins from either side with one contact throughout', () => {
+  for (const pet in birds) for (const lead of [-1, 1]) {
+    let last;
+    for (let i = 0; i <= 30; i++) {
+      const { paw } = frame(pet, { ...held, supportPaw: lead * (1 - i / 30),
+        facing: .57, aimX: lead * 8, aimY: -19, outfit: 1, mittens: true });
+      if (last) assert.ok(Math.hypot(paw.x - last.x, paw.y - last.y) < 2, pet);
+      last = paw;
+    }
+  }
+});
+
+test('flight releases both feet, opens the wing and loops without a reset', () => {
+  for (const pet of ['lark', 'ayush', 'ducky', 'skipper']) {
+    const sample = stride => frame(pet, { action: 'run', flying: true, travel: 1,
+      sprint: 1, lift: 1, stride });
+    const high = sample(1.19), low = sample(4.33), next = sample(1.19 + tau);
+    assert.ok(high.feet.every(f => f.weight === 0), pet);
+    assert.ok(low.paw.y - high.paw.y > 20, pet);
+    assert.ok(Math.abs(high.paw.x) > 15, pet);
+    assert.ok(Math.abs(high.paw.y - next.paw.y) < 1e-8, pet);
+  }
+});
+
+test('grounded steps and beat reactions preserve the planted foot', () => {
+  for (const pet in birds) {
+    const sample = (t, beat) => frame(pet, { action: 'walk', facing: .75,
+      travel: 1, stride: t * tau, beat });
+    const start = sample(.15, 0), end = sample(.152, 1);
+    assert.ok(start.feet.some(f => f.weight === 1), pet);
+    start.feet.forEach((foot, i) => {
+      const next = end.feet[i];
+      if (foot.weight !== 1 || next.weight !== 1) return;
+      const dx = next.x - foot.x + 24 * .002 * Math.cos(.75);
+      const dy = next.y - foot.y + 24 * .002 * .62 * Math.sin(.75);
+      assert.ok(Math.hypot(dx, dy) < 1e-6, pet);
+    });
+  }
+});

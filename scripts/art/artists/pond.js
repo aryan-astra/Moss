@@ -1,6 +1,8 @@
 import { tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
+import { limitReach, rise, supportWeight } from './reach.js';
+import { garment, mitten } from './wardrobe.js';
 
 const { PI, abs, sin, cos, max, min, sqrt } = Math;
 const unit = n => max(0, min(1, n));
@@ -47,11 +49,78 @@ function arc(c, x, y, a, b, u, v, color, width) {
   c.stroke();
 }
 
+// The two wrists share a target, not an origin. During a held catch they
+// fan out on either side of it. Keep beating even when stride has stopped.
+export function wingPose(p, pet) {
+  const drag = p.drag > .01 ? p.drag : 0;
+  const show = p.action === 'wave' || p.action === 'dance';
+  const reach = show || p.jump || p.climb ? 0 : max(p.paw, drag);
+  const hit = min(reach, max(drag, p.attack ?? reach));
+  const high = reach ? rise(p) : 0;
+  const left = p.side === 1 ? 0 : supportWeight(p, -1);
+  const right = p.side === -1 ? 0 : supportWeight(p, 1);
+  const pair = min(left, right);
+  const rate = pet === 'ayush' ? 29 : pet === 'lark' ? 23 : pet === 'puck' ? 10 :
+    pet === 'waffle' ? 19 : pet === 'skipper' ? 16 : 14;
+  const phase = p.time * rate;
+  const flutter = sin(phase + .22 * sin(phase));
+  const carry = high * drag * pair;
+  const lift = high * (pet === 'puck' ? 2.42 : 3.12) + carry * (3.47 - .61 * sin(phase - .8));
+  const music = (p.beat || 0) * (1 - max(reach, p.sleep));
+  const aimX = p.aimX ?? 0, aimY = p.aimY ?? 0;
+  const spread = 2.91 + high * 9.23 + carry *
+    (pet === 'puck' ? 4.2 + 1.2 * flutter : 8.32 + 6.74 * flutter);
+  return {
+    reach, hit, high, pair, lift, carry, flutter, music, left, right,
+    // Convert the pointer into the same frame as the moving shoulder.
+    target(dir, bx, by, angle, width = 1, height = 1) {
+      const weight = dir < 0 ? left : right;
+      const u = aimX + dir * spread * pair - bx;
+      const v = aimY - 18 - by + dir * carry * (pet === 'puck' ? 5.52 : .67) * flutter;
+      return {
+        dir, raise: reach * weight, hit: hit * weight,
+        targetX: (u * cos(angle) + v * sin(angle)) / width,
+        targetY: (v * cos(angle) - u * sin(angle)) / height,
+      };
+    },
+  };
+}
+
+// Keep both tips in torso coordinates through projection, including the
+// short interval in which a second wing joins an existing one-wing grip.
+export function wingContact(c, pose, left, right) {
+  if (left && right) {
+    const t = pose.right / (pose.left + pose.right);
+    c.anchor?.('paw', mix(left[0], right[0], t), mix(left[1], right[1], t), 0);
+  } else {
+    const tip = left || right;
+    if (tip) c.anchor?.('paw', tip[0], tip[1], 0);
+  }
+}
+
+// Pull the elbow around the cheek before unfolding the wrist. The shoulder
+// rolls toward the sternum on a cross-body reach but stays on the chest.
+export function reachWing(p, gesture, ax, ay, dx, dy, span) {
+  const { dir, raise, hit, targetX, targetY } = gesture;
+  const high = unit(-targetY / 15);
+  const across = unit(-dir * targetX / 16);
+  const cock = raise - hit;
+  ax = mix(ax, dir * (7.48 + .46 * high), raise) - dir * 5.48 * across * hit;
+  ay = mix(ay, -.33 - 2.65 * high, raise) + .72 * across * hit;
+  const angle = 2.38 + .16 * sin(12 * p.time + dir * .4);
+  const tx = ax + (1 - raise) * dx + cock * dir * sin(angle) * 14.4 + hit * (targetX - ax);
+  const ty = ay + (1 - raise) * dy + cock * cos(angle) * 14.4 + hit * (targetY - ay);
+  const [x, y] = limitReach(ax, ay, tx, ty, span);
+  const bend = dir * (high * 6.34 - 1.5) - across * 4.5 * dir;
+  return { ax, ay, dx: x - ax, dy: y - ay, bend };
+}
+
 // Puck, Waffle and the two pilots share a pair of webbed feet. The sole
 // follows the ground plane during stance. The ankle folds behind the hip
 // in the air, then the toes spread just before the next footfall.
 export function paddleGait(c, p, pet) {
   const penguin = pet === 'puck', duckling = pet === 'waffle';
+  const wings = wingPose(p, pet);
   const { travel, sprint, stride, time, drag } = p;
   const x = cos(p.facing), z = sin(p.facing);
   const rest = max(p.sleep, p.curl);
@@ -59,11 +128,13 @@ export function paddleGait(c, p, pet) {
   const jump = p.jump ?? 0, climb = p.climb ?? 0;
   const chase = unit((sprint - .38) * 1.66) * travel;
   const airborne = p.flying ? (p.lift ?? 1) : p.flying === false ? 0 : chase;
-  const flight = penguin || p.action === 'dance' ? 0 :
-    (duckling ? .45 * chase : airborne) * (1 - max(rest, drag, p.paw));
+  // Waffle flutters to balance at a run without losing ground contact.
+  const flapping = penguin || p.action === 'dance' ? 0 :
+    (duckling ? .51 * chase : airborne) * (1 - max(rest, drag, p.paw, climb));
+  const flight = duckling ? 0 : flapping;
   const beat = stride + .19 * sin(stride);
   const flap = sin(beat);
-  const ground = travel * (1 - max(rest, jump, flight, climb));
+  const ground = travel * (1 - max(rest, jump, flight, climb, wings.carry));
   const distance = p.strideDistance ?? (24 + 24 * sprint);
   const stance = (penguin ? .545 : .505) - sprint * .235;
   const phase = stride - PI * stance;
@@ -75,33 +146,40 @@ export function paddleGait(c, p, pet) {
   const bank = turn * z * (.08 + .13 * flight);
   const roll = z * sway * (penguin ? .18 : duckling ? .119 : .097);
   const lean = roll + bank + x * (.076 * sprint + .14 * flight + .11 * push);
-  const tuck = max(rest, jump, flight, .47 * drag, .5 * climb);
+  const tuck = max(rest, jump, flight, wings.carry, climb);
   const near = x < 0 ? 1 : -1;
+  const wall = p.wallSide || (x < 0 ? -1 : 1);
   for (const s of [-near, near]) {
     const step = pawStep(stride + (s < 0 ? PI : 0), distance, stance);
     const lift = ground * step.lift;
-    const carry = drag * sin(8 * time + s);
+    const carry = wings.carry * s * sin((penguin ? 10 : duckling ? 15 : 12) * time - .51);
     const reach = step.forward * ground + (penguin ? 2.1 : 1.2) * sit - 6.5 * flight;
     const hip = s * z * (penguin ? 5.1 : 4.33);
     const ankleX = hip + x * reach + 1.25 * carry + s * z * lift;
     const depth = .62 * z * reach - .97 * s * x;
     const ankleY = -2.65 + depth - (penguin ? 3.28 : 4.32) * lift - 6.6 * tuck -
-      3.46 * flight + .88 * carry;
-    const [toe, y] = contactPoint(p, 0, s, ankleX + 1.27 * x, ankleY, max(flight, step.lift));
+      3.46 * flight + 1.68 * carry;
+    let [toe, y] = contactPoint(p, 0, s, ankleX + 1.27 * x, ankleY, max(tuck, step.lift));
+    if (climb) {
+      const brace = pawStep(stride + (s < 0 ? PI : 0) + .58 * PI, 72 / 2.36, .54);
+      toe = mix(toe, wall * (12.7 - 5.5 * brace.lift), climb);
+      y = mix(y, -8.6 - brace.forward, climb);
+    }
     const heel = toe - 1.27 * x;
     c.anchor?.('foot', toe, y + 2.52, (1 - tuck) * (1 - lift));
     const knee = hip + .34 * (heel - hip) - x * (1.56 + 1.94 * lift);
-    const joint = min(-6.65 - bob * .55, y - 2.35);
+    const joint = min(-6.65 - (bob + wings.lift) * .55, y - 2.35);
     const far = s * x > .45;
     c.beginPath();
-    c.moveTo(hip - 1.45, -11.95 - bob);
+    c.moveTo(hip - 1.45, -11.95 - bob - wings.lift);
     c.quadraticCurveTo(knee - 1.91, joint, heel - 1.19, y + .2);
     c.lineTo(heel + 1.16, y + .2);
-    c.quadraticCurveTo(knee + 1.36, joint, hip + 1.42, -11.95 - bob);
+    c.quadraticCurveTo(knee + 1.36, joint, hip + 1.42, -11.95 - bob - wings.lift);
     fill(c, far ? '#d36529' : ember, .8);
     c.save();
     c.translate(heel, y);
-    c.rotate(.56 * x * step.roll * ground - .12 * s * z + .41 * carry + .62 * flight * x);
+    c.rotate(.56 * x * step.roll * ground - .12 * s * z + .41 * carry + .62 * flight * x -
+      1.21 * wall * climb);
     c.translate(1.27 * x * (1 - flight), 0);
     c.scale((penguin ? 1.18 : 1.06) * (1 - .14 * lift), .86 + .22 * lift + .2 * drag);
     const base = -1.22 * x * (1 - flight);
@@ -116,87 +194,104 @@ export function paddleGait(c, p, pet) {
     if (!far) oval(c, -.93, -.13, .74, .37, '#ffe188');
     c.restore();
   }
-  return { x, z, near, roll, lean, sway, ground, flight, flap, beat, bob, sit, rest, jump, turn, push };
+  return { x, z, near, roll, lean, sway, ground, flight, flapping, flap, beat, bob, sit, rest, jump, turn, push, wings, wall };
 }
 
 // The flippers sweep in opposition to the feet. A duck instead unfolds
 // its primaries, flexing the wrist on the return stroke.
 export function pondWing(c, p, coat, motion, s, gesture, contact) {
-  const { x, z, sway, flight, flap, beat, jump, ground, rest, turn } = motion;
+  const { x, z, sway, flapping: flight, flap, beat, jump, ground, rest, turn, wings } = motion;
   const penguin = coat.penguin;
   const side = s * z, hand = z < 0 ? -s : s;
   const pulse = ground * sin(2 * p.stride - .89);
   const climb = p.climb ?? 0;
   const wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .16) :
     p.action === 'dance' ? .48 + .43 * sin(p.stride + hand * 1.57) : 0;
-  const open = max(wave, jump, p.stretch, climb * (.72 + .28 * s * sin(p.stride)));
+  const open = max(wave, jump, p.stretch);
   const sweep = x * abs(x) * (penguin ? .56 : 1.1) - side *
     (.21 + (penguin ? .36 : .62) * ground + (penguin ? .19 : .38) * pulse);
   const folded = mix(sweep + s * x * .43 * sway, .62 * side + x, rest);
-  const angle = mix(folded, -hand * (2.34 + .35 * wave), open);
+  const angle = mix(folded - hand * .22 * wings.music, -hand * (2.34 + .35 * wave), open);
   let ax = 8.82 * side + .58 * x, ay = -2.15 - 1.75 * s * x;
   let length = (penguin ? 11.18 : 9.72) * (1 - .19 * rest) + 1.95 * open;
   let dx = -sin(angle) * length, dy = cos(angle) * length;
   const fold = max(0, cos(beat));
-  const span = 16.16 - 3.71 * flap * flap - 4.62 * fold;
+  const span = (coat.chick ? 13.2 : 17.74) - 4.61 * flap * flap - 5.13 * fold;
   const wind = x * (10.34 + 3.3 * flap + 2.4 * fold);
   dx = mix(dx, side * span - wind + 3.1 * s * x, flight);
   dy = mix(dy, -15.2 * flap - 1.63 - 2.76 * s * x + side * 3.3 * turn, flight);
   ay -= flight * sin(beat + .4);
   let bow = -side * (.78 * ground + 4.39 * flight * cos(beat) + 1.6 * open);
-  let fan = max(flight * (1 - .45 * fold), open);
-  if (gesture) {
-    const { dir, raise, hit, targetX, targetY } = gesture;
-    const high = unit(-targetY / 17);
-    const across = unit(-dir * targetX / 15) * hit;
-    ax = mix(ax, dir * (8.08 + 1.8 * high - 8.15 * across), raise);
-    ay = mix(ay, 1.39 - 4.27 * high, raise);
-    const arc = 2.27 + .22 * sin(12 * p.time + dir * .4);
-    dx = mix(dx, dir * sin(arc) * (length + 2), raise);
-    dy = mix(dy, cos(arc) * (length + 2), raise);
-    dx = mix(dx, targetX - ax, hit);
-    dy = mix(dy, targetY - ay, hit) + 26 * across * (1 - hit);
-    fan = raise;
-    if (Math.hypot(dx, dy) < 4.5) {
-      ax += dx - dir * 4.5;
-      dx = dir * 4.5;
-    }
-    bow = hit * (1.25 * dir * dx + 5.5 * dir * dy * high) / Math.hypot(dx, dy);
+  let fan = max(flight * (1 - .58 * fold), open);
+  if (climb && motion.wallTarget) {
+    // Invert the bank before placing the flipper. During stance the wrist
+    // descends exactly as far as the window climbs, also in reverse.
+    const wall = motion.wall;
+    const [tx, ty] = motion.wallTarget(s);
+    ax = mix(ax, wall * 6.91, climb);
+    ay = mix(ay, -2.24, climb);
+    const [tipX, tipY] = limitReach(ax, ay, tx, ty, 21);
+    dx = mix(dx, tipX - ax, climb);
+    dy = mix(dy, tipY - ay, climb);
+    bow = mix(bow, 2.74 * wall, climb);
+    fan = climb;
+  } else if (gesture) {
+    const reach = reachWing(p, gesture, ax, ay, dx, dy, penguin ? 17.8 : coat.chick ? 18.3 : 19.6);
+    ({ ax, ay, dx, dy } = reach);
+    fan = gesture.raise;
+    bow = mix(bow, -reach.bend, gesture.raise);
+  } else if (wings.high) {
+    dx = mix(dx, hand * (3.8 + 1.3 * wings.flutter), wings.high);
+    dy = mix(dy, 6.3, wings.high);
   }
   length = Math.hypot(dx, dy);
   c.save();
   c.translate(ax, ay);
   c.rotate(Math.atan2(-dx, dy));
   c.scale(s, 1);
-  const edge = 3.38 + 1.08 * fan;
+  const edge = 3.45 + 2.05 * fan;
   const end = length - min(length * .31, 1.34 + .77 * fan);
   const bend = s * min(.36 * length, max(-.36 * length, bow));
   c.beginPath();
   c.moveTo(-3.12, .9);
   c.bezierCurveTo(-3.54, -4.86, 3.71, -4.01, 3.64, .94);
-  if (penguin) {
+  if (length < 4.2) {
+    c.bezierCurveTo(3.7, 4.84, -3.32, 4.64, -3.12, .9);
+  } else if (penguin) {
     c.bezierCurveTo(4.42 + bend, length * .41, 2.51 + .24 * bend, length, 0, length);
     c.bezierCurveTo(-2.33 + .24 * bend, length, -3.51 + bend, length * .42, -3.12, .9);
   } else {
-    c.bezierCurveTo(edge + bend, .38 * length, edge + .46 * bend, length + .71, 1.56, end);
-    c.quadraticCurveTo(.94, length, 0, length);
-    c.quadraticCurveTo(-1, length, -1.56, end);
-    c.bezierCurveTo(-edge + .46 * bend, length + .61, -edge + bend, .42 * length, -3.12, .9);
+    // A rounded leading edge and overlapping primaries, wider in a power stroke.
+    const cut = 1.36 + .39 * fan;
+    c.bezierCurveTo(edge + bend, .38 * length, edge + .46 * bend, length + .83, cut, end);
+    c.bezierCurveTo(cut * .84, length, .68, length, 0, length);
+    c.bezierCurveTo(-.77, length, -cut * .97, length, -cut, end);
+    c.bezierCurveTo(-edge + .46 * bend, length + .63, -edge + bend, .42 * length, -3.12, .9);
   }
   const surface = c.createLinearGradient(0, -1, 0, length);
   surface.addColorStop(0, coat.down);
   surface.addColorStop(.55, coat.wing);
   surface.addColorStop(1, coat.shade);
   fill(c, surface);
-  arc(c, -2.12, .17 * length, -2.1 + 1.08 * bend, .61 * length,
-    -.31 + .62 * bend, .73 * length, penguin ? '#172740' : coat.shade, 1.13);
-  if (!penguin) {
-    for (const i of sides) arc(c, i * 1.56, end, i * 1.55 + .15 * bend, end - .68,
-      i * 1.23 + .38 * bend, end - 1.53, ink, .54);
+  if (penguin) {
+    arc(c, -2.12, .17 * length, -2.1 + 1.08 * bend, .61 * length,
+      -.31 + .62 * bend, .73 * length, '#172740', 1.13);
+  } else if (length >= 4.2) {
+    const row = .53 * length;
+    c.beginPath();
+    c.moveTo(-2.74, 1.58);
+    c.quadraticCurveTo(-2.98 + bend, row, -1.22 + .63 * bend, row - .7);
+    c.quadraticCurveTo(bend * .63, row + 1.8, 1.05 + .63 * bend, row - .76);
+    c.quadraticCurveTo(3.61 + bend, row, 2.91, 1.42);
+    fill(c, coat.down, 0);
+    for (const i of sides) arc(c, i * (1.36 + .39 * fan), end, i * 1.55 + .15 * bend, end - .68,
+      i * 1.23 + .38 * bend, end - 1.42 - .86 * fan, ink, .54);
   }
   arc(c, .05, -.8, 1.58, -.78, 1.91, .74, penguin ? '#8194bd' : '#fff5d3', .78);
-  if (contact) c.anchor?.('paw', 0, length, 0);
+  if (p.mittens) mitten(c, p, 0, max(0, length - 1.9), penguin ? 2.92 : 3.46);
+  if (contact && !wings.reach) c.anchor?.('paw', 0, length, 0);
   c.restore();
+  return [ax + dx, ay + dy];
 }
 
 function tail(c, coat, x, z, wag) {
@@ -258,6 +353,7 @@ function torso(c, p, coat, x, z, wag, ribbon) {
   if (chest > .01) oval(c, x * (width - 1.6 - 6.7 * chest), 1.1,
     chest * 7.68, (h - 1.75) * sqrt(chest), coat.belly);
   c.restore();
+  if (p.outfit) garment(c, p, 0, .21, w, h, 0, z);
   if (back > 0) {
     c.save();
     c.globalAlpha = back;
@@ -284,7 +380,8 @@ function bill(c, p, x, z, penguin) {
   const visible = min(1, 1 + z * 1.77);
   if (visible < .01) return;
   const call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : 0;
-  const quack = max(.87 * p.paw, p.purr, p.stretch, .64 * p.drag, call);
+  const quack = max(.87 * p.paw, p.purr, p.stretch, .64 * p.drag, call) *
+    (1 - rise(p) * (.34 + .26 * cos((penguin ? 9 : 17) * p.time)));
   c.save();
   c.translate(x * (11.64 - (1 - visible) * .6), 4.36 + z * .07 + p.gazeY);
   c.scale(visible * (1 - .08 * abs(x)), .88 * sqrt(visible));
@@ -331,7 +428,7 @@ function eyespot(c, p, coat, iris, yaw, s) {
     arc(c, -1.37, -1.14, 0, 0, 1.37, 1.14, ink, .9);
     arc(c, -1.37, 1.14, 0, 0, 1.37, -1.14, ink, .9);
   } else {
-    const surprise = 1 + .11 * max(0, p.paw - (p.attack ?? 0));
+    const surprise = 1 + .11 * max(0, p.paw - (p.attack ?? 0), rise(p));
     c.scale(surprise, (1 - blink) * surprise);
     if (iris) {
       if (!penguin) {
@@ -360,7 +457,8 @@ function eyespot(c, p, coat, iris, yaw, s) {
 
 function goggles(c, p, yaw) {
   const z = sin(yaw);
-  const lift = .27 * sin(2 * p.stride - .5) * p.travel + p.purr * .78;
+  const lift = .27 * sin(2 * p.stride - .5) * p.travel + p.purr * .78 +
+    .39 * rise(p) * sin(16 * p.time - .81) + .55 * (p.beat || 0);
   const size = p.look?.earSize ?? 1;
   const rim = p.look?.earColor;
   const belt = -4.58 - lift - (size - 1) * 2.79;
@@ -498,82 +596,82 @@ export function drawPond(c, p, eyes, pet) {
   const { time, travel, sprint, sleep, stretch, gazeX, gazeY } = p;
   const drag = p.drag > .01 ? p.drag : 0;
   const show = p.action === 'wave' || p.action === 'dance';
-  const point = (p.aimX ?? 0) ** 2 + (p.aimY ?? 0) ** 2 > .01 || p.attack > 0;
-  const lead = p.side || (point && p.aimX < 0 ? -1 : 1);
-  const hit = show ? 0 : max(drag, point ? (p.attack ?? p.paw) : 0);
-  const reach = show || p.climb || p.jump ? 0 : max(p.paw, hit);
-  const wind = reach - hit;
-  const aimX = point ? p.aimX : 22.3 * lead;
-  const aimY = point ? p.aimY : 5.25 + 8 * gazeY;
-  const lean = hit * aimX / 23 - .54 * wind * lead;
+  const lead = p.side || 1;
+  const aimX = p.aimX ?? 0, aimY = p.aimY ?? 0;
   c.save();
   c.lineCap = c.lineJoin = 'round';
   const motion = paddleGait(c, p, pet);
   const { x, z, near, sway, sit, rest, flight, turn, push } = motion;
+  const { reach, hit, high, lift, music, right, left, carry, flutter } = motion.wings;
+  const wind = reach - hit;
+  const lean = hit * aimX / 23 - .54 * wind * p.side;
   const idle = (1 - max(rest, stretch, travel, p.paw, drag, p.purr)) *
     max(0, sin((chick ? 1.7 : 1.28) * time - .94)) ** 10;
   const peek = idle * sin((chick ? 11 : 6) * time);
   const breath = (.31 + .17 * sleep) * sin((chick ? 3.5 : 2.71) * time);
   const press = p.purr * (1.1 - .64 * sin(time * 10));
-  const bodyX = motion.roll * 8.55 + lean * 2.18;
+  const bodyX = motion.roll * 8.55 + lean * 3.41;
   const bodyY = -14.48 - motion.bob + breath + 1.88 * sit + 5.18 * rest +
-    .42 * press + hit * 1.23 - wind * (1 - travel);
-  const twist = motion.lean + lean * .16 + idle * (chick ? .13 * x : -.06);
+    .42 * press + hit * (1 - high) - wind * (1 - travel) - lift;
+  const twist = motion.lean + lean * .16 + idle * (chick ? .13 * x : -.06) +
+    carry * flutter * (penguin ? .084 : chick ? .056 : .031);
   const squash = .08 * rest + .039 * press + .032 * (motion.ground - motion.bob * (1 - flight));
   const width = 1 + .7 * squash, height = 1 - squash;
-  const ribbon = eyes && !chick ? (penguin ? '#3dbadb' : '#fe5e53') : null;
+  const ribbon = eyes && !chick && !p.outfit ? (penguin ? '#3dbadb' : '#fe5e53') : null;
   c.translate(bodyX, bodyY);
   c.rotate(twist);
   c.scale(width, height);
+  if (p.climb) motion.wallTarget = s => {
+    const hold = pawStep(p.stride + (s < 0 ? PI : 0), 72 / 2.36, .54);
+    const u = motion.wall * (35 / 2.36 - 4.18 * hold.lift) - bodyX;
+    const v = -22.39 - hold.forward - bodyY;
+    return [(u * cos(twist) + v * sin(twist)) / width,
+      (v * cos(twist) - u * sin(twist)) / height];
+  };
 
   // Keep the anatomical sides through a turn. The nearer flipper passes
   // in front of the cheek only when the wing is extended.
   const arm = abs(x) > .45 ? near : z < 0 ? -lead : lead;
-  const active = s => s === arm || !p.side ? reach : drag;
+  const active = s => reach * ((s === arm ? lead : -lead) > 0 ? right : left);
   const front = unit((.64 - abs(x)) / .23);
   if (front < 1 && !active(-near)) pondWing(c, p, coat, motion, -near, null, arm === -near && front === 0);
-  torso(c, p, coat, x, z, sway - 1.33 * turn, ribbon);
+  torso(c, p, coat, x, z, sway - 1.33 * turn + .8 * music - .63 * carry * flutter, ribbon);
   if (front && !active(-near)) {
     c.save();
     c.globalAlpha = front;
     pondWing(c, p, coat, motion, -near, null, arm === -near);
     c.restore();
   }
-  const out = max(flight, show ? p.paw : 0, stretch, motion.jump);
+  const out = max(motion.flapping, show ? p.paw : 0, stretch, motion.jump, p.climb || 0);
   if (out < .24 && !active(near)) pondWing(c, p, coat, motion, near, null, arm === near);
 
   c.save();
+  const climb = p.climb || 0;
   const neck = (penguin ? 1.57 : chick ? 3.52 : 4.42) + 1.2 * sprint + 1.76 * sleep;
   const yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .11 * x * sit - .22 * lean * z +
-    .17 * turn + (chick ? .1 : .37) * peek;
+    .17 * turn + (chick ? .1 : .37) * peek + (.68 * high + .61 * climb) * x;
   const dodge = hit * unit(-aimY / 17);
   const nod = (chick ? 2.3 : -.72) * idle + (chick ? .95 : .26) * peek;
-  c.translate(neck * x * (1 - .54 * dodge) + .71 * gazeX + .8 * lean - 4.53 * lead * dodge,
+  c.translate(neck * x * (1 - .63 * dodge) + .71 * gazeX - 1.15 * lean - 5.21 * (right - left) * dodge -
+    5.72 * motion.wall * climb,
     -12.26 + breath + 5.47 * rest - 1.45 * stretch * (1 - travel) + press + nod +
-    .42 * gazeY + .44 * motion.ground * sin(2 * p.stride - 1) + .51 * hit + .022 * aimY * hit);
+    .42 * gazeY + .44 * motion.ground * sin(2 * p.stride - 1) - 1.24 * hit + 1.89 * high + .6 * music);
   c.rotate(p.tilt - .48 * motion.roll + sleep * .38 + .15 * p.purr * sin(7 * time) +
-    .069 * x * sprint + .12 * push * x + (chick ? .17 * idle : -.2 * peek));
+    .069 * x * sprint + .12 * push * x + (chick ? .17 * idle : -.2 * peek) -
+    high * (.17 * (right - left) + .09 * x) - .068 * music - .16 * motion.wall * climb);
   if (eyes) c.scale(1.048, 1.048);
   if (penguin) c.scale(.965, 1.031);
   if (chick) c.scale(1.025, .99);
-  head(c, p, coat, eyes, yaw, sway + 1.5 * turn);
+  head(c, p, coat, eyes, yaw, sway + 1.5 * turn + music + .91 * carry * flutter);
   c.restore();
 
   if (out >= .24 && !active(near)) pondWing(c, p, coat, motion, near, null, arm === near);
-  for (const s of [-arm, arm]) {
-    const raise = active(s);
-    if (!raise) continue;
-    const primary = s === arm;
-    const dir = primary ? lead : -lead;
-    // Invert all body transforms. One wing lands exactly at the
-    // pointer while the other steadies a dragged object from below.
-    const u = (primary ? aimX : aimX - 5.65 * lead) - bodyX;
-    const v = aimY + (primary ? 0 : 2.88 + .53 * sin(12 * time)) - 18 - bodyY;
-    pondWing(c, p, coat, motion, s, {
-      dir, raise, hit: primary || !p.side ? hit : drag,
-      targetX: (u * cos(twist) + v * sin(twist)) / width,
-      targetY: (v * cos(twist) - u * sin(twist)) / height,
-    }, primary);
+  if (reach) {
+    const touch = dir => {
+      const target = motion.wings.target(dir, bodyX, bodyY, twist, width, height);
+      if (target.raise) return pondWing(c, p, coat, motion, dir * lead * arm, target);
+    };
+    wingContact(c, motion.wings, touch(-1), touch(1));
   }
   c.restore();
 }
