@@ -9,6 +9,7 @@ internal static class LiveChecks
     {
         CheckContactShadows();
         CheckCoatGradient();
+        CheckImpact();
         using var art = new PetRenderer();
         CheckJump(art);
         var portraits = new List<int[]>();
@@ -130,6 +131,24 @@ internal static class LiveChecks
         float center = rows.Sum(y => (y + .5f) * image.GetPixel(110, y).A) / opacity;
         if (opacity == 0 || Math.Abs(center - (147 + Choreography.JumpHeight / 2)) > 1)
             throw new Exception($"Ground shadow moved with the jumping window ({center:F1})");
+    }
+
+    static void CheckImpact()
+    {
+        using var sheet = new Bitmap(220, 220);
+        using var g = Graphics.FromImage(sheet);
+        var strike = new Pose(Act.Both, AimY: -20, Progress: .4f);
+        var prefs = new Preferences { Effects = true };
+        var face = new PointF(110, 108);
+        var tip = new PointF(110, 65);
+        Accents.Draw(g, prefs, strike, face, tip, RectangleF.Empty);
+        var marks = Copy(sheet);
+        if (!marks.Any(pixel => pixel != 0) || marks.Skip(65 * 220).Any(pixel => pixel != 0))
+            throw new Exception("An overhead strike did not send the glint away from the face");
+        g.Clear(Color.Transparent);
+        Accents.Draw(g, prefs, strike with { Progress = Choreography.OpenPawsAt }, face, tip, RectangleF.Empty);
+        if (Copy(sheet).Any(pixel => pixel != 0))
+            throw new Exception("The impact glint stayed frozen over a held paw");
     }
 
     static void CheckContactShadows()

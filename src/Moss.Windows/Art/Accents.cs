@@ -23,7 +23,11 @@ internal static class Accents
         switch (pose.Action)
         {
             case Act.Left or Act.Right or Act.Both:
-                Impact(g, paw, pose.Heading, pose.Action == Act.Both, p);
+                // Send a short tick away from the cheek at contact. Held
+                // hands stay closed at OpenPawsAt and must not freeze a ray.
+                bool aimed = pose.AimX != 0 || pose.AimY != 0;
+                float angle = aimed ? Atan2(paw.X - head.X, paw.Y - head.Y) : pose.Heading;
+                Impact(g, paw, angle, pose.Action == Act.Both, p, aimed);
                 break;
             case Act.Run or Act.Bound when options.Anime && !still:
                 Streaks(g, bounds, pose.Heading, pose.Phase);
@@ -392,9 +396,10 @@ internal static class Accents
         Sticker(g, path, color);
     }
 
-    static void Impact(Graphics g, PointF paw, float heading, bool both, float p)
+    static void Impact(Graphics g, PointF paw, float heading, bool both, float p, bool aimed = false)
     {
-        float size = Pulse((p - .13f) * 1.25f);
+        float size = aimed ? .8f * Pulse((p - .23f) / (Choreography.OpenPawsAt - .23f))
+            : Pulse((p - .13f) * 1.25f);
         if (size < .15f) return;
         using var rays = new GraphicsPath();
         for (int i = -1; i <= 1; i++)
@@ -402,9 +407,12 @@ internal static class Accents
             float a = heading + i * (both ? .91f : .76f);
             float r = (both ? 14 : 10) + p * 10;
             float end = r + (i == 0 ? 10 : 7) * size;
+            float x = paw.X + end * Sin(a), y = paw.Y + end * Cos(a);
+            if (aimed && (x is < 4 or > 216 || y is < 4 or > 216)) continue;
             rays.StartFigure();
-            rays.AddLine(paw.X + r * Sin(a), paw.Y + r * Cos(a), paw.X + end * Sin(a), paw.Y + end * Cos(a));
+            rays.AddLine(paw.X + r * Sin(a), paw.Y + r * Cos(a), x, y);
         }
+        if (rays.PointCount == 0) return;
         using var line = RoundPen(Ink, 5 * size);
         using var fill = RoundPen(Gold, 2.8f * size);
         g.DrawPath(line, rays);
