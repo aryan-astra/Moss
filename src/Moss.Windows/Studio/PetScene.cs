@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Numerics;
@@ -54,6 +55,7 @@ internal sealed class PetScene : Control
         timer.Tick += (_, _) => NextFrame();
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Preferences Options
     {
         set
@@ -85,6 +87,7 @@ internal sealed class PetScene : Control
         }
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Act Action
     {
         get => action;
@@ -98,6 +101,7 @@ internal sealed class PetScene : Control
         }
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Headphones
     {
         get => headphones;

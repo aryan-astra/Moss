@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using Moss.Core;
 using static Moss.Windows.StudioArt;
@@ -180,6 +181,7 @@ internal sealed class LookButton : Button
 {
     private readonly int width;
     private readonly bool picker;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string? Swatch { get; set; }
 
     public LookButton(string name, int width, bool picker = false)
