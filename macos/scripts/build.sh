@@ -1,0 +1,150 @@
+#!/bin/bash
+# Test, build and package Moss for macOS, locally and in CI.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: macos/scripts/build.sh [--debug | --test]
+
+  (no option)  Build the universal release app, zip and checksum in artifacts/
+  --debug      Build a debug app for this Mac only, without a zip
+  --test       Run the Swift tests without packaging
+
+Set MOSS_SIGN_IDENTITY to sign with a certificate and the hardened runtime.
+Without it the app gets an ad-hoc signature.
+EOF
+}
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+mode=release
+[ $# -le 1 ] || { usage >&2; exit 2; }
+case "${1:-}" in
+    '') ;;
+    --debug) mode=debug ;;
+    --test) mode=test ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+macos="$root/macos"
+artifacts="$root/artifacts"
+live="$root/src/Moss.Windows/Art/Live"
+pet="$macos/node_modules/getmoss"
+
+[ "$(uname -s)" = Darwin ] || fail 'Moss for macOS must be built on a Mac'
+for tool in swift npm sips iconutil plutil lipo strip codesign ditto shasum; do
+    command -v "$tool" >/dev/null || fail "$tool is missing. Install Xcode and Node.js with npm."
+done
+
+version=$(sed -n 's:.*<Version>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</Version>.*:\1:p' "$root/Directory.Build.props")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid Moss version '$version'"
+
+echo 'Installing the pinned pet sounds'
+(cd "$macos" && npm ci --ignore-scripts --no-audit --no-fund)
+
+# Assemble and verify away from artifacts/, so a failed build leaves the last
+# good one in place.
+temp=${TMPDIR:-/tmp}
+stage=$(mktemp -d "${temp%/}/moss-build.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Moss.app"
+resources="$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$resources/art" "$resources/licenses"
+
+# Windows and macOS share the same generated drawing functions.
+cp "$live/commands.js" "$live/companions.js" "$macos/Art/frame.js" "$resources/art/"
+cp -R "$pet/sounds" "$resources/sounds"
+cp "$root/LICENSE" "$resources/licenses/Moss-LICENSE.txt"
+cp "$pet/LICENSE" "$resources/licenses/getmoss-LICENSE.txt"
+find "$resources" -name .DS_Store -delete
+
+if [ "$mode" = test ]; then
+    MOSS_ART_DIR="$resources/art" MOSS_SOUND_DIR="$resources/sounds" \
+        swift test --package-path "$macos"
+    echo 'All macOS tests passed'
+    exit 0
+fi
+
+if [ "$mode" = debug ]; then
+    archs=$(uname -m)
+else
+    archs='arm64 x86_64'
+fi
+for arch in $archs; do
+    echo "Building Moss $version ($mode, $arch)"
+    swift build --package-path "$macos" -c "$mode" --arch "$arch" --product Moss
+    bin=$(swift build --package-path "$macos" -c "$mode" --arch "$arch" --show-bin-path)
+    cp "$bin/Moss" "$stage/Moss-$arch"
+done
+lipo -create "$stage"/Moss-* -output "$app/Contents/MacOS/Moss"
+# Local source paths stay out of the release binary.
+[ "$mode" = debug ] || strip -S -x "$app/Contents/MacOS/Moss"
+
+iconset="$stage/Moss.iconset"
+mkdir "$iconset"
+for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+        pixels=$((size * scale))
+        name="icon_${size}x${size}"
+        [ "$scale" = 1 ] || name="$name@2x"
+        sips -z "$pixels" "$pixels" "$root/assets/branding/moss-logo.png" \
+            --out "$iconset/$name.png" >/dev/null
+    done
+done
+iconutil -c icns "$iconset" -o "$resources/Moss.icns"
+
+plist="$app/Contents/Info.plist"
+cp "$macos/Info.plist" "$plist"
+plutil -replace CFBundleShortVersionString -string "$version" "$plist"
+plutil -replace CFBundleVersion -string "$version" "$plist"
+
+chmod -R u+w,go-w "$app"
+xattr -cr "$app"
+if [ -n "${MOSS_SIGN_IDENTITY:-}" ]; then
+    codesign --force --options runtime --timestamp --sign "$MOSS_SIGN_IDENTITY" "$app"
+else
+    codesign --force --sign - "$app"
+fi
+
+verify() {
+    local bundle="$1" file arch
+    plutil -lint "$bundle/Contents/Info.plist"
+    [ "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "$version" ] ||
+        fail 'The app has the wrong version'
+    for file in MacOS/Moss Resources/Moss.icns \
+        Resources/licenses/Moss-LICENSE.txt Resources/licenses/getmoss-LICENSE.txt; do
+        [ -s "$bundle/Contents/$file" ] || fail "The app is missing $file"
+    done
+    cmp "$live/commands.js" "$bundle/Contents/Resources/art/commands.js"
+    cmp "$live/companions.js" "$bundle/Contents/Resources/art/companions.js"
+    cmp "$macos/Art/frame.js" "$bundle/Contents/Resources/art/frame.js"
+    diff -r "$pet/sounds" "$bundle/Contents/Resources/sounds"
+    for arch in $archs; do
+        lipo "$bundle/Contents/MacOS/Moss" -verify_arch "$arch" || fail "The app does not support $arch"
+    done
+    codesign --verify --strict --verbose=2 "$bundle"
+}
+verify "$app"
+
+# Replace only this script's own output. Other packages share artifacts/.
+mkdir -p "$artifacts"
+if [ "$mode" = release ]; then
+    name="Moss-$version-macos-universal"
+    (cd "$stage" && ditto -c -k --norsrc --noextattr --noqtn --keepParent Moss.app "$name.zip")
+    ditto -x -k "$stage/$name.zip" "$stage/unpacked"
+    verify "$stage/unpacked/Moss.app"
+    (cd "$stage" && shasum -a 256 "$name.zip" >"$name.sha256")
+    mv -f "$stage/$name.zip" "$stage/$name.sha256" "$artifacts/"
+fi
+rm -rf "$artifacts/Moss.app"
+ditto "$app" "$artifacts/Moss.app"
+
+echo "Built $artifacts/Moss.app ($(lipo -archs "$app/Contents/MacOS/Moss"))"
+if [ "$mode" = release ]; then
+    cat "$artifacts/$name.sha256"
+fi
