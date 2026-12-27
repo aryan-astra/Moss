@@ -4,26 +4,30 @@ using Moss.Windows;
 
 public static class ToyChecks
 {
-    static readonly Activity[] Kinds = [Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly];
+    static readonly Activity[] Kinds = [Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall];
 
     public static void Run()
     {
         // No windows or desktop input. Feed the actual controller back into
         // the actual follower on a secondary display, including its raw events.
-        foreach (var pet in Enum.GetValues<Species>())
+        for (int i = 0; i < Roster.Companions.Count; i++)
         {
+            var pet = Roster.Companions[i];
             var options = new Preferences
             {
-                Pet = pet, Gap = 80, Size = ((int)pet % 3) switch { 0 => 36, 1 => 56, _ => 160 },
-                Tempo = (int)pet % 2 == 0 ? 50 : 150, ReducedMotion = (int)pet % 3 == 0
+                Pet = pet.Pet, Guest = pet.Guest, Breed = pet.Breed,
+                Gap = 80, Size = (i % 3) switch { 0 => 36, 1 => 56, _ => 160 },
+                Tempo = i % 2 == 0 ? 50 : 150, ReducedMotion = i % 3 == 0
             };
-            foreach (var kind in Kinds) Chase(kind, options, (int)pet % 2 == 0 ? 1 : 1.75f);
+            foreach (var kind in Kinds) Chase(kind, options, i % 2 == 0 ? 1 : 1.75f);
         }
         CheckInput();
         CheckCapture();
         CheckNativeOwnership();
         CheckStrand();
         CheckLedges();
+        CheckDodge();
+        CheckCushion();
         CheckArt();
     }
 
@@ -155,8 +159,12 @@ public static class ToyChecks
     static void CheckStrand()
     {
         var strand = new YarnStrand();
+        strand.Reset(new(60, 79), new(120, 96));
+        if (strand.Curve.Any(p => Math.Abs(p.X) > 57 || p.Y > 14))
+            throw new Exception("Loose end escaped a small work area on toss");
         Vector2 extent = new(1200, 900), hand = new(400, 300);
         strand.Reset(hand, extent);
+        if (strand.Curve[^1].X > -45) throw new Exception("Loose end started ahead of the toss");
         // The trailing end can touch a ledge while the ball is still held above it.
         Rectangle[] shelf = [new(-1750, 390, 1350, 21)];
         for (int i = 0; i < 180; i++)
@@ -227,12 +235,15 @@ public static class ToyChecks
         {
             Activity.Yarn => contact && actions.Count(a => a == Act.Pounce) == 2,
             Activity.Football => contact && cues.Contains(SoundCue.Bounce) && cues.Contains(SoundCue.Kick)
-                && cues.Count(c => c == SoundCue.Goal) == 3 && cues.Last() == SoundCue.Complete,
+                && cues.Count(c => c == SoundCue.Goal) == 3 && cues.Last() == SoundCue.Victory,
+            Activity.VillainBall => contact && actions.Count(a => a == Act.Pounce) == 1
+                && cues.Count(c => c == SoundCue.Jump) == 2 && cues.Count(c => c == SoundCue.Victory) == 1
+                && cues.Last() == SoundCue.Victory && elapsed < 25,
             Activity.Bubble => contact && cues.Count(c => c == SoundCue.Pop) == 1 && elapsed < 5,
             Activity.Butterfly => actions.Contains(Act.Wave) && cues.Count(c => c == SoundCue.Flutter) >= 2,
             _ => false
         };
-        if (!played || toy.Active) throw new Exception($"{options.Pet} failed to finish {kind} at {dpi}x");
+        if (!played || toy.Active) throw new Exception($"{Roster.Current(options).Name} failed to finish {kind} at {dpi}x");
     }
 
     static void CheckInput()
@@ -261,7 +272,7 @@ public static class ToyChecks
             var click = new PointerSample(new(80, 80), Pressed: Buttons.Right);
             if (Tick(click) != click || toy.Active) throw new Exception("Off-toy press did not return to cursor");
         }
-        foreach (var kind in new[] { Activity.Yarn, Activity.Football })
+        foreach (var kind in new[] { Activity.Yarn, Activity.Football, Activity.VillainBall })
         {
             cues.Clear();
             toy.Toss(kind, start, area, 1);
@@ -328,7 +339,7 @@ public static class ToyChecks
             for (int i = 0; i < 16; i++) Tick(.25f);
             var settled = toy.Position;
             Tick(.25f);
-            if (settled != toy.Position || Math.Abs(settled.Y + radius - top) > .01f)
+            if (settled != toy.Position || Math.Abs(settled.Y + radius - top) > .01f || toy.Appearance.Height != 0)
                 throw new Exception($"Yarn failed to settle on {top} at {dpi}x");
         }
 
@@ -366,6 +377,46 @@ public static class ToyChecks
         Settle(area.Bottom);
     }
 
+    static void CheckDodge()
+    {
+        var area = new Rectangle(-1350, -80, 1350, 900);
+        var start = new Point(-300, 270);
+        var pointer = new PointerSample(new(start.X, start.Y));
+        using var toy = new Toys(onDesktop: false, nativeCapture: true);
+        var cues = new List<SoundCue>();
+        toy.Sound += cues.Add;
+        toy.Toss(Activity.VillainBall, start, area, 1);
+        for (int i = 0; i < 500 && toy.Appearance.Feint <= 0; i++)
+            toy.Update(pointer, .01f, area, 1, toy.Position, .56f);
+        if (toy.Appearance.Feint <= 0 || cues.Contains(SoundCue.Jump))
+            throw new Exception("No warning before the first dodge");
+        var at = toy.Position;
+        toy.Press(new((int)at.X, (int)at.Y));
+        for (int i = 0; i < 12; ++i)
+            toy.Update(new(new((int)at.X, (int)at.Y), Buttons.Left), .05f, area, 1, at, .56f);
+        if (toy.Position != at || toy.Appearance.Feint > 0 || !toy.Held || cues.Contains(SoundCue.Jump))
+            throw new Exception("A feint pulled the villain out of the player's hand");
+        toy.CancelGrab();
+        toy.Toss(Activity.Football, start, area, 1);
+        if (toy.Appearance.Feint > 0 || toy.Appearance.Impact != default || toy.Appearance.Celebration > 0)
+            throw new Exception("A new toy inherited a previous animation");
+    }
+
+    static void CheckCushion()
+    {
+        var area = new Rectangle(0, 0, 1200, 810);
+        using var toy = new Toys(onDesktop: false);
+        toy.Toss(Activity.Bubble, new(600, 128), area, 1);
+        for (int i = 0; i < 240; i++)
+        {
+            float before = toy.Appearance.Velocity.Y;
+            toy.Update(new(new(600, 128)), 1f / 60, area, 1, new(0, 810), .56f);
+            if (!toy.Active || toy.Position.Y <= 19 || Math.Abs(toy.Appearance.Velocity.Y - before) > 10)
+                throw new Exception("Bubble hit a hard ceiling");
+        }
+        if (toy.Position.Y > 80) throw new Exception("Bubble failed to rise");
+    }
+
     static void CheckArt()
     {
         using var image = new Bitmap(112, 112);
@@ -374,19 +425,36 @@ public static class ToyChecks
         var colors = new HashSet<int>();
         foreach (var kind in Kinds)
         {
-            var state = g.Save();
-            g.Clear(Color.Transparent);
-            g.TranslateTransform(56, 56);
-            ToyArt.Paint(g, new(kind, .21f, .6f, -1, 1, 0, 0, false, true));
-            g.Restore(state);
-            int fingerprint = 0;
-            for (int y = 42; y <= 70; y += 4)
-                for (int x = 42; x <= 70; x += 4)
-                    fingerprint = unchecked(fingerprint * 31 + image.GetPixel(x, y).ToArgb());
+            var pose = new ToyPose(kind, .21f, .6f, -1, 1, 0, 0, false, true);
+            int fingerprint = Render(pose);
             if (fingerprint == 0 || !colors.Add(fingerprint)) throw new Exception($"Missing or repeated {kind} sprite");
+            var still = pose with { ReducedMotion = true };
+            if (Render(still) != Render(still with { Time = 8, Impact = Vector2.UnitY, WingOpenness = 0 }))
+                throw new Exception($"Unexpected secondary motion on {kind}");
+            if (kind is Activity.Yarn or Activity.VillainBall or Activity.Football &&
+                fingerprint == Render(pose with { Impact = Vector2.UnitY }))
+                throw new Exception($"No visible impact on {kind}");
+            if (kind == Activity.VillainBall &&
+                (fingerprint == Render(pose with { Held = true }) ||
+                fingerprint == Render(pose with { Celebration = .65f, Effects = false })))
+                throw new Exception("Missing grasp or pin expression");
         }
         g.Clear(Color.Transparent);
         ToyArt.PaintGoal(g, 1);
         if (image.GetPixel(17, 19) == image.GetPixel(35, 14)) throw new Exception("No goal score indicator");
+
+        int Render(ToyPose pose)
+        {
+            var state = g.Save();
+            g.Clear(Color.Transparent);
+            g.TranslateTransform(56, 56);
+            ToyArt.Paint(g, pose);
+            g.Restore(state);
+            int fingerprint = 0;
+            for (int y = 22; y <= 90; y += 2)
+                for (int x = 22; x <= 90; x += 2)
+                    fingerprint = unchecked(fingerprint * 31 + image.GetPixel(x, y).ToArgb());
+            return fingerprint;
+        }
     }
 }

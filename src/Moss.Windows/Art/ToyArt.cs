@@ -8,7 +8,8 @@ namespace Moss.Windows;
 
 internal readonly record struct ToyPose(Activity Kind, float Time, float Rotation, int Side,
     float Flight, float Celebration, float Height, bool ReducedMotion, bool Effects,
-    bool Held = false, float Hover = 0, PointF[]? Strand = null);
+    bool Held = false, float Hover = 0, PointF[]? Strand = null,
+    Vector2 Velocity = default, Vector2 Impact = default, float Feint = 0, float WingOpenness = 1);
 
 internal sealed partial class ToyArt : IDisposable
 {
@@ -20,7 +21,7 @@ internal sealed partial class ToyArt : IDisposable
     static readonly Color Azure = Color.FromArgb(99, 198, 246);
     Overlay? sprite, net;
     Bitmap? frame;
-    int netSide, score;
+    int netSide, score, netBend;
 
     public void Draw(Vector2 center, float dpi, ToyPose pose)
     {
@@ -44,11 +45,16 @@ internal sealed partial class ToyArt : IDisposable
 
     // A second, tiny window for the net avoids repainting all the pixels
     // between it and the ball. Windows retains the image until a goal.
-    public void Goal(Rectangle area, float dpi, int side, int goals)
+    public void Goal(Rectangle area, float dpi, int side, int goals, float celebration)
     {
-        if (netSide == side && score == goals) return;
+        // Only repaint while the mesh springs back. Once settled, the
+        // cached overlay stays untouched until the next goal.
+        float age = 1.25f - celebration;
+        int bend = age < .5f ? (int)Round(10 * Sin(23 * age) * Exp(-7 * age)) : 0;
+        if (netSide == side && score == goals && netBend == bend) return;
         netSide = side;
         score = goals;
+        netBend = bend;
         int w = (int)Ceiling(70 * dpi), h = (int)Ceiling(86 * dpi);
         using var image = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(image))
@@ -56,7 +62,7 @@ internal sealed partial class ToyArt : IDisposable
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (side < 0) g.TranslateTransform(w, 0);
             g.ScaleTransform(side * dpi, dpi);
-            PaintGoal(g, goals);
+            PaintGoal(g, goals, bend);
         }
         net ??= new Overlay();
         net.Show(image, new(side < 0 ? area.Left : area.Right - w, area.Bottom - h), 255);
@@ -80,33 +86,65 @@ internal sealed partial class ToyArt : IDisposable
 
     internal static void Paint(Graphics g, ToyPose pose)
     {
+        var state = g.Save();
         float t = pose.ReducedMotion ? 0 : pose.Time;
         float focus = pose.ReducedMotion ? 1 : pose.Held ? 1.12f : 1 + .07f * Min(1, pose.Hover * 5);
+        if (pose.Kind is Activity.Yarn or Activity.Football or Activity.VillainBall)
+            Shadow(g, pose);
+        if (pose.Kind is Activity.Football or Activity.VillainBall &&
+            pose.Celebration > 0 && pose.Effects && !pose.ReducedMotion)
+            Burst(g, 1 - pose.Celebration / 1.25f, true);
         switch (pose.Kind)
         {
             case Activity.Yarn:
                 Yarn(g, pose, focus);
                 break;
             case Activity.Football:
-                g.ScaleTransform(focus, focus);
-                Football(g, pose.Rotation, pose.Held ? 25 : pose.Height);
-                if (pose.Celebration > 0 && pose.Effects && !pose.ReducedMotion)
-                    Burst(g, 1 - pose.Celebration / 1.25f, true);
+                Compress(g, pose, focus, 12);
+                Football(g, pose.Rotation);
+                break;
+            case Activity.VillainBall:
+                Villain(g, pose, focus, t);
                 break;
             case Activity.Bubble:
-                if (pose.Celebration <= 0) Bubble(g, t, pose.Effects);
+                if (pose.Celebration <= 0) Bubble(g, pose, t);
                 else if (pose.Effects && !pose.ReducedMotion) Burst(g, 1 - pose.Celebration / .48f, false);
                 break;
             case Activity.Butterfly:
                 Butterfly(g, pose, t);
                 break;
         }
+        g.Restore(state);
     }
 
     static Pen Line(Color color, float width) => new(color, width)
     {
         StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
     };
+
+    static void Shadow(Graphics g, ToyPose pose)
+    {
+        if (pose.Held || pose.Height >= 22) return;
+        float weight = Math.Clamp(1 - pose.Height / 22, 0, 1);
+        float width = (pose.Kind == Activity.Football ? 10 : 12) + weight * 4;
+        float y = pose.Height + (pose.Kind == Activity.Football ? 13 : 14);
+        using var shade = new SolidBrush(Color.FromArgb((int)(38 * weight), Ink));
+        g.FillEllipse(shade, -width, y - 3, width * 2, 6);
+        g.FillEllipse(shade, -width * .73f, y - 1.5f, width * 1.46f, 3);
+    }
+
+    // Compress into the hit surface, keeping the point of contact fixed.
+    // The reciprocal scale gives the soft material somewhere to go.
+    static void Compress(Graphics g, ToyPose pose, float focus, float radius)
+    {
+        if (pose.ReducedMotion) return;
+        float softness = pose.Kind == Activity.Football ? .13f : .21f;
+        float across = Abs(pose.Impact.X) * softness;
+        float down = Abs(pose.Impact.Y) * softness + .21f * pose.Feint;
+        g.TranslateTransform(radius * CopySign(across, pose.Impact.X), radius * CopySign(down, pose.Impact.Y));
+        float ratio = (1 - across) / (1 - down);
+        g.ScaleTransform(focus * ratio, focus / ratio);
+    }
 
     static void Yarn(Graphics g, ToyPose pose, float focus)
     {
@@ -139,12 +177,7 @@ internal sealed partial class ToyArt : IDisposable
                     }
             }
         }
-        if (!pose.Held)
-        {
-            using var shadow = new SolidBrush(Color.FromArgb(48, Ink));
-            g.FillEllipse(shadow, -14, 9, 31, 9);
-        }
-        g.ScaleTransform(focus, focus);
+        Compress(g, pose, focus, 14);
 
         var ball = new RectangleF(-14, -14, 28, 28);
         using var wool = new LinearGradientBrush(ball, Color.FromArgb(255, 228, 118),
@@ -154,7 +187,8 @@ internal sealed partial class ToyArt : IDisposable
         g.FillEllipse(wool, ball);
         using var circle = new GraphicsPath();
         circle.AddEllipse(ball);
-        g.SetClip(circle);
+        var winding = g.Save();
+        g.SetClip(circle, CombineMode.Intersect);
         g.RotateTransform(-24 + pose.Rotation * (180 / PI));
         using var thread = new Pen(wool, 3.6f);
         using var groove = new Pen(Color.FromArgb(186, 93, 23), 1.15f);
@@ -171,10 +205,20 @@ internal sealed partial class ToyArt : IDisposable
                 g.DrawBezier(sheen, -19, y + 6, -12, y - 4, 1, y - 4, 19, y + 5);
             }
         }
-        g.ResetClip();
+        g.Restore(winding);
+        // The threads rotate under a stationary light source, even during
+        // a fast throw. Keep the unspun fuzz attached to the ball.
+        using var depth = new PathGradientBrush(circle)
+        {
+            CenterPoint = new(-5, -6),
+            CenterColor = Color.FromArgb(105, 255, 245, 185),
+            SurroundColors = [Color.FromArgb(90, 110, 37, 13)]
+        };
+        g.FillEllipse(depth, ball);
         ink.Width = 1.6f;
         g.DrawEllipse(ink, ball);
         gold.Width = .76f;
+        g.RotateTransform(pose.Rotation * (180 / PI));
         for (int i = 0; i < 15; ++i)
         {
             g.RotateTransform(24);
@@ -183,13 +227,91 @@ internal sealed partial class ToyArt : IDisposable
         }
     }
 
-    static void Football(Graphics g, float angle, float height)
+    static void Villain(Graphics g, ToyPose pose, float focus, float t)
     {
-        if (height < 20)
+        bool pinned = pose.Celebration > 0;
+        bool caught = pinned || pose.Held;
+        Compress(g, pose, focus, 14);
+        if (pinned)
         {
-            using var shadow = new SolidBrush(Color.FromArgb((int)(68 * (1 - height / 20)), Ink));
-            g.FillEllipse(shadow, -13, 10 + height, 26, 5);
+            g.TranslateTransform(0, 2.8f);
+            g.ScaleTransform(1.2f, .8f);
         }
+        if (!pose.ReducedMotion)
+        {
+            float lean = Math.Clamp(pose.Velocity.X * .035f, -21, 21);
+            g.RotateTransform(caught ? lean * -.35f : lean - 9 * pose.Feint * pose.Side);
+        }
+
+        var ball = new RectangleF(-14, -14, 28, 28);
+        using var edge = Line(Paper, 5);
+        using var outline = Line(Ink, 1.7f);
+        using var dark = new SolidBrush(Ink);
+        using var pearl = new SolidBrush(Paper);
+        using var horn = new LinearGradientBrush(new PointF(0, -19), new PointF(0, -7), Gold, Rose);
+        using var shape = new GraphicsPath();
+        shape.AddEllipse(ball);
+        using var shell = new PathGradientBrush(shape)
+        {
+            CenterPoint = new(-5, -7),
+            CenterColor = Color.FromArgb(191, 130, 241),
+            SurroundColors = [Color.FromArgb(76, 35, 114)]
+        };
+        using var shine = Line(Color.FromArgb(198, 250, 210, 255), 1.6f);
+        using var hornShape = new GraphicsPath();
+        float tip = caught ? -13 : -19 + .55f * Sin(6 * t);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            hornShape.StartFigure();
+            hornShape.AddBezier(4 * s, -12, 7 * s, -12, 11 * s, tip + 2, 12.5f * s, tip);
+            hornShape.AddBezier(12.5f * s, tip, 15 * s, -15, 14 * s, -10, 12 * s, -6);
+            hornShape.CloseFigure();
+        }
+        g.DrawPath(edge, hornShape);
+        g.DrawEllipse(edge, ball);
+        g.FillPath(horn, hornShape);
+        g.DrawPath(outline, hornShape);
+        g.FillEllipse(shell, ball);
+        g.DrawEllipse(outline, ball);
+        g.DrawArc(shine, -10, -11, 21, 21, 224, 34);
+        g.FillEllipse(pearl, -2, -12, 2, 2);
+
+        // A glance anticipates the dodge. When pinned, the scowl gives
+        // way to squeezed-shut eyes, even with particle effects disabled.
+        float glance = pose.Feint > 0 ? pose.Side * 1.6f : Math.Clamp(pose.Velocity.X / 300, -1, 1);
+        using var cheek = Line(Rose, 1.4f);
+        using var wink = Line(Paper, 1.8f);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            g.DrawLine(cheek, 8 * s, 4, 10 * s, 3);
+            if (pinned)
+            {
+                g.DrawLines(wink, new PointF[] { new(8 * s, -4), new(4 * s, -1), new(8 * s, 1) });
+                continue;
+            }
+            if (pose.Held)
+                g.FillEllipse(pearl, 5.5f * s - 3.8f, -5, 7.6f, 7.8f);
+            else
+            {
+                using var eye = new GraphicsPath();
+                eye.AddBezier(1 * s, -2, 3 * s, -3, 8 * s, -5, 10 * s, -6);
+                eye.AddBezier(10 * s, -6, 10 * s, 4, 2 * s, 4, 1 * s, -2);
+                g.FillPath(pearl, eye);
+            }
+            float x = 5.5f * s + glance;
+            g.FillEllipse(dark, x - 1.6f, -2.8f, 3.2f, 4.1f);
+            g.FillEllipse(Brushes.White, x - .95f, -2.4f, 1.15f, 1.15f);
+        }
+        if (caught) g.DrawBezier(wink, -3, 7, -2, 4, 2, 4, 3, 7);
+        else
+        {
+            g.DrawBezier(wink, -5, 5, -2, 8, 3, 8, 5, 4);
+            g.FillPolygon(pearl, new PointF[] { new(1, 6), new(4, 5), new(3.4f, 9) });
+        }
+    }
+
+    static void Football(Graphics g, float angle)
+    {
         var ball = new RectangleF(-12, -12, 24, 24);
         using var edge = Line(Paper, 5.6f);
         using var ink = Line(Ink, 1.45f);
@@ -202,9 +324,13 @@ internal sealed partial class ToyArt : IDisposable
         PointF[] patch = [new(0, -5), new(4.76f, -1.55f), new(2.94f, 4.05f),
             new(-2.94f, 4.05f), new(-4.76f, -1.55f)];
         PointF[] outer = [new(-3.8f, -10.6f), new(0, -8), new(3.8f, -10.6f), new(0, -12)];
+        using var seam = Line(Color.FromArgb(137, 79, 96, 121), .65f);
+        using var stitch = Line(Color.FromArgb(210, Color.White), .7f);
         for (int i = 0; i < 5; ++i)
         {
-            g.DrawLine(ink, 0, -4, 0, -9);
+            g.DrawLine(seam, 0, -4, 0, -9);
+            g.DrawBezier(seam, 3.8f, -10.6f, 5.4f, -9.4f, 6.4f, -8.7f, 8.9f, -7.1f);
+            g.DrawLine(stitch, -.9f, -5.8f, -.9f, -7.2f);
             g.FillPolygon(dark, outer);
             g.RotateTransform(72);
         }
@@ -224,7 +350,7 @@ internal sealed partial class ToyArt : IDisposable
         g.DrawArc(shine, -9, -9, 18, 18, 215, 27);
     }
 
-    internal static void PaintGoal(Graphics g, int goals)
+    internal static void PaintGoal(Graphics g, int goals, float bend = 0)
     {
         using var edge = Line(Paper, 8);
         using var ink = Line(Ink, 5.6f);
@@ -236,17 +362,21 @@ internal sealed partial class ToyArt : IDisposable
         g.FillEllipse(turf, 8, 74, 55, 7);
 
         using var net = new GraphicsPath();
-        net.AddPolygon(new PointF[] { new(17, 36), new(51, 36), new(61, 77), new(17, 77) });
+        net.AddLine(17, 36, 51, 36);
+        net.AddBezier(51, 36, 54 + bend, 52, 58 + bend, 65, 61, 77);
+        net.AddLine(61, 77, 17, 77);
+        net.CloseFigure();
         using var tint = new SolidBrush(Color.FromArgb(113, 40, 84, 94));
         g.FillPath(tint, net);
         using var mesh = Line(Color.FromArgb(206, Paper), 1);
-        g.SetClip(net);
+        var saved = g.Save();
+        g.SetClip(net, CombineMode.Intersect);
         for (int i = -24; i <= 100; i += 9)
         {
-            g.DrawLine(mesh, i, 36, i + 41, 77);
-            g.DrawLine(mesh, i, 36, i - 41, 77);
+            g.DrawBezier(mesh, i, 36, i + 14 + bend, 50, i + 27 + bend, 63, i + 41, 77);
+            g.DrawBezier(mesh, i, 36, i - 14 + bend, 50, i - 27 + bend, 63, i - 41, 77);
         }
-        g.ResetClip();
+        g.Restore(saved);
         PointF[] posts = [new(17, 77), new(17, 36), new(51, 36), new(61, 77)];
         g.DrawLines(edge, posts);
         g.DrawLines(ink, posts);
@@ -272,10 +402,12 @@ internal sealed partial class ToyArt : IDisposable
         }
     }
 
-    static void Bubble(Graphics g, float t, bool effects)
+    static void Bubble(Graphics g, ToyPose pose, float t)
     {
-        float breathe = .044f * Sin(t * 4);
-        g.ScaleTransform(1 + breathe, 1 - breathe);
+        float breathe = .04f * Sin(t * 4);
+        float drift = pose.ReducedMotion ? 0 : Math.Clamp(pose.Velocity.X / 140, -1, 1);
+        g.RotateTransform(drift * 12);
+        g.ScaleTransform(1 + breathe, 1 / (1 + breathe));
         var ball = new RectangleF(-15, -15, 30, 30);
         using var film = new LinearGradientBrush(ball, Color.FromArgb(195, Azure), Color.FromArgb(193, Rose), 75)
         {
@@ -301,7 +433,12 @@ internal sealed partial class ToyArt : IDisposable
         g.DrawArc(ray, -13, -13, 26, 26, 103 + 12 * Sin(3 * t), 39);
         ray.Color = Color.FromArgb(219, 142, 255, 243);
         g.DrawArc(ray, -12, -12, 24, 24, -28 + 14 * Cos(3 * t), 52);
-        if (effects) Spark(g, 10, -10, 4.1f + Sin(t * 5), Color.White);
+        // The second reflection slips across the film as the breeze turns.
+        ray.Color = Color.FromArgb(125, Color.White);
+        ray.Width = .95f;
+        g.DrawBezier(ray, -12, 4, -8, 8 + drift, 4, 7 - drift, 12, 2);
+        g.DrawArc(ray, -9, -9, 18, 18, 199, 23);
+        if (pose.Effects) Spark(g, 10 - drift, -10, 4.1f + Sin(t * 5), Color.White);
     }
 
     static void Spark(Graphics g, float x, float y, float r, Color color)

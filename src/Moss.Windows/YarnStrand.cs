@@ -18,12 +18,18 @@ internal sealed class YarnStrand
 
     public void Reset(Vector2 anchor, Vector2 extent)
     {
-        int side = anchor.X < extent.X / 2 ? 1 : -1;
+        // Let the loose end trail the toss from the first frame. Against
+        // an edge, lay the strand toward open space instead of clipping it.
+        int side = anchor.X < extent.X / 2 ? -1 : 1;
+        if (Min(anchor.X, extent.X - anchor.X) < Reach + 3) side = -side;
+        float spacing = Min(4, ((side < 0 ? anchor.X : extent.X - anchor.X) - 3) / Links);
+        int bend = anchor.Y < extent.Y / 2 ? 1 : -1;
         for (int i = 0; i <= Links; i++)
         {
-            var p = new Vector2(side * i * 4, 6 * Sin(i * .45f));
+            var p = new Vector2(side * i * spacing, bend * 3.5f * (1 - Cos(i * .54f)));
             points[i] = prior[i] = Vector2.Clamp(anchor + p, new(3), extent - new Vector2(3));
-            Curve[i] = new(p.X, p.Y);
+            var local = points[i] - anchor;
+            Curve[i] = new(local.X, local.Y);
         }
         Moving = true;
         lastStep = 0;

@@ -62,7 +62,7 @@ internal static class DirectPlayChecks
 
         CheckHeadset(play, art, middle);
 
-        foreach (var kind in new[] { Activity.Butterfly, Activity.Bubble, Activity.Yarn, Activity.Football })
+        foreach (var kind in new[] { Activity.Butterfly, Activity.Bubble, Activity.Yarn, Activity.Football, Activity.VillainBall })
         {
             cues.Clear();
             toys.Toss(kind, middle, area, 1);
