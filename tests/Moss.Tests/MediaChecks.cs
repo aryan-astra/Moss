@@ -23,6 +23,18 @@ public static class MediaChecks
 
         var paused = new MediaSnapshot(false, "Example", "Artist", "Player", true, true, false);
         var playing = paused with { Playing = true };
+        foreach (string placeholder in new[] { "", "Chrome", "Audio playing", "Site playing media", "A site is playing media.",
+            "This site is playing media", "This tab is playing audio", "https://example.com", "example.com" })
+        {
+            var missing = new MediaSnapshot(true, placeholder, "Chrome", "Chrome");
+            Require(!missing.HasPlayer && missing.DisplayTitle == "" && missing.DisplayArtist == "",
+                $"Displayed a placeholder title: {placeholder}");
+            Require((missing with { CanToggle = true }).HasPlayer, "Missing metadata hid real controls");
+        }
+        Require(playing.DisplayTitle == "Example" && playing.DisplayArtist == "Artist", "Lost genuine music tags");
+        Require((playing with { Artist = "Player" }).DisplayArtist == "", "Used app name as byline");
+        Require(new MediaSnapshot(true, "This Site Is Playing Media Again").HasPlayer, "Filtered a real title");
+        Require(new MediaSnapshot(true, "Mr. Brightside").HasPlayer, "Filtered a title containing punctuation");
         Require(MediaMonitor.Matches(playing, playing with { Level = .76f }), "Meter changes blocked a valid click");
         foreach (var changed in new[]
         {
@@ -37,12 +49,14 @@ public static class MediaChecks
 
         var meter = new MediaLevels();
         Require(meter.Combine(paused, 0, "", 1) == paused, "Lost paused playback controls");
-        var fallback = meter.Combine(paused, .25f, "Chrome", 100);
+        Require(meter.Combine(paused, .25f, "Chrome", 100) == paused, "A notification put on headphones");
+        Require(meter.Combine(paused, 0, "", 170) == paused, "A single peak revived an unrelated session");
+        var fallback = meter.Combine(paused, .25f, "Chrome", 260);
         Require(fallback == new MediaSnapshot(true, Source: "Chrome", Level: .5f), "Browser inherited another player's controls or tags");
         Require(!Enum.GetValues<MediaAction>().Any(a => MediaMonitor.Allows(fallback, a)), "Audio-only source can control a player");
-        var held = meter.Combine(paused, 0, "", 150);
+        var held = meter.Combine(paused, 0, "", 310);
         Require(held.Playing && held.Level is > 0 and < .5f, "Abrupt drop between peaks");
-        Require(meter.Combine(paused, 0, "", 810) == paused, "Retained stale audio-only source");
+        Require(meter.Combine(paused, 0, "", 850) == paused, "Retained stale audio-only source");
         Require(meter.Combine(playing, 4, "Chrome", 900) == playing with { Level = 1 }, "Lost transport metadata");
         Require(meter.Combine(playing, float.NaN, "", 1000).Level is >= 0 and <= 1, "Invalid meter level");
         Require(meter.Combine(paused, .35f, "Player", 1100) == paused, "Overrode explicit pause with residual audio");

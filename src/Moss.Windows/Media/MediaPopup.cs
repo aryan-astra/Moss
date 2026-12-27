@@ -7,83 +7,79 @@ namespace Moss.Windows;
 
 internal sealed class MediaPopup : IDisposable
 {
-    private const int LogicalWidth = 284, FullHeight = 112, CompactHeight = 68;
+    private readonly record struct Layout(bool Title, int Buttons)
+    {
+        public int Width => Title ? Buttons == 1 ? 284 : 252 : 68 + Buttons * 48;
+        public int Height => Title && Buttons > 1 ? 104 : 60;
+        public int ButtonsLeft => Height > 60 ? (Width - Buttons * 48) / 2 : Width - Buttons * 48 - 8;
+    }
+
     private readonly Transport controls;
     public bool Visible => controls.Visible;
     public Rectangle Bounds => Visible ? controls.Bounds : Rectangle.Empty;
 
     public MediaPopup(Action<MediaAction> send) => controls = new Transport(send);
 
-    public void Present(MediaSnapshot state, Rectangle anchor, Rectangle area, float dpi)
+    public void Present(MediaSnapshot state, Rectangle anchor, Rectangle area, float dpi, bool reducedMotion = false)
     {
-        if (area.Width <= 0 || area.Height <= 0)
+        if (!state.HasPlayer || area.Width <= 0 || area.Height <= 0 || anchor.IsEmpty)
         {
             Hide();
             return;
         }
 
-        bool interactive = state.CanToggle || state.CanPrevious || state.CanNext;
-        int height = interactive ? FullHeight : CompactHeight;
-        var next = Position(anchor, area, dpi, height);
-        controls.Present(next, state, interactive);
+        int count = (state.CanPrevious ? 1 : 0) + (state.CanToggle ? 1 : 0) + (state.CanNext ? 1 : 0);
+        var layout = new Layout(state.DisplayTitle.Length > 0, count);
+        controls.Present(Position(anchor, area, dpi, layout), state, layout, reducedMotion);
     }
 
-    private static Rectangle Position(Rectangle pet, Rectangle area, float dpi, int height)
+    private static Rectangle Position(Rectangle pet, Rectangle area, float dpi, Layout layout)
     {
         if (!float.IsFinite(dpi) || dpi <= 0) dpi = 1;
-        float scale = Math.Min(dpi, Math.Min(area.Width / (float)LogicalWidth, area.Height / (float)height));
-        int w = Math.Clamp((int)MathF.Round(LogicalWidth * scale), 1, area.Width);
-        int h = Math.Clamp((int)MathF.Round(height * scale), 1, area.Height);
-        int gap = (int)MathF.Round(3 * scale);
-        int x = pet.Left + (pet.Width - w) / 2;
-        int y = pet.Top - h - gap;
-        if (y < area.Top)
-        {
-            y = pet.Bottom + gap;
-            if (y + h > area.Bottom)
-            {
-                y = pet.Top + (pet.Height - h) / 2;
-                x = area.Right - pet.Right > pet.Left - area.Left ? pet.Right + gap : pet.Left - w - gap;
-            }
-        }
+        int left = pet.Left - area.Left, right = area.Right - pet.Right;
+        int beside = Math.Max(left, right), below = area.Bottom - pet.Bottom;
+        float scale = Math.Min(dpi, Math.Min(area.Width / (float)layout.Width, area.Height / (float)layout.Height));
+        int gap = (int)MathF.Round(6 * scale);
+        // Keep the player at the pet's feet. A narrow work area can fit a
+        // player below the pet, or a proportionally smaller one alongside.
+        if (beside > gap || below > gap)
+            scale = Math.Min(scale, Math.Max((beside - gap) / (float)layout.Width, (below - gap) / (float)layout.Height));
+        int w = Math.Clamp((int)MathF.Round(layout.Width * scale), 1, area.Width);
+        int h = Math.Clamp((int)MathF.Round(layout.Height * scale), 1, area.Height);
+        bool side = beside >= w + gap;
+        int x = !side ? pet.Left + (pet.Width - w) / 2 : right >= left ? pet.Right + gap : pet.Left - gap - w;
+        int y = side ? pet.Bottom - h : pet.Bottom + gap;
         return new Rectangle(Math.Clamp(x, area.Left, area.Right - w),
             Math.Clamp(y, area.Top, area.Bottom - h), w, h);
     }
 
-    private static (string Title, string Artist) Caption(MediaSnapshot state)
-    {
-        static string SingleLine(string? text) => text?.Trim().ReplaceLineEndings(" ") ?? "";
-        string title = SingleLine(state.Title);
-        string artist = SingleLine(state.Artist);
-        string source = SingleLine(state.Source);
-        if (title.Length == 0) title = state.Playing ? "Audio playing" : "Playback paused";
-        if (artist.Length == 0) artist = source;
-        else if (source.Length > 0 && !source.Equals(artist, StringComparison.OrdinalIgnoreCase))
-            artist += "  ·  " + source;
-        return (title, artist.Length > 0 ? artist : "Desktop audio");
-    }
-
-    private static void DrawCard(PaintEventArgs e, Size size, int height, string title, string artist, int meter)
+    private static void DrawCard(PaintEventArgs e, Size size, Layout layout, string title, string artist, int meter)
     {
         var g = e.Graphics;
         g.Clear(Pine);
-        Prepare(g, size, LogicalWidth, height);
-        Round(g, new(1.5f, 1.5f, LogicalWidth - 3, height - 3), 17, Paper);
+        Prepare(g, size, layout.Width, layout.Height);
+        Round(g, new(1.5f, 1.5f, layout.Width - 3, layout.Height - 3), 15, Line);
+        Round(g, new(1.5f, 1.5f, layout.Width - 3, layout.Height - 5), 15, Paper);
+        var saved = g.Save();
+        g.TranslateTransform(-4, -2.5f);
         DrawRecord(g, meter);
+        g.Restore(saved);
         // Meter ticks only repaint the record. Leave the two fonts and native
         // text layout out of that path, even at fractional display scales.
-        if (e.ClipRectangle.Right <= size.Width * 67f / LogicalWidth) return;
+        if (!layout.Title || e.ClipRectangle.Right <= size.Width * 61f / layout.Width) return;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var format = StringFormat.GenericTypographic;
-        format.FormatFlags = StringFormatFlags.NoWrap;
+        format.FormatFlags = artist.Length == 0 ? StringFormatFlags.LineLimit : StringFormatFlags.NoWrap;
         format.Trimming = StringTrimming.EllipsisCharacter;
         format.LineAlignment = StringAlignment.Center;
-        using var heading = new Font("Segoe UI Semibold", 16, GraphicsUnit.Pixel);
-        using var body = new Font("Segoe UI", 13.5f, GraphicsUnit.Pixel);
+        using var heading = new Font("Georgia", 14, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var body = new Font("Segoe UI", 13, GraphicsUnit.Pixel);
         using var ink = new SolidBrush(Ink);
         using var muted = new SolidBrush(Muted);
-        g.DrawString(title, heading, ink, new RectangleF(69, 10, 196, 23), format);
-        g.DrawString(artist, body, muted, new RectangleF(69, 33, 196, 20), format);
+        float width = (layout.Buttons == 1 ? layout.ButtonsLeft - 4 : layout.Width - 12) - 64;
+        g.DrawString(title, heading, ink, new RectangleF(64, 9, width, artist.Length > 0 ? 22 : 40), format);
+        if (artist.Length > 0)
+            g.DrawString(artist, body, muted, new RectangleF(64, 30, width, 19), format);
     }
 
     private static void DrawRecord(Graphics g, int meter)
@@ -117,25 +113,19 @@ internal sealed class MediaPopup : IDisposable
     }
 
     private static readonly MediaAction[] Actions = [MediaAction.Previous, MediaAction.Toggle, MediaAction.Next];
-    private static int ButtonX(MediaAction action) => action switch
-    {
-        MediaAction.Previous => 68, MediaAction.Next => 172, _ => 120
-    };
-    private static bool Available(MediaSnapshot state, MediaAction action) => action switch
-    {
-        MediaAction.Previous => state.CanPrevious, MediaAction.Next => state.CanNext, _ => state.CanToggle
-    };
 
-    private static void DrawButton(Graphics g, MediaAction action, bool playing, bool enabled, bool hot, bool down)
+    private static void DrawButton(Graphics g, MediaAction action, bool playing, bool hot, bool down)
     {
         bool center = action == MediaAction.Toggle;
-        Color track = !enabled ? Color.FromArgb(242, 241, 231) :
-            center ? down ? Ink : hot ? Leaf : Pine : down ? Mint : hot ? Lime : Color.FromArgb(232, 239, 216);
+        Color track = center ? down ? Ink : hot ? Leaf : Pine : down ? Mint : hot ? Lime : Sage;
         using var fill = new SolidBrush(track);
-        using var symbol = new SolidBrush(!enabled ? Color.FromArgb(154, 158, 144) : center ? Paper : Pine);
-        int inset = center ? 2 : 5;
-        g.FillEllipse(fill, inset, inset, 44 - inset * 2, 44 - inset * 2);
-        if (down) g.TranslateTransform(0, 1);
+        using var symbol = new SolidBrush(center ? Paper : Pine);
+        using var rim = new SolidBrush(center || HighContrast ? Ink : Mint);
+        int inset = center ? 3 : 6;
+        int diameter = 44 - inset * 2;
+        g.FillEllipse(rim, inset, inset + 1, diameter, diameter);
+        g.TranslateTransform(0, down ? 1 : -1);
+        g.FillEllipse(fill, inset, inset, diameter, diameter);
         if (center)
         {
             if (playing)
@@ -163,7 +153,8 @@ internal sealed class MediaPopup : IDisposable
         private readonly TransportButton[] buttons;
         private MediaSnapshot? last;
         private string title = "", artist = "";
-        private int meter, logicalHeight;
+        private Layout layout;
+        private int meter;
 
         public Transport(Action<MediaAction> send)
         {
@@ -199,22 +190,24 @@ internal sealed class MediaPopup : IDisposable
             base.WndProc(ref m);
         }
 
-        public void Present(Rectangle bounds, MediaSnapshot state, bool interactive)
+        public void Present(Rectangle bounds, MediaSnapshot state, Layout next, bool reducedMotion)
         {
             bool resized = Size != bounds.Size || Region == null;
             bool change = last == null || last.Playing != state.Playing || last.Title != state.Title ||
                 last.Artist != state.Artist || last.Source != state.Source || last.CanToggle != state.CanToggle ||
                 last.CanPrevious != state.CanPrevious || last.CanNext != state.CanNext;
-            int level = state.Playing ? Math.Clamp((int)MathF.Round(state.Level * 8), 0, 8) : 0;
+            int level = state.Playing && !reducedMotion && float.IsFinite(state.Level)
+                ? (int)MathF.Round(Math.Clamp(state.Level, 0, 1) * 8) : 0;
+            layout = next;
             if (Bounds != bounds) Bounds = bounds;
             if (resized)
             {
-                using var shape = RoundPath(ClientRectangle, Math.Min(Width * 18f / LogicalWidth, Height / 2f));
+                using var shape = RoundPath(ClientRectangle, Math.Min(Width * 16f / layout.Width, Height / 2f));
                 Region = new Region(shape);
             }
             if (resized || change)
             {
-                UpdateControls(state, bounds, interactive);
+                UpdateControls(state, bounds);
                 meter = level;
                 Invalidate();
             }
@@ -222,9 +215,9 @@ internal sealed class MediaPopup : IDisposable
             {
                 meter = level;
                 // Include the rounded line caps and their antialiased edges.
-                float sx = ClientSize.Width / (float)LogicalWidth, sy = ClientSize.Height / (float)logicalHeight;
-                Invalidate(Rectangle.FromLTRB((int)(48 * sx), (int)(35 * sy),
-                    (int)MathF.Ceiling(64 * sx), (int)MathF.Ceiling(55 * sy)));
+                float sx = ClientSize.Width / (float)layout.Width, sy = ClientSize.Height / (float)layout.Height;
+                Invalidate(Rectangle.FromLTRB((int)(44 * sx), (int)(32 * sy),
+                    (int)MathF.Ceiling(60 * sx), (int)MathF.Ceiling(52 * sy)));
             }
             last = state;
             if (!Visible) Show();
@@ -241,22 +234,30 @@ internal sealed class MediaPopup : IDisposable
             foreach (var button in buttons) button.AccessibleDescription = null;
         }
 
-        private void UpdateControls(MediaSnapshot state, Rectangle bounds, bool interactive)
+        private void UpdateControls(MediaSnapshot state, Rectangle bounds)
         {
-            (title, artist) = Caption(state);
-            AccessibleName = $"{title} · {artist}";
-            hint.SetToolTip(this, $"{title}\n{artist}");
-            logicalHeight = interactive ? FullHeight : CompactHeight;
-            int X(int n) => (int)MathF.Round(n * bounds.Width / (float)LogicalWidth);
-            int Y(int n) => (int)MathF.Round(n * bounds.Height / (float)FullHeight);
+            title = state.DisplayTitle;
+            artist = state.DisplayArtist;
+            AccessibleName = !layout.Title ? "Playback controls" : artist.Length == 0 ? title : $"{title} · {artist}";
+            hint.SetToolTip(this, !layout.Title ? null : artist.Length == 0 ? title : $"{title}\n{artist}");
+            int X(int n) => (int)MathF.Round(n * bounds.Width / (float)layout.Width);
+            int Y(int n) => (int)MathF.Round(n * bounds.Height / (float)layout.Height);
+            int left = layout.ButtonsLeft + 2;
+            int top = layout.Height - 52;
             foreach (var button in buttons)
             {
                 var action = button.Action;
-                int left = ButtonX(action);
-                button.Visible = interactive;
-                button.Bounds = Rectangle.FromLTRB(X(left), Y(58), X(left + 44), Y(102));
+                if (button.Capture) button.Capture = false;
+                button.Visible = button.Enabled = MediaMonitor.Allows(state, action);
+                if (!button.Enabled)
+                {
+                    button.AccessibleDescription = null;
+                    hint.SetToolTip(button, null);
+                    continue;
+                }
+                button.Bounds = Rectangle.FromLTRB(X(left), Y(top), X(left + 44), Y(top + 44));
+                left += 48;
                 button.Playing = state.Playing;
-                button.Enabled = Available(state, action);
                 button.AccessibleName = action switch
                 {
                     MediaAction.Previous => "Previous track",
@@ -270,7 +271,7 @@ internal sealed class MediaPopup : IDisposable
         }
 
         protected override void OnPaint(PaintEventArgs e) =>
-            DrawCard(e, ClientSize, logicalHeight, title, artist, meter);
+            DrawCard(e, ClientSize, layout, title, artist, meter);
 
         protected override void Dispose(bool disposing)
         {
@@ -302,7 +303,7 @@ internal sealed class MediaPopup : IDisposable
             g.Clear(Paper);
             Prepare(g, ClientSize, 44, 44);
             bool hot = Enabled && Hover(this);
-            DrawButton(g, Action, Playing, Enabled, hot, hot && Capture);
+            DrawButton(g, Action, Playing, hot, hot && Capture);
         }
     }
 

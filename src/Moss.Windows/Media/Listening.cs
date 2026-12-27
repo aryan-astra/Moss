@@ -2,27 +2,27 @@ using Moss.Core;
 
 namespace Moss.Windows;
 
-// Follow physical input while the game clock is paused for a hover.
-// The media panel has its own hit area, separated from the ears by a few pixels.
+// The player pauses the follower only after an explicit request. Its input
+// and the pet's response to sound still run on the desktop clock.
 internal sealed class Listening
 {
-    double lastPlaying = double.NegativeInfinity, entered, leaveAt, pinnedUntil;
-    float envelope;
+    double lastPlaying = double.NegativeInfinity, leaveAt, pinnedUntil;
+    float envelope, baseline;
     bool requested;
     string? lastSource;
     public bool Wearing { get; private set; }
-    public bool Holding { get; private set; }
+    public bool Interactive { get; private set; }
+    public bool Holding => Open;
     public bool Open { get; private set; }
     public float Beat { get; private set; }
-    public Rectangle Target { get; private set; }
     public Rectangle Anchor { get; private set; }
 
     public void ShowFromTray() => requested = true;
 
     public void Dismiss()
     {
-        Holding = Open = requested = false;
-        Target = Anchor = Rectangle.Empty;
+        Open = requested = false;
+        Anchor = Rectangle.Empty;
         pinnedUntil = leaveAt = 0;
     }
 
@@ -31,8 +31,8 @@ internal sealed class Listening
         Dismiss();
         lastPlaying = double.NegativeInfinity;
         lastSource = null;
-        Wearing = false;
-        Beat = envelope = 0;
+        Wearing = Interactive = false;
+        Beat = envelope = baseline = 0;
     }
 
     public void Update(MediaSnapshot media, PointerSample input, Rectangle phones, Rectangle pet,
@@ -46,55 +46,67 @@ internal sealed class Listening
         lastSource = media.Source;
         if (media.Playing) lastPlaying = now;
         // Keep Resume reachable after the user pauses from the card.
-        bool controls = media.CanToggle || media.CanPrevious || media.CanNext;
-        Wearing = media.Playing || controls && (now - lastPlaying < 8 || Open || requested);
+        bool available = media.HasPlayer;
+        Wearing = media.Playing || available && (Open || requested || media.HasControls && now - lastPlaying < 8);
+        Interactive = Wearing && available;
         if (!Wearing)
         {
             Reset();
             return;
         }
-        float level = float.IsFinite(media.Level) ? Math.Clamp(media.Level, 0, 1) : 0;
-        float blend = 1 - MathF.Exp(-dt * (level > envelope ? 23 : 5));
-        envelope += (MathF.Sqrt(level) - envelope) * blend;
-        // A quiet sway is enough when a player exposes transport but no meter.
-        float sway = .5f + .5f * MathF.Sin((float)(now % 60) * MathF.Tau * 1.6f);
-        Beat = quiet || !media.Playing ? 0 : .32f * sway + envelope * (.40f + .28f * sway);
+        // Settle from the last nod on pause. Accessibility and shutdown
+        // still stop the motion immediately.
+        Respond(media, dt, quiet || now - lastPlaying > .45);
+        if (!Interactive)
+        {
+            Dismiss();
+            return;
+        }
 
         var point = new Point((int)input.Position.X, (int)input.Position.Y);
         bool overCard = !panel.IsEmpty && panel.Contains(point);
-        bool down = input.Pressed != Buttons.None;
-        if (requested && !pet.IsEmpty)
+        // DirectPlay passes the mask bounds only for a visible headset hit,
+        // excluding drags from other apps and presses on the cheek or a toy.
+        bool click = !overCard && (input.Pressed & Buttons.Left) != 0 && input.Wheel == 0 &&
+            !phones.IsEmpty && phones.Contains(point);
+        if (click && Open && !requested)
+        {
+            Dismiss();
+            return;
+        }
+        if ((requested || click) && !pet.IsEmpty)
         {
             requested = false;
-            Holding = Open = true;
-            Target = phones;
+            Open = true;
             Anchor = pet;
-            entered = now;
             pinnedUntil = now + 6;
+            return;
         }
-        bool overEars = !phones.IsEmpty && phones.Contains(point);
-        if (!Holding)
+        if (!Open) return;
+        if (!overCard && (input.Pressed != Buttons.None || input.Wheel != 0))
         {
-            // Never intercept a drag that began in a different application.
-            if (!overEars || input.Held != Buttons.None && !down || input.Wheel != 0) return;
-            Holding = true;
-            entered = now;
-            Anchor = pet;
-            Target = phones;
+            Dismiss();
+            return;
         }
-        var tolerance = Target;
-        int margin = (int)Math.Ceiling(4 * dpi);
-        if (!tolerance.IsEmpty) tolerance.Inflate(margin, margin);
-        // Before opening, require a visible earcup or band. Once open,
-        // allow the hand to cross the pet on the way to the player.
-        bool onPet = overEars || Open && (Anchor.Contains(point) ||
-            !tolerance.IsEmpty && tolerance.Contains(point));
-        if (down && onPet && !overCard) pinnedUntil = now + 6;
-        if (overCard || onPet)
+        int gap = (int)Math.Ceiling(6 * dpi);
+        if (overCard || Rectangle.Inflate(Anchor, gap, gap).Contains(point)) leaveAt = now + .44;
+        else if (now > Math.Max(leaveAt, pinnedUntil)) Dismiss();
+    }
+
+    private void Respond(MediaSnapshot media, float dt, bool quiet)
+    {
+        if (quiet)
         {
-            if (onPet && (down || now - entered >= .18)) Open = true;
-            leaveAt = now + (Open ? .44 : .08);
+            Beat = envelope = baseline = 0;
+            return;
         }
-        else if (down || input.Wheel != 0 || now > Math.Max(leaveAt, pinnedUntil)) Dismiss();
+        // The meter is already compressed. A quick envelope against the
+        // longer local average accents rises and relaxes on sustained sound.
+        float level = media.Playing && float.IsFinite(media.Level) ? Math.Clamp(media.Level, 0, 1) : 0;
+        envelope += (level - envelope) * (1 - MathF.Exp(-dt * (level > envelope ? 25 : 8)));
+        baseline += (level - baseline) * (1 - MathF.Exp(-dt * 3.4f));
+        float accent = Math.Max(0, envelope - baseline);
+        float target = Math.Min(1, .21f * envelope + 1.85f * accent);
+        Beat += (target - Beat) * (1 - MathF.Exp(-dt * (target > Beat ? 30 : 9)));
     }
 }

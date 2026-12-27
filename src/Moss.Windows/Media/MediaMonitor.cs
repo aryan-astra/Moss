@@ -90,7 +90,7 @@ internal sealed class MediaMonitor : IDisposable
             lock (gate)
             {
                 if (owner != run) return;
-                target = state.CanPrevious || state.CanToggle || state.CanNext ? selected.Player : null;
+                target = state.HasControls ? selected.Player : null;
                 if (state != current) Volatile.Write(ref current, state);
             }
             if (owner.Token.WaitHandle.WaitOne(state.Playing ? 54 : 120)) break;
@@ -276,6 +276,7 @@ internal sealed class MediaMonitor : IDisposable
                 var tags = await Complete(player.TryGetMediaPropertiesAsync(), token);
                 title = Clean(tags?.Title);
                 artist = Clean(tags?.Artist);
+                if (artist.Length == 0) artist = Clean(tags?.AlbumArtist);
             }
             catch (Exception e) when (Unavailable(e)) { } // Metadata can be withheld independently of transport.
             return Describe(player, info, title, artist, SourceName(player.SourceAppUserModelId));
@@ -344,35 +345,38 @@ internal sealed class MediaMonitor : IDisposable
 internal sealed class MediaLevels
 {
     private float level;
-    private long audibleUntil, pausedPeakAt = -1;
-    private bool secondStream;
+    private long audibleUntil, audibleSince, sampledAt;
+    private bool sustained;
     private string audibleApp = "";
 
     public MediaSnapshot Combine(MediaSnapshot media, float peak, string source, long now)
     {
         // Fast attack, slower decay, and a short hold across pauses in speech.
         float input = float.IsFinite(peak) ? Math.Clamp(peak, 0, 1) : 0;
-        if (media.Playing || audibleApp != media.Source || now >= audibleUntil)
+        float elapsed = Math.Max(0, now - sampledAt) / 1000f;
+        sampledAt = now;
+        level = Math.Max(MathF.Sqrt(input), level * MathF.Exp(-6.4f * elapsed));
+        if (level < .005f) level = 0;
+        if (media.Playing)
         {
-            pausedPeakAt = -1;
-            secondStream = false;
+            audibleUntil = 0;
+            return media.Level == level ? media : media with { Level = level };
         }
         if (input > .002f)
         {
+            // A notification should not put on headphones. When a player
+            // explicitly paused, allow a little longer for its tail to end
+            // before treating new peaks as another tab in the same app.
+            if (now >= audibleUntil || source != audibleApp)
+            {
+                audibleSince = now;
+                sustained = false;
+            }
             audibleApp = source;
             audibleUntil = now + 580;
-            // A different tab can keep playing after the browser's selected
-            // transport pauses. Require sustained peaks to ignore its tail.
-            if (!media.Playing && source == media.Source)
-            {
-                if (pausedPeakAt < 0) pausedPeakAt = now;
-                secondStream = now - pausedPeakAt >= 300;
-            }
+            sustained = now - audibleSince >= (source == media.Source ? 300 : 120);
         }
-        level = Math.Max(MathF.Sqrt(input), level * .71f);
-        if (level < .005f) level = 0;
-        if (media.Playing) return media.Level == level ? media : media with { Level = level };
-        if (now < audibleUntil && (audibleApp != media.Source || secondStream))
+        if (now < audibleUntil && sustained)
             return new MediaSnapshot(true, Source: audibleApp, Level: level);
         return media;
     }

@@ -26,9 +26,12 @@ public static class ListeningChecks
         listen.Update(track, new(ear), Rectangle.Empty, pet, Rectangle.Empty, 1, 2.195, .033f, false);
         Check(!listen.Open && !listen.Holding, "A transparent gap opened the media controls");
         Move(2.2, track, ear);
-        Check(listen.Holding && !listen.Open, "Pet should stop on approach");
         Move(2.4, track, ear);
-        Check(listen.Open && listen.Anchor == pet, "Stable hover should reveal track");
+        Check(listen.Interactive && !listen.Holding && !listen.Open, "A hover must not freeze the pet or open a player");
+        Move(2.45, track, ear, Buttons.Right, Buttons.Right);
+        Check(!listen.Open, "Opened the player with a secondary click");
+        Move(2.5, track, ear, Buttons.Left, Buttons.Left);
+        Check(listen.Open && listen.Holding && listen.Anchor == pet, "Headset click did not reveal the track");
         Move(2.6, track, new(-196, 101));
         Check(listen.Open, "Crossing the gap closed the controls");
         Move(2.7, pause, button, Buttons.Left, Buttons.Left);
@@ -47,10 +50,41 @@ public static class ListeningChecks
         Check(listen.Open, "Cannot open paused player from tray");
         Move(23, pause with { Source = "Other" }, button);
         Check(!listen.Wearing && !listen.Open, "Stale media session");
-        Move(24, new(true, Source: "App", Level: float.NaN), ear);
-        Check(listen.Wearing && float.IsFinite(listen.Beat), "Audio without metadata");
+        var anonymous = new MediaSnapshot(true, Source: "App", Level: float.NaN);
+        Move(24, anonymous, ear, Buttons.Left, Buttons.Left);
+        Check(listen.Wearing && !listen.Interactive && !listen.Holding && !listen.Open && listen.Beat == 0,
+            "Anonymous audio blocked the pet or displayed a placeholder");
+        listen.ShowFromTray();
+        Move(25, anonymous, away);
+        Move(26, track, away);
+        Check(!listen.Open, "A stale tray request opened a later track");
+        Move(27, track, ear, Buttons.Left, Buttons.Left);
+        Move(28, track, ear, Buttons.Left, Buttons.Left);
+        Check(!listen.Open, "A second click on the headphones must dismiss the player");
+        Move(29, track, ear, Buttons.Left, Buttons.Left);
+        Move(30, anonymous with { Source = track.Source }, button);
+        Check(!listen.Open && !listen.Holding && !listen.Interactive, "A vanished track left interactive controls");
         listen.Reset();
         Check(!listen.Holding && !listen.Wearing && listen.Beat == 0, "Disable must release the pointer");
+
+        double clock = 31;
+        float Response(float level, int count)
+        {
+            var audio = track with { Level = level };
+            for (int i = 0; i < count; i++) Move(clock += .033, audio, away);
+            return listen.Beat;
+        }
+        Check(Response(0, 60) == 0, "Invented a beat for a silent meter");
+        float onset = Response(.7f, 3);
+        float sustained = Response(.7f, 80);
+        Check(onset is > .5f and <= 1 && sustained > 0 && sustained < onset / 2,
+            "An accent should settle on sustained sound");
+        Check(Response(0, 3) > 0 && Response(0, 50) < .005f, "Meter decay jumped or stuck");
+        Check(Response(.7f, 3) > .5f, "A fresh attack did not bring back the movement");
+        Move(clock + .033, pause, away);
+        Check(listen.Beat > 0, "A pause cut off a nod abruptly");
+        Move(clock + .5, pause, away);
+        Check(listen.Beat == 0 && listen.Wearing, "Paused playback should settle while resume is available");
     }
 
     static void Check(bool valid, string reason)
