@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Moss</AssemblyName>
+    <RootNamespace>Moss.Linux</RootNamespace>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Moss.Core/Moss.Core.csproj" />
+    <EmbeddedResource Include="../Moss.Windows/Art/Live/*.js" LogicalName="Live.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Moss.Linux.Tests" />
+  </ItemGroup>
+</Project>
