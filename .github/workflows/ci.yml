@@ -15,12 +15,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+      - name: Set up the .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -35,16 +35,17 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Install the pinned CLI build tools and artwork
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0"
@@ -82,3 +83,32 @@ jobs:
             artifacts/Moss-*-macos-universal.sha256
           if-no-files-found: error
           retention-days: 14
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install Linux libraries and isolated test displays
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libcairo2 libjavascriptcoregtk-4.1-0 \
+            libsdl2-2.0-0 libx11-6 libxext6 desktop-file-utils dpkg-dev xz-utils xvfb xauth xcompmgr \
+            xdotool x11-utils dbus-x11 weston imagemagick fonts-liberation
+      - name: Build and extract both Linux packages
+        run: ./linux/build.sh
+      - name: Test audio, X11 overlays, Wayland Studio and packaged rendering
+        run: ./linux/test.sh
+      - name: Retain isolated Studio previews
+        if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-previews
+          path: artifacts/linux-previews/*.png
+          if-no-files-found: ignore
+          retention-days: 3
