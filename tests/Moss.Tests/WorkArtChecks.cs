@@ -23,7 +23,6 @@ internal static class WorkArtChecks
         foreach (var companion in Roster.Companions)
         foreach (bool sculpted in new[] { false, true })
         {
-            if (sculpted && companion.Guest) continue;
             foreach (bool anime in new[] { false, true })
             {
                 var options = companion.Select(new()

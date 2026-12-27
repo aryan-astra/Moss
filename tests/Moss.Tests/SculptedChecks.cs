@@ -8,10 +8,12 @@ internal static class SculptedChecks
     public static void Run()
     {
         using var art = new PetRenderer();
-        foreach (var pet in Enum.GetValues<Species>())
+        CheckLooks(art);
+        foreach (var companion in Roster.Companions)
         foreach (bool anime in new[] { false, true })
         {
-            var options = new Preferences { Pet = pet, Sculpted = true, Anime = anime, Outline = false, Effects = false };
+            string pet = companion.Id;
+            var options = companion.Select(new Preferences { Sculpted = true, Anime = anime, Outline = false, Effects = false });
             var pose = new Pose(Heading: .5f);
             var plain = Copy(art.Render(options, pose, .56f));
             var anchors = (art.Head, art.HeadBounds, art.Contact);
@@ -33,6 +35,32 @@ internal static class SculptedChecks
         }
     }
 
+    static void CheckLooks(PetRenderer art)
+    {
+        var missing = new List<string>();
+        foreach (bool anime in new[] { false, true })
+        foreach (var companion in Roster.Companions)
+        {
+            var options = companion.Select(new Preferences { Sculpted = true, Anime = anime, Outline = false });
+            var pose = new Pose(Heading: .38f, Time: .51f);
+            var original = Copy(art.Render(options, pose, .78f));
+            Check("coat", options with { CoatColor = "#4c629d" });
+            Check("eyes", options with { EyeColor = "#619acf" });
+            Check("ears", options with { EarColor = "#2184bc" });
+            Check("eye size", options with { EyeSize = 1.2f });
+            Check("ear size", options with { EarSize = 1.2f });
+            if (!original.AsSpan().SequenceEqual(Copy(art.Render(options, pose, .78f))))
+                missing.Add($"{companion.Id} leaked a customized look");
+            void Check(string channel, Preferences changed)
+            {
+                var painted = Copy(art.Render(changed, pose, .78f));
+                if (art.LiveFrame || original.AsSpan().SequenceEqual(painted))
+                    missing.Add($"{companion.Id} {channel} (anime={anime})");
+            }
+        }
+        if (missing.Count != 0) throw new Exception("Missing 3D controls for " + string.Join(", ", missing));
+    }
+
     static void CheckPickup(PetRenderer art, Preferences options)
     {
         var rig = new Skeleton();
@@ -42,20 +70,20 @@ internal static class SculptedChecks
             int first = side < 0 ? 0 : 1;
             var strike = new Pose(first == 0 ? Act.Left : Act.Right, Time: .35f, Progress: .55f,
                 Heading: .52f, Speed: 90, Phase: .75f, AimX: aim.X, AimY: aim.Y);
-            rig.Solve(options.Pet, strike);
+            rig.Solve(options.Pet, strike, options.Breed);
             var leading = rig.Feet[first];
             var resting = rig.Feet[1 - first];
             foreach (var action in new[] { Act.Drag, Act.Both })
             {
                 var pose = strike with { Action = action, SupportPaw = side };
-                rig.Solve(options.Pet, pose);
+                rig.Solve(options.Pet, pose, options.Breed);
                 if (rig.Feet[first] != leading || rig.Feet[1 - first] != resting)
                     throw new Exception($"Sculpted {options.Pet} snapped into {action} from {strike.Action}");
                 var prior = resting;
                 for (int i = 1; i <= 32; i++)
                 {
                     var step = pose with { SupportPaw = side * (1 - i / 32f) };
-                    rig.Solve(options.Pet, step);
+                    rig.Solve(options.Pet, step, options.Breed);
                     var hand = rig.Feet[1 - first];
                     if (Vector3.Distance(prior, hand) > 12)
                         throw new Exception($"Sculpted {options.Pet} skipped the joining hand at frame {i}");
