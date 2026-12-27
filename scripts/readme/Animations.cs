@@ -16,6 +16,7 @@ internal static class Animations
         using var renderer = new PetRenderer();
         Chase(output, renderer);
         Gestures(output, renderer);
+        Wave(output, renderer);
     }
 
     static void Chase(string output, PetRenderer renderer)
@@ -114,6 +115,64 @@ internal static class Animations
         });
     }
 
+    // Pass one wave diagonally through the live roster. Fit each pet once
+    // so a moving paw never changes the scale or shifts the baseline.
+    static void Wave(string output, PetRenderer renderer)
+    {
+        const int columns = 8, w = Width / columns, h = 116, wave = 20;
+        var cast = Roster.Companions;
+        int rows = (cast.Count + columns - 1) / columns;
+        var style = new Preferences { Effects = false, Outline = false };
+        var frames = new RectangleF[cast.Count];
+        using var still = new Bitmap(Width, rows * h, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(still))
+        {
+            g.Clear(Paper);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            for (int i = 0; i < cast.Count; i++)
+            {
+                var image = Portrait(i, 0);
+                int x = i % columns * w, y = i / columns * h;
+                var b = renderer.Bounds;
+                float scale = Math.Min(90 / b.Width, 73 / b.Height);
+                frames[i] = new(x + w / 2f - (b.Left + b.Width / 2) * scale, y + 83 - b.Bottom * scale,
+                    220 * scale, 220 * scale);
+                g.DrawImage(image, frames[i]);
+                string name = cast[i].Name;
+                Label(g, name, new(x, y + 87, w, 23), Pine, name.Length > 12 ? 10.5f : name.Length > 10 ? 12 : 14,
+                    Face.Title, StringAlignment.Center);
+            }
+        }
+
+        Movie(output, "wave.gif", (columns - 1) * 6 + (rows - 1) * 4 + wave + 8, 16, (g, frame) =>
+        {
+            g.DrawImageUnscaled(still, 0, 0);
+            for (int i = 0; i < cast.Count; i++)
+            {
+                int age = frame - i % columns * 6 - i / columns * 4;
+                if (age <= 0 || age >= wave) continue;
+                g.SetClip(new Rectangle(i % columns * w, i / columns * h, w, 87));
+                g.Clear(Paper);
+                g.DrawImage(Portrait(i, age / (float)wave), frames[i]);
+                g.ResetClip();
+            }
+        }, rows * h);
+
+        Bitmap Portrait(int i, float progress)
+        {
+            var pet = cast[i];
+            float pulse = Sin(PI * progress);
+            var pose = Choreography.Preview(Act.Wave, .4f + .4f * pulse, i % columns < 4 ? .34f : -.34f)
+                with { Progress = progress };
+            var image = renderer.Render(pet.Select(style), pose, 1.8f);
+            if (!renderer.LiveFrame || renderer.Bounds.IsEmpty)
+                throw new InvalidOperationException($"Missing wave for {pet.Name}. {LiveArt.Failure}");
+            return image;
+        }
+    }
+
     static Bitmap Landscape()
     {
         var bitmap = new Bitmap(Width, Height);
@@ -174,7 +233,7 @@ internal static class Animations
 
     // Stream only our offscreen bitmap to FFmpeg. One palette for the full loop keeps
     // the static background stable so GIF can skip unchanged pixels between frames.
-    static void Movie(string output, string file, int frames, int fps, Action<Graphics, int> draw)
+    static void Movie(string output, string file, int frames, int fps, Action<Graphics, int> draw, int height = Height)
     {
         using var ffmpeg = Process.Start(new ProcessStartInfo("ffmpeg")
         {
@@ -186,7 +245,7 @@ internal static class Animations
                 "-gifflags", "+transdiff", "-loop", "0", "-y", Path.Combine(output, file)
             }
         }) ?? throw new InvalidOperationException("FFmpeg required.");
-        using var frame = new Bitmap(Width, Height, PixelFormat.Format24bppRgb);
+        using var frame = new Bitmap(Width, height, PixelFormat.Format24bppRgb);
         using (var pipe = ffmpeg.StandardInput.BaseStream)
         {
             for (int i = 0; i < frames; i++)
