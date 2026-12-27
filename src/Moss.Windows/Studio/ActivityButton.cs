@@ -38,14 +38,10 @@ internal sealed class ActivityButton : Button
         bool hot = Hover(this);
         bool corner = activity is Activity.TopLeft or Activity.TopRight or Activity.BottomLeft or Activity.BottomRight;
         bool pressed = hot && Capture;
-        Color fill = pressed ? Mint : hot ? Sage : activity == Activity.Follow ? Marigold
-            : corner || instruction != null ? Paper : Linen;
-        float radius = corner ? 10 : 12;
-        var card = new RectangleF(1.5f, 1.5f, w - 3, h - 5);
-        if (!pressed && !HighContrast)
-            Round(g, new(card.X, card.Y + 2, card.Width, card.Height), radius, Line);
-        if (pressed) g.TranslateTransform(0, 2);
-        Round(g, card, radius, fill, hot ? Leaf : Line, hot ? 2 : 1);
+        Color fill = pressed ? Mint : hot ? Sage : instruction != null ? Paper : Linen;
+        float radius = corner ? 10 : 13;
+        if (pressed) g.TranslateTransform(0, 1);
+        Round(g, new(1.5f, 1.5f, w - 3, h - 4), radius, fill, HighContrast ? Ink : default);
         if (Focused && ShowFocusCues) FocusRing(g, new(5, 5, w - 10, h - 12), radius - 3, Pine);
 
         if (corner)
@@ -62,8 +58,7 @@ internal sealed class ActivityButton : Button
 
         if (instruction != null)
         {
-            Label(g, Text, new(2, 46, w - 4, 22), Ink, 15, Face.Strong, StringAlignment.Center);
-            Label(g, instruction, new(2, 66, w - 4, 20), Muted, 13, Face.Body, StringAlignment.Center);
+            Label(g, Text, new(2, 51, w - 4, 22), Ink, 14, Face.Strong, StringAlignment.Center);
             DrawToy(g);
             return;
         }
@@ -76,7 +71,7 @@ internal sealed class ActivityButton : Button
     private void DrawToy(Graphics g)
     {
         var state = g.Save();
-        g.TranslateTransform(w / 2f, 26);
+        g.TranslateTransform(w / 2f, 28);
         float zoom = activity switch
         {
             Activity.Football => 1.3f,

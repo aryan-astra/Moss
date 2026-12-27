@@ -11,18 +11,18 @@ internal static class StudioArt
     // Resolve the user's current contrast theme on repaint. Keep the botanical
     // pigments in the illustrations and swatches, never in place of UI text.
     public static bool HighContrast => SystemInformation.HighContrast;
-    public static Color Paper => HighContrast ? SystemColors.Window : Color.FromArgb(255, 252, 244);
-    public static Color Linen => HighContrast ? SystemColors.Window : Color.FromArgb(245, 242, 227);
-    public static Color Pine => HighContrast ? SystemColors.WindowText : Color.FromArgb(37, 76, 61);
+    public static Color Paper => HighContrast ? SystemColors.Window : Color.FromArgb(253, 253, 250);
+    public static Color Linen => HighContrast ? SystemColors.Window : Color.FromArgb(239, 245, 235);
+    public static Color Pine => HighContrast ? SystemColors.WindowText : Color.FromArgb(27, 78, 62);
     public static Color OnPine => Paper;
-    public static Color Ink => HighContrast ? SystemColors.WindowText : Color.FromArgb(38, 59, 50);
-    public static Color Muted => HighContrast ? SystemColors.WindowText : Color.FromArgb(87, 99, 85);
-    public static Color Line => HighContrast ? SystemColors.WindowText : Color.FromArgb(218, 216, 196);
+    public static Color Ink => HighContrast ? SystemColors.WindowText : Color.FromArgb(32, 54, 47);
+    public static Color Muted => HighContrast ? SystemColors.WindowText : Color.FromArgb(81, 100, 93);
+    public static Color Line => HighContrast ? SystemColors.WindowText : Color.FromArgb(214, 225, 215);
     public static Color Track => HighContrast ? SystemColors.WindowText : Color.FromArgb(130, 139, 121);
-    public static Color Mint => HighContrast ? SystemColors.Window : Color.FromArgb(199, 221, 179);
+    public static Color Mint => HighContrast ? SystemColors.Window : Color.FromArgb(201, 228, 205);
     public static Color Leaf => HighContrast ? SystemColors.WindowText : Color.FromArgb(64, 109, 74);
     public static Color Lime => HighContrast ? SystemColors.Window : Color.FromArgb(216, 235, 158);
-    public static Color Sage => HighContrast ? SystemColors.Window : Color.FromArgb(234, 241, 223);
+    public static Color Sage => HighContrast ? SystemColors.Window : Color.FromArgb(228, 241, 229);
     public static Color Marigold => HighContrast ? SystemColors.Window : Color.FromArgb(255, 230, 169);
     public enum Face { Body, Strong, Title }
 
@@ -105,55 +105,31 @@ internal static class StudioArt
 
 internal sealed class StudioPage : Panel
 {
-    private readonly string title, subtitle;
-    private readonly int subtitleRight;
-    private readonly List<(string Text, int X, int Y, bool Heading, Func<string>? Detail)> labels = [];
+    private readonly List<(string Title, int Y, Func<string>? Detail)> sections = [];
 
-    public StudioPage(string title, string subtitle, int subtitleRight = 495)
+    public StudioPage(string title, string description)
     {
-        this.title = AccessibleName = title;
-        this.subtitle = AccessibleDescription = subtitle;
-        this.subtitleRight = subtitleRight;
+        AccessibleName = title;
+        AccessibleDescription = description;
         DoubleBuffered = true;
         BackColor = Paper;
         AccessibleRole = AccessibleRole.PropertyPage;
     }
 
-    public void Section(string title, int y, Func<string>? detail = null) => labels.Add((title, 0, y, true, detail));
-
-    public void Note(string text, int y, int x = 0)
-    {
-        labels.Add((text, x, y, false, null));
-        AccessibleDescription += ". " + text;
-    }
+    public void Section(string title, int y, Func<string>? detail = null) => sections.Add((title, y, detail));
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.Clear(Paper);
         Prepare(g, ClientSize, 500, 509);
-        Label(g, title, new(0, 0, 280, 34), Ink, 23, Face.Title);
-        Label(g, subtitle, new(subtitleRight - 221, 3, 221, 31), Muted, 13, align: StringAlignment.Far);
         using var line = new Pen(Line);
-        using var headingFont = new Font("Segoe UI Semibold", 17, GraphicsUnit.Pixel);
-        using var detailFont = new Font("Segoe UI", 13, GraphicsUnit.Pixel);
-        using var format = StringFormat.GenericTypographic;
-        foreach (var (text, x, y, heading, detail) in labels)
+        if (sections.Count == 0) g.DrawLine(line, 0, 412, 500, 412);
+        foreach (var (text, y, detail) in sections)
         {
-            if (heading)
-            {
-                float left = g.MeasureString(text, headingFont, PointF.Empty, format).Width + 12;
-                Label(g, text, new(0, y, left, 26), Ink, 17, Face.Strong);
-                float right = 500;
-                if (detail != null)
-                {
-                    var description = detail();
-                    Label(g, description, new(left, y + 1, 500 - left, 26), Muted, 13, align: StringAlignment.Far);
-                    right -= g.MeasureString(description, detailFont, PointF.Empty, format).Width + 12;
-                }
-                if (right > left) g.DrawLine(line, left, y + 14, right, y + 14);
-            }
-            else Label(g, text, new(x, y, 500 - x, 26), Muted, 13);
+            Label(g, text, new(0, y, 245, 26), Ink, 17, Face.Strong);
+            if (detail != null)
+                Label(g, detail(), new(245, y + 1, 255, 26), Muted, 13, align: StringAlignment.Far);
         }
     }
 }
@@ -208,16 +184,15 @@ internal sealed class HeadphonePreview : CheckBox
     {
         var g = e.Graphics;
         g.Clear(Linen);
-        Prepare(g, ClientSize, 139, 28);
+        Prepare(g, ClientSize, 42, 42);
         Color ink = Checked ? OnPine : Pine;
-        var fill = Checked ? Pine : Hover(this) ? Sage : Paper;
-        Round(g, new(1, 1, 137, 26), 6, fill, Checked ? Pine : Track);
-        using var pen = new Pen(ink, 1.8f);
-        g.DrawArc(pen, 13, 8, 14, 15, 180, 180);
-        Round(g, new(12, 14, 5, 8), 2, ink);
-        Round(g, new(23, 14, 5, 8), 2, ink);
-        Label(g, Text, new(34, 0, 99, 28), ink, 15, Face.Strong);
-        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, 131, 20), 4, ink);
+        bool hot = Hover(this);
+        Round(g, new(1, 1, 40, 40), 12, Checked ? Pine : hot ? Sage : Paper, Checked || hot ? Pine : Line);
+        using var pen = new Pen(ink, 1.9f);
+        g.DrawArc(pen, 12, 11, 18, 19, 180, 180);
+        Round(g, new(11, 19, 6, 10), 2.5f, ink);
+        Round(g, new(25, 19, 6, 10), 2.5f, ink);
+        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, 34, 34), 9, ink);
     }
 }
 
@@ -247,7 +222,7 @@ internal sealed class StudioTab : RadioButton
         using var brush = new SolidBrush(color);
         using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         var state = g.Save();
-        int x = TabIndex switch { 0 => 38, 1 => 34, 2 => 39, _ => 46 };
+        int x = TabIndex switch { 0 => 36, 1 => 33, 2 => 36, _ => 36 };
         g.TranslateTransform(x - 27, -5);
         if (TabIndex == 0)
         {
@@ -332,12 +307,9 @@ internal sealed class GroupChoice : StudioChoice
 {
     public GroupChoice(CompanionGroup group, int count) : base(group.ToString())
     {
-        Count = count;
         AccessibleName = $"{Text}, {count} companions";
         AccessibleDescription = "Use the arrow keys to browse groups, then Tab to choose a pet.";
     }
-
-    private int Count { get; }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -345,12 +317,10 @@ internal sealed class GroupChoice : StudioChoice
         g.Clear(Paper);
         Prepare(g, ClientSize, 94, 32);
         bool hot = Hover(this);
-        Round(g, new(1, 1, 92, 30), 6, Checked ? Pine : hot ? Sage : Paper,
-            Checked ? Pine : hot ? Leaf : Line);
-        Label(g, Text, new(3, 0, 60, 32), Checked ? OnPine : Ink, 15, Face.Strong, StringAlignment.Center);
-        Label(g, Count.ToString(), new(58, 1, 28, 32), Checked ? Marigold : Muted, 13, Face.Strong,
-            StringAlignment.Center);
-        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, 86, 24), 4, Checked ? OnPine : Pine);
+        if (Checked || hot)
+            Round(g, new(1, 1, 92, 30), 15, Checked ? Pine : Linen);
+        Label(g, Text, new(0, 0, 94, 32), Checked ? OnPine : Ink, 15, Face.Strong, StringAlignment.Center);
+        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, 86, 24), 12, Checked ? OnPine : Pine);
     }
 }
 
@@ -474,12 +444,9 @@ internal sealed class ChoiceTile : StudioChoice
         Prepare(g, ClientSize, width, h);
         if (portrait != null)
         {
-            if (!HighContrast)
-                Round(g, new(2, 3, width - 4, h - 3), 10, Color.FromArgb(24, Pine));
-            var surface = HighContrast ? Paper : Color.FromArgb(250, 247, 236);
-            Round(g, new(1.5f, 1.5f, width - 3, h - 4), 10,
-                Checked ? Sage : hot ? Linen : surface,
-                Checked || hot ? Leaf : Line, Checked ? 2 : 1);
+            if (Checked || hot)
+                Round(g, new(1.5f, 1.5f, width - 3, h - 3), 16, Checked ? Sage : Linen,
+                    HighContrast ? Ink : default);
             float space = h - 24;
             float fit = Math.Min((width - 14f) / portrait.Width, (space - 9) / portrait.Height);
             var w = fit * portrait.Width;
@@ -522,8 +489,8 @@ internal sealed class ChoiceTile : StudioChoice
                 if (Checked) Tick(g, 37.5f, 18.5f, OnSwatch(color));
             }
         }
-        float labelSize = portrait == null || Text.Length > 13 && width < 145 ? 13 : 15;
-        Label(g, Text, new(2, h - 27, width - 4, 22), Checked ? Pine : Ink, labelSize, Face.Strong, StringAlignment.Center);
+        float labelSize = portrait == null || Text.Length > 13 && width < 145 ? 13 : 14;
+        Label(g, Text, new(2, h - 27, width - 4, 22), Checked ? Pine : Ink, labelSize, Checked ? Face.Strong : Face.Body, StringAlignment.Center);
         if (focus) FocusRing(g, new(5, 5, width - 10, h - 11), 6, Ink);
     }
 

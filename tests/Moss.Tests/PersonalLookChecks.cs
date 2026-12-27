@@ -105,16 +105,17 @@ internal static class PersonalLookChecks
         Check(current is { Outfit: Outfit.None, Decor: HomeDecor.Natural, EyeSize: 1.25f },
             "Private outfit reset cleared face edits");
 
-        StudioKey.Press(studio, Keys.Control | Keys.D1);
-        var presets = gallery.Single(row => row.AccessibleName == "Coat").Controls.OfType<ChoiceTile>();
+        StudioKey.Press(categories[1], Keys.Left);
+        var presets = looks.Controls.OfType<Panel>().Single(row => row.AccessibleName == "Coat presets")
+            .Controls.OfType<Panel>().Single(row => row.AccessibleName == "Coat").Controls.OfType<ChoiceTile>();
         presets.Single(c => c.Text == "Snow").PerformClick();
+        StudioKey.Press(studio, Keys.Control | Keys.D1);
         cats.Single(c => c.Text == "Midnight").PerformClick();
         Check(!personal.Checked && SameLook(current, Shared), "Preset or outfit reset changed another pet");
         cats.Single(c => c.Text == "Soot").PerformClick();
         Check(personal.Checked && current is { Coat: Coat.Snow, EyeSize: 1.25f, Outfit: Outfit.None },
             "The gallery did not restore the saved look");
         StudioKey.Press(studio, Keys.Control | Keys.D4);
-        StudioKey.Press(categories[1], Keys.Left);
         looks.Controls.OfType<LookButton>().Single(b => b.Text == "Reset look").PerformClick();
         Check(current is { Coat: Coat.Natural, EyeSize: 1, EarSize: 1 }, "Private face reset failed");
         personal.AccessibilityObject.DoDefaultAction();

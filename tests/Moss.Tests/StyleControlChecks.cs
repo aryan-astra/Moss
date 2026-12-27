@@ -22,8 +22,11 @@ internal static class StyleControlChecks
         var grids = panels.Where(p => p.AccessibleName!.EndsWith(" companions")).ToArray();
         var cards = grids.SelectMany(p => p.Controls.OfType<ChoiceTile>()).ToArray();
         var roster = Roster.Groups.SelectMany(group => group).ToArray();
-        var coats = panels.Single(p => p.AccessibleName == "Coat");
-        var canary = page.Controls.OfType<CanaryCoat>().Single();
+        using var presets = studio.Controls.OfType<LookPage>().Single().Controls.OfType<Panel>()
+            .Single(p => p.AccessibleName == "Coat presets");
+        presets.Parent!.Controls.Remove(presets);
+        var coats = presets.Controls.OfType<Panel>().Single();
+        var canary = presets.Controls.OfType<CanaryCoat>().Single();
         var original = styles.Single(s => s.Text == "Original");
         var anime = styles.Single(s => s.Text == "Anime");
         Check(anime.Checked && anime.TabStop && !original.TabStop && changes.Count == 0, "Saved style lost");
@@ -58,10 +61,7 @@ internal static class StyleControlChecks
         for (int i = 0; i < cards.Length; i++)
             Check(Pixels(cards[i]) == portraits[i], $"Cached portrait did not switch back for {cards[i].Text}");
 
-        using var settings = studio.Controls.OfType<StudioPage>().Last();
-        studio.Controls.Remove(settings);
-        settings.Visible = true;
-        var sculpted = settings.Controls.OfType<StudioSwitch>().Single(s => s.Text == "Sculpted 3D");
+        var sculpted = page.Controls.OfType<StudioSwitch>().Single(s => s.Text == "Sculpted 3D");
         Check(!sculpted.Checked && sculpted.Enabled, "Saved Live 2D preference was lost");
         sculpted.AccessibilityObject.DoDefaultAction();
         var model = initial with { Sculpted = true };

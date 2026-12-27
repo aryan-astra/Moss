@@ -21,81 +21,29 @@ internal class StudioButton : Button
     {
         var g = e.Graphics;
         g.Clear(Linen);
-        int w = Primary ? 149 : 118;
-        Prepare(g, ClientSize, w, 41);
-        if (Primary && !Enabled)
-        {
-            Round(g, new(1, 1, w - 2, 39), 10, Sage, Line);
-            Round(g, new(11, 14, 21, 14), 3, Paper, Leaf, 1.5f);
-            using var key = new SolidBrush(Leaf);
-            for (int i = 0; i < 4; i++)
-                g.FillRectangle(key, 14 + 4 * i, 18, 2.5f, 2.5f);
-            g.FillRectangle(key, 16, 23, 11, 2);
-            Label(g, Text, new(39, 0, 107, 41), Muted, 14, Face.Strong);
-            return;
-        }
-        bool hot = Hover(this);
-        bool down = Capture && hot;
-        Color ink = Primary ? OnPine : Ink;
-        Color fill = Primary ? hot && !down ? Leaf : Pine : down ? Mint : hot ? Sage : Paper;
-        Round(g, new(1, 1, w - 2, 39), 10, fill, Primary ? fill : hot ? Pine : Muted);
+        int w = Primary ? 268 : 216, h = Primary ? 46 : 42;
+        Prepare(g, ClientSize, w, h);
+        bool hot = Enabled && Hover(this);
+        Color ink = !Enabled ? Muted : Primary ? OnPine : Ink;
+        Color fill = !Enabled ? Sage : Primary ? hot && !Capture ? Leaf : Pine : hot ? Capture ? Mint : Sage : Paper;
+        Round(g, new(1, 1, w - 2, h - 2), 12, fill, Primary && Enabled ? fill : hot ? Pine : Line);
         if (Primary)
         {
-            using var triangle = new SolidBrush(ink);
-            g.FillPolygon(triangle, new Point[] { new(13, 14), new(23, 21), new(13, 28) });
-            Label(g, Text, new(30, 0, 115, 41), ink, 14, Face.Strong);
+            if (Enabled)
+            {
+                using var triangle = new SolidBrush(ink);
+                g.FillPolygon(triangle, new Point[] { new(65, 17), new(75, 23), new(65, 29) });
+            }
+            Label(g, Text, new(Enabled ? 16 : 0, 0, w, h), ink, 16, Face.Strong, StringAlignment.Center);
         }
         else
         {
-            Label(g, Text, new(12, 0, 82, 41), ink, 15, Face.Strong);
+            Label(g, "Action", new(14, 0, 52, h), Muted, 14);
+            Label(g, Text, new(68, 0, 113, h), ink, 15, Face.Strong, StringAlignment.Far);
             using var pen = new Pen(ink, 1.7f);
-            g.DrawLines(pen, new Point[] { new(95, 19), new(100, 24), new(105, 19) });
+            g.DrawLines(pen, new Point[] { new(191, 19), new(196, 24), new(201, 19) });
         }
-        if (Focused && ShowFocusCues) FocusRing(g, new(5, 5, w - 10, 31), 6, ink);
-    }
-}
-
-internal sealed class GestureButton : Button
-{
-    private readonly Act action;
-
-    public GestureButton(Act action, string instruction)
-    {
-        this.action = action;
-        Text = instruction;
-        AccessibleName = $"Preview {action}";
-        AccessibleDescription = instruction;
-        BackColor = Linen;
-        Cursor = Cursors.Hand;
-        DoubleBuffered = true;
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.Clear(Linen);
-        Prepare(g, ClientSize, 276, 32);
-        Label(g, Text, new(0, 0, 181, 32), Ink, 14.5f);
-        bool hot = Hover(this);
-        Round(g, new(184, 2, 91, 28), 10, hot ? Capture ? Mint : Sage : Paper, hot ? Pine : Muted);
-        Label(g, action.ToString(), new(219, 1, 52, 29), Ink, 15, Face.Strong);
-        if (Focused && ShowFocusCues) FocusRing(g, new(185, 3, 89, 26), 9, Pine);
-        if (action == Act.Pat)
-        {
-            using var heart = new System.Drawing.Drawing2D.GraphicsPath();
-            heart.AddBezier(205, 23, 189, 12, 202, 5, 205, 12);
-            heart.AddBezier(205, 12, 208, 5, 221, 12, 205, 23);
-            using var blush = new SolidBrush(HighContrast ? Ink : Color.FromArgb(196, 76, 73));
-            g.FillPath(blush, heart);
-        }
-        else
-        {
-            using var star = new SolidBrush(HighContrast ? Ink : Color.FromArgb(166, 102, 19));
-            using var orbit = new Pen(star, 1.7f);
-            g.DrawArc(orbit, 197, 12, 17, 8, 30, 283);
-            g.FillPolygon(star, new Point[] { new(212, 6), new(214, 10), new(218, 12), new(214, 14),
-                new(212, 18), new(210, 14), new(206, 12), new(210, 10) });
-        }
+        if (Focused && ShowFocusCues) FocusRing(g, new(5, 5, w - 10, h - 10), 8, ink);
     }
 }
 

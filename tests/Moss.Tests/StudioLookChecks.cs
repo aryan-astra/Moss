@@ -12,7 +12,7 @@ internal static class StudioLookChecks
         // window, following a link or displaying the system color dialog.
         using var studio = new StudioForm(initial, changes.Add, _ => throw new Exception(), _ => throw new Exception())
             { TopLevel = false, Visible = true };
-        var links = studio.Controls.OfType<StudioLink>().Select(button => button.Address);
+        var links = studio.Controls.OfType<StudioMore>().Single().Addresses;
         Check(links.SequenceEqual(["https://github.com/aryan-astra/Moss",
             "https://buymeacoffee.com/ryanlovescaffeine"]), "Unexpected Studio link targets");
         var looks = studio.Controls.OfType<LookPage>().Single();
@@ -47,9 +47,8 @@ internal static class StudioLookChecks
         model = model with { EarColor = null };
         Check(changes.Last() == model && ear[0].Checked, "Clearing one channel reset other channels");
 
-        StudioKey.Press(studio, Keys.Control | Keys.D1);
-        var gallery = studio.Controls.OfType<StudioPage>().First();
-        var presets = gallery.Controls.OfType<Panel>().Single(p => p.AccessibleName == "Coat")
+        var pigment = looks.Controls.OfType<Panel>().Single(p => p.AccessibleName == "Coat presets");
+        var presets = pigment.Controls.OfType<Panel>().Single(p => p.AccessibleName == "Coat")
             .Controls.OfType<ChoiceTile>().ToArray();
         Check(!presets.Any(p => p.Checked) && presets.Count(p => p.TabStop) == 1,
             "Custom colors must keep the preset keyboard entry point without selecting a preset");
@@ -57,6 +56,7 @@ internal static class StudioLookChecks
         model = model with { Coat = Coat.Mist, CoatColor = null };
         Check(changes.Last() == model, "Preset coat did not clear a custom color");
 
+        StudioKey.Press(studio, Keys.Control | Keys.D1);
         StudioKey.Press(studio, Keys.Control | Keys.Shift | Keys.Tab);
         Check(looks.Visible, "Reverse tab navigation skipped Looks");
         var saved = model with { Sculpted = true, Guest = false, Anime = true, EyeColor = "#429183" };

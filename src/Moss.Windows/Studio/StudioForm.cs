@@ -1,4 +1,3 @@
-using System.Drawing.Drawing2D;
 using Moss.Core;
 using static Moss.Windows.StudioArt;
 
@@ -12,12 +11,12 @@ internal sealed partial class StudioForm : Form
     private readonly List<Action<Preferences>> bindings = [];
     private readonly Action<Preferences> changed;
     private readonly StudioTab[] tabs = [
-        new("Companions", 151), new("Play", 90), new("Settings", 117), new("Looks", 118)
+        new("Companions", 146), new("Play", 84), new("Settings", 110), new("Looks", 92)
     ];
     private readonly StudioPage[] pages = [
-        new("Choose a pet", "Style", subtitleRight: 290),
-        new("Desktop play", "Playing minimizes the studio"),
-        new("Desktop settings", "Changes apply instantly")
+        new("Companions", "Browse by family and choose a rendering style."),
+        new("Play", "Choose an activity to play on your desktop."),
+        new("Settings", "Changes apply instantly.")
     ];
     private readonly PetScene scene = new();
     private PetRenderer? galleryRenderer;
@@ -44,13 +43,8 @@ internal sealed partial class StudioForm : Form
         DoubleBuffered = true;
         SuspendLayout();
 
-        var star = new StudioLink("Star on GitHub", "https://github.com/aryan-astra/Moss");
-        var donate = new StudioLink("Donate", "https://buymeacoffee.com/ryanlovescaffeine", donate: true);
-        hints.SetToolTip(star, "Open Moss on GitHub");
-        hints.SetToolTip(donate, "Support Moss on Buy Me a Coffee");
-
         var bar = new Panel { AccessibleName = "Studio sections", AccessibleRole = AccessibleRole.PageTabList };
-        Place(this, bar, X, 41, Content, 36);
+        Place(this, bar, X, 19, Content - 44, 36);
         int x = 0;
         foreach (var tab in tabs)
         {
@@ -68,13 +62,12 @@ internal sealed partial class StudioForm : Form
         AddLooks();
         SelectPage(0);
 
-        Place(this, scene, 0, 0, LeftPane, 363);
+        Place(this, scene, 0, 53, LeftPane, 363);
         scene.Gesture += Sound;
         scene.Rub += () => { if (options.Sound) rub?.Invoke(); };
         var headphones = new HeadphonePreview();
         headphones.CheckedChanged += (_, _) => scene.Headphones = headphones.Checked;
         hints.SetToolTip(headphones, headphones.AccessibleDescription);
-        Place(this, headphones, 161, 363, 139, 28);
         var send = new StudioButton("Play on desktop") { Primary = true };
         var actions = new ActionPicker(action =>
         {
@@ -87,18 +80,18 @@ internal sealed partial class StudioForm : Form
             }
             else scene.PreviewWork();
         });
-        Place(this, actions, 24, 395, 118, 41);
+        Place(this, actions, 28, 445, 216, 42);
+        Place(this, headphones, 254, 445, 42, 42);
         send.Click += (_, _) => { if (!scene.WorkPreview) play(scene.Action); };
-        Place(this, send, 151, 395, 149, 41);
-        AddGesture(Act.Pat, "Click or rub the head", 491);
-        AddGesture(Act.Dizzy, "Wiggle over the head", 526);
+        Place(this, send, 28, 499, 268, 46);
         AccessibleDescription = "Choose your companion and try an action in the meadow. " +
             "Press Ctrl+Tab to switch pages or Escape to close the studio.";
         hints.SetToolTip(actions, actions.AccessibleDescription);
         hints.SetToolTip(send, "Play the selected action on your desktop.");
         // Keep keyboard focus on the currently selected tab when opening.
-        Place(this, star, X + 248, 5, 145, 30);
-        Place(this, donate, X + 401, 5, 99, 30);
+        var more = new StudioMore();
+        Place(this, more, X + 464, 19, 36, 36);
+        hints.SetToolTip(more, more.AccessibleDescription);
 
         Sync(initial);
         Fit(Screen.FromPoint(Cursor.Position).WorkingArea);
@@ -107,14 +100,6 @@ internal sealed partial class StudioForm : Form
         void Sound(Act action)
         {
             if (options.Sound) previewSound?.Invoke(action);
-        }
-
-        void AddGesture(Act action, string instruction, int y)
-        {
-            var button = new GestureButton(action, instruction);
-            button.Click += (_, _) => actions.SelectAction(action);
-            hints.SetToolTip(button, $"Preview {action}, or try it on the pet in the meadow or on your desktop.");
-            Place(this, button, 24, y, 276, 32);
         }
     }
 
@@ -131,18 +116,8 @@ internal sealed partial class StudioForm : Form
 
     private void AddCompanions(StudioPage page)
     {
-        var styles = new Panel { AccessibleName = "Companion style", AccessibleRole = AccessibleRole.Grouping };
-        Place(page, styles, 300, 0, 200, 36);
-        foreach (bool anime in new[] { false, true })
-        {
-            var choice = new StyleChoice(anime);
-            Place(styles, choice, anime ? 100 : 0, 0, 100, 36);
-            choice.Click += (_, _) => Apply(options with { Anime = anime });
-            bindings.Add(value => choice.Checked = choice.TabStop = value.Anime == anime);
-        }
-
         var filters = new Panel { AccessibleName = "Companion groups", AccessibleRole = AccessibleRole.Grouping };
-        Place(page, filters, 0, 43, Content, 32);
+        Place(page, filters, 0, 0, Content, 32);
         var grids = new List<(CompanionGroup Group, GroupChoice Filter, Panel Grid)>();
         foreach (var group in Roster.Groups)
         {
@@ -150,11 +125,11 @@ internal sealed partial class StudioForm : Form
             Place(filters, filter, grids.Count * 101, 0, 94, 32);
             filter.Click += (_, _) => Browse(group.Key);
             var grid = new Panel { AccessibleName = group.Key + " companions", AccessibleRole = AccessibleRole.Grouping };
-            Place(page, grid, 0, 85, Content, 309);
+            Place(page, grid, 0, 50, Content, 349);
             grids.Add((group.Key, filter, grid));
             int columns = group.Count() is <= 6 or 9 ? 3 : 4;
             int rows = Math.Max(2, (group.Count() + columns - 1) / columns);
-            int width = (Content + 7) / columns - 7, height = (309 + 6) / rows - 6;
+            int width = (Content + 7) / columns - 7, height = (349 + 6) / rows - 6;
             foreach (var pet in group)
             {
                 var name = $"{pet.Name} · {pet.Kind} · {pet.Trait}";
@@ -193,40 +168,36 @@ internal sealed partial class StudioForm : Form
                 grid.Visible = filter.Checked = filter.TabStop = key == group;
         }
 
-        page.Section("Coat", 405, () => options.CoatColor is { } color ? $"Custom {color}  ·  Edit in Looks" : "More colors in Looks");
-        var coats = new Panel { AccessibleName = "Coat" };
-        Place(page, coats, 0, 438, Content, 63);
-        var canary = new CanaryCoat();
-        Place(page, canary, 0, 438, Content, 63);
-        bindings.Add(value =>
+        var sculpted = new StudioSwitch("Sculpted 3D")
         {
-            canary.Visible = value.Pet == Species.Finch;
-            canary.SetColor(value.CoatColor);
-            coats.Visible = coats.Enabled = value.Pet != Species.Finch;
-        });
-        foreach (var coat in Enum.GetValues<Coat>())
+            AccessibleDescription = "Switch between a shaded 3D model and a hand-drawn illustration."
+        };
+        sculpted.Click += (_, _) => Apply(options with { Sculpted = sculpted.Checked });
+        hints.SetToolTip(sculpted, sculpted.AccessibleDescription);
+        Place(page, sculpted, 0, 429, 229, 40);
+        bindings.Add(value => sculpted.Checked = value.Sculpted);
+
+        var styles = new Panel { AccessibleName = "Companion style", AccessibleRole = AccessibleRole.Grouping };
+        Place(page, styles, 300, 431, 200, 36);
+        foreach (bool anime in new[] { false, true })
         {
-            var swatch = new ChoiceTile(coat.ToString(), coat);
-            Place(coats, swatch, (int)coat * 85, 0, 75, 63);
-            swatch.Click += (_, _) => Apply(options with { Coat = coat, CoatColor = null });
-            bindings.Add(value =>
-            {
-                swatch.Checked = value.Coat == coat && value.CoatColor == null;
-                swatch.TabStop = value.Coat == coat;
-            });
+            var choice = new StyleChoice(anime);
+            Place(styles, choice, anime ? 100 : 0, 0, 100, 36);
+            choice.Click += (_, _) => Apply(options with { Anime = anime });
+            bindings.Add(value => choice.Checked = choice.TabStop = value.Anime == anime);
         }
     }
 
     private void AddActivities(StudioPage page, Action<Activity> trigger)
     {
-        Row(44, 76, Activity.Follow, Activity.Roam, Activity.Perch);
+        page.Section("Movement", 0, () => "Plays on the desktop");
+        Row(36, 76, Activity.Follow, Activity.Roam, Activity.Perch);
         page.Section("Toys", 132);
-        Row(164, 96, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall);
-        page.Section("Visit a corner", 272);
-        Row(304, 44, Activity.TopLeft, Activity.TopRight, Activity.BottomLeft, Activity.BottomRight);
-        page.Section("Home", 360, () => Roster.Home(options.Pet));
-        Row(392, 76, Activity.Build, Activity.Home, Activity.ClearHouse);
-        page.Note("Ctrl+Alt+Shift+M pauses or resumes Moss when available.", 480);
+        Row(164, 82, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall);
+        page.Section("Visit a corner", 266);
+        Row(300, 44, Activity.TopLeft, Activity.TopRight, Activity.BottomLeft, Activity.BottomRight);
+        page.Section("Home", 371, () => Roster.Home(options.Pet));
+        Row(405, 76, Activity.Build, Activity.Home, Activity.ClearHouse);
 
         void Row(int y, int h, params Activity[] activities)
         {
@@ -259,30 +230,29 @@ internal sealed partial class StudioForm : Form
 
     private void AddSettings(StudioPage page)
     {
+        page.Section("Motion and sound", 0);
         AddSlider("Size", 36, 160, " px", 36, p => p.Size, n => options with { Size = n });
         AddSlider("Cursor gap", 0, 80, " px", 76, p => p.Gap, n => options with { Gap = n });
         AddSlider("Response", 40, 200, "%", 116, p => p.Speed, n => options with { Speed = n });
         AddSlider("Tempo", 50, 150, "%", 156, p => p.Tempo, n => options with { Tempo = n });
         AddSlider("Volume", 0, 100, "%", 196, p => p.Volume, n => options with { Volume = n });
 
-        page.Section("Behavior", 240);
-        AddSwitch("Idle adventures", 0, 268, p => p.Explore, b => options with { Explore = b },
+        page.Section("Behavior", 246);
+        AddSwitch("Idle adventures", 0, 274, p => p.Explore, b => options with { Explore = b },
             "Let your companion explore when the pointer is still.");
-        AddSwitch("Sound", 1, 268, p => p.Sound, b => options with { Sound = b });
-        AddSwitch("Reactions", 0, 308, p => p.Reactions, b => options with { Reactions = b },
+        AddSwitch("Sound", 1, 274, p => p.Sound, b => options with { Sound = b });
+        AddSwitch("Reactions", 0, 314, p => p.Reactions, b => options with { Reactions = b },
             "React to a busy pointer, high CPU or memory use, and waking from a nap. Reduce motion pauses these reactions.");
-        AddSwitch("Reduce motion", 1, 308, p => p.ReducedMotion, b => options with { ReducedMotion = b });
-        AddSwitch("Work along", 0, 348, p => p.WorkAlong, b => options with { WorkAlong = b },
+        AddSwitch("Reduce motion", 1, 314, p => p.ReducedMotion, b => options with { ReducedMotion = b });
+        AddSwitch("Work along", 0, 354, p => p.WorkAlong, b => options with { WorkAlong = b },
             "Your companion types along in supported editors. Moss checks editing activity locally without reading text and skips password fields.");
-        AddSwitch("Hide in full screen", 1, 348, p => p.HideFullscreen, b => options with { HideFullscreen = b });
+        AddSwitch("Hide in full screen", 1, 354, p => p.HideFullscreen, b => options with { HideFullscreen = b });
 
-        page.Section("Appearance", 392);
-        AddSwitch("Outline", 0, 420, p => p.Outline, b => options with { Outline = b });
-        AddSwitch("Particles", 1, 420, p => p.Effects, b => options with { Effects = b });
-        AddSwitch("Headphones", 0, 460, p => p.Media, b => options with { Media = b },
+        page.Section("Appearance", 406);
+        AddSwitch("Outline", 0, 434, p => p.Outline, b => options with { Outline = b });
+        AddSwitch("Particles", 1, 434, p => p.Effects, b => options with { Effects = b });
+        AddSwitch("Headphones", 0, 470, p => p.Media, b => options with { Media = b },
             "Show headphones during playback. Click them to open media controls.");
-        AddSwitch("Sculpted 3D", 1, 460, p => p.Sculpted, b => options with { Sculpted = b },
-            "Switch between a shaded 3D model and a hand-drawn illustration.");
     }
 
     private void AddSlider(string name, int min, int max, string unit, int y,
@@ -400,39 +370,7 @@ internal sealed partial class StudioForm : Form
         g.FillRectangle(linen, 0, 0, LeftPane, CanvasHeight);
         using var rule = new Pen(Line);
         g.DrawLine(rule, LeftPane, 0, LeftPane, CanvasHeight);
-        DrawBrand(g);
-        Label(g, "Preview action", new(24, 363, 132, 28), Pine, 16, Face.Strong);
-        g.DrawLine(rule, 24, 452, 300, 452);
-        Label(g, "Try a gesture", new(24, 461, 260, 26), Pine, 16, Face.Strong);
-        Key("Ctrl", 24);
-        Label(g, "+", new(63, 566, 18, 22), Muted, 14, Face.Strong, StringAlignment.Center);
-        Key("Tab", 82);
-        Label(g, "Switch tabs", new(128, 566, 172, 22), Muted, 14);
-
-        void Key(string key, int x)
-        {
-            Round(g, new(x, 566, 38, 23), 6, Paper, Line);
-            Label(g, key, new(x, 565, 38, 23), Pine, 13, Face.Strong, StringAlignment.Center);
-        }
-    }
-
-    private static void DrawBrand(Graphics g)
-    {
-        var state = g.Save();
-        g.TranslateTransform(X, 3);
-        Label(g, "Moss", new(35, 0, 105, 32), Pine, 24, Face.Title);
-        using var stem = new Pen(Pine, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        using var sprout = new GraphicsPath();
-        sprout.AddBezier(14, 19, 13, 9, 23, 9, 28, 4);
-        sprout.AddBezier(28, 4, 30, 13, 25, 20, 14, 19);
-        sprout.StartFigure();
-        sprout.AddBezier(14, 22, 12, 14, 7, 14, 1, 12);
-        sprout.AddBezier(1, 12, 1, 19, 5, 24, 14, 22);
-        using var leaf = new SolidBrush(Leaf);
-        g.FillPath(leaf, sprout);
-        g.DrawBezier(stem, 14, 27, 13, 22, 15, 18, 21, 13);
-        g.DrawLine(stem, 14, 23, 8, 19);
-        g.Restore(state);
+        g.DrawLine(rule, X, 56, X + Content, 56);
     }
 
     protected override void Dispose(bool disposing)
