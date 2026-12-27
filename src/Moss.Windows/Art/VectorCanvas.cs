@@ -15,6 +15,7 @@ internal sealed partial class VectorCanvas : LiveFrame, IDisposable
         StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
     };
     readonly Stack<GraphicsState> clips = new();
+    readonly ColorBlend?[] ramps = new ColorBlend?[9];
     Bitmap? large;
 
     protected override double PathWidth => path.GetBounds().Width;
@@ -137,7 +138,11 @@ internal sealed partial class VectorCanvas : LiveFrame, IDisposable
         // GDI+ requires explicit endpoints, even if the first or last
         // Canvas color stop was set partway along the gradient.
         int left = stops[0] > 0 ? 1 : 0, right = stops[^2] < 1 ? 1 : 0;
-        var blend = new ColorBlend(stops.Length / 2 + left + right);
+        int count = stops.Length / 2 + left + right;
+        // InterpolationColors copies the stops into GDI+. Reuse the
+        // managed color and position arrays for the next path.
+        var blend = count < ramps.Length ? ramps[count] ??= new(count) : new ColorBlend(count);
+        blend.Positions[0] = 0;
         blend.Positions[^1] = 1;
         for (int j = 0; j < stops.Length; j += 2)
         {

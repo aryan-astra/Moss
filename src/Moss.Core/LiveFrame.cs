@@ -338,7 +338,7 @@ public abstract class LiveFrame
         Span<float> contacts = footCount > 0 && pressure > 0 ? stackalloc float[size] : [];
         for (int y = area.Top; y < area.Bottom; y++)
         {
-            if (!contacts.IsEmpty) ContactShadows(contacts, scale, y, pressure, rise);
+            bool contactRow = !contacts.IsEmpty && ContactShadows(contacts, scale, y, pressure, rise);
             float dy = (y + .5f - cy) / ry;
             float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
             float light = 1 - shelter * (.045f + .12f * low);
@@ -358,7 +358,7 @@ public abstract class LiveFrame
                 float lateral = (dy * forward - dx * depth) * across;
                 float t = Math.Max(0, 1 - along * along - lateral * lateral);
                 float shadow = weight * t * t, paper = 0;
-                if (!contacts.IsEmpty) shadow += (1 - shadow) * contacts[x];
+                if (contactRow) shadow += (1 - shadow) * contacts[x];
                 if (rim > 0 || shelter > 0)
                 {
                     float delta = distance[d] - 2.4f * scale;
@@ -382,9 +382,9 @@ public abstract class LiveFrame
     // Each sole casts a small, denser shadow only while it bears weight.
     // Overlapping paws share one patch. Keep these out of the sticker mask,
     // bounds and gesture targets, and reuse one scanline for all four feet.
-    void ContactShadows(Span<float> row, float scale, int y, float weight, float rise)
+    bool ContactShadows(Span<float> row, float scale, int y, float weight, float rise)
     {
-        row.Clear();
+        bool painted = false;
         float radius = 13 * scale;
         for (int i = 0; i < footCount; i++)
         {
@@ -392,6 +392,11 @@ public abstract class LiveFrame
             float dy = (y + .5f - (sole.Y + 1 + rise) * scale) / (6 * scale);
             float height = 1 - dy * dy;
             if (height <= 0 || pressure <= 0) continue;
+            if (!painted)
+            {
+                row.Clear();
+                painted = true;
+            }
             float cx = sole.X * scale;
             int start = Math.Max(0, (int)(cx - radius));
             int end = Math.Min(row.Length, (int)(cx + radius) + 1);
@@ -402,6 +407,7 @@ public abstract class LiveFrame
                 row[x] = Math.Max(row[x], pressure * weight * 1.35f * t * t);
             }
         }
+        return painted;
     }
 
     // Two-pass chamfer distance from the union of all painted parts. Seed
@@ -410,10 +416,14 @@ public abstract class LiveFrame
     {
         int stride = area.Width + 2, n = stride * (area.Height + 2);
         if (distance.Length < n) distance = new float[(size + 2) * (size + 2)];
-        Array.Fill(distance, 1000, 0, n);
+        // The forward pass overwrites every interior cell before any
+        // neighbour reads it. Only the unpainted border needs a sentinel.
+        distance.AsSpan(0, stride).Fill(1000);
+        distance.AsSpan(n - stride, stride).Fill(1000);
         int i = 1 + stride;
         for (int y = area.Top; y < area.Bottom; y++, i += 2)
         {
+            distance[i - 1] = distance[i + area.Width] = 1000;
             int src = y * size + area.Left;
             for (int x = area.Left; x < area.Right; x++, i++, src++)
             {
