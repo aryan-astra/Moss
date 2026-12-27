@@ -114,6 +114,10 @@ public readonly record struct Pose(
     // A held click starts with the striking paw. A signed unit value means
     // that paw is still working alone. Zero means both share the weight.
     public float SupportPaw { get; init; }
+
+    // Delayed steering for the tail tip. A scrubbed pose has no history
+    // and uses its own Turn value throughout the chain.
+    public float? TailTurn { get; init; }
 }
 
 [Flags]

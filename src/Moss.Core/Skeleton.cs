@@ -471,41 +471,89 @@ public sealed partial class Skeleton
 
     void SweepTail(Species pet, float time, Pose pose)
     {
-        // Integrate directions along the chain. A travelling bend trails the
-        // hips, with a hooked tip when standing and a low wrap during rest.
-        bool dog = pet == Species.Dog;
-        bool mouse = pet == Species.Mouse;
-        float run = Ease(pose.Speed / 390);
-        float pace = dog ? 11 : mouse ? 4.5f : pet == Species.BlackCat ? 2.6f : 1.9f;
-        float step = dog ? 3.55f : mouse || pet == Species.Fox ? 4 : 5;
-        Tail[0] = Hip + Transform(new Vector3(-10 * curl, 3 - 8 * curl - 10 * wall, -12), BodyRotation);
+        bool dog = pet == Species.Dog, mouse = pet == Species.Mouse, fox = pet == Species.Fox;
+        bool still = pose.ReducedMotion;
+        float step = dog ? 3.55f : mouse || fox ? 4 : 5;
+        float walk = still ? 0 : pose.TravelWeight >= 0 ? pose.TravelWeight : Ease(pose.Speed / 70);
+        float sprint = pose.StrideDistance > 0 ? (pose.StrideDistance - 24) / 24 : Ease((pose.Speed - 100) / 300);
+        float run = walk * (.3f + .7f * Math.Clamp(sprint, 0, 1));
+        float turn = still ? 0 : pose.Turn, trail = still ? 0 : pose.TailTurn ?? turn;
+        float rest = pose.Resting >= 0 ? pose.Resting :
+            pose.Action is Act.Lie or Act.Sleep or Act.Wake ? curl : 0;
+        float wrap = Max(curl, Max(rest, pose.Seated));
+
+        // A dog wags in bursts. The rhythm has a continuous clock even
+        // when speed changes abruptly. Only the carriage and amplitude
+        // vary with pace, with a separate wave timed to the footfalls.
+        float rate = dog ? 10.25f : mouse ? 4.5f : fox ? 1.58f : pet == Species.BlackCat ? 2.52f : 1.94f;
+        float clock = rate * time + .63f * Sin((dog ? 3.08f : .77f) * time);
+        float wag = dog ? (.58f + .33f * Sin(1.76f * time) + .13f * Cos(4.17f * time)) * (1 - .48f * run) : 0;
+        float flick = still ? 0 : (1 - rest) * (.55f * pose.Twitch +
+            Ease((Sin(time * 1.1f) - .76f) / .24f) * Sin(time * 8.7f));
+        Tail[0] = Hip + Transform(new Vector3(-5 * wrap, 3 - 8 * wrap - 10 * wall, -12), BodyRotation);
+        Tail[0].Y = Max(6, Tail[0].Y);
         for (int i = 1; i < Tail.Length; i++)
         {
             float u = (i - .5f) / (Tail.Length - 1);
-            float wag = Sin(pace * time - 1.9f * u);
-            float angle = dog ? .75f * wag : -1.15f + .19f * wag;
-            angle = angle * (1 - run) + run * (-.42f + .29f * wag - .6f * pose.Turn);
-            float lift = .08f + (dog ? 1.25f : 2.65f) * u * u + .13f * wag;
-            lift *= 1 - .46f * run;
-            if (mouse)
+            float tip = Ease((u - .54f) / .46f);
+            float sway = Sin(clock - (mouse ? 6 : dog ? 1.47f : 2.6f) * u);
+            float stride = walk * Sin(pose.Phase - 3.4f * u);
+            float angle, lift;
+            if (dog)
             {
-                angle = .65f * Sin(pace * time - 6 * u) - .17f;
-                lift = -.72f + 1.1f * u;
+                angle = .19f + wag * sway + .17f * stride;
+                lift = .11f + (1.07f - .48f * run) * u + .16f * sway + .12f * stride;
             }
-            if (pet == Species.Fox) lift = .52f * lift - .3f;
-            if (pet == Species.BlackCat) angle += .18f * Sin(time * 3 - 5 * u);
-            angle += curl * (-1.23f - 3.26f * u - .12f * u * wag - angle);
-            lift += curl * (-.51f * (1 - Ease(u * 1.8f)) - lift);
+            else if (mouse)
+            {
+                angle = -.25f + (.62f - .23f * run) * sway + .19f * stride;
+                lift = -.85f + .99f * u + .08f * sway + .10f * stride;
+            }
+            else if (fox)
+            {
+                angle = -.58f + .28f * run + .30f * sway + .12f * stride;
+                lift = -.36f + .52f * u + .6f * tip + .15f * run + .11f * stride;
+            }
+            else
+            {
+                // Unroll the upright hook into a trailing counterweight.
+                angle = -.76f - .55f * Ease(u / .4f) + .22f * sway;
+                angle += run * (-.22f - .42f * Ease(u) + .18f * sway - angle) + .16f * stride;
+                lift = .06f + .62f * Ease(u / .68f) + 1.93f * tip;
+                lift += run * (.01f + .55f * u + .64f * tip - lift) + .10f * sway + .13f * stride;
+                if (pet == Species.BlackCat)
+                {
+                    angle += .22f * Sin(3 * time - 5 * u);
+                    lift -= .26f * (1 - .6f * tip);
+                }
+            }
+            // The rear points down local -Z. Positive steering therefore
+            // bends toward +X to stay behind the rotating hips.
+            float lag = turn + (trail - turn) * Ease(1.38f * u);
+            angle += (.20f + 1.33f * u) * lag + .24f * tip * flick;
+            lift += .17f * tip * flick - (still ? 0 : .15f * pose.Push * u);
+            angle += wrap * (-1.4f - 3.26f * u + .12f * sway * u + .25f * flick * tip - angle);
+            lift += wrap * (-.62f * (1 - Ease(u * 1.8f)) + (.07f * sway * (1 - rest) + .22f * flick) * tip - lift);
             if (wall > 0)
             {
-                // The tail hangs freely, with the tip lagging behind the pull.
-                angle += wall * (.48f * wag - angle);
-                lift += wall * (-1.28f + 1.55f * u * u + .16f * wag - lift);
+                angle += wall * (.48f * sway - angle);
+                lift += wall * (-1.28f + 1.55f * u * u + .16f * sway - lift);
             }
-            var axis = new Vector3(Sin(angle) * Cos(lift), Sin(lift), -Cos(angle) * Cos(lift));
-            var delta = Transform(axis, BodyRotation) * step;
+            // Rotate full-length bones before the camera projects them.
+            // On contact redirect the remaining reach along the floor.
+            var (side, back) = SinCos(angle);
+            var (up, flat) = SinCos(lift);
+            var delta = Transform(new Vector3(side * flat, up, -back * flat), BodyRotation) * step;
+            float floor = fox ? Max(6, 5 + 9 * Sin(PI * u) - 3 * u) : 6;
+            float rise = floor - Tail[i - 1].Y;
+            if (delta.Y < rise)
+            {
+                float span = Sqrt(Max(0, step * step - rise * rise));
+                delta.Y = 0;
+                delta = (delta.LengthSquared() > .00001f ? Normalize(delta) : Transform(-UnitZ, BodyRotation)) * span;
+                delta.Y = rise;
+            }
             Tail[i] = Tail[i - 1] + delta;
-            Tail[i].Y = Max(6 - 40 * wall, Tail[i].Y);
         }
     }
 }

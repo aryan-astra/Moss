@@ -12,7 +12,7 @@ public sealed class Follower(int? seed = null)
     // pointer gestures are measured in model and logical units, respectively.
     private Vector2 _body, _velocity, _previous, _restPoint, _pressPoint, _sinceStart;
     private Vector2 _trail;
-    private float _heading, _course, _turn, _gaze, _phase, _speed;
+    private float _heading, _course, _turn, _tailTurn, _gaze, _phase, _speed;
     private float _drive, _travelWeight, _sitWeight, _restWeight;
     private float _air, _wingPhase, _glide;
     private bool _placed, _resuming, _ignoreHeld;
@@ -43,7 +43,7 @@ public sealed class Follower(int? seed = null)
     {
         _placed = _timed = _demo = _wiggling = _resuming = _ignoreHeld = false;
         _clock = _nextRoll = 0;
-        _age = _idle = _still = _hold = _turn = _gaze = _phase = _speed = _flick = _approach = 0;
+        _age = _idle = _still = _hold = _turn = _tailTurn = _gaze = _phase = _speed = _flick = _approach = 0;
         _velocity = default;
         _air = _wingPhase = _glide = 0;
         _drive = _travelWeight = _sitWeight = _restWeight = 0;
@@ -261,6 +261,7 @@ public sealed class Follower(int? seed = null)
                 TravelWeight: _travelWeight, Seated: Ease(_sitWeight),
                 Resting: Ease(_restWeight))
             {
+                TailTurn = _tailTurn,
                 SupportPaw = visible is Act.Drag or Act.Both ? MathF.CopySign(Ease(MathF.Abs(_support)), _support) : 0
             };
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
@@ -415,6 +416,7 @@ public sealed class Follower(int? seed = null)
         });
         float turnLimit = (reduced ? 5 : 10) * agility * h;
         float damping = 1 - MathF.Exp(-16 * agility * h);
+        float tailDamping = 1 - MathF.Exp(-7 * h);
         float settle = Ease((_still - .4f) / .48f);
         float lead = 13 * scale;
         if (settle == 1)
@@ -499,6 +501,9 @@ public sealed class Follower(int? seed = null)
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);
             _turn += (yaw / turnLimit - _turn) * damping;
+            // Delay the tip in simulation time, independent of draw rate.
+            // Filtering signed steering also avoids a seam at +/- pi.
+            _tailTurn = reduced ? 0 : _tailTurn + (_turn - _tailTurn) * tailDamping;
             float glance = reduced ? 0 : settle * (.18f * normal.X + .12f * MathF.Sin(1.8f * (float)_clock));
             _gaze += (Math.Clamp(errorAngle * 1.4f + glance, -1, 1) - _gaze) * damping;
         }

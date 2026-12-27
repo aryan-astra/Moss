@@ -13,6 +13,7 @@ public static class RigChecks
         CheckContact(rig);
         CheckAimedReach(rig);
         CheckExpressions(rig);
+        CheckTails(rig);
         CheckSprout(rig);
         CheckTentacles(rig);
         CheckHopAndFlight(rig);
@@ -48,10 +49,13 @@ public static class RigChecks
                         Check(Inside(rig.Feet[j]) && Inside(rig.Knees[j]) && Inside(rig.Roots[j]), "limb outside view");
                         Check(rig.Feet[j].Y >= 5.99f && rig.Knees[j].Y >= 5.99f, "limb below floor");
                     }
-                    for (int j = 1; j < rig.Tail.Length; j++)
+                    float bone = pet == Species.Dog ? 3.55f : pet is Species.Mouse or Species.Fox ? 4 : 5;
+                    for (int j = 0; j < rig.Tail.Length; j++)
                     {
                         Check(Inside(rig.Tail[j]) && rig.Tail[j].Y >= 5.99f, "tail outside view");
-                        Check(Distance(rig.Tail[j], rig.Tail[j - 1]) <= 5.01f, "tail stretched");
+                        if (j > 0)
+                            Check(Abs(Distance(rig.Tail[j], rig.Tail[j - 1]) - bone) < .001f,
+                                $"{pet} tail changed length in {action}");
                     }
                     if (pet == Species.Octopus)
                         for (int j = 0; j < 8; j++)
@@ -153,6 +157,54 @@ public static class RigChecks
                 }
             }
         }
+    }
+
+    static void CheckTails(Skeleton rig)
+    {
+        var run = new Pose(Act.Run, Time: .37f, Phase: 1.1f, Speed: 440, Turn: .32f) { TailTurn = -.65f };
+        foreach (var pet in new[] { Species.Cat, Species.BlackCat, Species.Dog, Species.Fox, Species.Mouse })
+        {
+            rig.Solve(pet, run);
+            var tail = rig.Tail.ToArray();
+            rig.Solve(pet, run with { Heading = 1.27f });
+            for (int i = 0; i < tail.Length; i++)
+                Check(Distance(rig.Tail[i], Transform(tail[i], rig.BodyRotation)) < .002f,
+                    $"{pet} tail turned in screen space");
+            rig.Solve(pet, run with { TailTurn = .65f });
+            Check(rig.Tail[0] == tail[0] && Distance(rig.Tail[1], tail[1]) < .05f &&
+                rig.Tail[^1].X > tail[^1].X + 12, $"{pet} tail did not trail the hip");
+            rig.Solve(pet, run);
+            Check(rig.Tail.SequenceEqual(tail), $"{pet} retained a previous tail sample");
+
+            var sit = new Pose(Act.Sit, Progress: .8f);
+            rig.Solve(pet, sit);
+            var tip = rig.Tail[^1];
+            rig.Solve(pet, sit with { Twitch = 1 });
+            Check(tip.Y < 12 && Distance(tip, rig.Tail[^1]) > 1, $"{pet} seated curl or twitch");
+
+            var late = run with { Time = 1234, Speed = 280 };
+            rig.Solve(pet, late);
+            tip = rig.Tail[^1];
+            rig.Solve(pet, late with { Speed = 280.1f });
+            Check(Distance(tip, rig.Tail[^1]) < .25f, $"{pet} retimed its entire wag after a speed change");
+            rig.Solve(pet, new Pose(ReducedMotion: true));
+            tip = rig.Tail[^1];
+            rig.Solve(pet, new Pose(Time: 4, Phase: 2, Turn: 1, Twitch: 1, ReducedMotion: true) { TailTurn = 1 });
+            Check(tip == rig.Tail[^1], $"{pet} wagged during reduced motion");
+        }
+
+        var follower = new Follower(8);
+        var options = new Preferences { Size = 100 };
+        bool leads = false, settles = false;
+        for (int i = 0; i <= 90; i++)
+        {
+            var pose = follower.Step(new(new Vector2(4 * i, 0)), options, 1f / 60).Pose;
+            leads |= pose.Turn > .2f && pose.TailTurn < pose.Turn - .1f;
+            settles |= leads && Abs(pose.Turn) < .05f && pose.TailTurn > .06f;
+        }
+        Check(leads && settles, "tail snapped to the body during a turn");
+        follower.Reset();
+        Check(follower.Step(default, options, 0).Pose.TailTurn == 0, "stale tail turn after reset");
     }
 
     static void CheckSprout(Skeleton rig)
