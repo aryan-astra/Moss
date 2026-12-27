@@ -47,11 +47,18 @@ version=$(sed -n 's:.*<Version>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</Versi
 echo 'Installing the pinned pet sounds'
 (cd "$macos" && npm ci --ignore-scripts --no-audit --no-fund)
 
-# Assemble and verify away from artifacts/, so a failed build leaves the last
-# good one in place.
-temp=${TMPDIR:-/tmp}
-stage=$(mktemp -d "${temp%/}/moss-build.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+# Stage on the destination filesystem so we can rename the verified bundle
+# into place. Only the private staging directory is ever recursively removed.
+mkdir -p "$artifacts"
+stage=$(mktemp -d "$artifacts/.moss-mac.XXXXXX")
+cleanup() {
+    # A failed rename must leave the previous app available for recovery.
+    if [ -e "$stage/previous.app" ] && [ ! -e "$artifacts/Moss.app" ]; then
+        mv "$stage/previous.app" "$artifacts/Moss.app" || return 1
+    fi
+    rm -rf "$stage"
+}
+trap cleanup EXIT
 app="$stage/Moss.app"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$resources/art" "$resources/licenses"
@@ -113,6 +120,7 @@ fi
 
 verify() {
     local bundle="$1" file arch
+    [ -z "$(find "$bundle" -type l -print)" ] || fail 'Unexpected link inside the app'
     plutil -lint "$bundle/Contents/Info.plist"
     [ "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "$version" ] ||
         fail 'The app has the wrong version'
@@ -127,24 +135,34 @@ verify() {
     for arch in $archs; do
         lipo "$bundle/Contents/MacOS/Moss" -verify_arch "$arch" || fail "The app does not support $arch"
     done
-    codesign --verify --strict --verbose=2 "$bundle"
+    codesign --verify --all-architectures --strict --verbose=2 "$bundle"
 }
 verify "$app"
 
 # Replace only this script's own output. Other packages share artifacts/.
-mkdir -p "$artifacts"
+target="$artifacts/Moss.app"
+[ ! -L "$target" ] || fail "Refusing to replace a symlink at $target"
+if [ -e "$target" ]; then
+    [ "$(plutil -extract CFBundleIdentifier raw "$target/Contents/Info.plist")" = dev.aryanastra.moss ] ||
+        fail "Unexpected bundle at $target"
+fi
 if [ "$mode" = release ]; then
     name="Moss-$version-macos-universal"
     (cd "$stage" && ditto -c -k --norsrc --noextattr --noqtn --keepParent Moss.app "$name.zip")
     ditto -x -k "$stage/$name.zip" "$stage/unpacked"
     verify "$stage/unpacked/Moss.app"
+    "$stage/unpacked/Moss.app/Contents/MacOS/Moss" --smoke-test
     (cd "$stage" && shasum -a 256 "$name.zip" >"$name.sha256")
+    (cd "$stage" && shasum -a 256 -c "$name.sha256")
+    for file in "$artifacts/$name.zip" "$artifacts/$name.sha256"; do
+        [ ! -d "$file" ] && [ ! -L "$file" ] || fail "Unexpected output at $file"
+    done
     mv -f "$stage/$name.zip" "$stage/$name.sha256" "$artifacts/"
 fi
-rm -rf "$artifacts/Moss.app"
-ditto "$app" "$artifacts/Moss.app"
+if [ -d "$target" ]; then mv "$target" "$stage/previous.app"; fi
+mv "$app" "$target"
 
-echo "Built $artifacts/Moss.app ($(lipo -archs "$app/Contents/MacOS/Moss"))"
+echo "Built $artifacts/Moss.app ($(lipo -archs "$target/Contents/MacOS/Moss"))"
 if [ "$mode" = release ]; then
     cat "$artifacts/$name.sha256"
 fi
