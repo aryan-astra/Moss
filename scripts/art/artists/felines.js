@@ -1,6 +1,8 @@
 import { tint } from './look.js';
 import { pawStep } from './gait.js';
-import { breeds, fill, flank, line, mane, mask, oval, paintedCoat, specialEar } from './breeds.js';
+import { limitReach, rise, supportWeight } from './reach.js';
+import { garment, mitten, sleeve } from './wardrobe.js';
+import { breeds, fill, flank, line, mane, mask, oval, paintedCoat, saddle, specialEar } from './breeds.js';
 
 // All cats share a skeleton. Facing rotates the spine and the markings
 // on the head independently, so a glance can lead a change of direction.
@@ -63,7 +65,7 @@ function pin(c, yaw) {
 // Ears sit behind the forehead and hinge independently. On the far side
 // of a turn the pinna gets narrower before the inner pink folds disappear.
 function ear(c, p, coat, s, turn, front) {
-  const flick = max(0, cos(p.time * 1.7 - 1.4 * s)) ** 26;
+  const flick = max(0, cos(p.time * 1.7 - 1.4 * s)) ** 26 + (p.beat || 0) * (.45 + .17 * s);
   const depth = unit((front + .55 * turn * s + .38) * 1.1);
   if (coat.roundEars || coat.id === 'fold') {
     specialEar(c, p, coat, s, turn, front, flick, depth);
@@ -275,8 +277,9 @@ function head(c, p, coat, iris, yaw) {
     c.translate(7.64 * turn + 5.3 * s * max(0,front), 3.79 + p.gazeY);
     c.scale(s * visible * (1 - .17 * abs(turn)), 1);
     c.beginPath(); c.moveTo(.66, 0);
-    c.quadraticCurveTo(5.9, -1.49, 9.36, -1.03);
-    c.moveTo(.42, 1.1); c.quadraticCurveTo(5.41, 1.18, 9.17, 3.04);
+    const twitch = .94 * (p.beat || 0) + .46 * p.purr;
+    c.quadraticCurveTo(5.9, -1.49, 9.36, -1.03 - twitch);
+    c.moveTo(.42, 1.1); c.quadraticCurveTo(5.41, 1.18, 9.17, 3.04 - twitch);
     line(c, (coat.lightInk ?? coat.dark) ? '#ffe3c8' : '#723533', .52);
     c.restore();
   }
@@ -285,7 +288,7 @@ function head(c, p, coat, iris, yaw) {
 function tail(c, p, coat, hip, x, z, gather) {
   const sway = sin(2.41 * p.time + .4) * 2.23 + 1.42 * p.travel * cos(p.stride - .63);
   const flick = 3.14 * cos(2.41 * p.time) + 2 * p.tilt;
-  const run = p.sprint;
+  const run = p.sprint * (1 - (p.climb || 0));
   const sit = p.sit * (1 - gather);
   const sweep = -x * (12.4 + 3.66 * run) - z * (13.7 + sway - 2.22 * run + 2.62 * sit);
   const reach = sweep + (p.turn || 0) * 5;
@@ -293,6 +296,15 @@ function tail(c, p, coat, hip, x, z, gather) {
   const b = [a[0] + reach * (.93 - .37 * sit), a[1] + 1.21 + 7.25 * sit];
   const d = [a[0] + reach * (.74 + .71 * sit) + flick, a[1] - 20.41 - sway + 21 * run + 27.2 * sit];
   const e = [d[0] - reach * .34 * (1 - run) - 6.26 * x * run, d[1] - 1.12 - run * 2 - flick * .72 - 9.11 * sit];
+  const rear = rise(p);
+  d[1] = mix(d[1], a[1] - 5.71, rear);
+  e[1] = mix(e[1], a[1] - 7.85 - .46 * flick, rear);
+  // Let gravity take the tail as the rear paws find the wall.
+  if (p.climb) {
+    b[1] = mix(b[1], a[1] + 4, p.climb);
+    d[1] = mix(d[1], a[1] + 13, p.climb);
+    e[1] = mix(e[1], a[1] + 16 + .6 * flick, p.climb);
+  }
   // Wrap around the flank and tuck the tip under the chin at rest.
   const nest = -12.4 * (x + z);
   b[0] = mix(b[0], nest * 1.62, gather);
@@ -306,8 +318,10 @@ function tail(c, p, coat, hip, x, z, gather) {
   const limit = 31.7 / (1 + .5 * max(0, p.squash || 0)) - max(r, coat.id === 'lion' ? 3.13 : 2.34);
   for (const pt of [b, d, e]) pt[0] = min(limit, max(-limit, pt[0]));
   if (coat.id === 'bobtail') {
-    const px = hip[0] + .48 * reach - x * 2.63;
-    const py = hip[1] - 2.04 - 1.53 * sin(4.71 * p.time) - 1.41 * p.travel * cos(p.stride);
+    // Anchor the puff inside the haunch even when the turn and the
+    // lateral swish pull in the same direction.
+    const [px, py] = limitReach(hip[0], hip[1], hip[0] + .48 * reach - x * 2.63,
+      hip[1] - 2.04 - 1.53 * sin(4.71 * p.time) - 1.41 * p.travel * cos(p.stride), 8.24);
     oval(c, px, py, 4.32, 4.71, '#383449', .81, -.52);
     oval(c, px - 1.26, py - .7, 2.86, 3.64, coat.stripe, 0, .27);
     oval(c, px - 1.3, py - 2.27, 1.27, .68, coat.bib);
@@ -363,7 +377,7 @@ function torso(c, coat, hip, chest, sit, nest, x, z, arch) {
   c.beginPath();
   c.moveTo(0, -r);
   c.bezierCurveTo(-1.36 * r, -r, -1.39 * r, r, 0, r);
-  c.bezierCurveTo(length * .49, r - 1.04 * side, length + 6.92, 8.3, length + 6.92, 0);
+  c.bezierCurveTo(length * .49, r - 2.76 * side, length + 6.92, 8.3, length + 6.92, 0);
   c.bezierCurveTo(length + 6.92, -7.84, length * .64, -r - arch, 0, -r);
   fill(c, coat.fur, 1.02);
   c.clip();
@@ -388,6 +402,7 @@ function torso(c, coat, hip, chest, sit, nest, x, z, arch) {
     oval(c, length + 1.04 * side, 1.31 * side, 5.42, 5.84, coat.bib);
   }
   c.restore();
+  if (z < -.54) saddle(c, coat, hip, r, unit((-z - .54) / .46));
 }
 
 // The paw rolls away from the floor at toe-off. Spread the digits and
@@ -429,15 +444,15 @@ function toes(c, coat, x, far, fore, roll, pad) {
 
 // In a frame from shoulder to ankle, the elbow trails a lifting forepaw.
 // The rear knee points forward while the hock folds the opposite way.
-function limb(c, coat, leg, x) {
+function limb(c, p, coat, leg, x) {
   const { root, foot, fore, layer, curl, flex } = leg;
   const dx = foot[0] - root[0], dy = foot[1] - root[1], len = hypot(dx, dy);
   const far = !layer;
   const thickness = .46 * (coat.bulk || 0);
-  const shoulder = (fore ? 2.55 : 3.67) + thickness;
+  const shoulder = (fore ? 2.93 : 4.12) + thickness;
   const ankle = (fore ? 1.96 : 2.12) + thickness;
-  const knee = curl * (fore ? -1.18 - 1.85 * flex : 1.05 + 1.54 * flex);
-  const wrist = curl * (fore ? -.39 - 1.03 * flex : -1.08 - .88 * flex);
+  const knee = curl * (fore ? -1.63 - 1.71 * flex : 1.67 + 1.45 * flex);
+  const wrist = curl * (fore ? -.69 - .88 * flex : -1.58 - .98 * flex);
   const radius = (fore ? 2.19 : 2.54) + thickness;
   const thigh = len * (fore ? .44 : .35);
   const shin = len * .73;
@@ -463,49 +478,89 @@ function limb(c, coat, leg, x) {
     c.quadraticCurveTo(knee + .21, thigh + 1.08, knee - radius, thigh + .98);
     fill(c, coat.stripe);
   }
+  if (fore && p.outfit) sleeve(c, p, 0, 0, shoulder, len, knee, far);
   c.restore();
-  if (!leg.raised) paw(c, coat, leg, x);
+  if (!leg.raised) paw(c, p, coat, leg, x);
 }
 
-function paw(c, coat, leg, x) {
+function paw(c, p, coat, leg, x) {
   c.save();
   c.translate(...leg.foot);
   c.anchor?.('foot', 0, 2.46, leg.planted);
-  toes(c, coat, x, !leg.layer, leg.fore, leg.roll, leg.pad);
+  if (p.mittens && leg.fore) mitten(c, p, 0, 0, 2.67 + .5 * leg.pad,
+    atan2(leg.root[0] - leg.foot[0], leg.foot[1] - leg.root[1]));
+  else toes(c, coat, x, !leg.layer, leg.fore, leg.roll, leg.pad);
   c.restore();
 }
 
-// For a high grab, cock the wrist beside the cheek before extending.
-// The two paws straddle a held point, even if it passes under the chin.
-function reach(p, root, nose, foot, s, wave, overhead) {
-  const attack = p.attack || 0;
-  const both = !p.side || p.drag > .2;
+// Both feline silhouettes catch from the same shoulder-local arc. The
+// follower steps the body under distant targets. A close grip stays low
+// against the bib, then travels around the cheek as the cat stands up.
+export function forepaw(p, root, nose, foot, s, wave, rear, cheekWidth = 15.44) {
+  const attack = max(p.attack || 0, p.drag || 0);
+  const both = !p.side || p.drag;
+  const join = both ? supportWeight(p, -s) : 0;
   const ax = p.aimX || 0, ay = p.aimY || 0;
   const salute = p.action === 'wave' || p.action === 'dance';
   const groom = p.action === 'groom';
   const arc = sin(13 * p.time + s);
-  let tx = root[0] + s * (salute ? 8.3 + 2.1 * arc : 4.22);
-  let ty = root[1] - (salute ? 6.52 + 1.54 * cos(13 * p.time) : 2.13);
+  let tx = root[0] + s * (salute ? 8.3 + 2.1 * arc : 3.9) + 2.6 * cos(p.facing);
+  let ty = root[1] + (salute ? -6.52 - 1.54 * cos(13 * p.time) : 2.76);
   if (groom) {
     tx = nose[0] + s * 6.3;
     ty = nose[1] + 4.13;
   }
   if (attack) {
-    const high = unit((nose[1] + 9 - (ay - 18)) / 9);
-    const flank = abs(ax) < 4 ? s : Math.sign(ax);
-    const grip = ax + (both ? s * 3.39 : s * 1.25 * overhead);
-    const out = nose[0] + flank * 12.51;
-    const edge = unit((12.8 - abs(grip - nose[0])) / 7);
-    const target = mix(grip, out, high * edge * (1 - overhead));
-    const height = mix(min(-3.51, max(ay - 18, nose[1] - 2.75)), ay - 18, overhead);
+    const room = unit((15 - abs(ax - nose[0])) / 9);
+    const cheek = unit(rear * 1.34) * room;
+    const grip = ax + s * mix(1.36 * rear, 3.29, join);
+    const target = mix(grip, nose[0] + s * cheekWidth, cheek);
+    const low = max(ay - 18, mix(root[1] - 2.11, nose[1] + 8.92, room));
+    const height = mix(min(-2.51, low), nose[1] - 5.34, rear);
     const progress = unit(attack / wave);
-    tx = mix(tx, target, progress);
-    ty = mix(ty, height, progress) - 2.43 * sin(PI * progress);
+    tx = mix(tx, target, progress) + s * 1.82 * sin(PI * progress);
+    ty = mix(ty, height, progress) - 1.61 * sin(PI * progress);
   }
-  const length = hypot(tx - root[0], ty - root[1]);
-  const amount = min(1, (13.86 + 3.52 * attack + 4.12 * overhead) / max(.01, length));
-  foot[0] = mix(foot[0], root[0] + (tx - root[0]) * amount, wave);
-  foot[1] = mix(foot[1], root[1] + (ty - root[1]) * amount, wave);
+  const end = limitReach(root[0], root[1], tx, ty, 12.72 + 3.61 * attack + 1.04 * rear);
+  foot[0] = mix(foot[0], end[0], wave);
+  foot[1] = mix(foot[1], end[1], wave);
+}
+
+export function catContact(p, left, right) {
+  if (p.side) return p.side < 0 ? left : right;
+  const a = supportWeight(p, -1), b = supportWeight(p, 1);
+  return [(left[0] * a + right[0] * b) / (a + b), (left[1] * a + right[1] * b) / (a + b)];
+}
+
+// The free foreleg folds against the chest once the haunches bear weight.
+export function foldPaw(root, foot, s, tuck) {
+  foot[0] = mix(foot[0], root[0] + 1.91 * s, tuck);
+  foot[1] = mix(foot[1], root[1] + 5.18, tuck);
+}
+
+// At full climb each turn of the follower's phase covers 72 native units.
+// Reverse the planted phase on the wall so the pads stay fixed on ascent.
+export function wallStep(p, root, foot, s, fore) {
+  const step = pawStep(p.stride - (s > 0 ? PI : 0) - (fore ? 1.5 : 0), 72 / 2.36, .48);
+  const x = cos(p.facing);
+  const tx = x * ((fore ? 14.23 : 9.5) - 3.65 * step.lift) + 1.21 * s * sin(p.facing);
+  const ty = (fore ? -25 : -7.2) - step.forward - .78 * x * s;
+  const tip = limitReach(root[0], root[1], tx, ty, fore ? 17.3 : 16.25);
+  foot[0] = mix(foot[0], tip[0], p.climb);
+  foot[1] = mix(foot[1], tip[1], p.climb);
+  return step.lift;
+}
+
+// A scarf sits on the chest. A shirt follows the long axis of the back.
+export function dressCat(c, p, hip, chest, facing, bulk) {
+  const dx = chest[0] - hip[0], dy = chest[1] - hip[1];
+  const long = hypot(dx, dy);
+  const scarf = p.outfit === 3;
+  const angle = scarf ? .16 * cos(p.facing) : atan2(dx, max(2.34, -dy));
+  const seat = (p.sit || 0) * (1 - p.sleep);
+  garment(c, p, mix(hip[0], chest[0], scarf ? .87 : .51),
+    mix(hip[1], chest[1], scarf ? .87 : .51) + (scarf ? 3.76 : .92 * seat),
+    8.08 + bulk, (scarf ? 7.32 : 6.31 + .44 * long + 1.65 * seat) + bulk, angle, facing);
 }
 
 function skeleton(p, coat) {
@@ -515,11 +570,13 @@ function skeleton(p, coat) {
   const nest = max(curl, sleep);
   const tumble = p.dizzy ? unit((2.5 - p.dizzy) * 1.5) * unit(p.dizzy * 2.8) : 0;
   const stretch = p.stretch * (1 - nest);
-  const attack = p.attack || 0;
-  const wind = max(0, paw - attack);
-  const guard = attack * unit((6 - (p.aimY || 0)) / 8);
+  const attack = max(p.attack || 0, drag);
+  const overhead = rise(p);
+  const wind = max(0, paw - attack) * (1 - climb);
+  const guard = attack * unit((7 - (p.aimY || 0)) / 9);
+  const crouch = attack * unit(((p.aimY || 0) - 2) / 14);
   const sit = p.sit * (1 - nest) * (1 - stretch) * (1 - .56 * attack);
-  const gait = travel * (1 - nest);
+  const gait = travel * (1 - nest) * (1 - climb);
   const run = sprint * gait;
   const sway = sin(stride) * gait;
   const breath = (.36 + .21 * sleep) * sin((2.35 - .19 * (coat.bulk || 0)) * time);
@@ -528,35 +585,37 @@ function skeleton(p, coat) {
   const flex = -cos(stride + .41) * run;
   const rock = sin(stride + .41) * run;
   const bounce = cos(stride * 2 + .82) * gait;
-  const rise = (.52 + .73 * sprint) * bounce + 1.03 * run + lift;
-  const length = 1 - .49 * sit - .47 * nest + .28 * flex + .1 * jump;
-  const aim = hypot(p.aimX || 0, p.aimY || 0);
-  const lean = attack * (aim > 1 ? p.aimX / aim : x);
+  const heave = (.52 + .73 * sprint) * bounce + 1.03 * run + lift * (1 - attack);
+  const length = (1 - .49 * sit - .47 * nest + .28 * flex + .1 * jump)
+    * (1 - .65 * overhead - .57 * climb);
+  const lean = attack * (p.aimX || 0) / max(9, hypot(p.aimX || 0, p.aimY || 0));
   const turnIn = -turn * z;
   const leg = (coat.leg || 0) * (1 - nest) * (1 - .38 * sit - .69 * stretch);
-  const joint = (along, height) => [x * along, .32 * z * along - height - rise - leg - 7.3 * curl];
+  const joint = (along, height) => [x * along, .32 * z * along - height - heave - leg - 7.3 * curl];
   const hip = joint(-7.52 * length, 13.64 - 6.15 * sit - 6.53 * nest + 2.11 * stretch
     - 1.45 * rock - .8 * push + .54 * breath);
   const chest = joint(6.92 * length, 14.7 + breath - 7.47 * nest - 6.12 * stretch
     + 1.52 * rock + climb + 1.1 * push);
   const nose = joint(10.12 * length + 1.83 * stretch, 21.95 + 1.29 * sit + breath
-    - 11.45 * nest + 3.61 * curl - 8.4 * stretch - 2.17 * run - 1.2 * drag + .74 * climb + 1.34 * push + rock);
+    - 11.45 * nest + 3.61 * curl - 8.4 * stretch - 2.17 * run + .74 * climb + 1.34 * push + rock);
   hip[0] -= 1.65 * turnIn + 2.61 * sleep;
-  chest[0] += 1.94 * lean + turnIn;
+  chest[0] += 3.46 * lean + turnIn + x * 1.24 * climb;
+  chest[1] += 3.55 * crouch - 3.46 * climb;
+  hip[1] += .56 * gait + 1.83 * climb;
   nose[0] += .38 * p.gazeX + z * .63 * sway + 1.38 * lean - 4.85 * guard * x - 1.1 * wind * x
-    + 2.4 * turnIn + 4.52 * sleep;
-  nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) + .61 * attack - 4.27 * guard - .72 * wind;
+    + 2.4 * turnIn + 4.52 * sleep - 2.14 * x * climb;
+  nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) + 3.85 * crouch - 3.32 * guard - .72 * wind - 4.45 * climb;
   // Rear up for an overhead catch. Pull the chin away and let the wrists
   // pass behind the head before they meet above the crown.
-  const overhead = attack * unit((-(p.aimY || 0) - 5) / 13);
-  chest[1] -= overhead * (10.41 - min(0, leg));
-  hip[1] -= overhead * 1.73;
-  nose[0] -= overhead * 5.94 * min(1, max(-1, (p.aimX || 0) / 11));
-  nose[1] -= overhead * (2.13 - min(0, leg));
+  chest[1] -= overhead * (8.92 - min(0, leg));
+  hip[1] -= overhead * .84;
+  nose[0] -= overhead * 3.91 * min(1, max(-1, (p.aimX || 0) / 11));
+  nose[1] -= overhead * (3.22 - min(0, leg));
   const legs = [];
   for (const fore of [false, true]) for (const s of sides) {
     const lead = fore && s === (p.side || 1);
-    const wave = fore ? max(drag, lead || !p.side ? paw : 0) : 0;
+    const wave = fore ? max(drag, lead || !p.side ? paw : 0) * (1 - climb) * supportWeight(p, s) : 0;
+    const tuck = fore ? unit(overhead * 1.67) * (1 - wave) : 0;
     const near = (fore ? z : -z) - 1.33 * x * s > 0 || (!fore && sit > .3 && z > -.45);
     const raised = wave > .15 && overhead > .31;
     const present = wave > .15 || (fore && curl > .55);
@@ -566,12 +625,12 @@ function skeleton(p, coat) {
     const step = pawStep(phase, strideDistance, .54 - .29 * sprint);
     const swing = step.lift * gait;
     const forward = step.forward * gait;
-    const spread = fore ? 3.65 + 1.83 * curl : 4.85 + 1.82 * sit + 1.63 * drag;
+    const spread = fore ? 3.65 + 1.83 * curl : 5.06 + 1.82 * sit + 1.23 * overhead;
     const across = s * (spread + .64 * swing + .76 * jump);
     const along = (fore ? 7.82 : -7.29) * (1 - .48 * sit - .58 * nest) + forward
-      + (fore ? 8.71 * stretch + 3.71 * nest + 2.21 * jump : .92 * sit - 1.32 * jump);
+      + (fore ? 8.71 * stretch + 3.71 * nest + 2.21 * jump : .92 * sit - 1.32 * jump + 3.92 * overhead);
     const knead = fore ? purr * max(0, s * sin(10.8 * time)) : 0;
-    const height = (4.74 + 2.55 * sprint + leg * .47) * swing + 3.71 * jump + 1.46 * knead + lift;
+    const height = (4.04 + 1.97 * sprint + leg * .47) * swing + 3.71 * jump + 1.46 * knead;
     const depth = (z * (.33 * (along - forward) + .62 * forward) - .54 * x * across)
       * (1 - .5 * sit - .81 * nest - .29 * stretch);
     const foot = [x * along + z * across, depth - 2.46 - height - (fore ? 7.32 : 11.47) * curl];
@@ -581,25 +640,25 @@ function skeleton(p, coat) {
       foot[1] -= tumble * (2.57 + 1.79 * wriggle);
     }
     const base = fore ? chest : hip;
-    const root = [base[0] + z * s * (fore ? 3.36 : 4.15 + .78 * sit),
+    const root = [base[0] + mix(z, 1, overhead * wave) * s * (fore ? 3.36 : 4.15 + .78 * sit),
       base[1] + (fore ? 2.3 : .96) - 1.08 * x * s];
     p.plant?.(fore, s, foot, step.lift);
-    if (wave) reach(p, root, nose, foot, s, wave, overhead);
+    if (tuck) foldPaw(root, foot, s, tuck);
+    if (wave) forepaw(p, root, nose, foot, s, wave, overhead);
+    const wall = climb ? wallStep(p, root, foot, s, fore) : 0;
     const bend = mix(x, min(1, max(-1, (foot[0] - root[0]) / 3)), wave);
     const outward = overhead * wave * unit((18 - abs(p.aimX || 0)) / 11);
     const extension = unit(hypot(foot[0] - root[0], foot[1] - root[1]) / 7);
     legs.push({
       root, foot, fore, layer, raised,
-      curl: mix(bend, 3.8 * s, outward) * extension,
-      flex: unit(swing + .65 * jump + .75 * wind + .3 * wave),
-      roll: .76 * x * step.roll * gait * (1 - wave) + wave * (.42 * bend + .24 * s),
-      pad: max(wave, fore ? curl : 0, tumble),
-      planted: (1 - unit(height / 3.5)) * (1 - wave) * (1 - curl) * (1 - tumble),
+      curl: mix(bend, 2.09 * s, outward) * extension,
+      flex: unit(swing + .65 * jump + .75 * wind + .39 * wave + tuck + wall * climb),
+      roll: .64 * x * step.roll * gait * (1 - wave) + wave * (.52 * bend + .19 * s) - x * 1.24 * climb,
+      pad: max(wave * unit(1.16 + .86 * z), fore ? curl : 0, tumble),
+      planted: (1 - unit(height / 3.5)) * (1 - wave) * (1 - curl) * (1 - tumble) * (1 - tuck) * (1 - climb),
     });
   }
-  const first = legs[2].foot, second = legs[3].foot;
-  const contact = p.side ? (p.side < 0 ? first : second)
-    : [mix(first[0], second[0], .5), mix(first[1], second[1], .5)];
+  const contact = catContact(p, legs[2].foot, legs[3].foot);
   return { hip, chest, nose, legs, contact, x, z, sit, nest, sway, lean, flex };
 }
 
@@ -626,17 +685,19 @@ export function drawFeline(c, p, eyes, pet) {
   }
 
   function feet(layer) {
-    for (const leg of legs) if (leg.layer === layer) limb(c, coat, leg, x);
+    for (const leg of legs) if (leg.layer === layer) limb(c, p, coat, leg, x);
   }
 
   c.anchor?.('paw', contact[0], contact[1], 0);
   feet(0);
   if (back) face();
   torso(c, coat, hip, chest, sit, nest, x, z, 1.12 - 1.32 * flex);
+  if (p.outfit && p.outfit !== 3) dressCat(c, p, hip, chest, z, coat.bulk || 0);
   feet(1);
+  if (p.outfit === 3) dressCat(c, p, hip, chest, z, coat.bulk || 0);
   if (back || nest >= .6) tail(c, p, coat, hip, x, z, nest);
   if (!back) {
-    if (coat.collar && nest < .8 && z > .07) {
+    if (coat.collar && !p.outfit && nest < .8 && z > .07) {
       c.save();
       c.globalAlpha = unit((.8 - nest) * 2) * unit((z - .07) * 6);
       const cx = mix(chest[0], nose[0], .37), cy = nose[1] + 8.42;
@@ -653,6 +714,6 @@ export function drawFeline(c, p, eyes, pet) {
   }
 
   feet(2);
-  for (const leg of legs) if (leg.raised) paw(c, coat, leg, x);
+  for (const leg of legs) if (leg.raised) paw(c, p, coat, leg, x);
   c.restore();
 }

@@ -169,6 +169,35 @@ function rosette(c, coat, x, y, r) {
   oval(c, x + .21, y + .09, r * .61, r * .48, coat.shade, 0, -.49);
 }
 
+// As the spine points away the profile markings narrow to a sliver.
+// Continue the pattern over the round rump, independent of the side swap.
+export function saddle(c, coat, hip, radius, weight) {
+  c.save();
+  c.translate(...hip);
+  c.scale(radius / 7, radius / 7);
+  c.globalAlpha = weight;
+  if (coat.id === 'bobtail') {
+    oval(c, -2.42, -2.11, 3.14, 3.47, '#383449', 0, .36);
+    oval(c, 2.67, .16, 3.52, 2.38, coat.stripe, 0, -.66);
+  } else if (coat.id === 'bengal') {
+    for (const s of sides) {
+      rosette(c, coat, s * 3.42, -2.87, 1.54);
+      rosette(c, coat, s * 4.45, .72, 1.18);
+    }
+  } else if (coat.bands || coat.id === 'fold') {
+    for (const s of sides) {
+      c.beginPath();
+      c.moveTo(s * 1.98, -5.85);
+      c.quadraticCurveTo(s * 4.83, -4.38, s * 5.54, -.56);
+      c.quadraticCurveTo(s * 4.44, -2.61, s * 1.33, -3.96);
+      fill(c, coat.stripe);
+    }
+  } else {
+    oval(c, -2.08, -3.63, 2.23, .61, coat.light || coat.shade, 0, -.31);
+  }
+  c.restore();
+}
+
 // Paint inside the moving skull clip. Markings closest to the nose travel
 // furthest when the cat looks around, while the cap wraps behind the ears.
 export function mask(c, coat, turn, front) {
