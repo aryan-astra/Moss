@@ -75,7 +75,7 @@ internal static class OverlayChecks
             player.Hide();
             target.Show(Rectangle.Empty);
             foreach (var item in new[] { Moss.Core.Activity.Football, Moss.Core.Activity.Yarn,
-                Moss.Core.Activity.Butterfly, Moss.Core.Activity.Bubble })
+                Moss.Core.Activity.Butterfly, Moss.Core.Activity.Bubble, Moss.Core.Activity.VillainBall })
             {
                 toys.Toss(item, new((int)cursor.X, (int)cursor.Y), area, dpi);
                 for (int i = 0; i < 12; i++) toys.Update(sample, .025f, area, dpi, cursor, scale);
