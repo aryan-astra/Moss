@@ -51,7 +51,7 @@ internal sealed partial class StudioWindow
     internal void Tick(double seconds)
     {
         if (!Visible) return;
-        bool narrow = N.gtk_widget_get_allocated_width(Handle) < StackBelow;
+        bool narrow = !mini && N.gtk_widget_get_allocated_width(Handle) < StackBelow;
         if (narrow != stacked)
         {
             stacked = narrow;

@@ -165,13 +165,15 @@ internal sealed class Session : IDisposable
     void Tick()
     {
         double now = clock.Elapsed.TotalSeconds;
-        if (studio.Visible) studio.Tick(now);
+        studio.Tick(now);
         if (desktop) pet.Tick((float)(now - last));
         last = now;
         if (now >= saveAt) Save();
         if (store == null && now >= .2 * (testPage + 1))
         {
             if (++testPage < 3) studio.SelectPage(testPage);
+            else if (testPage == 3) studio.SetMini(true);
+            else if (testPage == 4) studio.SelectPage(0);
             else
             {
                 Console.WriteLine($"Moss Studio smoke test passed (desktop overlay: {desktopAvailable}).");

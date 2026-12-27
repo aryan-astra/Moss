@@ -15,12 +15,16 @@ To check a download, place the matching `.sha256` file beside the package and ru
 
 Pick a pet in **Companions**. Click its head in the meadow to pat it. Rub back and forth for a reaction, drag to turn it, or select an action and press **Replay**. **Looks** changes the coat, eyes and ears. **Settings** controls size, pointer distance, speed, volume and reduced motion.
 
+Use **Mini view** for a small interactive meadow. Resize it or move it by its title bar. Moss asks to stay above other windows in this mode. Your window manager decides whether to honor that request. Click **Back to Studio** to restore the controls.
+
 | Shortcut | What happens |
 | --- | --- |
 | Ctrl + 1, 2 or 3 | Open Companions, Looks or Settings |
 | Ctrl + Tab or Ctrl + Shift + Tab | Cycle through the three pages |
 | Left, Right or Home | Turn the pet or face forward when the meadow has focus |
 | Space | Swat in the focused meadow |
+| Ctrl + M | Switch between Mini view and Studio |
+| Ctrl + W | Close to the desktop if the overlay is on, otherwise quit |
 | Ctrl + Q | Quit Moss |
 
 **Desktop pet** needs a composited X11 session with transparency and input shapes. The overlay samples pointer position and three mouse buttons. It lets clicks through, so patting over a button also clicks that button. Very quick taps can fall between samples. Select **Close to desktop** to leave the pet running. Launch Moss again to reopen Studio. Without a session bus, restore the minimized window instead. Use **Quit** to exit.

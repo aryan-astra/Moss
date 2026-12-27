@@ -9,13 +9,16 @@ internal sealed partial class StudioWindow : IDisposable
     private readonly Action<Act> play;
     private readonly Action quit;
     private readonly nint layout, pages, groups, desktop, close, status, meadow, name, description, tricks;
+    private readonly nint title, controls, panel, back;
     private readonly bool desktopAvailable;
+    private bool mini, wasMaximized;
+    private int studioWidth, studioHeight;
     private Preferences preferences;
     private bool initialized, onDesktop, stacked, updating, disposed;
 
     internal nint Handle { get; }
     internal bool MinimizeOnClose { get; set; }
-    internal bool Visible => !disposed && N.gtk_widget_get_visible(Handle) != 0;
+    internal bool Visible => !disposed && N.gtk_widget_get_mapped(Handle) != 0;
 
     internal StudioWindow(PetRenderer renderer, Preferences initial, bool desktopAvailable,
         Action<Preferences> changed, Action<Act> play, Action<bool> setDesktop, Action quit)
@@ -46,13 +49,13 @@ internal sealed partial class StudioWindow : IDisposable
         N.gtk_container_add(scroll, layout);
 
         var preview = Pack(layout, Box(vertical: true, style: "preview"), expand: true);
-        var title = Pack(preview, Box(vertical: true, spacing: 3, style: "sky"));
+        title = Pack(preview, Box(vertical: true, spacing: 3, style: "sky"));
         name = Pack(title, Label("", "name", centered: true));
         description = Pack(title, Label("", centered: true));
         meadow = Pack(preview, N.gtk_drawing_area_new(), expand: true);
         AttachMeadow();
 
-        var controls = Pack(preview, Box(vertical: true, spacing: 12, padding: 18));
+        controls = Pack(preview, Box(vertical: true, spacing: 12, padding: 18));
         Pack(controls, Label("Click to paw   ·   Drag to turn", "hint", centered: true));
         var actions = Pack(controls, Box(vertical: false, spacing: 8));
         tricks = Pack(actions, Combo("Preview action", Enum.GetValues<Act>().Select(ActionName)), expand: true);
@@ -64,9 +67,11 @@ internal sealed partial class StudioWindow : IDisposable
         Pack(gestures, Button("Dizzy", () => Preview(Act.Dizzy)), expand: true);
         Pack(controls, Label("Rub the head or wiggle over the cheeks.", "hint", centered: true));
 
-        var panel = Pack(layout, Box(vertical: true, spacing: 16, padding: 22), expand: true);
+        back = Pack(preview, Button("Back to Studio", () => SetMini(false)));
+        panel = Pack(layout, Box(vertical: true, spacing: 16, padding: 22), expand: true);
         var header = Pack(panel, Box(vertical: false, spacing: 10));
         Pack(header, Label("Moss Studio", "brand"), expand: true);
+        Pack(header, Button("Mini view", () => SetMini(true)));
         desktop = Pack(header, N.gtk_check_button_new_with_label("Desktop pet"));
         Signal(desktop, "toggled", () => setDesktop(Checked(desktop)));
         N.gtk_widget_set_sensitive(desktop, desktopAvailable ? 1 : 0);
@@ -87,6 +92,7 @@ internal sealed partial class StudioWindow : IDisposable
         Pack(footer, Button("Quit", quit));
         // Make the stack pages selectable without presenting the top level.
         N.gtk_widget_show_all(scroll);
+        N.gtk_widget_hide(back);
         SetDesktop(false);
         SetPreferences(initial);
     }
@@ -106,8 +112,32 @@ internal sealed partial class StudioWindow : IDisposable
 
     internal void Show()
     {
+        SetMini(false);
         lastTick = null;
         N.gtk_window_present(Handle);
+    }
+
+    // A regular, resizable meadow works even when the compositor keeps
+    // the global pointer private. Stacking above other windows is a hint.
+    internal void SetMini(bool enabled)
+    {
+        if (mini == enabled) return;
+        ResetTouch();
+        if (enabled)
+        {
+            N.gtk_window_get_size(Handle, out studioWidth, out studioHeight);
+            wasMaximized = N.gtk_window_is_maximized(Handle) != 0;
+            if (wasMaximized) N.gtk_window_unmaximize(Handle);
+        }
+        mini = enabled;
+        N.gtk_widget_set_visible(title, mini ? 0 : 1);
+        N.gtk_widget_set_visible(controls, mini ? 0 : 1);
+        N.gtk_widget_set_visible(panel, mini ? 0 : 1);
+        N.gtk_widget_set_visible(back, mini ? 1 : 0);
+        N.gtk_window_set_keep_above(Handle, mini ? 1 : 0);
+        N.gtk_window_resize(Handle, mini ? 320 : studioWidth, mini ? 300 : studioHeight);
+        if (!mini && wasMaximized) N.gtk_window_maximize(Handle);
+        N.gtk_widget_grab_focus(meadow);
     }
 
     private void Close()
@@ -128,7 +158,7 @@ internal sealed partial class StudioWindow : IDisposable
         N.gtk_widget_set_visible(close, onDesktop ? 1 : 0);
         N.gtk_label_set_text(status, onDesktop ?
             (MinimizeOnClose ? "Restore the window to reopen Studio." : "Launch Moss again to reopen Studio.") :
-            desktopAvailable ? "Playing in the meadow." : "Desktop mode is unavailable in this session.");
+            desktopAvailable ? "Playing in the meadow." : "Use Mini view to keep your pet nearby.");
     }
 
     internal void SetPreferences(Preferences value)
@@ -158,7 +188,11 @@ internal sealed partial class StudioWindow : IDisposable
         changed(value);
     }
 
-    internal void SelectPage(int index) => N.gtk_stack_set_visible_child_name(pages, index.ToString());
+    internal void SelectPage(int index)
+    {
+        SetMini(false);
+        N.gtk_stack_set_visible_child_name(pages, index.ToString());
+    }
 
     private bool Shortcuts(nint e)
     {
@@ -170,6 +204,8 @@ internal sealed partial class StudioWindow : IDisposable
             int current = System.Runtime.InteropServices.Marshal.ReadByte(N.gtk_stack_get_visible_child_name(pages)) - '0';
             SelectPage((current + ((modifiers & 1) == 0 ? 1 : 2)) % 3);
         }
+        else if (key == 'm') SetMini(!mini);
+        else if (key == 'w') Close();
         else if (key == 'q') quit();
         else return false;
         return true;
