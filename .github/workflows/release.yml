@@ -2,7 +2,6 @@ name: release
 
 on:
   push:
-    branches: [feature/linux-release]
     tags: ['v*.*.*']
   # A manual run rehearses the full build without publishing.
   workflow_dispatch:
@@ -16,6 +15,7 @@ concurrency:
 
 jobs:
   version:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
