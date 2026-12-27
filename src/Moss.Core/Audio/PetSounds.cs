@@ -1,6 +1,4 @@
-using Moss.Core;
-
-namespace Moss.Windows;
+namespace Moss.Core;
 
 internal sealed class PetSounds : IDisposable
 {
@@ -15,8 +13,6 @@ internal sealed class PetSounds : IDisposable
     private int generation;
     private bool rendering, prepare, disposed;
     private int volume = 45;
-
-    public PetSounds() : this(signal => new XAudioOutput(signal)) { }
 
     internal PetSounds(Func<AutoResetEvent, IEffectOutput> open, int idleMs = 12000)
     {
@@ -52,7 +48,7 @@ internal sealed class PetSounds : IDisposable
         if (worker == null)
         {
             worker = new Thread(Pump) { IsBackground = true, Name = "Moss effects" };
-            worker.SetApartmentState(ApartmentState.MTA);
+            if (OperatingSystem.IsWindows()) worker.SetApartmentState(ApartmentState.MTA);
             worker.Start();
         }
         wake.Set();
@@ -180,7 +176,7 @@ internal sealed class PetSounds : IDisposable
                     {
                         // A driver that loses its endpoint may never report BufferEnd.
                         if (elapsed >= 500) throw new IOException("Audio queue stalled.");
-                        wake.WaitOne(500 - elapsed);
+                        wake.WaitOne(Math.Min(output.MaxWaitMs, 500 - elapsed));
                     }
                     else
                     {

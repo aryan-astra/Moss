@@ -1,6 +1,4 @@
-using Moss.Core;
-
-namespace Moss.Windows;
+namespace Moss.Core;
 
 // Times in seconds, frequencies in Hz. Movement uses each resident's own
 // contact material, body resonance and breath, even with a sampled voice.

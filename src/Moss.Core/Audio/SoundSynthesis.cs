@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
-namespace Moss.Windows;
+namespace Moss.Core;
 
 internal sealed partial class SoundDesign
 {

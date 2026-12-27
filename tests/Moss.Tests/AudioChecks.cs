@@ -108,7 +108,7 @@ public static class AudioChecks
 
     private static void CheckLevels()
     {
-        using var sounds = new PetSounds();
+        using var sounds = new PetSounds(_ => throw new InvalidOperationException("Unexpected audio device access"));
         sounds.Volume = 123;
         Require(sounds.Volume == 100, "Volume ceiling");
         sounds.Volume = -30;
