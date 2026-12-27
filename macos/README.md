@@ -20,13 +20,7 @@ In the studio, pick a companion and try ten actions in the meadow and on the des
 
 ## First launch
 
-A build made on your own Mac opens normally. A copy downloaded from elsewhere, such as a CI artifact, is not notarised, so macOS blocks it the first time. Only continue if you trust where it came from.
-
-1. Move **Moss** to Applications and open it. Dismiss the warning.
-2. Open **System Settings → Privacy & Security** and scroll down to the message about Moss.
-3. Choose **Open Anyway** and confirm.
-
-macOS remembers your choice for that copy. A newer build can ask again.
+The default build has an ad-hoc signature. It has no Apple Developer ID or notarization, so Gatekeeper may block a downloaded copy. You can inspect the source and [build locally](#build). A matching checksum confirms the download matches the published archive. It does not establish the identity of the developer.
 
 ## On your Mac
 
@@ -34,20 +28,20 @@ Moss needs no Accessibility, Input Monitoring or Screen Recording permission. It
 
 The app makes no network requests. The GitHub, web and donation links open in your browser. Your choices are saved on this Mac in the `dev.aryanastra.moss` preferences.
 
-Moss stops drawing while the pet is hidden or paused, or the screen is locked or asleep.
+The desktop overlay suspends its animation when hidden or paused, and responds to screen lock, sleep and user switching. The Studio preview can keep playing while the desktop pet is paused.
 
 To uninstall, turn off **Open at login**, quit from the menu bar and delete the app. To remove your choices too, run `defaults delete dev.aryanastra.moss`.
 
 ## Build
 
-Use Xcode 27 or newer and Node.js with npm. npm only fetches the pinned pet sounds. The app itself contains no Node.js or browser. Run the following from any folder in the checkout.
+Use Xcode 27 or newer and Node.js with npm. npm only fetches the pinned pet sounds. The app itself contains no Node.js or browser. Run the following from the root of the checkout.
 
 ```sh
 macos/scripts/build.sh --test
 macos/scripts/build.sh
 ```
 
-The first command runs the Swift tests. The second builds for Apple silicon and Intel, checks the finished app and writes three items to `artifacts/`: `Moss.app`, `Moss-<version>-macos-universal.zip` and a SHA-256 file. The version comes from [Directory.Build.props](../Directory.Build.props). Use `--debug` for a quicker build that only runs on your kind of Mac.
+The first command runs the Swift tests. The second builds for Apple silicon and Intel, verifies both signatures and runs the extracted app with `--smoke-test`. That check renders every companion in both styles and checks the sound files without opening windows or playing audio. The outputs in `artifacts/` are `Moss.app`, `Moss-<version>-macos-universal.zip` and a SHA-256 file. The version comes from [Directory.Build.props](../Directory.Build.props). Use `--debug` for a quicker build that only runs on your kind of Mac.
 
 The app gets an ad-hoc signature by default. To use a certificate and the hardened runtime, set `MOSS_SIGN_IDENTITY`. The script does not notarise.
 
