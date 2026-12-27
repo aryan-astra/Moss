@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Moss.Core;
 
 namespace Moss.Linux;
@@ -27,6 +28,9 @@ internal sealed record Settings(Preferences Pet, bool Desktop)
     }
 }
 
+[JsonSerializable(typeof(Settings))]
+internal sealed partial class SettingsJson : JsonSerializerContext;
+
 internal sealed class SettingsStore(string path)
 {
     internal static SettingsStore Open()
@@ -44,7 +48,7 @@ internal sealed class SettingsStore(string path)
             if (!File.Exists(path)) return Settings.Default;
             using var source = File.OpenRead(path);
             if (source.Length > 65536) throw new InvalidDataException("Settings file too large.");
-            return JsonSerializer.Deserialize<Settings>(source)?.Validate() ?? Settings.Default;
+            return JsonSerializer.Deserialize(source, SettingsJson.Default.Settings)?.Validate() ?? Settings.Default;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
@@ -70,7 +74,7 @@ internal sealed class SettingsStore(string path)
             using (var target = new FileStream(temporary, options))
             {
                 created = temporary;
-                JsonSerializer.Serialize(target, settings.Validate());
+                JsonSerializer.Serialize(target, settings.Validate(), SettingsJson.Default.Settings);
                 target.Flush(true);
             }
             File.Move(temporary, path, overwrite: true);
