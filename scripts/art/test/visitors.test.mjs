@@ -73,6 +73,53 @@ test('visitor gestures reach either way and start dragging on the tapping tip', 
   }
 });
 
+// Measure the actual pad fills in the transformed recorder stream. The face
+// and torso behind a raised hand must not count as a successful grip.
+function padGap(pet, { stream, tip: [x,y] }) {
+  const pad = { quire: 0xff7566, vesper: 0xffbf44, nib: 0xffb7b0, tamar: 0x64322c }[pet];
+  let gap = Infinity;
+  const points = [];
+  for (let i=0; i<stream.length;) {
+    const op = stream[i++];
+    if (op === 1) points.length = 0;
+    if (op === 2 || op === 3 || op === 4) {
+      if (op === 4) i += 4; // Skip the two cubic control points.
+      points.push([stream[i++], stream[i++]]);
+    }
+    if (op === 6 && (stream[i++] & 0xffffff) === pad && points.length === 5) {
+      if (pet === 'quire') {
+        // The three corners of the folded cuff surround the paper tip.
+        for (const [u,v] of points.slice(1,4)) gap = Math.min(gap, Math.hypot(x-u,y-v));
+      } else {
+        const [[a,b],,[d,e]] = points;
+        const radius = Math.hypot(a-d,b-e)/2;
+        gap = Math.min(gap, Math.hypot(x-(a+d)/2,y-(b+e)/2) - radius);
+      }
+    }
+    if (op === 7) i += 2;
+    if (op === 8) i += 4;
+    if (op === 11) i += 5 + 2*stream[i+4];
+  }
+  return gap;
+}
+
+test('the grip stays on a painted wingtip or pad through diagonal pulls and release', () => {
+  for (const pet of guests) {
+    for (const side of [-1,1]) {
+      for (let i=0; i<=24; i++) {
+        const release = i > 16;
+        const attack = release ? (25-i)/9 : 1;
+        const supportPaw = side*Math.max(0,1-i/10);
+        const pose = { action: release ? 'both' : 'drag', side: 0, supportPaw,
+          facing: Math.PI/2 - side*i*.13, aimX: side*7.27, aimY: -21.82, attack,
+          paw: attack, drag: attack*(1-Math.abs(supportPaw)) };
+        const gap = padGap(pet,frame(pet,pose));
+        assert.ok(gap*2.36*.56 < 1, pet + ' missed the grip at step ' + i + ' by ' + gap);
+      }
+    }
+  }
+});
+
 test('a full stride turns continuously in both ground and airborne poses', () => {
   for (const pet of guests) {
     for (const flying of [false, true]) {
