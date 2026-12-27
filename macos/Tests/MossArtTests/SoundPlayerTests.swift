@@ -28,7 +28,8 @@ struct SoundPlayerTests {
 
     @Test func playsAndStopsStayInOrderWithoutAnOutputDevice() async {
         let requests = OSAllocatedUnfairLock(initialState: [String]())
-        let player = SoundPlayer(volume: 0) { name in
+        // Test the ordering independently of machine load and the expiry policy.
+        let player = SoundPlayer(volume: 0, time: { 0 }) { name in
             requests.withLock { $0.append(name) }
             return nil
         }
@@ -43,6 +44,22 @@ struct SoundPlayerTests {
         #expect(status.failed == 4 && !status.running)
         let order = requests.withLock { $0 }
         #expect(order == ["duck", "jump", "mrow", "jump"])
+    }
+
+    @Test func expiredClipsNeverReachTheDecoder() async {
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let player = SoundPlayer(volume: 0, time: {
+            reads.withLock { value in
+                defer { value += 1 }
+                return Double(value)
+            }
+        }) { _ in
+            Issue.record("A clip one second late should have been dropped")
+            return nil
+        }
+        player.play(.jump, pet: "midnight")
+        #expect(await player.status().failed == 1)
+        #expect(reads.withLock { $0 } == 2)
     }
 
     @Test func damagedFilesAreQuietlySkipped() async throws {

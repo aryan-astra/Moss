@@ -6,16 +6,23 @@ import MossCore
 @MainActor
 public final class SoundPlayer {
     private var selector = SoundCueSelector()
+    private let time: @Sendable () -> TimeInterval
     let mixer: SoundMixer
     private var tail: Task<Void, Never>?
 
     /// `volume` scales every clip.
-    public init(volume: Double = 1, locate: @escaping @Sendable (String) -> URL? = ResourceLocator.sound) {
-        mixer = SoundMixer(volume: Float(volume), locate: locate)
+    public convenience init(volume: Double = 1, locate: @escaping @Sendable (String) -> URL? = ResourceLocator.sound) {
+        self.init(volume: volume, time: { ProcessInfo.processInfo.systemUptime }, locate: locate)
+    }
+
+    init(volume: Double, time: @escaping @Sendable () -> TimeInterval,
+         locate: @escaping @Sendable (String) -> URL?) {
+        self.time = time
+        mixer = SoundMixer(volume: Float(volume), time: time, locate: locate)
     }
 
     public func play(_ cue: SoundCue, pet: String) {
-        let asked = ProcessInfo.processInfo.systemUptime
+        let asked = time()
         guard let clip = selector.select(cue, pet: pet, now: asked) else { return }
         enqueue { await $0.play(clip, asked: asked) }
     }
@@ -31,7 +38,8 @@ public final class SoundPlayer {
     // callbacks to enter the actor (which can trap on macOS 14).
     private func enqueue(_ command: @escaping @Sendable (SoundMixer) async -> Void) {
         let previous = tail
-        tail = Task { [mixer] in
+        // Do not queue each continuation behind slow artwork on the main actor.
+        tail = Task.detached(priority: .userInitiated) { [mixer] in
             await previous?.value
             await command(mixer)
         }
@@ -58,6 +66,7 @@ actor SoundMixer {
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private let volume: Float
+    private let time: @Sendable () -> TimeInterval
     private let locate: @Sendable (String) -> URL?
     private var buffers: [String: AVAudioPCMBuffer] = [:]
     private(set) var rig: SoundRig?
@@ -65,8 +74,10 @@ actor SoundMixer {
     private var timer: Task<Void, Never>?
     private var played = 0, failed = 0
 
-    init(volume: Float, locate: @escaping @Sendable (String) -> URL?) {
+    init(volume: Float, time: @escaping @Sendable () -> TimeInterval,
+         locate: @escaping @Sendable (String) -> URL?) {
         self.volume = volume
+        self.time = time
         self.locate = locate
     }
 
@@ -80,12 +91,12 @@ actor SoundMixer {
     var status: Status { Status(running: rig?.engine.isRunning ?? false, played: played, failed: failed) }
 
     func play(_ clip: SoundClip, asked: TimeInterval) {
-        guard ProcessInfo.processInfo.systemUptime - asked < Self.patience,
+        guard time() - asked < Self.patience,
               let buffer = buffer(clip.file), let rig = openRig() else {
             failed += 1
             return
         }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = time()
         guard now - asked < Self.patience, rig.play(buffer, clip) else {
             failed += 1
             if timer == nil { stop() }
@@ -137,7 +148,7 @@ actor SoundMixer {
     /// Checks once, when the last clip should be over. No repeating timer.
     private func watch() {
         guard timer == nil else { return }
-        let wait = max(0, quietAt - ProcessInfo.processInfo.systemUptime)
+        let wait = max(0, quietAt - time())
         timer = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             await self?.settle()
@@ -148,7 +159,7 @@ actor SoundMixer {
         guard !Task.isCancelled else { return }
         timer = nil
         guard rig != nil else { return }
-        if ProcessInfo.processInfo.systemUptime < quietAt { watch() } else { stop() }
+        if time() < quietAt { watch() } else { stop() }
     }
 }
 
