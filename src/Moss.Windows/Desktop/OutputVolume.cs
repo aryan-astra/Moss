@@ -6,8 +6,9 @@ namespace Moss.Windows;
 // stream is opened. A device switch establishes a new baseline.
 internal sealed class OutputVolume : IDisposable
 {
-    private IMMDeviceEnumerator? enumerator;
+    private RenderDevices.IDevices? devices;
     private IAudioEndpointVolume? endpoint;
+    internal bool Available => endpoint is not null;
     private string? deviceId;
     private long nextPoll, nextDeviceCheck;
     private (float Level, int Muted)? last;
@@ -30,7 +31,7 @@ internal sealed class OutputVolume : IDisposable
             last = (level, muted);
             return changed;
         }
-        catch (COMException)
+        catch (Exception e) when (e is COMException or InvalidCastException or InvalidComObjectException or UnauthorizedAccessException)
         {
             // Headphones can disconnect, or Windows Audio can be disabled.
             Dispose();
@@ -41,15 +42,13 @@ internal sealed class OutputVolume : IDisposable
 
     private void RefreshDevice()
     {
-        enumerator ??= (IMMDeviceEnumerator)new DeviceEnumerator();
-        enumerator.GetDefaultAudioEndpoint(0, 1, out var device); // eRender, eMultimedia
+        var device = RenderDevices.Default(ref devices);
         try
         {
             device.GetId(out string id);
             if (deviceId == id && endpoint is not null) return;
 
-            var iid = typeof(IAudioEndpointVolume).GUID;
-            device.Activate(in iid, 0x17, 0, out var fresh); // CLSCTX_ALL
+            var fresh = RenderDevices.Activate<IAudioEndpointVolume>(device);
             if (endpoint is not null) Marshal.ReleaseComObject(endpoint);
             endpoint = fresh;
             deviceId = id;
@@ -64,32 +63,13 @@ internal sealed class OutputVolume : IDisposable
     public void Dispose()
     {
         if (endpoint is not null) Marshal.ReleaseComObject(endpoint);
-        if (enumerator is not null) Marshal.ReleaseComObject(enumerator);
         endpoint = null;
-        enumerator = null;
+        devices = null;
         deviceId = null;
         last = null;
     }
 
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    private class DeviceEnumerator { }
-
     // Unused slots preserve the native IUnknown vtable order.
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDeviceEnumerator
-    {
-        void EnumAudioEndpoints();
-        void GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
-    }
-
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMMDevice
-    {
-        void Activate(in Guid iid, uint context, nint parameters, out IAudioEndpointVolume endpoint);
-        void OpenPropertyStore();
-        void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
-    }
-
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioEndpointVolume
     {

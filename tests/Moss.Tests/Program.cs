@@ -16,6 +16,7 @@ internal static class Program
         }
         if (args is ["--audio-device"])
         {
+            AudioOutputChecks.EndpointMonitors();
             Task.Run(AudioOutputChecks.Device).GetAwaiter().GetResult();
             return;
         }

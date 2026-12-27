@@ -9,7 +9,8 @@ internal sealed class AudioPeaks : IDisposable
 {
     private readonly List<(ISession Session, IMeter Meter, int Pid)> sessions = [];
     private readonly Dictionary<int, string> sourceNames = [];
-    private IDevices? devices;
+    private RenderDevices.IDevices? devices;
+    internal bool Available => devices is not null;
     private long refreshAt;
 
     public (float Peak, string Source) Read(long now)
@@ -26,7 +27,7 @@ internal sealed class AudioPeaks : IDisposable
                 foreach (int id in sourceNames.Keys)
                     if (!HasSession(id)) sourceNames.Remove(id);
             }
-            catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
+            catch (Exception e) when (e is COMException or InvalidCastException or InvalidComObjectException or UnauthorizedAccessException)
             {
                 // No endpoint, Windows Audio stopped, or a device was removed.
                 Reset();
@@ -94,15 +95,12 @@ internal sealed class AudioPeaks : IDisposable
 
     private void Refresh()
     {
-        devices ??= (IDevices)new DeviceEnumerator();
-        IDevice? device = null;
+        var device = RenderDevices.Default(ref devices);
         ISessionManager? manager = null;
         ISessions? list = null;
         try
         {
-            devices.GetDefaultAudioEndpoint(0, 1, out device); // eRender, eMultimedia
-            var iid = typeof(ISessionManager).GUID;
-            device.Activate(in iid, 0x17, 0, out manager);
+            manager = RenderDevices.Activate<ISessionManager>(device);
             manager.GetSessionEnumerator(out list);
             list.GetCount(out int count);
             for (int i = 0; i < count; i++)
@@ -130,7 +128,7 @@ internal sealed class AudioPeaks : IDisposable
         {
             if (list != null) Marshal.ReleaseComObject(list);
             if (manager != null) Marshal.ReleaseComObject(manager);
-            if (device != null) Marshal.ReleaseComObject(device);
+            Marshal.ReleaseComObject(device);
         }
     }
 
@@ -140,7 +138,6 @@ internal sealed class AudioPeaks : IDisposable
     {
         ReleaseSessions();
         sourceNames.Clear();
-        if (devices != null) Marshal.ReleaseComObject(devices);
         devices = null;
     }
 
@@ -151,22 +148,6 @@ internal sealed class AudioPeaks : IDisposable
     }
 
     // Unused methods only preserve the native vtable offsets.
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    private class DeviceEnumerator { }
-
-    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IDevices
-    {
-        void EnumAudioEndpoints();
-        void GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
-    }
-
-    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IDevice
-    {
-        void Activate(in Guid iid, uint context, nint parameters, out ISessionManager manager);
-    }
-
     [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISessionManager
     {

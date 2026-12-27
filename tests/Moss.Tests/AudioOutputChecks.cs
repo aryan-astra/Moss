@@ -107,6 +107,57 @@ internal static class AudioOutputChecks
         }
     }
 
+    // The media worker can win the startup race while Studio is being painted.
+    // Keep both monitors alive concurrently and then release one at a time.
+    public static void EndpointMonitors()
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            bool volumeFirst = i % 2 == 1;
+            using var volume = new OutputVolume();
+            if (volumeFirst) Baseline(volume);
+            using var ready = new ManualResetEventSlim();
+            using var release = new ManualResetEventSlim();
+            var worker = Task.Run(() =>
+            {
+                using var peaks = new AudioPeaks();
+                peaks.Read(0);
+                ready.Set();
+                if (!peaks.Available) throw new Exception("Media endpoint did not open");
+                if (!release.Wait(10000)) throw new Exception("Audio monitor handshake timed out");
+                peaks.Read(4000);
+                if (!peaks.Available) throw new Exception("Media endpoint lost on refresh");
+            });
+            try
+            {
+                if (!ready.Wait(10000)) throw new Exception("Media endpoint did not open");
+                if (!volumeFirst) Baseline(volume);
+                // Alternate ordered shutdown with overlapping device refreshes.
+                if (i % 4 >= 2) release.Set();
+                volume.Changed(4000);
+                if (!volume.Available) throw new Exception("Volume endpoint lost on refresh");
+                if (volumeFirst) volume.Dispose();
+            }
+            finally
+            {
+                release.Set();
+                worker.GetAwaiter().GetResult();
+            }
+            if (!volumeFirst)
+            {
+                volume.Changed(8000);
+                if (!volume.Available) throw new Exception("Media shutdown invalidated the volume endpoint");
+            }
+        }
+        Console.WriteLine("12 simultaneous volume and media endpoint cycles passed in both startup orders.");
+
+        static void Baseline(OutputVolume volume)
+        {
+            if (volume.Changed(0)) throw new Exception("Opening the endpoint raised a volume gesture");
+            if (!volume.Available) throw new Exception("Volume endpoint did not open");
+        }
+    }
+
     // Opt in on a Windows machine with an output endpoint. Do not play
     // audible samples, record the user's audio, or change system settings.
     public static void Device()
