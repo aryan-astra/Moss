@@ -5,6 +5,19 @@ internal static class WorkArtChecks
 {
     public static void Run()
     {
+        // Only the focused Studio demo has a keyboard of its own. Each
+        // QWERTY letter must point to a distinct cap on the correct leaf.
+        var caps = new HashSet<(bool, int)>();
+        foreach (var ch in "QWERTYUIOPASDFGHJKLZXCVBNM ")
+        {
+            var key = ch == ' ' ? Keys.Space : (Keys)ch;
+            if (!PetScene.TryCap(key, out bool left, out int cap) || !caps.Add((left, cap)) || cap is < 1 or > 15 ||
+                left != "QWERTASDFGZXCV ".Contains(ch))
+                throw new Exception("Incorrect key position in the focused meadow");
+        }
+        foreach (var command in new[] { Keys.Tab, Keys.Alt | Keys.A, Keys.Control | Keys.X, Keys.F5, Keys.Escape })
+            if (PetScene.TryCap(command, out _, out _))
+                throw new Exception("The typing demo intercepted a command");
         using var renderer = new PetRenderer();
         var sit = new Pose(Act.Sit, Progress: 1, Seated: 1, Time: .5f, Listening: true);
         foreach (var companion in Roster.Companions)
@@ -46,6 +59,9 @@ internal static class WorkArtChecks
             int grip = Draw(new(1, Mouse: 1)), click = Draw(new(1, Mouse: 1, Click: 1));
             if (new HashSet<int> { idle, left, right, grip, click }.Count != 5 || area != renderer.Bounds)
                 throw new Exception($"Missing tap, click or steady placement at {scale}");
+            if (caps.Select(k => Draw(k.Item1 ? new(1, 1, LeftCap: k.Item2) :
+                    new(1, 0, 1, RightCap: k.Item2))).Distinct().Count() != caps.Count)
+                throw new Exception($"Two keycaps shared a pose at {scale}");
             if (Draw(new(1), true) != Draw(new(.5f, 1, 1, 1, 1, 1), true))
                 throw new Exception("Reduced motion did not freeze the keyboard");
             // Seek both sides of the instant the cover turns edge-on.

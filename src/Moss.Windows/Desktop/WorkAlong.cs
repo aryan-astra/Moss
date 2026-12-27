@@ -39,6 +39,7 @@ internal sealed class WorkAlong
     double lastEdit = double.NegativeInfinity;
     float approach, duration, phase, opening, time;
     float leftAge, rightAge, mouseAge, clickAge, slide;
+    int leftCap, rightCap, stroke;
     bool leftNext, closing;
     Vector2 start, end, lastPointer;
     public bool Active { get; private set; }
@@ -116,6 +117,8 @@ internal sealed class WorkAlong
             time = previous.Pose.Time;
             lastPointer = input.Position;
             slide = 0;
+            leftCap = rightCap = 0;
+            stroke = Roster.ArtIndex(options) % 8;
             leftAge = rightAge = mouseAge = clickAge = 1;
             leftNext = true;
             Active = true;
@@ -148,8 +151,15 @@ internal sealed class WorkAlong
         {
             if (pulse)
             {
-                if (leftNext) leftAge = 0;
-                else rightAge = 0;
+                // This is a little animated pattern, independent of the
+                // user's letters. An edit notification carries no text.
+                int cap = (stroke++ % 8) switch
+                {
+                    0 => 7, 1 => 3, 2 => 9, 3 => 12,
+                    4 => 2, 5 => 8, 6 => 11, _ => 6
+                };
+                if (leftNext) (leftAge, leftCap) = (0, cap);
+                else (rightAge, rightCap) = (0, cap);
                 leftNext = !leftNext;
                 mouseAge = Max(mouseAge, .23f);
             }
@@ -164,7 +174,8 @@ internal sealed class WorkAlong
         slide *= Exp(-dt * 7);
         if (Abs(slide) < .01f) slide = 0;
         float mouse = Ease((.38f - mouseAge) / .25f);
-        Frame = new(opening, Tap(leftAge), Tap(rightAge), mouse, Ease(1 - clickAge / .16f), slide);
+        Frame = new(opening, Tap(leftAge), Tap(rightAge), mouse, Ease(1 - clickAge / .16f), slide,
+            leftAge < .17f ? leftCap : 0, rightAge < .17f ? rightCap : 0);
         next = Seated(mouse * .68f + .23f * (Frame.RightTap - Frame.LeftTap), dt, false);
         return true;
 

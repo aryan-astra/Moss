@@ -9,7 +9,7 @@ namespace Moss.Windows;
 // These are normalized animation weights, independent of the source of the
 // pulses. Neither the renderer nor the preview needs any keyboard data.
 internal readonly record struct WorkFrame(float Open, float LeftTap = 0, float RightTap = 0,
-    float Mouse = 0, float Click = 0, float Slide = 0);
+    float Mouse = 0, float Click = 0, float Slide = 0, int LeftCap = 0, int RightCap = 0);
 
 // A pocket-sized clamshell. The hinge, key travel and wrists share the
 // same model coordinates for the Live and Sculpted cameras.
@@ -81,8 +81,9 @@ internal sealed class WorkArt : IDisposable
         float mx = 153 + 2 * Math.Clamp(work.Slide, -1, 1) - 3 * reach;
         float left = Math.Clamp(work.LeftTap, 0, 1), right = Math.Clamp(work.RightTap, 0, 1) * (1 - reach);
         var hand = Hands(options, live);
-        int column = hand.Span > 16 ? 2 : 1;
-        float key = 5.5f + 7.5f * column;
+        int home = hand.Span > 16 ? 9 : 7;
+        int leftCap = work.LeftCap is >= 1 and <= 15 ? work.LeftCap : home;
+        int rightCap = work.RightCap is >= 1 and <= 15 ? work.RightCap : home;
 
         var start = g.Save();
         g.TranslateTransform(110, 144);
@@ -90,13 +91,13 @@ internal sealed class WorkArt : IDisposable
         g.TranslateTransform(-110, -144);
         Shadow(g, 107, 158, 22 + 18 * unfold, 5, 44);
         if (mouse > .01f) Mouse(g, mx, mouse, click, options.Outline);
-        Half(g, hinge, -1, 0, true, options.Outline, column, left);
+        Half(g, hinge, -1, 0, true, options.Outline, leftCap, left);
         // Rotation about the brass spine foreshortens the leaf to a line.
         // Do not pass a singular transform to GDI+ at the midpoint.
         float a = PI * (1 - unfold);
         float across = Cos(a), rise = -.61f * Sin(a);
         if (Abs(across) > .04f)
-            Half(g, hinge, across, rise, across > 0, options.Outline, column, right);
+            Half(g, hinge, across, rise, across > 0, options.Outline, rightCap, right);
         Box(g, Ink, hinge - 1.45f, Back, 2.9f, 23, 1);
         for (int i = 0; i < 3; i++)
             Box(g, Gold, hinge - 1, Back + 1.4f + 7.6f * i, 2, 4.9f, .7f);
@@ -104,11 +105,11 @@ internal sealed class WorkArt : IDisposable
 
         float ready = Ease((open - .64f) / .34f);
         if (ready <= .01f) return;
-        Hand(g, hand, -1, ready, Hinge - key, left, 0, 0, 0, options);
-        Hand(g, hand, 1, ready, Hinge + key, right, reach, mx, click, options);
+        Hand(g, hand, -1, ready, home, leftCap, left, 0, 0, 0, options);
+        Hand(g, hand, 1, ready, home, rightCap, right, reach, mx, click, options);
     }
 
-    void Half(Graphics g, float hinge, float width, float rise, bool face, bool outline, int column, float tap)
+    void Half(Graphics g, float hinge, float width, float rise, bool face, bool outline, int cap, float tap)
     {
         var save = g.Save();
         using var projection = new Matrix(width, rise, 0, 1, hinge, Back);
@@ -122,18 +123,17 @@ internal sealed class WorkArt : IDisposable
         {
             Box(g, 0x224552, 1.5f, 2.3f, 30.1f, 16.4f, 2);
             for (int row = 0; row < 3; row++)
-            for (int col = 0; col < 4; col++)
+            for (int col = 0; col < 5; col++)
             {
                 bool space = row == 2 && col == 0;
-                bool strike = row == 1 && col == column;
+                bool strike = 1 + row * 5 + col == cap;
                 float pressure = strike ? Ease((tap - .62f) / .38f) : 0;
-                float x = 2.4f + 7.5f * col, y = 3 + 5.15f * row;
-                float w = space ? 13.6f : 6.1f;
-                int color = pressure > .5f ? 0xfffa95 : strike || space ? Gold :
-                    col == 3 && row == 0 ? Rose : row == 2 ? Mint : Ivory;
-                Box(g, strike || space ? 0xc26639 : 0x77a6a4, x, y + .9f, w, 3.6f, 1);
+                float x = 2.4f + 5.87f * col, y = 3 + 5.15f * row;
+                const float w = 4.83f;
+                int color = pressure > .5f ? 0xfffa95 : space || strike && tap > .2f ? Gold :
+                    col == 4 && row == 0 ? Rose : row == 2 ? Mint : Ivory;
+                Box(g, space || strike && tap > .2f ? 0xc26639 : 0x77a6a4, x, y + .9f, w, 3.6f, 1);
                 Box(g, color, x, y + pressure, w, 3.45f, 1);
-                if (space) col++;
             }
         }
         else
@@ -239,13 +239,19 @@ internal sealed class WorkArt : IDisposable
         };
     }
 
-    void Hand(Graphics g, HandStyle h, int side, float ready, float key, float tap,
+    void Hand(Graphics g, HandStyle h, int side, float ready, int home, int cap, float tap,
         float mouse, float mx, float click, Preferences p)
     {
         float r = h.Radius;
         float sx = 110 + side * h.Span, sy = h.Height;
+        // Swing sideways before depressing the key, then lift before
+        // returning to the home row. At rest all taps share one pose.
+        float move = Ease(tap / .77f);
+        float column = (home - 1) % 5 + move * ((cap - 1) % 5 - (home - 1) % 5);
+        float key = Hinge + side * (4.815f + 5.87f * column);
         float x = key + (mx - 5 - key) * mouse;
-        float y = 137 - .6f * r + 8 * tap + mouse * (4 + 2 * click) - 5 * Sin(PI * mouse);
+        float depth = 5.15f * ((cap - 1) / 5 - 1);
+        float y = 137 - .6f * r + (8 + depth) * tap + mouse * (4 + 2 * click) - 5 * Sin(PI * mouse);
         x = sx + (x - sx) * ready;
         y = sy + (y - sy) * ready;
         r *= ready;

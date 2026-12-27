@@ -42,6 +42,8 @@ internal sealed class PetScene : Control
     private Pose? reaction;
     private Vector2 hand;
     private bool rotating, pressing;
+    private int pressedCap;
+    private double capAt, mouseAt = double.NegativeInfinity;
 
     internal event Action<Act>? Gesture;
     internal event Action? Rub;
@@ -106,6 +108,8 @@ internal sealed class PetScene : Control
     private void StartPreview(Act next, bool work)
     {
         ResetTouch();
+        pressedCap = 0;
+        mouseAt = double.NegativeInfinity;
         WorkPreview = work;
         action = next;
         elapsed = 0;
@@ -131,6 +135,8 @@ internal sealed class PetScene : Control
         string look = options.Sculpted && !options.Guest ? "Sculpted 3D" : "Live 2D";
         AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
             $"{(options.Anime ? "Anime" : "Original")} style, {(WorkPreview ? "Work along" : action.ToString())} preview";
+        if (WorkPreview && !options.ReducedMotion)
+            AccessibleName += ". Focus the meadow to try the letter keys and space bar.";
         UpdateTimer();
         frame = null;
         stale = true;
@@ -156,7 +162,44 @@ internal sealed class PetScene : Control
         float right = Tap(1.21f) + Tap(1.87f) + Tap(2.32f) + Tap(5.42f) + Tap(5.92f);
         float mouse = Ease((t - 2.85f) / .48f) * Ease((4.94f - t) / .48f);
         float slide = mouse * MathF.Sin((t - 3.3f) * 4.6f);
-        return new(open, left, right, mouse, Tap(3.65f) + Tap(4.32f), slide);
+        return new(open, left, right, mouse, Tap(3.65f) + Tap(4.32f), slide,
+            left == 0 ? 0 : t < 1.3f ? 8 : t < 2.3f ? 3 : t < 5.3f ? 11 : 7,
+            right == 0 ? 0 : t < 1.4f ? 2 : t < 2.1f ? 8 : t < 5.6f ? 13 : 6);
+    }
+
+    // Local preview only. Map a key delivered to this focused WinForms
+    // control directly to a position on one leaf of the pocket keyboard.
+    // There is no text box, keyboard hook, string buffer or history.
+    internal static bool TryCap(Keys keyData, out bool left, out int cap)
+    {
+        var key = keyData & ~Keys.Shift;
+        const string rows = "QWERTYUIOP" + "ASDFGHJKL " + "ZXCV  BNM ";
+        left = true;
+        cap = 0;
+        if (key == Keys.Space)
+        {
+            cap = 11;
+            return true;
+        }
+        if (key is < Keys.A or > Keys.Z) return false;
+        int i = rows.IndexOf((char)key);
+        if (i < 0) return false;
+        left = i % 10 < 5;
+        cap = i / 10 * 5 + (left ? 5 - i % 10 : i % 10 - 4);
+        return true;
+    }
+
+    private WorkFrame PreviewDesk(Pose pose)
+    {
+        if (!WorkPreview || pose.Action != Act.Sit) return default;
+        if (!Focused || options.ReducedMotion) return WorkDemo(pose.Time, options.ReducedMotion);
+        double now = touchClock.Elapsed.TotalSeconds;
+        float mouse = Math.Clamp(2 - (float)(now - mouseAt) * 5, 0, 1);
+        float click = Math.Clamp(1 - (float)(now - mouseAt) * 6, 0, 1);
+        if (now - capAt > .2) pressedCap = 0;
+        if (pressedCap == 0) return new(1, Mouse: mouse, Click: click);
+        float tap = Math.Clamp(1 - MathF.Abs((float)(now - capAt) - .075f) / .11f, 0, 1);
+        return pressedCap < 0 ? new(1, tap, LeftCap: -pressedCap) : new(1, 0, tap, RightCap: pressedCap);
     }
 
     private Pose CurrentPose()
@@ -167,7 +210,7 @@ internal sealed class PetScene : Control
         var pose = reaction is Pose live
             ? live with { Heading = heading, Progress = options.ReducedMotion ? .38f : live.Progress }
             : Choreography.Preview(preview, time, heading);
-        if (WorkPreview && pose.Action == Act.Sit) pose = pose with { Seated = 1 };
+        if (WorkPreview && pose.Action == Act.Sit) pose = pose with { Seated = 1, Heading = 0 };
         if (paw.HasValue) pose = pose with { AimX = pawAim.X, AimY = pawAim.Y };
         if (!headphones) return pose;
         float beat = options.ReducedMotion ? 0 : MathF.Pow(.5f + .5f * MathF.Cos(time * MathF.Tau * 1.8f), 4);
@@ -179,9 +222,9 @@ internal sealed class PetScene : Control
     private static bool TouchEffects(Preferences settings, Pose pose) =>
         settings.Effects && pose.Action is Act.Pat or Act.Dizzy;
 
-    private static Bitmap Render(PetRenderer renderer, Preferences settings, Pose pose, float resolution, bool work) =>
+    private static Bitmap Render(PetRenderer renderer, Preferences settings, Pose pose, float resolution, WorkFrame work) =>
         renderer.Render(TouchEffects(settings, pose) ? settings with { Effects = false } : settings, pose, resolution,
-            workFrame: work && pose.Action == Act.Sit ? WorkDemo(pose.Time, settings.ReducedMotion) : default);
+            workFrame: work);
 
     // Only one frame may be in flight. Each renderer owns its bitmap, so
     // the UI can keep painting the front frame without copying or locking it.
@@ -211,7 +254,7 @@ internal sealed class PetScene : Control
 
         var snapshot = options;
         var pose = CurrentPose();
-        bool work = WorkPreview;
+        var work = PreviewDesk(pose);
         float resolution = Resolution;
         queued = pose;
         stale = false;
@@ -355,6 +398,13 @@ internal sealed class PetScene : Control
         if (e.Button is not (MouseButtons.Left or MouseButtons.Right or MouseButtons.Middle) ||
             pressing || meadowButton != MouseButtons.None) return;
         Focus();
+        if (WorkPreview && !options.ReducedMotion)
+        {
+            ResetTouch();
+            pressedCap = 0;
+            mouseAt = touchClock.Elapsed.TotalSeconds;
+            return;
+        }
         Capture = true;
         bool wasTouching = reaction.HasValue || paw.HasValue;
         ResetTouch();
@@ -375,6 +425,11 @@ internal sealed class PetScene : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (WorkPreview && !options.ReducedMotion)
+        {
+            Cursor = Cursors.Hand;
+            return;
+        }
         if (meadowButton != MouseButtons.None)
         {
             if (!rotating && !Dragged(e.Location)) return;
@@ -443,6 +498,13 @@ internal sealed class PetScene : Control
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (WorkPreview && Focused && !options.ReducedMotion && TryCap(keyData, out bool left, out int cap))
+        {
+            pressedCap = left ? -cap : cap;
+            capAt = touchClock.Elapsed.TotalSeconds;
+            mouseAt = double.NegativeInfinity;
+            return true;
+        }
         switch (keyData)
         {
             case Keys.Space: Paw(Act.Left); return true;
@@ -457,7 +519,13 @@ internal sealed class PetScene : Control
     }
 
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e)
+    {
+        pressedCap = 0;
+        mouseAt = double.NegativeInfinity;
+        base.OnLostFocus(e);
+        Invalidate();
+    }
 
     protected override void OnSizeChanged(EventArgs e)
     {
@@ -507,7 +575,7 @@ internal sealed class PetScene : Control
                 restBounds = front.Bounds;
             }
             displayed = CurrentPose();
-            frame = Render(front, options, displayed, Resolution, WorkPreview);
+            frame = Render(front, options, displayed, Resolution, PreviewDesk(displayed));
         }
         int size = (int)MathF.Round(220 * scale * Magnification());
         // Apply the same world-space height as the desktop. Its shadow is
@@ -545,7 +613,10 @@ internal sealed class PetScene : Control
         Prepare(g, ClientSize, SceneWidth, SceneHeight);
         bool keyboard = Focused && ShowFocusCues;
         if (keyboard) FocusRing(g, new(24, 316, 276, 30), 10, Pine);
-        Label(g, keyboard ? "Space to paw  ·  Arrows to rotate" : "Click the meadow to paw  ·  Drag to rotate",
+        string hint = WorkPreview && !options.ReducedMotion
+            ? Focused ? "Try letters, Space or a click" : "Click the meadow, then try typing"
+            : keyboard ? "Space to paw  ·  Arrows to rotate" : "Click the meadow to paw  ·  Drag to rotate";
+        Label(g, hint,
             new(0, 318, SceneWidth, 26), Pine, 14, Face.Strong, StringAlignment.Center);
     }
 

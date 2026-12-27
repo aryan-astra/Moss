@@ -73,9 +73,11 @@ Start a song or video in a Windows player or browser. Your companion puts on hea
 
 ## Work along
 
-Choose **Work along** in the meadow’s preview menu to see the keyboard fold open. On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
+Choose **Work along** in the meadow’s preview menu to see the keyboard fold open. Click the meadow, then press letters or Space to try the miniature QWERTY layout. This direct demonstration only responds to keys delivered to the focused preview. Click another control to resume the demo loop.
 
-Moss uses Windows UI Automation to check whether the focused field is editable and to receive change notifications. It matches those notifications to recent input times. It never requests the field’s text, clipboard or individual key codes. Password fields, read-only controls and editors that cannot confirm those properties stay quiet. **Settings → Work along** turns this feature off.
+On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
+
+For other applications, Moss uses Windows UI Automation to check whether the focused field is editable and to receive change notifications. It matches those notifications to recent input times. It never requests the field’s text, clipboard or individual key codes. Password fields, read-only controls and editors that cannot confirm those properties stay quiet. **Settings → Work along** turns this feature off.
 
 **Settings → Reactions** lets pets notice a sustained wait cursor or a busy computer. CPU and memory readings are system totals. Short spikes are ignored and sustained pressure limits automatic outings. Reduced motion keeps the desk still and disables these reactions.
 
