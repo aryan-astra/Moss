@@ -1,0 +1,15 @@
+{
+"cases":[
+{"input":null,"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{"coatColor":"#FFAA00","eyeColor":" #12ab9F ","earColor":"#fff"},"output":{"coatColor":"#ffaa00","eyeColor":"#12ab9f","earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{"coatColor":"red","eyeColor":7,"earColor":""},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{"coatColor":"#000000","eyeSize":0.5,"earSize":2},"output":{"coatColor":"#000000","eyeColor":null,"earColor":null,"eyeSize":0.75,"earSize":1.25}},
+{"input":{"eyeSize":"1.1","earSize":" .9 "},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1.1,"earSize":0.9}},
+{"input":{"eyeSize":"","earSize":"big"},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{"eyeSize":null,"earSize":true},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{"eyeSize":0.75,"earSize":1.25},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":0.75,"earSize":1.25}},
+{"input":{"coatColor":"#1234567","eyeColor":"#12345g","earColor":"123456"},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":1,"earSize":1}},
+{"input":{"eyeSize":-3,"earSize":1000000000},"output":{"coatColor":null,"eyeColor":null,"earColor":null,"eyeSize":0.75,"earSize":1.25}}
+]
+}
