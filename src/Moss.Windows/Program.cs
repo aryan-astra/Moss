@@ -3,6 +3,7 @@ using Moss.Core;
 using Velopack;
 
 [assembly: InternalsVisibleTo("Moss.Tests")]
+[assembly: InternalsVisibleTo("Moss.Readme")]
 
 namespace Moss.Windows;
 
