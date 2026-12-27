@@ -193,8 +193,7 @@ internal sealed partial class StudioForm : Form
                 grid.Visible = filter.Checked = filter.TabStop = key == group;
         }
 
-        page.Section("Coat", 405, () => options.Sculpted && !options.Guest ? "Presets" :
-            options.CoatColor is { } color ? $"Custom {color}  ·  Edit in Looks" : "More colors in Looks");
+        page.Section("Coat", 405, () => options.CoatColor is { } color ? $"Custom {color}  ·  Edit in Looks" : "More colors in Looks");
         var coats = new Panel { AccessibleName = "Coat" };
         Place(page, coats, 0, 438, Content, 63);
         var canary = new CanaryCoat();
@@ -202,7 +201,7 @@ internal sealed partial class StudioForm : Form
         bindings.Add(value =>
         {
             canary.Visible = value.Pet == Species.Finch;
-            canary.SetColor(value.Sculpted && !value.Guest ? null : value.CoatColor);
+            canary.SetColor(value.CoatColor);
             coats.Visible = coats.Enabled = value.Pet != Species.Finch;
         });
         foreach (var coat in Enum.GetValues<Coat>())
@@ -212,7 +211,7 @@ internal sealed partial class StudioForm : Form
             swatch.Click += (_, _) => Apply(options with { Coat = coat, CoatColor = null });
             bindings.Add(value =>
             {
-                swatch.Checked = value.Coat == coat && (value.CoatColor == null || value.Sculpted && !value.Guest);
+                swatch.Checked = value.Coat == coat && value.CoatColor == null;
                 swatch.TabStop = value.Coat == coat;
             });
         }
@@ -277,21 +276,13 @@ internal sealed partial class StudioForm : Form
             "Your companion types along in supported editors. Moss checks editing activity locally without reading text and skips password fields.");
         AddSwitch("Hide in full screen", 1, 348, p => p.HideFullscreen, b => options with { HideFullscreen = b });
 
-        page.Section("Appearance", 392, () => options.Guest ? "This pet uses Live 2D" : "");
+        page.Section("Appearance", 392);
         AddSwitch("Outline", 0, 420, p => p.Outline, b => options with { Outline = b });
         AddSwitch("Particles", 1, 420, p => p.Effects, b => options with { Effects = b });
         AddSwitch("Headphones", 0, 460, p => p.Media, b => options with { Media = b },
             "Show headphones during playback. Click them to open media controls.");
-        var sculpted = new StudioSwitch("Sculpted 3D");
-        sculpted.AccessibleDescription = "Switch from Live 2D to Sculpted 3D for one of the 16 original residents.";
-        hints.SetToolTip(sculpted, sculpted.AccessibleDescription);
-        sculpted.Click += (_, _) => Apply(options with { Sculpted = sculpted.Checked });
-        bindings.Add(value =>
-        {
-            sculpted.Enabled = !value.Guest;
-            sculpted.Checked = value.Sculpted && !value.Guest;
-        });
-        Place(page, sculpted, 271, 460, 229, 40);
+        AddSwitch("Sculpted 3D", 1, 460, p => p.Sculpted, b => options with { Sculpted = b },
+            "Switch between a shaded 3D model and a hand-drawn illustration.");
     }
 
     private void AddSlider(string name, int min, int max, string unit, int y,

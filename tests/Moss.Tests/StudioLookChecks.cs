@@ -24,7 +24,6 @@ internal static class StudioLookChecks
         var eyes = looks.Controls.OfType<StudioSlider>().Single(s => s.Text == "Eye size");
         var ears = looks.Controls.OfType<StudioSlider>().Single(s => s.Text == "Ear size");
         var reset = looks.Controls.OfType<LookButton>().Single(b => b.Text == "Reset look");
-        var live = looks.Controls.OfType<LookButton>().Single(b => b.Text == "Use Live 2D");
         LookSwatch[] Row(string title) => looks.Controls.OfType<Panel>().Single(p => p.AccessibleName == title)
             .Controls.OfType<LookSwatch>().ToArray();
 
@@ -62,13 +61,12 @@ internal static class StudioLookChecks
         Check(looks.Visible, "Reverse tab navigation skipped Looks");
         var saved = model with { Sculpted = true, Guest = false, Anime = true, EyeColor = "#429183" };
         studio.Sync(saved);
-        Check(!reset.Enabled && !eyes.Enabled && !ears.Enabled && !coat[0].Enabled && live.Visible,
-            "Sculpted mode offered unavailable customizations");
-        live.PerformClick();
-        Check(changes.Last() == saved with { Sculpted = false } && reset.Enabled && !live.Visible,
-            "Switching to Live 2D failed to preserve the saved look");
+        Check(reset.Enabled && eyes.Enabled && ears.Enabled && coat[0].Enabled && scene.AccessibleName!.Contains("Sculpted 3D"),
+            "Sculpted controls are unavailable");
+        iris[2].PerformClick();
+        Check(changes.Last() == saved with { EyeColor = iris[2].Hex }, "Editing a 3D look lost the saved style");
         studio.Sync(saved with { Guest = true });
-        Check(eyes.Enabled && ears.Enabled && coat[1].Enabled && !live.Visible &&
+        Check(eyes.Enabled && ears.Enabled && coat[1].Enabled &&
             looks.Controls.OfType<LookButton>().Any(button => button.Text == saved.EyeColor),
             "Guest did not expose the saved custom color over a sculpted preference");
         reset.PerformClick();
@@ -78,9 +76,10 @@ internal static class StudioLookChecks
         // Reduced motion leaves the timer idle. A color change must still
         // replace the cached meadow frame in both styles.
         scene.Action = Act.Idle;
+        foreach (bool sculpted in new[] { false, true })
         foreach (bool anime in new[] { false, true })
         {
-            var natural = initial with { Anime = anime, Coat = Coat.Natural };
+            var natural = initial with { Anime = anime, Sculpted = sculpted, Coat = Coat.Natural };
             studio.Sync(natural);
             int before = Pixels(scene);
             coat[7].PerformClick();
@@ -105,7 +104,7 @@ internal static class StudioLookChecks
             studio.Sync(plain);
             int count = changes.Count;
             StudioKey.Press(sections[0], Keys.Right);
-            Check(wardrobe.Visible && !live.Visible && !eyes.Visible && reset.Enabled && changes.Count == count &&
+            Check(wardrobe.Visible && !eyes.Visible && reset.Enabled && changes.Count == count &&
                 sections[1].TabStop && !sections[0].TabStop, "Opening outfits edited or locked the wardrobe");
             Check(wardrobe.Controls.Cast<Control>().All(c => wardrobe.ClientRectangle.Contains(c.Bounds)),
                 "Wardrobe controls exceed the Looks page");
@@ -135,7 +134,7 @@ internal static class StudioLookChecks
             Check(changes.Last() == plain && !mittens.Checked && homes[0].Checked && threads[0].Checked &&
                 Pixels(scene) == undressed, "Wardrobe reset affected the face, coat or other preferences");
             StudioKey.Press(sections[1], Keys.Left);
-            Check(!wardrobe.Visible && eyes.Visible && live.Visible == sculpted && reset.Enabled != sculpted,
+            Check(!wardrobe.Visible && eyes.Visible && reset.Enabled,
                 "Returning to Face and coat lost the customization state");
         }
     }

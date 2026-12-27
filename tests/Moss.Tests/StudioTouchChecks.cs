@@ -23,10 +23,11 @@ internal static class StudioTouchChecks
         void Mouse(int message, int x, int y, bool held = false) =>
             SendMessageW(scene.Handle, message, message == Down || held ? 1 : 0, x | (y << 16));
 
+        foreach (bool sculpted in new[] { false, true })
         foreach (var (size, width) in new[] { (36, 270), (160, 405) })
         foreach (var pet in Roster.Companions)
         {
-            studio.Sync(pet.Select(new() { Size = size }));
+            studio.Sync(pet.Select(new() { Size = size, Sculpted = sculpted }));
             scene.Size = new Size(width, width * 363 / 324);
             using var bitmap = new Bitmap(scene.Width, scene.Height);
             scene.DrawToBitmap(bitmap, scene.ClientRectangle);

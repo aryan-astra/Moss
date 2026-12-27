@@ -100,7 +100,7 @@ internal static class StudioAccessibilityChecks
             tile.DrawToBitmap(frame, tile.ClientRectangle);
             tile.SetStyle(new() { Anime = true });
             tile.DrawToBitmap(frame, tile.ClientRectangle);
-            Check(renders == (pet.Guest ? 1 : 2), "Gallery cache ignored the effective renderer");
+            Check(renders == 2, "Gallery cache ignored the effective renderer");
         }
     }
 

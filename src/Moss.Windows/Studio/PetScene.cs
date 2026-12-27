@@ -137,7 +137,7 @@ internal sealed class PetScene : Control
     private void RefreshScene()
     {
         var pet = Roster.Current(options);
-        string look = options.Sculpted && !options.Guest ? "Sculpted 3D" : "Live 2D";
+        string look = options.Sculpted ? "Sculpted 3D" : "Live 2D";
         AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
             $"{(options.Anime ? "Anime" : "Original")} style, {(WorkPreview ? "Work along" : action.ToString())} preview";
         if (WorkPreview && !options.ReducedMotion)
@@ -280,7 +280,7 @@ internal sealed class PetScene : Control
     {
         get
         {
-            if (options.Sculpted && !options.Guest) return 1.6f;
+            if (options.Sculpted) return 1.6f;
             // Use the original reference scale for the resting silhouette.
             // Once the camera is fitted, rasterize at display size and avoid
             // filtering every whisker and outline twice on each paint.
@@ -667,7 +667,7 @@ internal sealed class PetScene : Control
         float scale = Width / (float)SceneWidth;
         if (frame == null)
         {
-            if (restBounds.IsEmpty && (!options.Sculpted || options.Guest))
+            if (restBounds.IsEmpty && !options.Sculpted)
             {
                 var rest = Choreography.Preview(Act.Idle, .38f, InitialHeading) with { Listening = headphones };
                 front.Render(options, rest, Resolution);

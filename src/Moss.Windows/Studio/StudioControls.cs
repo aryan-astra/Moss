@@ -188,7 +188,7 @@ internal sealed class CanaryCoat : Control
         g.FillEllipse(coat, 15, 13, 34, 34);
         Tick(g, 32, 30, OnSwatch(coat.Color));
         Label(g, color == null ? "Canary yellow" : "Custom feathers", new(62, 6, 400, 23), Ink, 15, Face.Strong);
-        Label(g, "Ayush uses feather colors from Looks in Live 2D.", new(62, 28, 420, 23), Muted, 13);
+        Label(g, "Choose a feather color in Looks.", new(62, 28, 420, 23), Muted, 13);
     }
 }
 
@@ -397,7 +397,6 @@ internal sealed class ChoiceTile : StudioChoice
 {
     private readonly Dictionary<(bool Anime, bool Sculpted), Bitmap> portraits = [];
     private readonly Func<Bitmap>? render;
-    private readonly bool guest;
     private (bool Anime, bool Sculpted) style;
     private readonly Coat coat;
     private readonly int cardWidth, cardHeight;
@@ -406,7 +405,6 @@ internal sealed class ChoiceTile : StudioChoice
         : base(pet.Name, columns)
     {
         this.render = render;
-        guest = pet.Guest;
         cardWidth = width;
         cardHeight = height;
         AccessibleDescription = $"{Roster.Home(pet.Pet)}. Use the arrow keys to choose a companion.";
@@ -453,7 +451,7 @@ internal sealed class ChoiceTile : StudioChoice
 
     public void SetStyle(Preferences value)
     {
-        var next = (value.Anime, value.Sculpted && !guest);
+        var next = (value.Anime, value.Sculpted);
         if (render == null || style == next) return;
         style = next;
         Invalidate();

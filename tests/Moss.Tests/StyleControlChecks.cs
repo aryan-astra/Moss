@@ -62,21 +62,21 @@ internal static class StyleControlChecks
         studio.Controls.Remove(settings);
         settings.Visible = true;
         var sculpted = settings.Controls.OfType<StudioSwitch>().Single(s => s.Text == "Sculpted 3D");
-        Check(!sculpted.Checked && sculpted.Enabled, "Live 2D should be the default");
+        Check(!sculpted.Checked && sculpted.Enabled, "Saved Live 2D preference was lost");
         sculpted.AccessibilityObject.DoDefaultAction();
         var model = initial with { Sculpted = true };
         Check(changes.Last() == model && sculpted.Checked && Pixels(scene) != meadow,
             "Changing renderer lost preferences or left a stale preview");
         for (int i = 0; i < cards.Length; i++)
-            Check((Pixels(cards[i]) == portraits[i]) == roster[i].Guest,
+            Check(Pixels(cards[i]) != portraits[i],
                 $"Unexpected renderer for {cards[i].Text}");
 
         var midnight = cards.Single(c => c.Text == "Midnight");
         midnight.PerformClick();
         var guest = model with { Pet = Species.BlackCat, Guest = true };
-        Check(changes.Last() == guest && !sculpted.Enabled && !sculpted.Checked && coats.Enabled
+        Check(changes.Last() == guest && sculpted.Enabled && sculpted.Checked && coats.Enabled
             && scene.AccessibleName!.StartsWith("Midnight,") && cards.Single(c => c.Checked) == midnight,
-            "Midnight did not select the live guest");
+            "Midnight lost its 3D preference");
         StudioKey.Press(midnight, Keys.Left);
         Check(changes.Last() == model with { Pet = Species.BlackCat }
             && sculpted.Enabled && sculpted.Checked && scene.AccessibleName!.StartsWith("Soot,"),
@@ -84,7 +84,7 @@ internal static class StyleControlChecks
         groups.Single(group => group.Text == "Birds").PerformClick();
         cards.Single(c => c.Text == "Ducky").PerformClick();
         Check(changes.Last() == guest with { Pet = Species.Aviator } && scene.AccessibleName!.StartsWith("Ducky,"),
-            "Ducky did not select the live guest");
+            "Ducky did not select the guest");
         cards.Single(c => c.Text == "Skipper").PerformClick();
         Check(changes.Last() == model with { Pet = Species.Aviator } && scene.AccessibleName!.StartsWith("Skipper,"),
             "Skipper did not restore the resident duck");
