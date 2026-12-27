@@ -126,7 +126,8 @@ function leg(c, p, fur, fore, far, root, foot, reach, angle, x, side, high) {
   // An elevated elbow swings out past the cheek. Reduce the bend as the
   // arm extends, with the wrist turning inward to catch the pointer.
   const cross = max(0, min(1, -side * dx / 8));
-  const hinge = side * min(0, dy) * (.11 + .26 * high) * (1 - cross) - (.22 + .12 * cross) * dx;
+  const hinge = side * min(0, dy) * (.11 + .36 * high) * (1 - cross * (1 - high))
+    - (.22 + .12 * cross) * dx;
   const bend = min(1, length / 5) * (walk + (hinge - walk) * reach);
   const hock = (fore ? .55 : -.41) * bend;
   const joint = (fore ? 2.15 : 2.42) * fur.paw;
@@ -608,26 +609,39 @@ function collar(c, fur, iris, neck, x, z, sway) {
   c.restore();
 }
 
+// Aim both pads at the same point. Reserving the distance between each
+// socket and its pad offset keeps the midpoint reachable by both limbs,
+// including when the body is turned away from a sideways tug.
+function grip(p, chest, fur, pointX, high) {
+  const across = 2.86 * fur.paw;
+  const roll = pointX * 1.38 * (1 - high);
+  const dx = across * cos(roll), dy = across * sin(roll);
+  const room = fur.span - hypot(3.26 - dx, dy);
+  const [x, y] = limitReach(chest[0], chest[1] + .67,
+    p.aimX * (1 - .74 * high), min(.1, p.aimY - 18), room);
+  return { x, y, dx, dy };
+}
+
 // Arc around the cheek before closing on the target. When a second paw
 // joins a grip, the first pad slides aside just enough to make room.
-function swat(p, foot, root, side, weight, aimX, aimY, show, high, span) {
+function swat(p, foot, root, side, weight, aimX, aimY, show, high, span, hold) {
   const tracking = !show && hasPawTarget(p);
   const touch = show ? 0 : min(weight, max(p.drag, tracking ? p.attack ?? weight : weight * weight));
-  const pair = (p.side ? p.drag : 1) * supportWeight(p, -side);
+  const pair = hold ? supportWeight(p, -side) : 0;
   const tx = p.aimX || 0, ty = p.aimY || 0;
-  const along = tx / max(1, hypot(tx, ty));
-  // A horizontal grip stacks the pads vertically. Keep a little lateral
-  // distance as the grip rotates to prevent crossed wrists on a downswing.
-  const crown = high * max(0, 1 - along * along * 1.45);
-  const spread = (4.08 - 2.95 * along * along + crown * 3.41) * pair;
-  const single = crown * (1 - pair) * max(0, 1 - abs(tx) / 12);
-  const targetX = tracking ? tx * (1 - .69 * crown) + side * (spread + 7.8 * single) : 14.42 * side + 2.1 * aimX;
-  const targetY = tracking ? min(.1, ty - 18 + side * 3.96 * along * pair) : -17.8 + 2.41 * aimY;
+  const crown = high * max(0, 1 - abs(tx) / 15);
+  let targetX = tracking ? tx * (1 - .74 * high) + side * 3.28 * crown : 14.42 * side + 2.1 * aimX;
+  let targetY = tracking ? min(.1, ty - 18) : -17.8 + 2.41 * aimY;
+  if (hold) {
+    targetX += (hold.x + side * hold.dx - targetX) * pair;
+    targetY += (hold.y + side * hold.dy - targetY) * pair;
+  }
   const groom = p.action === 'groom';
   const wave = sin(10 * p.time + side);
   const out = side * (groom ? 5 : 13 + 1.5 * wave) + 2.3 * aimX;
   const up = (groom ? -21 : -17.5) + 2 * wave;
-  const u = foot[0] + (out - foot[0]) * weight + (targetX - out) * touch;
+  const u = foot[0] + (out - foot[0]) * weight + (targetX - out) * touch
+    + side * 8.81 * high * sin(PI * weight);
   const v = foot[1] + (up - foot[1]) * weight + (targetY - up) * touch - 3.7 * sin(PI * weight);
   return limitReach(root[0], root[1], u, v, span);
 }
@@ -658,7 +672,7 @@ export function drawCanid(c, p, eyes, pet) {
   const spring = run * (.5 - .5 * cos(2 * stride - .63));
   const bounce = spring * (1.05 + sprint * (fox || pet === 'collie' ? 2.3 : 1.62))
     * (quick ? .66 : 1)
-    + (p.side ? 0 : 1.1 * paw) + .76 * lift;
+    + (p.side ? 0 : 1.1 * paw * (1 - abs(p.supportPaw || 0))) + .76 * lift;
   const breath = sin(time * (fox ? 2.41 : 2.8)) * (.47 - .23 * run);
   const spine = (1 - .59 * sit - .67 * curl - .28 * sleep) * fur.length;
   const length = spine + bound * ((quick ? .08 : .18) * cos(stride + .52));
@@ -694,9 +708,9 @@ export function drawCanid(c, p, eyes, pet) {
   if (high) {
     const pivot = hip[0] * .47 + 4 * pointX;
     chest[0] += high * (pivot - chest[0]);
-    chest[1] += high * (-18.95 - .38 * height - .3 * bounce - chest[1]);
+    chest[1] += high * (-19.86 - .21 * height - .3 * bounce - chest[1]);
     head[0] += high * (pivot + 1.65 * x - 1.43 * lead - head[0]);
-    head[1] += high * (-25.67 - .28 * height - .18 * bounce - head[1]);
+    head[1] += high * (-24.81 - .38 * height - .18 * bounce - head[1]);
   }
   if (climb) {
     // Tuck the hips underneath the shoulders before switching the feet
@@ -716,6 +730,7 @@ export function drawCanid(c, p, eyes, pet) {
   if (targeted) p = { ...p, gazeX: p.gazeX + intent * (pointX - p.gazeX),
     gazeY: p.gazeY + intent * (pointY - p.gazeY) };
 
+  const hold = targeted && !p.side ? grip(p, chest, fur, pointX, high) : null;
   let touchX = 0, touchY = 0, contacts = 0, crossingPad;
   function paws(layer) {
     for (const fore of [false, true]) {
@@ -728,7 +743,8 @@ export function drawCanid(c, p, eyes, pet) {
         const far = (fore ? z : -z) * .68 + s * x < 0 && max(active, tuck) < .05;
         // On a sideways catch the crossing arm passes under the muzzle.
         // Bring it forward again as the shoulder opens above the head.
-        const crossing = active > .05 && targeted && side * pointX < -.73 && pointY < 0;
+        const crossing = active > .05 && targeted && (high > .72
+          ? side * (x + .42 * pointX) > .47 : side * pointX < -.73 && pointY < 0);
         const inFront = (active > .05 && !crossing) || (fore && !far && climb > .1);
         if (layer !== (inFront ? 2 : far ? 0 : 1)) continue;
         // Diagonal support at a trot gives way to closely staggered pairs.
@@ -761,16 +777,19 @@ export function drawCanid(c, p, eyes, pet) {
           foot[0] += tuck * (chest[0] + 3.51 * side - foot[0]);
           foot[1] += tuck * (chest[1] + 6.47 - foot[1]);
         }
-        if (active) foot = swat(p, foot, root, side, active, aimX, aimY, show, high, fur.span);
+        if (active) foot = swat(p, foot, root, side, active, aimX, aimY, show, high, fur.span, hold);
         const wall = climb ? wallStep(p, root, foot, side, fore) : 0;
         const pitch = .42 * x * step.roll * run + active * (.44 * side + .47 * aimX - .65 * high * side)
           - x * climb * (1.26 - .32 * wall);
         const weight = 1 - max(open, jump, air, climb, curl, min(1, step.lift * run * 3));
         c.anchor?.('foot', foot[0], foot[1] + 2.57, weight);
         if (leading) {
-          touchX += foot[0] * share;
-          touchY += foot[1] * share;
-          contacts += share;
+          // The approaching wrist isn't bearing the pointer yet. Transfer
+          // contact only on the last part of the closing stroke.
+          const load = max(0, 4 * share - 3) ** 2;
+          touchX += foot[0] * load;
+          touchY += foot[1] * load;
+          contacts += load;
         }
         const flex = max(active, .76 * climb);
         const pad = leg(c, p, fur, fore, far, root, foot, flex, pitch, x, side, high);

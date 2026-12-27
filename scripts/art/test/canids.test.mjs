@@ -51,24 +51,34 @@ test('canids plant the rear pair and keep both shoulders together throughout a g
       assert.ok(distance(a.root, b.root) < 7, pet + ' dislocated a shoulder');
       for (const hand of hands) assert.ok(distance(hand.root, hand) <= hounds[pet].original.span + 1e-6, pet);
       assert.ok(distance(contact, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) < 1e-6, pet);
-      if (j === 4) assert.ok(contact.y < -32 && Math.abs(a.x - b.x) > 8, pet + ' failed to reach overhead');
+      const separation = distance(a, b) / hounds[pet].original.paw;
+      assert.ok(separation > 4.8 && separation < 6.4, pet + ' lost its grip at ' + aimX + ', ' + aimY);
+      if (j === 4) assert.ok(contact.y < -33, pet + ' failed to reach overhead');
     }
   }
 });
 
-test('the joining paw takes weight progressively and music never shifts a planted toe', () => {
+test('the first pad stays on target while its partner arcs around the cheek', () => {
+  for (const pet of pets) for (const side of [-1, 1]) {
+    for (const [aimX, aimY] of [[0, -23], [4, -22], [20, 0]]) {
+      const pose = { aimX, aimY, paw: 1, attack: 1 };
+      const tap = frame(pet, { ...pose, action: side < 0 ? 'left' : 'right', side });
+      const hold = frame(pet, { ...pose, action: 'drag', supportPaw: side });
+      assert.ok(distance(tap.contact, hold.contact) < 1e-6, pet + ' jumped on pickup');
+      for (const action of ['drag', 'both']) for (let i = 0; i <= 20; i++) {
+        const join = i / 20;
+        const { feet, contact } = frame(pet, { ...pose, action, supportPaw: side * (1 - join), drag: join });
+        const gap = Math.min(...feet.filter(f => !f.pressure).map(f => distance(f, contact)));
+        assert.ok(gap <= (join <= .75 ? 1e-6 : 3.3 * hounds[pet].original.paw), pet + ' lost the leading pad');
+      }
+    }
+  }
+});
+
+test('music never shifts a planted toe', () => {
   for (const pet of pets) {
     const stance = frame(pet, rest);
     assert.deepEqual(frame(pet, { beat: 1 }).feet, stance.feet);
-    for (const supportPaw of [-1, -.5, .5, 1]) {
-      const { feet, contact } = frame(pet, { action: 'drag', aimX: 20, aimY: 0, supportPaw,
-        drag: 1, attack: 1, paw: 1 });
-      const first = feet.find(f => !f.pressure);
-      const other = feet.find(f => f.pressure > 0 && f.pressure < 1);
-      const w = 1 - Math.abs(supportPaw);
-      const center = w ? { x: (first.x + w * other.x) / (1 + w), y: (first.y + w * other.y) / (1 + w) } : first;
-      assert.ok(distance(contact, center) < 1e-6, pet + ' lost the leading pad');
-    }
   }
 });
 
