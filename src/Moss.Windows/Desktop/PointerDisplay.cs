@@ -34,6 +34,14 @@ internal sealed class PointerDisplay
         }
     }
 
+    internal static Rectangle Client(nint window)
+    {
+        Point corner = default;
+        return window != 0 && window == GetForegroundWindow() && GetClientRect(window, out var client)
+            && ClientToScreen(window, ref corner) && client.Right > 0 && client.Bottom > 0
+            ? new(corner.X, corner.Y, client.Right, client.Bottom) : Rectangle.Empty;
+    }
+
     private static unsafe bool CoversDisplay(Rectangle screen)
     {
         // Compare the foreground client to the full monitor, including the
