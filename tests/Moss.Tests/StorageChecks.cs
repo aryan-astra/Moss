@@ -83,6 +83,17 @@ public static class StorageChecks
                     EarSize = float.NaN, EyeSize = 4 }) && store.Load() == (first with { EyeSize = 1.25f }),
                 "Invalid appearance values leave the selected palette and valid settings intact");
 
+            var dressed = first with
+            {
+                Outfit = Outfit.Sweater, Mittens = true, Thread = ThreadColor.Honey,
+                Decor = HomeDecor.Lanterns, WorkAlong = false, Reactions = false
+            };
+            Check(store.Save(dressed) && new PreferenceStore(directory).Load() == dressed,
+                "Outfit, home and activity preferences survive restart");
+            File.WriteAllText(path, """{"Pet":"Mouse","Outfit":"unknown","Thread":89,"Decor":"missing","Volume":33,"Mittens":true}""");
+            Check(store.Load() == new Preferences { Pet = Species.Mouse, Volume = 33, Mittens = true },
+                "A retired outfit must not discard the pet or other settings");
+
             var selected = first;
             var ids = new HashSet<string>();
             for (int i = 0; i < Roster.Companions.Count; i++)

@@ -10,23 +10,29 @@ internal sealed class PreferenceStore
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
-        Converters = { new ResidentConverter(), new JsonStringEnumConverter<Coat>() }
+        Converters =
+        {
+            new Choice<Species>(), new Choice<Coat>(), new Choice<Outfit>(),
+            new Choice<ThreadColor>(), new Choice<HomeDecor>()
+        }
     };
 
-    // Keep size, volume and display choices even when a former resident
-    // such as Peach is no longer in the roster.
-    private sealed class ResidentConverter : JsonConverter<Species>
+    // A retired option should only reset its own field. Old numeric choices
+    // and named presets from newer versions can coexist in one profile.
+    private sealed class Choice<T> : JsonConverter<T> where T : struct, Enum
     {
-        public override Species Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        public override T Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
-            if (reader.TokenType == JsonTokenType.String)
-                return Enum.TryParse<Species>(reader.GetString(), true, out var pet) ? pet : Species.Cat;
-            if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int id))
-                return (Species)id;
-            throw new JsonException("Invalid companion");
+            var value = reader.TokenType switch
+            {
+                JsonTokenType.String => Enum.TryParse<T>(reader.GetString(), true, out var parsed) ? parsed : default,
+                JsonTokenType.Number => reader.TryGetInt32(out int id) ? (T)Enum.ToObject(typeof(T), id) : default,
+                _ => throw new JsonException("Invalid preset")
+            };
+            return Enum.IsDefined(value) ? value : default;
         }
 
-        public override void Write(Utf8JsonWriter writer, Species value, JsonSerializerOptions options)
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
             => writer.WriteStringValue(value.ToString());
     }
 
@@ -107,6 +113,9 @@ internal sealed class PreferenceStore
         return Roster.Current(value).Select(value) with
         {
             Coat = custom == null && Enum.IsDefined(value.Coat) ? value.Coat : Coat.Natural,
+            Outfit = Enum.IsDefined(value.Outfit) ? value.Outfit : Outfit.None,
+            Thread = Enum.IsDefined(value.Thread) ? value.Thread : ThreadColor.Pine,
+            Decor = Enum.IsDefined(value.Decor) ? value.Decor : HomeDecor.Natural,
             CoatColor = custom, EyeColor = Color(value.EyeColor), EarColor = Color(value.EarColor),
             EyeSize = Scale(value.EyeSize), EarSize = Scale(value.EarSize),
             Size = Math.Clamp(value.Size, 36, 160),

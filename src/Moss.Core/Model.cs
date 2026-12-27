@@ -8,6 +8,9 @@ public enum Species
     BlackCat, Aviator, Finch, Mouse, Hedgehog
 }
 public enum Coat { Natural, Midnight, Ginger, Snow, Cocoa, Mist }
+public enum Outfit { None, Sweater, Tee, Scarf }
+public enum ThreadColor { Pine, Berry, Honey, Sky, Plum }
+public enum HomeDecor { Natural, Wildflowers, Lanterns, Moonlight }
 public enum TravelMode { Ground, Climb, Fly, Grip, Hop, Scramble }
 public enum Act
 {
@@ -19,13 +22,14 @@ public enum Act
 public enum Activity
 {
     Follow, Roam, Perch, TopLeft, TopRight, BottomLeft, BottomRight, Build, Home,
-    ClearHouse, Yarn, Football, Bubble, Butterfly
+    ClearHouse, Yarn, Football, Bubble, Butterfly, VillainBall
 }
 
 public enum SoundCue
 {
     Toss, Bounce, Kick, Goal, Pop, Flutter, Jump, Land, Wood, Complete, Sparkle, Drag, Grab, Drop, Step,
-    ButterflyCatch, ButterflyRelease, YarnGrab, YarnRoll, YarnToss, BubbleBlow, Enter, Exit, Rub
+    ButterflyCatch, ButterflyRelease, YarnGrab, YarnRoll, YarnToss, BubbleBlow, Enter, Exit, Rub,
+    Victory
 }
 
 public sealed record Preferences
@@ -36,6 +40,10 @@ public sealed record Preferences
     // home and skeleton. The first two guests predate this field.
     public string? Breed { get; init; }
     public Coat Coat { get; init; }
+    public Outfit Outfit { get; init; }
+    public ThreadColor Thread { get; init; }
+    public bool Mittens { get; init; }
+    public HomeDecor Decor { get; init; }
     public string? CoatColor { get; init; }
     public string? EyeColor { get; init; }
     public string? EarColor { get; init; }
@@ -53,6 +61,8 @@ public sealed record Preferences
     public bool Media { get; init; } = true;
     public bool HideFullscreen { get; init; } = true;
     public bool Explore { get; init; } = true;
+    public bool Reactions { get; init; } = true;
+    public bool WorkAlong { get; init; } = true;
     public int Tempo { get; init; } = 80;
     public int Volume { get; init; } = 45;
 }
@@ -75,6 +85,10 @@ public readonly record struct Pose(
     // The live follower supplies a projected origin in drawing units.
     // Studio previews have no persistent ground and can seek freely.
     public Vector2? Floor { get; init; }
+
+    // A held click starts with the striking paw. A signed unit value means
+    // that paw is still working alone. Zero means both share the weight.
+    public float SupportPaw { get; init; }
 }
 
 [Flags]
