@@ -51,7 +51,7 @@ internal static class ChaseChecks
                 ground.Y /= .62f;
                 float cycles = MathF.IEEERemainder(pose.Phase - previous.Pose.Phase, MathF.Tau) / MathF.Tau;
                 float expected = ground.Length();
-                if (settings.Pet == Species.Octopus)
+                if (Personality.For(settings).Travel == TravelMode.Grip)
                     expected = MathF.Min(expected, 3.2f * dt * pose.StrideDistance * 2.36f);
                 float slip = MathF.Abs(expected - cycles * pose.StrideDistance * 2.36f);
                 Check(slip < .003f && pose.TravelWeight > .99f, $"{pet} slipped {slip} at {fps} Hz");

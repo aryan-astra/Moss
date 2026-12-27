@@ -25,7 +25,7 @@ public sealed class Follower(int? seed = null)
     private Buttons _held;
     private readonly Queue<Act> _presses = new(2);
     private bool _pulling;
-    private float _grip;
+    private float _grip, _support;
     private float _releaseStep = 1;
     private Vector2 _gripOffset;
     private int _nextRoll;
@@ -78,7 +78,7 @@ public sealed class Follower(int? seed = null)
     {
         _presses.Clear();
         _pulling = false;
-        _grip = 0;
+        _grip = _support = 0;
         _releaseStep = 1;
         _gripOffset = default;
     }
@@ -87,7 +87,7 @@ public sealed class Follower(int? seed = null)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         float dpi = float.IsFinite(dpiScale) ? Math.Clamp(dpiScale, .5f, 8) : 1;
-        var pet = Personality.For(options.Pet);
+        var pet = Personality.For(options);
         bool live = !options.Sculpted || options.Guest;
         float scale = Math.Clamp(options.Size, 36, 160) * .01f * dpi;
         float gap = Math.Clamp(options.Gap, 0, 80) * dpi;
@@ -146,7 +146,7 @@ public sealed class Follower(int? seed = null)
         else if (_still > .4f && !input.Toy && (input.Held | input.Pressed) == Buttons.None)
             input = input with { Position = _restPoint };
         Vector2 travel = input.Position - _previous;
-        React(input, travel / dpi, moved, dt, dpi, options);
+        React(input, travel / dpi, moved, dt, dpi, options, pet);
         if (!input.Toy && !_timed && !input.Busy && !options.ReducedMotion && _held == Buttons.None)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         // A stationary tap on a settled pet should move the limb without
@@ -205,13 +205,17 @@ public sealed class Follower(int? seed = null)
             const float depth = .62f;
             displacement.Y /= depth;
             units = displacement.Length() / (scale * DrawingScale);
-            drawingStride = stride = 24 + 24 * Ease((_speed / DrawingScale - 48) / 108);
-
             // Compare current speed to a short trailing average. Saturate
             // monitor jumps before averaging so landing doesn't leave a
             // long braking pose. Weight the gait separately from cadence.
             float drive = MathF.Min(700, _speed);
-            _drive += (drive - _drive) * (1 - MathF.Exp(-11 * dt));
+            float half = 1 - MathF.Exp(-5.5f * dt);
+            _drive += (drive - _drive) * half;
+            // Track the midpoint of the tick so a slower display does not
+            // lead acceleration. Keep some immediate extension on launch
+            // so the feet can cover a sudden dash at the cadence limit.
+            drawingStride = stride = pet.LiveStride(.6f * _drive + .4f * drive);
+            _drive += (drive - _drive) * half;
             push = options.ReducedMotion ? 0 : Math.Clamp((drive - _drive) / 210, -1, 1);
             float walking = options.ReducedMotion ? 0 : Ease(_speed / 48);
             float rate = walking > _travelWeight ? 20 : 17;
@@ -274,11 +278,21 @@ public sealed class Follower(int? seed = null)
             new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
                 AimX: aim.X, AimY: aim.Y, StrideDistance: drawingStride, Push: push,
                 TravelWeight: live ? _travelWeight : -1, Seated: live ? Ease(_sitWeight) : -1,
-                Resting: live ? Ease(_restWeight) : -1);
+                Resting: live ? Ease(_restWeight) : -1)
+            {
+                SupportPaw = visible is Act.Drag or Act.Both ? MathF.CopySign(Ease(MathF.Abs(_support)), _support) : 0
+            };
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
         if (live && !_demo && visible is Act.Lie or Act.Yawn)
             pose = pose with { Blink = MathF.Max(pose.Blink, Ease((_idle - 14.4f) / .6f)) };
         pose = Elevation(pose, pet, dt, (start.Y - _body.Y) / scale);
+        // Only a real flick launches the body. A toy has its own impact
+        // anchor, and the Studio animation can be sampled at arbitrary times.
+        if (!input.Toy && !_demo && !pose.ReducedMotion && pose.Action == Act.Pounce)
+        {
+            float flight = Math.Clamp((pose.Progress - .12f) / .42f, 0, 1);
+            pose = pose with { Lift = 4 * flight * (1 - flight) * MathF.Min(1, pet.Leap / 108) };
+        }
         float contact = _action switch
         {
             Act.Drag => 1,
@@ -290,6 +304,10 @@ public sealed class Follower(int? seed = null)
             _ => 0
         };
         var origin = _body + Vector2.UnitY * (40 * scale);
+        // A pounce is part of the pursuit path. Move the painted body,
+        // leaving the spring's actual ground position and shadow in place.
+        if (pose.Action == Act.Pounce && pose.Lift > 0)
+            origin.Y -= 28 * pose.Lift * scale;
         if (!_demo && (PawStrike || dragging) && !options.ReducedMotion)
             origin += Limit(input.Position - _body, 5 * scale) * contact;
         return new(origin, pose, contact, visible == Act.Both ? _releaseStep : 1);
@@ -312,8 +330,13 @@ public sealed class Follower(int? seed = null)
         }
         bool bird = pet.Travel == TravelMode.Fly;
         bool grip = pet.Travel == TravelMode.Grip;
-        bool ascent = rise > MathF.Max(75, .72f * _speed) * dt;
-        bool lifting = _speed > 0 && (ascent || bird && _speed > 245 * pet.Speed);
+        // Separate launch and landing thresholds keep a shallow turn from
+        // repeatedly switching between leg strokes and wingbeats. Inky can
+        // descend the wall with the same signed holds used on the way up.
+        bool aloft = _air > 0;
+        bool ascent = rise > MathF.Max(aloft ? 55 : 75, (aloft ? .60f : .72f) * _speed) * dt;
+        bool descent = grip && -rise > MathF.Max(65, (aloft ? .76f : .90f) * _speed) * dt;
+        bool lifting = _speed > 0 && (ascent || descent || bird && _speed > (aloft ? 185 : 245) * pet.Speed);
         bool entering = _air == 0 && lifting;
         if (entering)
         {
@@ -324,7 +347,7 @@ public sealed class Follower(int? seed = null)
         if (!_steering) _facing = _heading;
         if (_air == 0 && !_steering) return pose;
         float angle = _heading;
-        if (_air > 0 && (pose.Action != Act.Idle || grip))
+        if (_air > 0)
         {
             float cycle = bird ? 4.4f * pet.Speed * dt :
                 grip ? Math.Clamp(rise / 53, -2.4f * dt, 2.4f * dt) : Math.Clamp(rise / 72, -6 * dt, 6 * dt);
@@ -333,7 +356,7 @@ public sealed class Follower(int? seed = null)
             if (!entering)
                 _travelPhase = (_travelPhase + MathF.Tau * (1 + cycle)) % MathF.Tau;
             _phase = _travelPhase;
-            if (grip && pose.Action == Act.Idle) pose = pose with { Action = Act.Walk };
+            if (pose.Action == Act.Idle) pose = pose with { Action = Act.Walk };
             float side = _travelSide * (grip ? .95f : 1.32f);
             if (!bird) angle += MathF.IEEERemainder(side - angle, MathF.Tau) * Ease(_air);
             pose = pose with { Travel = pet.Travel, Phase = _travelPhase, Lift = _air, Direction = _travelSide };
@@ -518,6 +541,8 @@ public sealed class Follower(int? seed = null)
 
     private void Start(Act action, float direction = 1, float progress = 0)
     {
+        // A quick release should unwind just the second paw's actual reach.
+        if (action != Act.Both || _action != Act.Drag) _support = 0;
         _releaseStep = 1;
         _action = action;
         _age = Duration(action) * progress;
@@ -544,8 +569,10 @@ public sealed class Follower(int? seed = null)
         else if (_flick > 0 && speed < 60 && range > radius + 24 * dpi && range < radius + 320 * dpi)
             Start(pet.Travel switch
             {
-                TravelMode.Fly => Act.Wave,
+                TravelMode.Fly => pet.Habit == Act.Speak ? Act.Speak : Act.Wave,
                 TravelMode.Grip => Act.Sniff,
+                _ when pet.Habit == Act.Tumble => Act.Tumble,
+                _ when pet.Leap < 50 => pet.Habit == Act.Shake ? Act.Shake : Act.Sniff,
                 _ => Act.Pounce
             });
     }
@@ -554,7 +581,7 @@ public sealed class Follower(int? seed = null)
 
     private void Strike(Act paw) => Start(paw, paw == Act.Left ? -1 : 1, progress: .08f);
 
-    private void React(PointerSample input, Vector2 delta, bool moved, float dt, float dpi, Preferences options)
+    private void React(PointerSample input, Vector2 delta, bool moved, float dt, float dpi, Preferences options, Personality pet)
     {
         bool reduced = options.ReducedMotion;
         _flick = MathF.Max(0, _flick - dt);
@@ -581,10 +608,22 @@ public sealed class Follower(int? seed = null)
         Buttons pressed = input.Pressed | (input.Held & ~_held);
         bool chord = (_held & input.Held & ~pressed) != 0;
         _held = input.Held;
+        if (_support != 0 && _held != Buttons.None)
+            _support = MathF.CopySign(MathF.Max(0, MathF.Abs(_support) - dt / .135f), _support);
         if (_action == Act.Drag && !_demo && _held != Buttons.None && (pressed == Buttons.None || chord))
         {
             _hold = Math.Min(1, _hold + dt);
             _pulling |= Vector2.DistanceSquared(_pressPoint, input.Position) >= 16 * dpi * dpi;
+            return;
+        }
+        if (pressed != Buttons.None && chord && !_demo && _action is Act.Left or Act.Right)
+        {
+            // A second button arriving during the first stroke adds a paw
+            // to that stroke. Preserve the reach, hold age and drag origin.
+            float side = _action == Act.Left ? -1 : 1;
+            _presses.Clear();
+            Start(Act.Both, progress: _age / Duration(_action));
+            _support = side;
             return;
         }
         if (pressed != Buttons.None)
@@ -616,6 +655,9 @@ public sealed class Follower(int? seed = null)
             if (_hold >= .22f || _pulling)
             {
                 _presses.Clear();
+                // Keep the striking paw fully engaged. Bring its partner
+                // across over the next 135 ms, even for a stationary hold.
+                _support = _action switch { Act.Left => -1, Act.Right => 1, Act.Both => _support, _ => 0 };
                 _age = 0;
                 _timed = _demo = false;
                 _action = Act.Drag;
@@ -649,7 +691,7 @@ public sealed class Follower(int? seed = null)
             if (_shake.Sample(delta, dt) is Act reaction)
             {
                 if (reaction == Act.Purr && options.Pet is not (Species.Cat or Species.BlackCat))
-                    reaction = Personality.For(options.Pet).Habit;
+                    reaction = pet.Habit;
                 Start(reaction, delta.X < 0 ? -1 : 1);
                 _wiggling = true;
             }

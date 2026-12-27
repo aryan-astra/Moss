@@ -14,8 +14,11 @@ public static class MovementChecks
         GaitsAndScale();
         ChaseChecks.Run();
         PersonalitiesAndWarps();
+        GuestMovement();
+        LaunchAndLanding();
         RestAndWake();
         PawsAndDrag();
+        SupportingPaw();
         PointerChecks.Run();
         PatsAndWiggles();
         ContinuedPetting();
@@ -88,6 +91,20 @@ public static class MovementChecks
             for (int i = 0; i < 60; ++i)
                 frame = follower.Step(new(new Vector2(300, 500)), prefs, Tick);
             Check(frame.Pose is { Travel: TravelMode.Ground, Lift: 0 }, $"did not settle after ascent for {pet}");
+            if (style != TravelMode.Grip) continue;
+            // Start above the cursor. Crossing through the animal from
+            // below would deliberately trigger a sniff before the descent.
+            follower.Resume(new Vector2(300, 500 - (56 + prefs.Gap) + 40), 1);
+            frame = follower.Step(new(new Vector2(300, 500)), prefs, Tick);
+            for (int i = 1; i <= 60; ++i)
+            {
+                var last = frame.Pose;
+                frame = follower.Step(new(new Vector2(300, 500 + 4 * i)), prefs, Tick);
+                if (i < 30) continue;
+                float phase = MathF.IEEERemainder(frame.Pose.Phase - last.Phase, MathF.Tau);
+                Check(frame.Pose is { Travel: TravelMode.Grip, Lift: 1 } &&
+                    phase < 0 && phase >= -2.401f * MathF.Tau * Tick, "suction stroke did not reverse on descent");
+            }
         }
     }
 
@@ -161,6 +178,73 @@ public static class MovementChecks
         Check(turns.Count > 10 && gaits.Contains(Act.Run) && gaits.Contains(Act.Walk), "identical steering or gaits");
     }
 
+    private static void GuestMovement()
+    {
+        var count = new HashSet<Personality>();
+        foreach (var companion in Roster.Companions)
+        {
+            var options = companion.Select(Options);
+            var profile = Personality.For(options);
+            Check(count.Add(profile), $"duplicate movement profile for {companion.Id}");
+            Check(profile.LiveStride(0) == 24 && profile.LiveStride(550) == 48, "stride range");
+            if (!companion.Guest) continue;
+            var guest = new Follower(34);
+            var resident = new Follower(34);
+            var plain = Options with { Pet = companion.Pet };
+            FollowerFrame a = default, b = default;
+            for (int i = 0; i <= 90; i++)
+            {
+                var sample = new PointerSample(new(4 * i, 0));
+                a = guest.Step(sample, options, Tick);
+                b = resident.Step(sample, plain, Tick);
+            }
+            Check(MathF.Abs(a.Pose.StrideDistance - b.Pose.StrideDistance) > .01f,
+                $"{companion.Id} inherited its resident's cadence");
+            if (companion.Id is "hermit" or "axolotl")
+                Check(profile.Travel == TravelMode.Scramble, "shore visitor borrowed suction cups");
+        }
+        Check(Personality.For(Options with { Guest = true, Breed = "unknown" }) == Personality.For(Species.Cat),
+            "unknown breed lost the resident's movement");
+    }
+
+    private static void LaunchAndLanding()
+    {
+        foreach (int fps in new[] { 30, 60, 144 })
+        {
+            float dt = 1f / fps;
+            var f = new Follower(9);
+            var target = new PointerSample(new(170, 0));
+            f.Step(default, Options, dt);
+            f.Step(target, Options, dt);
+            var takeoff = f.Step(target, Options, dt);
+            Check(takeoff.Pose is { Action: Act.Pounce, Lift: 0 }, "flick skipped gathering");
+            float peak = 0;
+            for (int i = 0; i < fps; i++)
+            {
+                var frame = f.Step(target, Options, dt);
+                var pose = frame.Pose;
+                Check(pose.Lift is >= 0 and <= 1 && frame.Contact == 0, "flick acquired a toy");
+                if (pose.Progress < .12f || pose.Progress > .54f)
+                    Check(pose.Lift == 0, "flick did not gather and land");
+                peak = MathF.Max(peak, pose.Lift);
+            }
+            Check(peak > .96f, "cat never left the ground during pursuit");
+
+            var bird = Options with { Pet = Species.Bird };
+            f.Reset();
+            for (int i = 0; i <= fps; i++)
+                f.Step(new(new Vector2(420 * i * dt, 0)), bird, dt);
+            float prior = 1;
+            for (int i = 0; i < fps; ++i)
+            {
+                var pose = f.Step(new(new Vector2(420, 0)), bird, dt).Pose;
+                Check(prior - pose.Lift <= 9.01f * dt, "flight snapped to the ground");
+                prior = pose.Lift;
+            }
+            Check(prior == 0, "wings failed to settle");
+        }
+    }
+
     private static void RestAndWake()
     {
         foreach (var pet in Enum.GetValues<Species>())
@@ -229,6 +313,44 @@ public static class MovementChecks
         var held = new PointerSample(default, Buttons.Left);
         dragger.Step(held, fast, Tick);
         Check(dragger.Step(held, fast, .2f).Contact == 1, "fast tempo lifted a held paw");
+    }
+
+    private static void SupportingPaw()
+    {
+        foreach (var (button, side) in new[] { (Buttons.Left, -1), (Buttons.Right, 1) })
+        foreach (int fps in new[] { 30, 60, 144 })
+        {
+            var f = new Follower(9);
+            float dt = 1f / fps;
+            var hold = new PointerSample(default, button);
+            f.Step(hold, Options, dt);
+            hold = hold with { Position = new(6, 0) };
+            var start = f.Step(hold, Options, dt);
+            Check(start.Pose.Action == Act.Drag && start.Pose.SupportPaw == side, "lost first paw");
+            var partial = f.Step(hold, Options, dt);
+            Check(side * partial.Pose.SupportPaw is > 0 and < 1, "second paw did not begin a step");
+            var released = f.Step(new(hold.Position), Options, dt);
+            Check(released.Pose.SupportPaw == partial.Pose.SupportPaw && released.Pose.Action == Act.Both,
+                "release teleported the supporting paw");
+            f.Reset();
+            f.Step(hold, Options, dt);
+            var single = f.Step(hold, Options, .1f);
+            var chord = f.Step(hold with { Held = Buttons.Left | Buttons.Right }, Options, dt);
+            Check(chord.Pose.Action == Act.Both && chord.Pose.Progress >= single.Pose.Progress &&
+                chord.Pose.SupportPaw == side, "second button restarted the first stroke");
+            f.Reset();
+            var previous = 1f;
+            for (int i = 0; i < fps; i++)
+            {
+                var frame = f.Step(hold, Options, dt);
+                if (frame.Pose.Action != Act.Drag) continue;
+                float support = side * frame.Pose.SupportPaw;
+                Check(support >= 0 && support <= previous && previous - support < 12 * dt,
+                    "hold skipped second-paw join");
+                previous = support;
+            }
+            Check(previous == 0 && f.Grip == 0, "stationary hold failed to settle");
+        }
     }
 
     private static void PatsAndWiggles()
