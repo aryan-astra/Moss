@@ -6,10 +6,10 @@ import Foundation
 /// left of `bounds` is zero. All times come from one steady clock.
 @MainActor
 public final class PetBrain {
-    private struct Press {
+    private struct PrimaryPress {
         var x, y: Double
         var dragging = false
-        var primary, pat: Bool
+        var pat: Bool
     }
     private struct Target { var x, y, stopX, stopY: Double }
     private enum Touch { case move, down(PointerEvent.Button), click }
@@ -35,9 +35,10 @@ public final class PetBrain {
     private var body = Body()
     private var head = (x: 0.0, y: 0.0, radius: 0.0)
     private var target: Target?
-    private var press: Press?
-    private var skipClick = false
-    private var primaryDown = false
+    private var primary: PrimaryPress?
+    private var otherButtons: Set<PointerEvent.Button> = []
+    private var holding: Bool { primary != nil || !otherButtons.isEmpty }
+    private var clickPending = false
     private var side = 1.0
     private var direction = 1.0
     private var rub = Stroke()
@@ -94,8 +95,8 @@ public final class PetBrain {
         target?.stopX += dx
         target?.stopY += dy
         yarn?.shift(dx: dx, dy: dy)
-        press?.x += dx
-        press?.y += dy
+        primary?.x += dx
+        primary?.y += dy
         layout()
     }
 
@@ -120,7 +121,7 @@ public final class PetBrain {
     private func restart() {
         last = nil
         if stopped { onSilence?() }
-        if stopped || reduced { press = nil }
+        if stopped || reduced { cancelPresses() }
         yarn?.setPaused(stopped || reduced)
         onWake?()
     }
@@ -136,7 +137,7 @@ public final class PetBrain {
         body.vx = 0
         body.vy = 0
         rub = Stroke()
-        press = nil
+        cancelPresses()
         restart()
     }
 
@@ -151,7 +152,7 @@ public final class PetBrain {
     public func home() {
         yarn?.park()
         target = nil
-        press = nil
+        cancelPresses()
         body.vx = 0
         body.vy = 0
         direction = 1
@@ -192,7 +193,7 @@ public final class PetBrain {
                 side = direction
                 motion.swat(side: side)
             case .grab, .thrown:
-                press = nil
+                cancelPresses()
                 action = nil
                 age = 0
                 if event == .thrown { sound(.throwing) }
@@ -204,29 +205,35 @@ public final class PetBrain {
 
     // MARK: Pointer
 
+    private func cancelPresses() {
+        primary = nil
+        otherButtons.removeAll()
+        clickPending = false
+    }
+
     public func pointer(_ event: PointerEvent, at time: TimeInterval) {
         let point = local(event.location)
         switch event.kind {
         case .move(let pressed):
-            if !pressed && !stopped { press = nil }
+            if !pressed && holding { cancelPresses() }
             touch(.move, point.x, point.y, time)
         case .down(let button):
-            if button == .left { primaryDown = true }
             if stopped { return }
-            skipClick = false
+            if button == .left { clickPending = true }
             touch(.down(button), point.x, point.y, time)
         case .up(let button):
-            press = nil
-            // A click is a press and release of the main button, wherever they were.
-            guard button == .left, primaryDown else { return }
-            primaryDown = false
-            if stopped { return }
-            if skipClick { skipClick = false } else { touch(.click, point.x, point.y, time) }
+            guard button == .left else {
+                otherButtons.remove(button)
+                return
+            }
+            primary = nil
+            guard clickPending else { return }
+            clickPending = false
+            touch(.click, point.x, point.y, time)
         case .wheel(let dx, let dy):
             wheel(dx, dy, time)
         case .cancel:
-            press = nil
-            primaryDown = false
+            cancelPresses()
         }
     }
 
@@ -240,23 +247,29 @@ public final class PetBrain {
         if reduced || yarn?.active == true { return }
         switch touch {
         case .down(let button):
-            let pat = near && button == .left
-            press = Press(x: x, y: y, primary: button == .left, pat: pat)
-            if pat { return }
-            skipClick = button == .left
+            if button == .left {
+                primary = PrimaryPress(x: x, y: y, pat: near)
+                if near { return }
+                clickPending = false
+            } else {
+                otherButtons.insert(button)
+            }
             swat(button == .middle ? 0 : button == .right ? 1 : -1)
         case .click:
             swat(-1)
         case .move:
-            if let held = press, held.primary, !held.dragging, hypot(x - held.x, y - held.y) > 6 {
-                press?.dragging = true
-                skipClick = true
+            if let held = primary, !held.dragging, hypot(x - held.x, y - held.y) > 6 {
+                primary?.dragging = true
+                clickPending = false
                 if held.pat { swat(0) }
             }
         }
         chase(x, y, ball: false)
-        if case .move = touch, press == nil, action == nil {
-            if let reaction = rub.reaction(x: x, time: time * 1000, size: size, near: near) { play(reaction) }
+        if case .move = touch, !holding, action == nil {
+            // A change of display must not look like a reversal of the pointer.
+            if let reaction = rub.reaction(x: bounds.minX + x, time: time * 1000, size: size, near: near) {
+                play(reaction)
+            }
         } else {
             rub = Stroke()
         }
@@ -264,7 +277,7 @@ public final class PetBrain {
 
     private func wheel(_ dx: Double, _ dy: Double, _ time: TimeInterval) {
         let rolling = action == .roll
-        if stopped || reduced || press != nil || (action != nil && !rolling) || yarn?.active == true { return }
+        if stopped || reduced || holding || (action != nil && !rolling) || yarn?.active == true { return }
         let delta = abs(dx) > abs(dy) ? dx : dy
         if time - wheelTime > 0.16 || delta * wheelDelta < 0 { wheelDelta = 0 }
         wheelTime = time
@@ -315,8 +328,8 @@ public final class PetBrain {
         state.distance = distance
         state.size = size
         state.speed = settings.speed
-        state.dragging = press?.dragging ?? false
-        state.pressed = state.dragging || press.map { !$0.pat } ?? false
+        state.dragging = primary?.dragging ?? false
+        state.pressed = state.dragging || primary?.pat == false || !otherButtons.isEmpty
         state.side = side
         motion.step(dt: dt, state: state)
     }
@@ -376,7 +389,7 @@ public final class PetBrain {
     private func nextFrame(_ duration: Double) -> NextFrame {
         if settings.paused || (reduced && !duration.isFinite) { return .idle }
         if reduced { return .after(max(0, duration - age)) }
-        if yarn?.active == true || press != nil || motion.attacking || age < 1 || duration.isFinite {
+        if yarn?.active == true || holding || motion.attacking || age < 1 || duration.isFinite {
             return .display
         }
         // Lying or sitting still. The web component redraws 30 times a second

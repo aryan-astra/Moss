@@ -54,6 +54,46 @@ struct PetBrainTests {
         #expect(run(brain, from: 2.1, for: 2).position.x > 1700)
     }
 
+    @Test func aDisplaySeamDoesNotAddTurnsToAStroke() {
+        let right = screen.offsetBy(dx: screen.width, dy: 0)
+        func reaction(_ positions: [CGFloat]) -> PetAction? {
+            let brain = PetBrain(settings: settings(), bounds: screen)
+            for (i, x) in positions.enumerated() {
+                brain.setBounds(x < right.minX ? screen : right)
+                let point = CGPoint(x: x, y: 350)
+                brain.pointer(PointerEvent(.move(pressed: false), at: point), at: Double(i) * 0.016)
+            }
+            return brain.action
+        }
+        #expect(reaction([970, 990, 1005, 1025, 1010]) == nil)
+        #expect(reaction([970, 1030, 970, 1030, 970]) == .dizzy)
+    }
+
+    @Test func secondaryButtonsDoNotRepeatAPrimarySwat() {
+        let brain = PetBrain(settings: settings(), bounds: screen)
+        var cues: [SoundCue] = []
+        brain.onSound = { cues.append($0) }
+        let point = CGPoint(x: 900, y: 350)
+        brain.pointer(PointerEvent(.down(.left), at: point), at: 0)
+        brain.pointer(PointerEvent(.down(.right), at: point), at: 0.1)
+        brain.pointer(PointerEvent(.up(.right), at: point), at: 0.2)
+        brain.pointer(PointerEvent(.up(.left), at: point), at: 0.3)
+        #expect(cues == [.left, .right])
+    }
+
+    @Test func aReleaseClearsOnlyItsOwnButton() {
+        let brain = PetBrain(settings: settings(), bounds: screen)
+        let wheel = PointerEvent(.wheel(dx: 0, dy: 16))
+        brain.pointer(PointerEvent(.down(.middle)), at: 0)
+        brain.pointer(PointerEvent(.down(.left)), at: 0.1)
+        brain.pointer(PointerEvent(.up(.left)), at: 0.2)
+        brain.pointer(wheel, at: 0.3)
+        #expect(brain.action == nil)
+        brain.pointer(PointerEvent(.up(.middle)), at: 0.4)
+        brain.pointer(wheel, at: 0.5)
+        #expect(brain.action == .roll)
+    }
+
     @Test func aRollingBallKeepsItsPlaceOnTheDesktop() throws {
         let brain = PetBrain(settings: settings { $0.yarn = true }, bounds: screen)
         _ = brain.advance(to: 0)
