@@ -8,7 +8,8 @@ internal sealed class Listening
 {
     double lastPlaying = double.NegativeInfinity, leaveAt, pinnedUntil;
     float envelope, baseline;
-    bool requested;
+    MediaSnapshot? requested;
+    MediaSession? lastSession;
     string? lastSource;
     public bool Wearing { get; private set; }
     public bool Interactive { get; private set; }
@@ -17,11 +18,12 @@ internal sealed class Listening
     public float Beat { get; private set; }
     public Rectangle Anchor { get; private set; }
 
-    public void ShowFromTray() => requested = true;
+    public void ShowFromTray(MediaSnapshot expected) => requested = expected;
 
     public void Dismiss()
     {
-        Open = requested = false;
+        Open = false;
+        requested = null;
         Anchor = Rectangle.Empty;
         pinnedUntil = leaveAt = 0;
     }
@@ -31,6 +33,7 @@ internal sealed class Listening
         Dismiss();
         lastPlaying = double.NegativeInfinity;
         lastSource = null;
+        lastSession = null;
         Wearing = Interactive = false;
         Beat = envelope = baseline = 0;
     }
@@ -38,16 +41,21 @@ internal sealed class Listening
     public void Update(MediaSnapshot media, PointerSample input, Rectangle phones, Rectangle pet,
         Rectangle panel, float dpi, double now, float dt, bool quiet)
     {
-        if (lastSource != null && media.Source != lastSource && !requested)
+        // The tray can close between two desktop frames. A request may
+        // survive a session switch only when it names the new selection.
+        var expected = requested;
+        if (lastSource != null && (media.Source != lastSource || media.Session != lastSession))
         {
             // Never leave an unrelated paused session under an open card.
             Reset();
         }
+        requested = expected != null && MediaMonitor.Matches(media, expected) ? expected : null;
         lastSource = media.Source;
+        lastSession = media.Session;
         if (media.Playing) lastPlaying = now;
         // Keep Resume reachable after the user pauses from the card.
         bool available = media.HasPlayer;
-        Wearing = media.Playing || available && (Open || requested || media.HasControls && now - lastPlaying < 8);
+        Wearing = media.Playing || available && (Open || requested != null || media.HasControls && now - lastPlaying < 8);
         Interactive = Wearing && available;
         if (!Wearing)
         {
@@ -67,16 +75,16 @@ internal sealed class Listening
         bool overCard = !panel.IsEmpty && panel.Contains(point);
         // DirectPlay passes the mask bounds only for a visible headset hit,
         // excluding drags from other apps and presses on the cheek or a toy.
-        bool click = !overCard && (input.Pressed & Buttons.Left) != 0 && input.Wheel == 0 &&
+        bool click = expected == null && !overCard && (input.Pressed & Buttons.Left) != 0 && input.Wheel == 0 &&
             !phones.IsEmpty && phones.Contains(point);
-        if (click && Open && !requested)
+        if (click && Open)
         {
             Dismiss();
             return;
         }
-        if ((requested || click) && !pet.IsEmpty)
+        if ((requested != null || click) && !pet.IsEmpty)
         {
-            requested = false;
+            requested = null;
             Open = true;
             Anchor = pet;
             pinnedUntil = now + 6;

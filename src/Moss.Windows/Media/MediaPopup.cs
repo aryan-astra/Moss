@@ -193,7 +193,7 @@ internal sealed class MediaPopup : IDisposable
         public void Present(Rectangle bounds, MediaSnapshot state, Layout next, bool reducedMotion)
         {
             bool resized = Size != bounds.Size || Region == null;
-            bool change = last == null || last.Playing != state.Playing || last.Title != state.Title ||
+            bool change = last == null || last.Session != state.Session || last.Playing != state.Playing || last.Title != state.Title ||
                 last.Artist != state.Artist || last.Source != state.Source || last.CanToggle != state.CanToggle ||
                 last.CanPrevious != state.CanPrevious || last.CanNext != state.CanNext;
             int level = state.Playing && !reducedMotion && float.IsFinite(state.Level)

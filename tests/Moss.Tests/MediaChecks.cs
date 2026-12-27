@@ -21,7 +21,7 @@ public static class MediaChecks
         Require(MediaMonitor.Clean("  Test\ntrack  ") == "Test track", "Multiline title");
         Require(MediaMonitor.Clean(new string('x', 239) + "🐾").Length == 239, "Split Unicode title");
 
-        var paused = new MediaSnapshot(false, "Example", "Artist", "Player", true, true, false);
+        var paused = new MediaSnapshot(false, "Example", "Artist", "Player", true, true, false) { Session = new() };
         var playing = paused with { Playing = true };
         foreach (string placeholder in new[] { "", "Chrome", "Audio playing", "Site playing media", "A site is playing media.",
             "This site is playing media", "This tab is playing audio", "https://example.com", "example.com" })
@@ -36,6 +36,17 @@ public static class MediaChecks
         Require(new MediaSnapshot(true, "This Site Is Playing Media Again").HasPlayer, "Filtered a real title");
         Require(new MediaSnapshot(true, "Mr. Brightside").HasPlayer, "Filtered a title containing punctuation");
         Require(MediaMonitor.Matches(playing, playing with { Level = .76f }), "Meter changes blocked a valid click");
+        foreach (string title in new[] { "", "Same song" })
+        {
+            var first = playing with { Source = "Chrome", Title = title, Artist = "" };
+            var refreshed = first with { Session = first.SessionFor(samePlayer: true), Level = .47f };
+            var other = first with { Session = first.SessionFor(samePlayer: false) };
+            var reselected = first with { Session = other.SessionFor(samePlayer: false) };
+            Require(MediaMonitor.Matches(first, refreshed), "Polling the same session invalidated the menu");
+            Require(first != other && !MediaMonitor.Matches(first, other), "A stale click could control a different tab");
+            Require(!MediaMonitor.Matches(first, reselected), "Reselecting a player revived a stale click");
+            Require(!MediaMonitor.Matches(first, refreshed with { Title = "Changed" }), "Session identity bypassed tag validation");
+        }
         foreach (var changed in new[]
         {
             paused, playing with { Artist = "" }, playing with { Title = "Changed" },

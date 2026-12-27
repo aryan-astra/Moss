@@ -7,7 +7,7 @@ public static class ListeningChecks
     public static void Run()
     {
         var listen = new Listening();
-        var track = new MediaSnapshot(true, "Test", "Artist", "Moss fixture", true, true, true, .76f);
+        var track = new MediaSnapshot(true, "Test", "Artist", "Moss fixture", true, true, true, .76f) { Session = new() };
         var pause = track with { Playing = false };
         Rectangle pet = new(-221, 30, 56, 68);
         Rectangle ears = new(-214, 47, 44, 23);
@@ -45,7 +45,7 @@ public static class ListeningChecks
         Check(listen.Open && listen.Beat == 0, "Pinned card or reduced motion");
         Move(21, track, away, Buttons.Left, Buttons.Left);
         Check(!listen.Open && !listen.Holding, "Outside click must dismiss");
-        listen.ShowFromTray();
+        listen.ShowFromTray(pause);
         Move(22, pause, away);
         Check(listen.Open, "Cannot open paused player from tray");
         Move(23, pause with { Source = "Other" }, button);
@@ -54,7 +54,7 @@ public static class ListeningChecks
         Move(24, anonymous, ear, Buttons.Left, Buttons.Left);
         Check(listen.Wearing && !listen.Interactive && !listen.Holding && !listen.Open && listen.Beat == 0,
             "Anonymous audio blocked the pet or displayed a placeholder");
-        listen.ShowFromTray();
+        listen.ShowFromTray(track);
         Move(25, anonymous, away);
         Move(26, track, away);
         Check(!listen.Open, "A stale tray request opened a later track");
@@ -85,6 +85,24 @@ public static class ListeningChecks
         Check(listen.Beat > 0, "A pause cut off a nod abruptly");
         Move(clock + .5, pause, away);
         Check(listen.Beat == 0 && listen.Wearing, "Paused playback should settle while resume is available");
+
+        var replacement = track with { Session = new() };
+        listen.ShowFromTray(track);
+        Move(clock + 1, replacement, ear, Buttons.Left, Buttons.Left);
+        Check(!listen.Open && !listen.Holding, "A pending tray click crossed into an identical browser session");
+        Move(clock + 2, track, away);
+        Check(!listen.Open, "A rejected tray click was replayed on the previous session");
+        listen.ShowFromTray(replacement);
+        Move(clock + 3, replacement with { Level = .11f }, away);
+        Check(listen.Open, "A new player explicitly chosen in the tray did not open");
+        Move(clock + 4, track, away);
+        Check(!listen.Open, "An open card moved to a different session with the same tags");
+        listen.ShowFromTray(track);
+        Move(clock + 5, track with { Title = "A different track" }, away);
+        Check(!listen.Open, "A track change did not cancel a pending tray request");
+        listen.ShowFromTray(track);
+        Move(clock + 6, track with { Source = "Another app" }, away);
+        Check(!listen.Open, "A tray request crossed into another app");
     }
 
     static void Check(bool valid, string reason)

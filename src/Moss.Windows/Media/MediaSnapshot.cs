@@ -2,11 +2,18 @@ namespace Moss.Windows;
 
 internal enum MediaAction { Previous, Toggle, Next }
 
+// An opaque identity for one uninterrupted selection. No native object,
+// pointer, process ID or other information about the player reaches the UI.
+internal sealed class MediaSession { }
+
 // Immutable so only fully resolved metadata crosses onto the desktop loop.
 internal sealed record MediaSnapshot(
     bool Playing = false, string Title = "", string Artist = "", string Source = "",
     bool CanPrevious = false, bool CanToggle = false, bool CanNext = false, float Level = 0)
 {
+    internal MediaSession? Session { get; init; }
+    internal MediaSession SessionFor(bool samePlayer) => samePlayer && Session != null ? Session : new();
+
     // Keep raw tags for transport validation, even when a browser supplied a
     // generic status line instead of identifying a track.
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)

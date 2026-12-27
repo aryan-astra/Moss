@@ -99,15 +99,12 @@ internal sealed class MediaMonitor : IDisposable
 
     // Only this entry point, called by an explicit UI action, can control
     // playback. Never redirect a stale click to a different app or send keys.
-    public void Execute(MediaAction action) => Execute(action, null);
-
-    public void Execute(MediaAction action, MediaSnapshot? expected)
+    public void Execute(MediaAction action, MediaSnapshot displayed)
     {
         lock (gate)
         {
             if (run == null || target is not { } player || !Allows(current, action)) return;
-            var displayed = expected ?? current;
-            if (!Matches(current, displayed)) return;
+            if (displayed.Session is not { } session || !Matches(current, displayed)) return;
             var token = run.Token;
             _ = Task.Run(async () =>
             {
@@ -118,7 +115,7 @@ internal sealed class MediaMonitor : IDisposable
                     if (info?.Controls is not { } controls) return;
                     // A browser can retain its session across tab changes.
                     // Re-read the selected app too, even between poll ticks.
-                    var fresh = await Transport.Inspect(player, info, token);
+                    var fresh = await Transport.Inspect(player, info, session, token);
                     if (!Matches(fresh.State, displayed)) return;
                     lock (gate)
                     {
@@ -254,11 +251,15 @@ internal sealed class MediaMonitor : IDisposable
                     }
                 }
                 if (player == null || info == null || info.PlaybackStatus == Status.Closed) return Selection.Empty;
+                // WinRT's projected equality compares the native session, even
+                // if the same player is returned through a new managed wrapper.
+                bool samePlayer = player == previous.Player;
+                var session = previous.State.SessionFor(samePlayer);
                 // Continue polling controls, but avoid reacquiring the native
                 // media properties (which may include artwork) on each tick.
-                if (player == observed && player == previous.Player && !metadata.Due(Environment.TickCount64))
-                    return Describe(player, info, previous.State.Title, previous.State.Artist, previous.State.Source);
-                return await Inspect(player, info, token);
+                if (samePlayer && player == observed && !metadata.Due(Environment.TickCount64))
+                    return Describe(player, info, session, previous.State.Title, previous.State.Artist, previous.State.Source);
+                return await Inspect(player, info, session, token);
             }
             catch (Exception e) when (Unavailable(e))
             {
@@ -268,7 +269,7 @@ internal sealed class MediaMonitor : IDisposable
         }
 
         public static async Task<Selection> Inspect(Player player,
-            GlobalSystemMediaTransportControlsSessionPlaybackInfo info, CancellationToken token)
+            GlobalSystemMediaTransportControlsSessionPlaybackInfo info, MediaSession session, CancellationToken token)
         {
             string title = "", artist = "";
             try
@@ -279,18 +280,18 @@ internal sealed class MediaMonitor : IDisposable
                 if (artist.Length == 0) artist = Clean(tags?.AlbumArtist);
             }
             catch (Exception e) when (Unavailable(e)) { } // Metadata can be withheld independently of transport.
-            return Describe(player, info, title, artist, SourceName(player.SourceAppUserModelId));
+            return Describe(player, info, session, title, artist, SourceName(player.SourceAppUserModelId));
         }
 
         private static Selection Describe(Player player, GlobalSystemMediaTransportControlsSessionPlaybackInfo info,
-            string title, string artist, string source)
+            MediaSession session, string title, string artist, string source)
         {
             var controls = info.Controls;
             bool playing = info.PlaybackStatus == Status.Playing;
             bool toggle = controls != null && (controls.IsPlayPauseToggleEnabled ||
                 (playing ? controls.IsPauseEnabled : controls.IsPlayEnabled));
             return new(player, new(playing, title, artist, source,
-                controls?.IsPreviousEnabled == true, toggle, controls?.IsNextEnabled == true));
+                controls?.IsPreviousEnabled == true, toggle, controls?.IsNextEnabled == true) { Session = session });
         }
     }
 
