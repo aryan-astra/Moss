@@ -46,7 +46,8 @@ struct PetPicker: View {
     }
 
     private func results(_ grid: PetGrid) -> some View {
-        ScrollViewReader { proxy in
+        let selected = grid.contains(store.settings.pet) ? store.settings.pet : nil
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: Self.columns),
@@ -77,7 +78,8 @@ struct PetPicker: View {
             }
             .focusable()
             .focused($focused)
-            .focusEffectDisabled()
+            // Keep the system ring when the chosen pet has been filtered out.
+            .focusEffectDisabled(selected != nil)
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { key in
                 guard key.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
                 let move: PetGrid.Move = switch key.key {
@@ -91,8 +93,12 @@ struct PetPicker: View {
                 }
                 return .handled
             }
-            .onAppear { proxy.scrollTo(store.settings.pet) }
-            .onChange(of: store.settings.pet) { proxy.scrollTo(store.settings.pet) }
+            .onChange(of: selected, initial: true) {
+                if let selected { proxy.scrollTo(selected) }
+            }
+            .onChange(of: focused) {
+                if focused, let selected { proxy.scrollTo(selected) }
+            }
             .accessibilityLabel("Pets")
         }
     }

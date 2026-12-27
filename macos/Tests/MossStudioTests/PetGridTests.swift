@@ -42,7 +42,10 @@ struct PetGridTests {
     }
 
     @Test func startsAtTheFirstMatchWhenTheChosenPetIsFilteredOut() {
-        #expect(PetGrid(search: "dogs", columns: 3).move(.down, from: "midnight") == "pip")
+        let dogs = PetGrid(search: "dogs", columns: 3)
+        #expect(!dogs.contains("midnight"))
+        #expect(dogs.contains("pip"))
+        #expect(dogs.move(.down, from: "midnight") == "pip")
         #expect(PetGrid(search: "zebra", columns: 3).move(.down, from: "midnight") == nil)
     }
 }

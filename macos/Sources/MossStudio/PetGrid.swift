@@ -29,6 +29,10 @@ struct PetGrid: Equatable {
 
     var count: Int { groups.reduce(0) { $0 + $1.pets.count } }
 
+    func contains(_ pet: String) -> Bool {
+        groups.contains { group in group.pets.contains { $0.id == pet } }
+    }
+
     /// Nil at an edge. With no pet to start from, the first one.
     func move(_ move: Move, from pet: String) -> String? {
         let rows = groups.flatMap { group in

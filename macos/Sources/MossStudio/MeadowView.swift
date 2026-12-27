@@ -49,26 +49,28 @@ struct MeadowView: View {
             .accessibilityElement()
             .accessibilityLabel("Meadow preview")
             .accessibilityValue(status)
-            .accessibilityHint("Pats your pet. Use the arrow keys to lead it, or Space to swat.")
+            .accessibilityHint(preview.activity.acceptsMovement
+                ? "Pats your pet. Use the arrow keys to lead it, or Space to swat."
+                : "Pats your pet.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { preview.play(.pat) }
-            .accessibilityAction(named: "Swat") { preview.pounce() }
+            .accessibilityActions {
+                if preview.activity.acceptsMovement {
+                    Button("Swat") { preview.pounce() }
+                }
+            }
             .accessibilityIdentifier("meadow")
     }
 
     private var status: String {
         let name = PetCatalog.info(store.settings.pet)?.label ?? ""
-        return switch preview.lasting {
-        case .sleep: "\(name) is napping"
-        case .busy: "\(name) is busy"
-        case .idle: "\(name) is resting"
-        default: "\(name) follows the pointer"
-        }
+        return preview.activity.description(for: name)
     }
 
     private func press(_ key: KeyPress) -> KeyPress.Result {
         clicked = false
         guard key.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        guard key.key == .return || preview.activity.acceptsMovement else { return .ignored }
         switch key.key {
         case .leftArrow: preview.lead(dx: -1, dy: 0)
         case .rightArrow: preview.lead(dx: 1, dy: 0)

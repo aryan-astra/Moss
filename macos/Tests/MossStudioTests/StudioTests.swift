@@ -1,3 +1,5 @@
+import AppKit
+import MossArt
 import MossCore
 import SwiftUI
 import Testing
@@ -30,6 +32,55 @@ struct StudioTests {
         let local = MeadowPet.local(settings, reduceMotion: true)
         #expect(local.visible && !local.paused && local.reducedMotion)
         #expect(!MeadowPet.local(settings, reduceMotion: false).reducedMotion)
+    }
+
+    @Test func naturalAndExplicitNapsHaveDifferentKeyboardControls() {
+        let brain = PetBrain(settings: PetSettings(), bounds: CGRect(x: 0, y: 0, width: 400, height: 300))
+        _ = brain.advance(to: 0)
+        let nap = MeadowActivity(brain: brain, frame: brain.advance(to: 16))
+        #expect(nap.description(for: "Pip") == "Pip is napping")
+        #expect(nap.lasting == nil && nap.acceptsMovement)
+        brain.play(.sleep)
+        let explicit = MeadowActivity(brain: brain, frame: brain.advance(to: 17))
+        #expect(explicit.lasting == .sleep && !explicit.acceptsMovement)
+    }
+
+    @Test func movementControlsMatchTheBrain() {
+        var settings = PetSettings()
+        settings.sound = false
+        settings.yarn = true
+        let brain = PetBrain(settings: settings, bounds: CGRect(x: 0, y: 0, width: 400, height: 300))
+        #expect(MeadowActivity(brain: brain).acceptsMovement)
+        brain.toss()
+        let playing = MeadowActivity(brain: brain, frame: brain.advance(to: 0))
+        #expect(!playing.acceptsMovement)
+        #expect(playing.description(for: "Pip") == "Pip is playing with yarn")
+        brain.home()
+        brain.update(settings: MeadowPet.local(settings, reduceMotion: true))
+        let still = MeadowActivity(brain: brain, frame: brain.advance(to: 1))
+        #expect(!still.acceptsMovement)
+        #expect(still.description(for: "Pip") == "Pip is still")
+    }
+
+    @Test(.enabled(if: !NSScreen.screens.isEmpty))
+    func reparentingTheStageDoesNotKeepItAliveAfterRemoval() throws {
+        _ = NSApplication.shared
+        let preview = MeadowPet(engine: try ArtEngine.load(), settings: PetSettings())
+        autoreleasepool {
+            let rect = NSRect(x: 0, y: 0, width: 400, height: 300)
+            let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let root = NSView(frame: rect), group = NSView(frame: rect)
+            window.contentView = root
+            root.addSubview(group)
+            let stage = MeadowStage(preview: preview)
+            root.addSubview(stage)
+            group.addSubview(stage)
+            stage.removeFromSuperview()
+            #expect(!stage.isRunning)
+        }
+        #expect(preview.stage == nil)
     }
 
     @Test func theMeadowDrawsAtAnySize() {

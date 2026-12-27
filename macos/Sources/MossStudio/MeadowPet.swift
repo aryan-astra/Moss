@@ -3,14 +3,42 @@ import MossArt
 import MossCore
 import Observation
 
+/// The small part of a frame that changes the keyboard and VoiceOver controls.
+struct MeadowActivity: Equatable {
+    let lasting: PetAction?
+    let sleeping: Bool
+    let reducedMotion: Bool
+    let chasingYarn: Bool
+
+    @MainActor
+    init(brain: PetBrain, frame: PetFrame? = nil) {
+        lasting = brain.action.flatMap { $0.duration.isFinite ? nil : $0 }
+        sleeping = brain.sleeping
+        reducedMotion = brain.settings.reducedMotion
+        chasingYarn = frame?.yarn?.active == true
+    }
+
+    // Movement wakes a natural nap. An explicit nap lasts until another action.
+    var acceptsMovement: Bool { !reducedMotion && !chasingYarn && lasting == nil }
+
+    func description(for name: String) -> String {
+        if sleeping || lasting == .sleep { return "\(name) is napping" }
+        if lasting == .busy { return "\(name) is busy" }
+        if lasting == .idle { return "\(name) is resting" }
+        if reducedMotion { return "\(name) is still" }
+        if chasingYarn { return "\(name) is playing with yarn" }
+        return "\(name) follows the pointer"
+    }
+}
+
 /// The pet in the meadow. It has a brain and a renderer of its own, so playing
 /// here never moves the pet on the desktop. Frames go straight to the stage's
-/// layers. SwiftUI only hears about `lasting` and `overYarn`.
+/// layers. SwiftUI only hears about activity and changes to the pointer.
 @MainActor
 @Observable
 final class MeadowPet {
-    /// The nap, or other lasting action, in progress.
-    private(set) var lasting: PetAction?
+    private(set) var activity: MeadowActivity
+    var lasting: PetAction? { activity.lasting }
     private(set) var overYarn = false
 
     @ObservationIgnored weak var stage: MeadowStage?
@@ -26,7 +54,9 @@ final class MeadowPet {
     private enum Held { case nothing, press, yarn }
 
     init(engine: ArtEngine, settings: PetSettings, reduceMotion: Bool = false) {
-        brain = PetBrain(settings: Self.local(settings, reduceMotion: reduceMotion), bounds: .zero)
+        let initial = PetBrain(settings: Self.local(settings, reduceMotion: reduceMotion), bounds: .zero)
+        brain = initial
+        activity = MeadowActivity(brain: initial)
         renderer = PetRenderer(engine: engine)
         brain.suspended = true
         brain.onWake = { [weak self] in self?.stage?.wake() }
@@ -58,8 +88,8 @@ final class MeadowPet {
     func advance(to time: TimeInterval) -> PetFrame {
         let next = brain.advance(to: time)
         frame = next
-        let action = brain.action.flatMap { $0.duration.isFinite ? nil : $0 }
-        if action != lasting { lasting = action }
+        let current = MeadowActivity(brain: brain, frame: next)
+        if current != activity { activity = current }
         return next
     }
 

@@ -59,14 +59,17 @@ final class MeadowStage: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let window else { return }
-        let link = displayLink(target: self, selector: #selector(tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-        link.isPaused = true
-        link.add(to: .main, forMode: .common)
-        self.link = link
+        // Reparenting within a window can call this again without a detach.
+        if link == nil {
+            let link = displayLink(target: self, selector: #selector(tick))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            link.isPaused = true
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
         watchScrolling(true)
         NotificationCenter.default.addObserver(
-            self, selector: #selector(updateVisibility), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
         updateVisibility()
     }
 
@@ -80,7 +83,9 @@ final class MeadowStage: NSView {
         updateVisibility()
     }
 
-    @objc private func updateVisibility() {
+    @objc private func occlusionChanged(_ notification: Notification) { updateVisibility() }
+
+    private func updateVisibility() {
         let visible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
         // Changing this restarts the brain, which wakes or rests the stage.
         preview.brain.suspended = !visible
@@ -106,8 +111,9 @@ final class MeadowStage: NSView {
 
     @objc private func tick(_ link: CADisplayLink) { show(at: link.timestamp) }
 
-    @objc private func fire() {
-        timer = nil
+    @objc private func fire(_ timer: Timer) {
+        guard timer === self.timer else { return }
+        self.timer = nil
         show(at: CACurrentMediaTime())
     }
 

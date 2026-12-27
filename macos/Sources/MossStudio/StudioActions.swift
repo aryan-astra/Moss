@@ -24,6 +24,8 @@ public struct StudioActions {
     public var open: (StudioLink) -> Void
     public var launchAtLogin: () -> Bool
     public var setLaunchAtLogin: (Bool) throws -> Void
+    /// The desktop pet can be enabled but suspended, for example in full screen.
+    public var desktopCanPlaySound: () -> Bool
 
     public init(
         play: @escaping (PetAction) -> Void,
@@ -32,7 +34,8 @@ public struct StudioActions {
         toss: @escaping () -> Void,
         open: @escaping (StudioLink) -> Void,
         launchAtLogin: @escaping () -> Bool,
-        setLaunchAtLogin: @escaping (Bool) throws -> Void
+        setLaunchAtLogin: @escaping (Bool) throws -> Void,
+        desktopCanPlaySound: @escaping () -> Bool = { true }
     ) {
         self.play = play
         self.follow = follow
@@ -41,5 +44,6 @@ public struct StudioActions {
         self.open = open
         self.launchAtLogin = launchAtLogin
         self.setLaunchAtLogin = setLaunchAtLogin
+        self.desktopCanPlaySound = desktopCanPlaySound
     }
 }

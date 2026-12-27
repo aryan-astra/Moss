@@ -69,7 +69,7 @@ struct TrickBar: View {
             command("Toss Yarn", "circle.dotted", help: "Throw the ball of yarn") {
                 store.settings.yarn = true
                 preview.update(store.settings, reduceMotion: reduceMotion)
-                preview.toss(quietly: onDesktop)
+                preview.toss(quietly: desktopWillPlaySound)
                 if onDesktop { actions.toss() }
             }
             .disabled(store.settings.reducedMotion || reduceMotion)
@@ -77,6 +77,7 @@ struct TrickBar: View {
     }
 
     private var onDesktop: Bool { store.settings.visible && !store.settings.paused }
+    private var desktopWillPlaySound: Bool { onDesktop && actions.desktopCanPlaySound() }
 
     private func play(_ action: PetAction) {
         // A second press ends a nap.
@@ -84,7 +85,7 @@ struct TrickBar: View {
             preview.brain.follow()
             if onDesktop { actions.follow() }
         } else {
-            preview.play(action, quietly: onDesktop)
+            preview.play(action, quietly: desktopWillPlaySound)
             if onDesktop { actions.play(action) }
         }
     }
