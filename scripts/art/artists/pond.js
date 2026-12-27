@@ -49,8 +49,8 @@ function arc(c, x, y, a, b, u, v, color, width) {
   c.stroke();
 }
 
-// The two wrists share a target, not an origin. During a held catch they
-// fan out on either side of it. Keep beating even when stride has stopped.
+// The fingertips stay together on the catch. Flapping travels through the
+// shoulder and elbow so it can continue even when stride has stopped.
 export function wingPose(p, pet) {
   const drag = p.drag > .01 ? p.drag : 0;
   const show = p.action === 'wave' || p.action === 'dance';
@@ -68,29 +68,32 @@ export function wingPose(p, pet) {
   const lift = high * (pet === 'puck' ? 2.42 : 3.12) + carry * (3.47 - .61 * sin(phase - .8));
   const music = (p.beat || 0) * (1 - max(reach, p.sleep));
   const aimX = p.aimX ?? 0, aimY = p.aimY ?? 0;
-  const spread = 2.91 + high * 9.23 + carry *
-    (pet === 'puck' ? 4.2 + 1.2 * flutter : 8.32 + 6.74 * flutter);
   return {
-    reach, hit, high, pair, lift, carry, flutter, music, left, right,
+    reach, hit, high, pair, lift, carry, flutter, music, left, right, aimX,
     // Convert the pointer into the same frame as the moving shoulder.
     target(dir, bx, by, angle, width = 1, height = 1) {
       const weight = dir < 0 ? left : right;
-      const u = aimX + dir * spread * pair - bx;
-      const v = aimY - 18 - by + dir * carry * (pet === 'puck' ? 5.52 : .67) * flutter;
+      const u = aimX - bx, v = aimY - 18 - by;
+      const tx = (u * cos(angle) + v * sin(angle)) / width;
+      const ty = (v * cos(angle) - u * sin(angle)) / height;
+      const together = high * pair;
       return {
         dir, raise: reach * weight, hit: hit * weight,
-        targetX: (u * cos(angle) + v * sin(angle)) / width,
-        targetY: (v * cos(angle) - u * sin(angle)) / height,
+        targetX: tx * (1 - .7 * together) + dir * .33 * pair,
+        targetY: mix(ty, min(ty, -22.42), together),
+        together, flutter: carry * flutter,
       };
     },
   };
 }
 
-// Keep both tips in torso coordinates through projection, including the
-// short interval in which a second wing joins an existing one-wing grip.
+// Keep the cursor on the first feather until its partner reaches it.
+// Only an overlapping pair can support a contact between the two tips.
 export function wingContact(c, pose, left, right) {
   if (left && right) {
-    const t = pose.right / (pose.left + pose.right);
+    const separation = Math.hypot(left[0] - right[0], left[1] - right[1]);
+    const lead = pose.left === pose.right ? (pose.aimX < 0 ? 0 : 1) : (pose.left > pose.right ? 0 : 1);
+    const t = mix(lead, pose.right / (pose.left + pose.right), unit(2 - separation));
     c.anchor?.('paw', mix(left[0], right[0], t), mix(left[1], right[1], t), 0);
   } else {
     const tip = left || right;
@@ -101,18 +104,86 @@ export function wingContact(c, pose, left, right) {
 // Pull the elbow around the cheek before unfolding the wrist. The shoulder
 // rolls toward the sternum on a cross-body reach but stays on the chest.
 export function reachWing(p, gesture, ax, ay, dx, dy, span) {
-  const { dir, raise, hit, targetX, targetY } = gesture;
+  const { dir, raise, hit, targetX, targetY, together = 0 } = gesture;
   const high = unit(-targetY / 15);
-  const across = unit(-dir * targetX / 16);
+  const across = unit(-dir * targetX / 11);
   const cock = raise - hit;
-  ax = mix(ax, dir * (7.48 + .46 * high), raise) - dir * 5.48 * across * hit;
-  ay = mix(ay, -.33 - 2.65 * high, raise) + .72 * across * hit;
+  ax = mix(ax, dir * (7.48 + .46 * high), raise) - dir * 6.7 * across * hit;
+  ay = mix(ay, -.33 - 2.65 * high - 1.25 * together, raise) + .72 * across * hit;
   const angle = 2.38 + .16 * sin(12 * p.time + dir * .4);
   const tx = ax + (1 - raise) * dx + cock * dir * sin(angle) * 14.4 + hit * (targetX - ax);
   const ty = ay + (1 - raise) * dy + cock * cos(angle) * 14.4 + hit * (targetY - ay);
-  const [x, y] = limitReach(ax, ay, tx, ty, span);
+  const [x, y] = limitReach(ax, ay, tx, ty, span + 1.62 * together);
   const bend = dir * (high * 6.34 - 1.5) - across * 4.5 * dir;
   return { ax, ay, dx: x - ax, dy: y - ay, bend };
+}
+
+// A folded wing has separate shoulder and wrist tangents. Trace both sides
+// around a bowed elbow, then turn the tips inwards above the eyes. The last
+// primary ends at the solved point even while the elbow pumps outwards.
+export function claspWing(c, p, coat, gesture, joint) {
+  const { ax, ay, dx, dy } = joint;
+  const { dir, together, flutter, raise } = gesture;
+  if (!together || dy > -5 || raise < .18) return false;
+  const song = !!coat.crown, penguin = coat.penguin;
+  const color = coat.ink || ink;
+  const len = Math.hypot(dx, dy);
+  const drive = penguin ? 1.11 * dir : song ? 2.07 : 1.58;
+  const bow = min(.63 * len, (8.53 + drive * flutter) * together * raise);
+  const angle = Math.atan2(3.55 * bow, len);
+  const a = cos(angle), b = sin(angle);
+  const mid = .43 * len;
+  const root = penguin ? 2.94 : 3.35, waist = penguin ? 2.63 : 3.03;
+  const run = min(5.9, len * .31), end = min(2.8, len * .24);
+  const w = penguin ? 1.64 : 2.35;
+  const tx = len - a * end, ty = b * end;
+  c.save();
+  c.translate(ax, ay);
+  c.rotate(Math.atan2(dy, dx));
+  c.scale(1, dir);
+  c.beginPath();
+  c.moveTo(-root * b, root * a);
+  c.bezierCurveTo(-root * b + run * a, root * a + run * b, mid - run, bow + waist, mid, bow + waist);
+  c.bezierCurveTo(mid + run, bow + waist, tx + b * w - run * a, ty + a * w + run * b,
+    tx + b * w, ty + a * w);
+  if (penguin) {
+    c.bezierCurveTo(len - .9 * a + w * b, .9 * b + w * a, len + .88 * b, .88 * a, len, 0);
+    c.bezierCurveTo(len - .88 * b, -.88 * a, len - .9 * a - w * b, .9 * b - w * a, tx - b * w, ty - a * w);
+  } else {
+    const x = u => len + a * u, y = u => -b * u;
+    c.quadraticCurveTo(x(.14) + 2.38 * b, y(.14) + 2.38 * a, x(-1.37) + .84 * b, y(-1.37) + .84 * a);
+    c.bezierCurveTo(x(-.58) + .86 * b, y(-.58) + .86 * a, len + .48 * b, .48 * a, len, 0);
+    c.bezierCurveTo(len - .48 * b, -.48 * a, x(-.58) - .86 * b, y(-.58) - .86 * a,
+      x(-1.37) - .84 * b, y(-1.37) - .84 * a);
+    c.quadraticCurveTo(x(.14) - 2.38 * b, y(.14) - 2.38 * a, tx - b * w, ty - a * w);
+  }
+  c.bezierCurveTo(tx - b * w - run * .62 * a, ty - a * w + run * .62 * b,
+    mid + run * .57, bow - waist, mid, bow - waist);
+  c.bezierCurveTo(mid - run * .54, bow - waist, root * b + run * .47 * a,
+    -root * a + run * .47 * b, root * b, -root * a);
+  c.bezierCurveTo(root * b - root * 1.3 * a, -root * a - root * 1.3 * b,
+    -root * b - root * 1.3 * a, root * a - root * 1.3 * b, -root * b, root * a);
+  const down = c.createLinearGradient(0, 0, len, 0);
+  down.addColorStop(0, song ? coat.wing : coat.down);
+  down.addColorStop(.47, coat.wing);
+  down.addColorStop(1, song ? coat.tips : coat.shade);
+  c.closePath();
+  c.fillStyle = down;
+  c.fill();
+  c.lineWidth = .91;
+  c.strokeStyle = color;
+  c.stroke();
+  arc(c, -.8 * b, .8 * a, mid * .39 - b, bow + .66, mid, bow + .78,
+    song ? coat.crown : penguin ? '#8194bd' : coat.light || '#fff', 1.25);
+  c.translate(len, 0);
+  c.rotate(-angle);
+  if (p.mittens) mitten(c, p, -1.75, 0, 2.79, -PI / 2);
+  else if (!penguin) {
+    for (const i of sides) arc(c, -1.37, i * .84, -2.48, i * .92,
+      -3.34, i * 1.06, color, .5);
+  }
+  c.restore();
+  return true;
 }
 
 // Puck, Waffle and the two pilots share a pair of webbed feet. The sole
@@ -238,6 +309,7 @@ export function pondWing(c, p, coat, motion, s, gesture, contact) {
   } else if (gesture) {
     const reach = reachWing(p, gesture, ax, ay, dx, dy, penguin ? 17.8 : coat.chick ? 18.3 : 19.6);
     ({ ax, ay, dx, dy } = reach);
+    if (claspWing(c, p, coat, gesture, reach)) return [ax + dx, ay + dy];
     fan = gesture.raise;
     bow = mix(bow, -reach.bend, gesture.raise);
   } else if (wings.high) {

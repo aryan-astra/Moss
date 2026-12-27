@@ -13,12 +13,26 @@ const record = runInNewContext(readFileSync(source, 'utf8') + '\ncreateRecorder'
 const buffer = new Float64Array(65536);
 const c = record(buffer);
 const anchor = c.anchor;
+const { beginPath, bezierCurveTo, fill } = c;
 const held = { action: 'drag', aimY: -23, side: 0, drag: 1, paw: 1, attack: 1 };
 const tau = 2 * Math.PI;
 
-function frame(pet, options) {
+function frame(pet, options, outlines) {
   const points = { head: [], foot: [], paw: [] };
   c.reset();
+  // Inspect actual curve endpoints independently of the artist's reported
+  // anchor. During a hold the two wing outlines are the last gradient fills.
+  let vertices;
+  c.beginPath = outlines ? () => { vertices = []; beginPath(); } : beginPath;
+  c.bezierCurveTo = outlines ? (...args) => {
+    bezierCurveTo(...args);
+    const end = c.finish() - 1;
+    vertices.push({ x: buffer[end - 2], y: buffer[end - 1] });
+  } : bezierCurveTo;
+  c.fill = outlines ? () => {
+    if (c.fillStyle.stops && vertices.length) outlines.push(vertices);
+    fill();
+  } : fill;
   c.anchor = (kind, x, y, weight) => {
     // The recorder applies all body transforms, including the canary scale.
     const start = c.finish() - 1;
@@ -50,6 +64,22 @@ test('an overhead hold lifts both feet, moves without stride, and keeps the grip
       kicks.push(feet[0].y - feet[1].y);
     }
     assert.ok(Math.max(...kicks) - Math.min(...kicks) > 4, pet);
+  }
+});
+
+test('the cursor touches a painted feather throughout pickup and both once closed', () => {
+  for (const pet in birds) for (const lead of [-1, 1]) {
+    for (let i = 0; i < 18; i++) {
+      const outlines = [];
+      const supportPaw = lead * Math.max(0, 1 - i / 8);
+      const { paw } = frame(pet, { ...held, supportPaw, time: i / 30,
+        facing: i * .45, aimX: lead * 5, aimY: -22 }, outlines);
+      const distances = outlines.slice(-2).map(vertices => Math.min(...vertices.map(v =>
+        Math.hypot(v.x - paw.x, v.y - paw.y))));
+      if (!supportPaw) assert.equal(distances.length, 2, pet);
+      assert.ok(Math.min(...distances) < 1.1, pet + ' grip is between open wings');
+      if (!supportPaw) assert.ok(Math.max(...distances) < 1.75, pet + ' missed the catch');
+    }
   }
 });
 
@@ -87,6 +117,17 @@ test('a second wing joins from either side with one contact throughout', () => {
       if (last) assert.ok(Math.hypot(paw.x - last.x, paw.y - last.y) < 2, pet);
       last = paw;
     }
+  }
+});
+
+test('both and drag preserve lateral reach while keeping a high catch above the face', () => {
+  for (const pet in birds) for (const action of ['both', 'drag']) {
+    const pose = { ...held, action, drag: action === 'drag' ? 1 : 0 };
+    const left = frame(pet, { ...pose, aimX: -20, aimY: 0 });
+    const right = frame(pet, { ...pose, aimX: 20, aimY: 0 });
+    const high = frame(pet, pose);
+    assert.ok(left.paw.x < -16 && right.paw.x > 16, pet);
+    assert.ok(high.head.y - high.paw.y > 8, pet);
   }
 });
 

@@ -1,7 +1,7 @@
 import { tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
-import { reachWing, wingContact, wingPose } from './pond.js';
+import { claspWing, reachWing, wingContact, wingPose } from './pond.js';
 import { garment, mitten } from './wardrobe.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
@@ -403,6 +403,7 @@ export function drawSongbird(c, p, iris, pet) {
         const tip = [shoulder + dx, height + dy];
         if (hand < 0) leftTip = tip;
         else rightTip = tip;
+        if (claspWing(c, p, colors, target, joint)) continue;
       } else if (high) {
         dx = mix(dx, hand * (3.2 + 1.24 * motion.flutter), high);
         dy = mix(dy, 5.8, high);
