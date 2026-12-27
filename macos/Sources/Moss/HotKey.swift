@@ -31,6 +31,8 @@ final class HotKey {
         }
     }
 
+    isolated deinit { unregister() }
+
     func unregister() {
         if let key { UnregisterEventHotKey(key) }
         if let handler { RemoveEventHandler(handler) }

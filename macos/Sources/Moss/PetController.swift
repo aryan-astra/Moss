@@ -21,6 +21,8 @@ final class PetController {
     private let clock = FrameClock()
     private let watch = PointerWatch()
     let presence = Presence()
+    private var observers: [(NotificationCenter, any NSObjectProtocol)] = []
+    private var stopped = false
 
     private let picture = SpriteView()
     private let panel: OverlayPanel
@@ -62,9 +64,31 @@ final class PetController {
         refresh()
     }
 
+    isolated deinit { stop() }
+
+    func stop() {
+        guard !stopped else { return }
+        stopped = true
+        presence.onChange = nil
+        brain.onWake = nil
+        brain.onSilence = nil
+        brain.onSound = nil
+        brain.suspended = true
+        sound.stop()
+        for (center, observer) in observers { center.removeObserver(observer) }
+        observers.removeAll()
+        watch.watchesMotion = false
+        watch.watchesPresses = false
+        clock.invalidate()
+        yarn?.close()
+        yarn = nil
+        panel.close()
+    }
+
     // MARK: Commands
 
     func apply(_ next: PetSettings) {
+        guard !stopped else { return }
         stored = next
         settings = Self.effective(next)
         brain.update(settings: settings)
@@ -76,6 +100,9 @@ final class PetController {
     func home() { brain.home() }
     func toss() { brain.toss() }
 
+    static func canToss(_ settings: PetSettings) -> Bool { !effective(settings).reducedMotion }
+    var canPlaySound: Bool { running && settings.sound }
+
     private static func effective(_ settings: PetSettings) -> PetSettings {
         var settings = settings
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { settings.reducedMotion = true }
@@ -84,7 +111,7 @@ final class PetController {
 
     // MARK: Running and resting
 
-    private var shown: Bool { settings.visible && !presence.isAway && !screens.frames.isEmpty }
+    private var shown: Bool { !stopped && settings.visible && !presence.isAway && !screens.frames.isEmpty }
     private var running: Bool { shown && !covered && !settings.paused }
     /// With motion reduced and no ball to grab, the pointer's place never matters.
     private var tracksPointer: Bool { !settings.reducedMotion }
@@ -92,7 +119,7 @@ final class PetController {
     /// Bring the windows, monitors and clock in line with the current state.
     private func refresh(moved: Bool = false) {
         if !shown { covered = false }
-        if !running { yarn?.letGo() }
+        if !running || !tracksPointer { yarn?.letGo() }
         brain.suspended = !shown || covered
         let hasYarn = shown && settings.yarn
         if !hasYarn { yarn?.close() }
@@ -112,7 +139,7 @@ final class PetController {
         }
         watch.watchesPresses = running
         // While covered, only a trip to another display can bring the pet back.
-        watch.watchesMotion = shown && covered && !settings.paused && screens.frames.count > 1
+        watch.watchesMotion = tracksPointer && shown && covered && !settings.paused && screens.frames.count > 1
         wake()
     }
 
@@ -125,7 +152,10 @@ final class PetController {
     }
 
     private func moved() {
-        guard running else { return follow(NSEvent.mouseLocation) }
+        guard shown, !settings.paused, tracksPointer else { return }
+        let location = NSEvent.mouseLocation
+        guard !covered else { return follow(location) }
+        yarn?.aim(screens.flip(location))
         lastMotion = CACurrentMediaTime()
         watch.watchesMotion = false
         clock.set(.display)
@@ -166,7 +196,8 @@ final class PetController {
             panel.place(
                 picture.sprite, at: CGRect(origin: corner, size: drawn.size), room: 48,
                 within: brain.bounds, screens: screens)
-            yarn?.draw(frame.yarn, screens: screens)
+            yarn?.draw(frame.yarn, screens: screens, pointer: frame.yarn?.interactive == true
+                ? screens.flip(NSEvent.mouseLocation) : nil)
             CATransaction.commit()
         } catch {
             if !reportedFailure { NSLog("Moss could not draw the pet: %@", "\(error)") }
@@ -185,12 +216,12 @@ final class PetController {
 
     private func sample(_ now: TimeInterval) {
         let location = NSEvent.mouseLocation
+        let point = screens.flip(location)
+        yarn?.aim(point)
         guard location != pointer else { return }
         lastMotion = now
         pointer = location
         follow(location)
-        let point = screens.flip(location)
-        yarn?.aim(point)
         if yarn?.isHeld == true { return }
         brain.pointer(PointerEvent(.move(pressed: NSEvent.pressedMouseButtons != 0), at: point), at: now)
     }
@@ -210,7 +241,7 @@ final class PetController {
     private func press(_ event: NSEvent) {
         // Events from other apps have no window. A click in the studio or on the
         // ball belongs there, not to the pet on the desktop.
-        guard event.window == nil else { return }
+        guard running, event.window == nil else { return }
         let kind: PointerEvent.Kind
         switch event.type {
         case .scrollWheel:
@@ -252,10 +283,11 @@ final class PetController {
         _ name: Notification.Name, object: AnyObject? = nil, center: NotificationCenter = .default,
         _ action: @escaping @MainActor (PetController) -> Void
     ) {
-        center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+        let token = center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                if let self { action(self) }
+                if let self, !self.stopped { action(self) }
             }
         }
+        observers.append((center, token))
     }
 }

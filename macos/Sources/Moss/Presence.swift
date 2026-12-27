@@ -17,10 +17,14 @@ final class Presence: NSObject {
         didSet { if away.isEmpty != oldValue.isEmpty { onChange?() } }
     }
 
-    override init() {
+    private let workspace: NotificationCenter
+    private let session: NotificationCenter
+
+    init(workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         session: NotificationCenter = DistributedNotificationCenter.default()) {
+        self.workspace = workspace
+        self.session = session
         super.init()
-        let workspace = NSWorkspace.shared.notificationCenter
-        let session = DistributedNotificationCenter.default()
         for (center, name, action) in [
             (workspace, NSWorkspace.screensDidSleepNotification, #selector(screensSlept)),
             (workspace, NSWorkspace.screensDidWakeNotification, #selector(screensWoke)),
@@ -33,11 +37,17 @@ final class Presence: NSObject {
         }
     }
 
-    @objc private func screensSlept() { away.insert(.asleep) }
-    @objc private func screensWoke() { away.remove(.asleep) }
-    @objc private func sessionLeft() { away.insert(.switched) }
-    @objc private func sessionReturned() { away.remove(.switched) }
-    @objc private func locked() { away.insert(.locked) }
-    // Unlocking proves the screen is on and in use, whatever else was missed.
-    @objc private func unlocked() { away = [] }
+    isolated deinit {
+        workspace.removeObserver(self)
+        session.removeObserver(self)
+    }
+
+    @objc private func screensSlept(_ note: Notification) { away.insert(.asleep) }
+    @objc private func screensWoke(_ note: Notification) { away.remove(.asleep) }
+    @objc private func sessionLeft(_ note: Notification) { away.insert(.switched) }
+    @objc private func sessionReturned(_ note: Notification) { away.remove(.switched) }
+    @objc private func locked(_ note: Notification) { away.insert(.locked) }
+    // Distributed notifications can arrive late. Never let one override the
+    // separate sleep and session-switch state reported by the workspace.
+    @objc private func unlocked(_ note: Notification) { away.remove(.locked) }
 }

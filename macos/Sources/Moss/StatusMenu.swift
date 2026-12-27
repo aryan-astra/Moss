@@ -83,7 +83,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(toggle("Yarn Ball", \.yarn))
-        menu.addItem(MenuAction("Toss Yarn") { [actions] in actions.toss() })
+        if PetController.canToss(settings) {
+            menu.addItem(MenuAction("Toss Yarn") { [actions] in actions.toss() })
+        }
         menu.addItem(toggle("Sound", \.sound))
         let login = MenuAction("Launch at Login") { [actions] in
             do {

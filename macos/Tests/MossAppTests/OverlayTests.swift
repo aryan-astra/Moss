@@ -58,6 +58,8 @@ struct PetControllerTests {
         store.settings.sound = false
         let earlier = Set(NSApp.windows.map(ObjectIdentifier.init))
         let pet = PetController(store: store, engine: try ArtEngine.load())
+        defer { pet.stop() }
+        #expect(!pet.canPlaySound)
         let panel = try #require(NSApp.windows.first { $0 is OverlayPanel && !earlier.contains(ObjectIdentifier($0)) })
         let onScreen = { NSScreen.screens.contains { $0.frame.intersects(panel.frame) } }
         #expect(onScreen())
@@ -68,9 +70,137 @@ struct PetControllerTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(onScreen())
 
-        store.settings.visible = false
-        pet.apply(store.settings)
+        var settings = store.settings
+        settings.sound = true
+        settings.paused = true
+        pet.apply(settings)
+        #expect(!pet.canPlaySound)
+        settings.visible = false
+        settings.paused = false
+        pet.apply(settings)
+        #expect(!pet.canPlaySound)
         #expect(!panel.isVisible)
+
+        pet.stop()
+        settings.visible = true
+        pet.apply(settings)
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+        #expect(!pet.canPlaySound)
+        #expect(!panel.isVisible)
+    }
+}
+
+@MainActor
+struct PresenceTests {
+    @Test func unlockCannotUndoSleepOrSessionSwitch() {
+        let workspace = NotificationCenter(), session = NotificationCenter()
+        let presence = Presence(workspace: workspace, session: session)
+        var changes = 0
+        presence.onChange = { changes += 1 }
+        session.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        #expect(presence.isAway)
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(presence.isAway)
+        #expect(changes == 1)
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        #expect(!presence.isAway)
+        #expect(changes == 2)
+    }
+
+    @Test func wakingDoesNotUnlock() {
+        let workspace = NotificationCenter(), session = NotificationCenter()
+        let presence = Presence(workspace: workspace, session: session)
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        session.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        #expect(presence.isAway)
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        #expect(!presence.isAway)
+    }
+}
+
+@MainActor
+struct YarnPanelTests {
+    private let bounds = CGRect(x: 0, y: 0, width: 900, height: 700)
+    private var screens: ScreenGeometry { ScreenGeometry(frames: [bounds]) }
+    private let brain: PetBrain
+
+    init() {
+        _ = NSApplication.shared
+        var settings = PetSettings()
+        settings.yarn = true
+        settings.sound = false
+        brain = PetBrain(settings: settings, bounds: bounds)
+    }
+
+    @Test func restoredBallTakesAStationaryClick() throws {
+        let state = try #require(brain.advance(to: 0).yarn)
+        let first = YarnPanels(brain: brain)
+        first.draw(state, screens: screens, pointer: state.position)
+        #expect(first.takesMouse)
+        first.close()
+        #expect(!first.takesMouse)
+
+        let restored = YarnPanels(brain: brain)
+        defer { restored.close() }
+        restored.draw(state, screens: screens, pointer: state.position)
+        #expect(restored.takesMouse)
+        restored.clickBall(at: .zero)
+        #expect(brain.advance(to: 0).yarn?.active == false)
+        restored.clickBall(at: state.position)
+        #expect(brain.advance(to: 0).yarn?.active == true)
+    }
+
+    @Test func dragUsesOriginalHitPointAndDropsOnCancellation() throws {
+        let panels = YarnPanels(brain: brain)
+        defer { panels.close() }
+        let state = try #require(brain.advance(to: 0).yarn)
+        panels.draw(state, screens: screens, pointer: state.position)
+        let moved = CGPoint(x: state.position.x + 40, y: state.position.y + 30)
+        panels.drag(.began, at: moved, translation: CGPoint(x: 40, y: -30), time: 0.01)
+        #expect(panels.isHeld)
+        #expect(brain.advance(to: 0.01).yarn?.position == moved)
+        panels.drag(.cancelled, at: moved, time: 0.02)
+        #expect(!panels.isHeld)
+        #expect(brain.advance(to: 0.02).yarn?.active == false)
+
+        panels.draw(brain.advance(to: 0.03).yarn, screens: screens, pointer: moved)
+        panels.drag(.began, at: moved, time: 0.04)
+        panels.drag(.changed, at: state.position, time: 0.05)
+        panels.drag(.ended, at: state.position, time: 0.06)
+        #expect(!panels.isHeld)
+        #expect(brain.advance(to: 0.06).yarn?.active == true)
+    }
+
+    @Test func reducingMotionStopsDragAndDisablesToss() throws {
+        let panels = YarnPanels(brain: brain)
+        defer { panels.close() }
+        let state = try #require(brain.advance(to: 0).yarn)
+        panels.draw(state, screens: screens, pointer: state.position)
+        panels.drag(.began, at: state.position, time: 0)
+        var settings = brain.settings
+        settings.reducedMotion = true
+        brain.update(settings: settings)
+        panels.draw(brain.advance(to: 0.1).yarn, screens: screens, pointer: nil)
+        #expect(!panels.isHeld)
+        #expect(!panels.takesMouse)
+        #expect(!PetController.canToss(settings))
+    }
+}
+
+@MainActor
+struct BundleSmokeTests {
+    @Test func rendersBundledRosterAndFindsClips() throws {
+        try BundleSmokeTest.run()
+    }
+
+    @Test func noticesMissingAlternatePat() {
+        #expect(throws: BundleSmokeTest.Failure.self) {
+            try BundleSmokeTest.checkSounds { $0 == "cat-pat-2" ? nil : ResourceLocator.sound($0) }
+        }
     }
 }
 

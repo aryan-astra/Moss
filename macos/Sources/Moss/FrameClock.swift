@@ -33,7 +33,8 @@ final class FrameClock: NSObject {
         timer = nil
         link?.isPaused = next != .display
         guard case .after(let delay) = next else { return }
-        let timer = Timer(timeInterval: max(0.001, delay), target: self, selector: #selector(fire), userInfo: nil, repeats: false)
+        let timer = Timer(timeInterval: max(0.001, delay), target: self,
+                          selector: #selector(fire(_:)), userInfo: nil, repeats: false)
         timer.tolerance = delay * 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
@@ -47,7 +48,8 @@ final class FrameClock: NSObject {
 
     @objc private func tick(_ link: CADisplayLink) { onFrame?(link.timestamp) }
 
-    @objc private func fire() {
+    @objc private func fire(_ sender: Timer) {
+        guard sender === timer else { return }
         timer = nil
         onFrame?(CACurrentMediaTime())
     }

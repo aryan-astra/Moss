@@ -14,6 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard !handOverToRunningCopy() else { return }
+        start()
+    }
+
+    private func start() {
         let engine: ArtEngine
         do {
             engine = try ArtEngine.load()
@@ -31,12 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             follow: { [weak self] in self?.showPet { $0.follow() } },
             home: { [weak self] in self?.showPet { $0.home() } },
             toss: { [weak self] in
-                self?.store.settings.yarn = true
-                self?.showPet { $0.toss() }
+                guard let self, PetController.canToss(store.settings) else { return }
+                store.settings.yarn = true
+                showPet { $0.toss() }
             },
             open: { NSWorkspace.shared.open($0.url) },
             launchAtLogin: { LoginItem.isEnabled },
-            setLaunchAtLogin: { try LoginItem.set($0) })
+            setLaunchAtLogin: { try LoginItem.set($0) },
+            desktopCanPlaySound: { [weak self] in self?.pet?.canPlaySound == true })
         let studio = StudioWindow(store: store, engine: engine, actions: actions)
         self.studio = studio
         hotKey = HotKey { [weak self] in self?.store.settings.paused.toggle() }
@@ -62,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard pet != nil else { return }
         store.save()
         hotKey?.unregister()
+        pet?.stop()
     }
 
     /// Asking for something the pet can't do while hidden or paused wakes it.
@@ -84,14 +91,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu?.refresh()
     }
 
-    /// A second copy, perhaps from another folder, opens the first one's studio.
+    /// A bundle identifier alone doesn't establish the identity of another
+    /// install. Only reopen our own path, and only yield to an older instance.
     private func handOverToRunningCopy() -> Bool {
-        guard let id = Bundle.main.bundleIdentifier,
-              let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-                .first(where: { $0 != .current && !$0.isTerminated }),
-              let url = other.bundleURL else { return false }
-        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in
-            Task { @MainActor in NSApp.terminate(nil) }
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        let url = Bundle.main.bundleURL.standardizedFileURL
+        let current = NSRunningApplication.current
+        let older = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { app in
+            guard app != current, !app.isTerminated, app.bundleURL?.standardizedFileURL == url else { return false }
+            if let a = app.launchDate, let b = current.launchDate, a != b { return a < b }
+            return app.processIdentifier < current.processIdentifier
+        }
+        guard !older.isEmpty else { return false }
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] app, error in
+            Task { @MainActor in
+                if error == nil, let app, !app.isTerminated, older.contains(app) {
+                    NSApp.terminate(nil)
+                } else {
+                    self?.start()
+                }
+            }
         }
         return true
     }

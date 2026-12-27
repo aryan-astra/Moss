@@ -15,7 +15,7 @@ final class YarnPanels: NSObject {
     private var center = CGPoint.zero
     private var radius = 0.0
     private var interactive = false
-    private var pointer = CGPoint(x: CGFloat.infinity, y: 0)
+    var takesMouse: Bool { !ball.ignoresMouseEvents }
 
     private(set) var isHeld = false
     private var byMouse = false
@@ -29,11 +29,8 @@ final class YarnPanels: NSObject {
         thread.ignoresMouseEvents = true
         // Lets a resting pet notice the pointer leaving the wool.
         ball.acceptsMouseMovedEvents = true
-        // Zero seconds makes this a plain press: down, every movement, then up.
-        let press = NSPressGestureRecognizer(target: self, action: #selector(pressed))
-        press.minimumPressDuration = 0
-        press.allowableMovement = .greatestFiniteMagnitude
-        ballView.addGestureRecognizer(press)
+        ballView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(clicked(_:))))
+        ballView.addGestureRecognizer(NSPanGestureRecognizer(target: self, action: #selector(panned(_:))))
     }
 
     func show(overFullScreen: Bool) {
@@ -57,17 +54,21 @@ final class YarnPanels: NSObject {
 
     /// Tell the ball where the pointer is, on the y-down desktop.
     func aim(_ point: CGPoint) {
-        pointer = point
-        let over = isHeld || (interactive && hypot(point.x - center.x, point.y - center.y) <= radius)
+        let over = isHeld || hits(point)
         if ball.ignoresMouseEvents == over { ball.ignoresMouseEvents = !over }
     }
 
-    func draw(_ state: YarnState?, screens: ScreenGeometry) {
-        guard let state, let renderer else { return }
+    private func hits(_ point: CGPoint) -> Bool {
+        interactive && hypot(point.x - center.x, point.y - center.y) <= radius
+    }
+
+    func draw(_ state: YarnState?, screens: ScreenGeometry, pointer: CGPoint?) {
+        guard let state, let renderer else { return letGo() }
         center = state.position
         radius = state.radius
         interactive = state.interactive
-        aim(pointer)
+        // A restored panel can appear directly under a stationary cursor.
+        if interactive, let pointer { aim(pointer) } else { letGo() }
         let scale = ball.backingScaleFactor
         // The ball's window takes the mouse, so it gets no room beyond the wool.
         for (layer, panel, sprite, room) in [
@@ -80,27 +81,48 @@ final class YarnPanels: NSObject {
         }
     }
 
-    @objc private func pressed(_ press: NSPressGestureRecognizer) {
+    @objc private func clicked(_ click: NSClickGestureRecognizer) {
         guard let primary = NSScreen.screens.first else { return }
-        if press.state == .began { byMouse = NSEvent.pressedMouseButtons & 1 != 0 }
-        // The window moves with the ball, so a place inside it can be a frame
-        // old. The mouse has a place on the screen. A touch only has the window.
-        let place = byMouse ? NSEvent.mouseLocation : ball.convertPoint(toScreen: press.location(in: nil))
+        let place = ball.convertPoint(toScreen: click.location(in: nil))
+        clickBall(at: CGPoint(x: place.x, y: primary.frame.maxY - place.y))
+    }
+
+    func clickBall(at point: CGPoint) {
+        guard !isHeld, hits(point) else { return }
+        brain.toss()
+    }
+
+    @objc private func panned(_ pan: NSPanGestureRecognizer) {
+        guard let primary = NSScreen.screens.first else { return letGo() }
+        if pan.state == .began { byMouse = NSEvent.pressedMouseButtons & 1 != 0 }
+        // The moving window may be one frame behind the mouse. A touch has
+        // only window coordinates, so convert it through the current frame.
+        // At recognition use the event location, so the initial offset and
+        // translation come from the same instant even for a fast flick.
+        let place = byMouse && pan.state != .began
+            ? NSEvent.mouseLocation : ball.convertPoint(toScreen: pan.location(in: nil))
         let point = CGPoint(x: place.x, y: primary.frame.maxY - place.y)
-        let now = CACurrentMediaTime()
-        switch press.state {
+        let delta = pan.translation(in: nil)
+        drag(pan.state, at: point, translation: delta, time: CACurrentMediaTime())
+    }
+
+    func drag(_ state: NSGestureRecognizer.State, at point: CGPoint, translation: CGPoint = .zero, time: TimeInterval) {
+        switch state {
         case .began:
-            // The window is square and the wool is round.
-            guard hypot(point.x - center.x, point.y - center.y) <= radius + 2 else { return }
+            // AppKit recognizes a pan after some travel. Hit-test where it
+            // started, accounting for the inverted desktop y axis.
+            let start = CGPoint(x: point.x - translation.x, y: point.y + translation.y)
+            guard hits(start) else { return }
             isHeld = true
-            brain.yarnGrab(at: point, time: now)
+            brain.yarnGrab(at: start, time: time)
+            brain.yarnDrag(at: point, time: time)
         // Pausing in the middle of a drag has already dropped the ball.
         case _ where !isHeld: break
         case .changed:
-            brain.yarnDrag(at: point, time: now)
+            brain.yarnDrag(at: point, time: time)
         case .ended:
             isHeld = false
-            brain.yarnRelease(at: point, time: now)
+            brain.yarnRelease(at: point, time: time)
         case .cancelled, .failed:
             isHeld = false
             brain.yarnCancel()
