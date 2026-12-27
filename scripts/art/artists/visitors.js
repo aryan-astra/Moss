@@ -243,7 +243,7 @@ function forelimbs(v) {
     let pressure = 0;
     if (wing) {
       const flutter = .92*sin(3.4*p.time) + 1.12*v.beat;
-      tx = sx + side*(11.41 + 5.22*flight + .38*flutter) - 6.52*x;
+      tx = sx + side*(10.61 + 6.02*flight + .38*flutter) - 6.52*x;
       ty = sy - 10.33 + 14.1*rest - flutter + flight*(6.7-11.9*sin(p.stride));
     } else if (coati) {
       const step = pawStep(p.stride + (s < 0 ? PI : 0), p.strideDistance || 24, .47-.12*p.sprint);

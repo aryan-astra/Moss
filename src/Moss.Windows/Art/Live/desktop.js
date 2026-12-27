@@ -48,8 +48,10 @@ var mossFrame = (function () {
         // Use a single stroke through pickup, hold and release. The
         // original paw keeps the weight until the other paw catches up.
         var release = grip ? 1 : ease((1 - u) / .45);
-        paw = grip ? ease(u / .58) : ease(u / .19) * release;
-        attack = grip ? ease(u / .82) : ease((u - .13) / .18) * release;
+        // A live pickup has a dedicated 135 ms clock. A sampled Studio
+        // drag lasts 1.6 s and should reach its mark early in the clip.
+        paw = grip ? ease(u / (following ? .58 : .17)) : ease(u / .19) * release;
+        attack = grip ? ease(u / (following ? .82 : .28)) : ease((u - .13) / .18) * release;
         if (!still) {
           var shoulder = side || support + (1 - Math.abs(support)) * cos(yaw);
           tilt += .15 * shoulder * (2 * attack - paw);
