@@ -8,7 +8,7 @@ namespace Moss.Windows;
 // Keep the check independent of the desktop, preference store and audio device.
 internal static class SmokeCheck
 {
-    private enum Stage { Icon = 1, Residents = 2, DuckGestures = 3, Habitat = 4, Toys = 5, Clips = 6, Audio = 7, Anime = 8 }
+    private enum Stage { Icon = 1, Residents = 2, DuckGestures = 3, Habitat = 4, Toys = 5, Clips = 6, Audio = 7, Anime = 8, Work = 9 }
 
     internal static int Run()
     {
@@ -46,13 +46,19 @@ internal static class SmokeCheck
 
             stage = Stage.Habitat;
             if (!OccupiedHome(renderer)) return (int)stage;
+            stage = Stage.Work;
+            var desk = renderer.Render(new() { Pet = Species.Bean, Outfit = Outfit.Sweater, Mittens = true },
+                new(Act.Sit, Seated: 1), 1, workFrame: new(1, 1, LeftCap: 3));
+            if (!renderer.LiveFrame || desk.GetPixel(80, 150).A < 200 ||
+                desk.GetPixel(154, 150).A < 200 || !renderer.Bounds.Contains(154, 150)) return (int)stage;
             stage = Stage.Toys;
             if (!ToysVisible()) return (int)stage;
             stage = Stage.Clips;
             if (!EmbeddedClips()) return (int)stage;
             stage = Stage.Audio;
             if (!Mix(new(Species.Cat, Act.Speak)) || !Mix(new(Species.Duck, Act.Pat)) ||
-                !Mix(new(Species.Duck, Act.Dizzy))) return (int)stage;
+                !Mix(new(Species.Duck, Act.Dizzy)) || !Mix(new(Species.Bird, Act.Speak, "quire")) ||
+                !Mix(new(Species.Bean, SoundCue.Victory))) return (int)stage;
             return 0;
         }
         catch { return (int)stage; }
@@ -105,7 +111,8 @@ internal static class SmokeCheck
         // Missing recordings can fall back to synthesis, so check the manifest separately.
         string[] clips = ["Aviator", "Bean", "Bear", "Bird", "BlackCat", "Cat", "Dog", "Finch",
             "Hedgehog", "Mouse", "Octopus", "Penguin", "Purr", "Bubble", "Cushion", "Hinge",
-            "Latch", "Timber", "Wings", "Wool"];
+            "Latch", "Timber", "Wings", "Wool", "Capybara", "Chirp", "Fold", "Frog", "Hoot", "Mew",
+            "Mrow", "Paper", "Paw", "PawBrush", "Peep", "Shell", "Silk", "Snuffle", "Trill"];
         foreach (var name in clips)
         {
             using var stream = typeof(SoundDesign).Assembly.GetManifestResourceStream($"Voice.{name}");
