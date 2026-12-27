@@ -199,6 +199,21 @@ public sealed partial class Skeleton
             Tips[i].Y = Max(6, Tips[i].Y);
             Elbows[i] = Lerp(Arms[i], Tips[i], .42f) + 6 * down + 2 * bend * tangent;
             Wrists[i] = Lerp(Arms[i], Tips[i], .83f) + (9 + bend) * down - 4 * tangent + 3 * radial;
+            float stroke = HandReach(i);
+            if (stroke > 0)
+            {
+                // One unbroken curve from mantle to suction cup. The
+                // returning curl opens as the tip gets farther away.
+                Arms[i] = Lerp(Arms[i], Roots[i], stroke);
+                var delta = Tips[i] - Arms[i];
+                float slack = 1 - Ease(delta.Length() / 75);
+                float high = Ease((-reach.Aim.Y - 4) / 14);
+                var bow = (10 + 14 * slack) * radial + UnitZ * 12;
+                bow = Lerp(bow, Side(i) * 28 * UnitX - 5 * UnitY, high);
+                Elbows[i] = Lerp(Elbows[i], Arms[i] + .42f * delta + bow, stroke);
+                var hook = Side(i) * (6 + 6 * slack + 11 * high) * UnitX + UnitZ * 5;
+                Wrists[i] = Lerp(Wrists[i], Arms[i] + .86f * delta + hook, stroke);
+            }
             if (wall > 0)
             {
                 float reach = wall * Grasp(i, pose, out _);

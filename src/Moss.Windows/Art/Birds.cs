@@ -65,14 +65,18 @@ internal sealed partial class Canvas3D
         var tip = rig.Feet[side];
         Stroke(root, elbow, radius, radius, feather);
         Stroke(elbow, tip, radius, 4.5f, feather);
+        if (Shirt) Sleeve(root, elbow, radius);
+        if (mittens) Mitten(elbow, tip, 7.5f);
         if (pet == Species.Penguin) return;
 
         // Fan the primaries backwards as the wing opens. The leading edge
         // stays attached to the animated wrist for a reach or grab.
         var q = rig.BodyRotation;
         float span = Abs(Dot(tip - root, Transform(UnitX, q)));
+        float reach = rig.HandReach(side);
         float open = Math.Clamp((span - 10) / 21, 0, 1);
         var sweep = Transform(new Vector3(0, 3.4f - 5 * open, -4.4f - 1.3f * open), q);
+        sweep = Lerp(sweep, .13f * (elbow - tip) - UnitZ * 2, reach);
         for (int j = 1; j <= 4; j++)
         {
             float t = j * .25f;

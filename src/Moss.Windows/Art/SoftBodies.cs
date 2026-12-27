@@ -25,8 +25,17 @@ internal sealed partial class Canvas3D
                 var hand = rig.Feet[i];
                 Shadow(hand, 18, .11f);
                 var cuff = h + Transform(new Vector3(i == 0 ? -17 : 17, -16, 14) * s, rig.BodyRotation);
-                Stroke(cuff, hand, 8.8f, 7.7f, dye.Fur);
-                Oval(hand, new(8.4f, 8.8f, 8.7f), rig.BodyRotation, dye.Cream, Mark.Foot);
+                float reach = rig.HandReach(i);
+                if (reach > 0)
+                {
+                    cuff = Lerp(cuff, rig.Roots[i], reach);
+                    var joint = Lerp(Lerp(cuff, hand, .5f), rig.Knees[i], reach);
+                    Stroke(cuff, joint, 9, 8, dye.Fur);
+                    Stroke(joint, hand, 8, 6, dye.Fur);
+                }
+                else Stroke(cuff, hand, 8.8f, 7.7f, dye.Fur);
+                if (mittens) Mitten(cuff, hand, 9.2f);
+                else Oval(hand, new(8.4f, 8.8f, 8.7f), rig.BodyRotation, dye.Cream, Mark.Foot);
             }
         }
         else
@@ -122,7 +131,7 @@ internal sealed partial class Canvas3D
                 AnimeEye(rig, pose, center, radii, side);
                 continue;
             }
-            float x = side * eye + 1.4f * pose.Gaze;
+            float x = side * eye + .55f * pose.Gaze;
             float half = (bean ? 5.1f : 6.3f) * open * s.Y;
             if (half < 1.2f)
             {
@@ -151,9 +160,11 @@ internal sealed partial class Canvas3D
                 continue;
             }
             Oval(Eye(0, -.36f * half, 1.2f), new(.77f * wide, .55f * half, 1.1f), rot, dye.Iris | Enamel);
-            Oval(Eye(0, .13f * half, 1.7f), new(.81f * wide, .76f * half, 1.25f), rot, ink);
-            Oval(Eye(-1.1f, .38f * half, 2.75f), new(Min(1.38f, .31f * half)), rot, 0xfff7e7 | Shine);
-            Oval(Eye(1.28f, -.32f * half, 2.6f), new(.63f), rot, 0xffe5bd | Shine);
+            float look = .85f * Math.Clamp(pose.Gaze + rig.Focus.X, -1, 1);
+            float rise = -.13f * half * rig.Focus.Y;
+            Oval(Eye(look, .1f * half + rise, 1.7f), new(.81f * wide, .76f * half, 1.25f), rot, ink);
+            Oval(Eye(look - 1.1f, .38f * half + rise, 2.75f), new(Min(1.38f, .31f * half)), rot, 0xfff7e7 | Shine);
+            Oval(Eye(look + 1.28f, -.32f * half + rise, 2.6f), new(.63f), rot, 0xffe5bd | Shine);
         }
 
         float mouth = rig.Mouth;
@@ -183,8 +194,10 @@ internal sealed partial class Canvas3D
     void Tentacle(Skeleton rig, int index, bool climbing)
     {
         Vector3 root = rig.Arms[index], elbow = rig.Elbows[index], wrist = rig.Wrists[index], tip = rig.Tips[index];
+        if (index < 2 && mittens) Mitten(wrist, tip, 7.6f);
         if (!climbing) Shadow(wrist, 14, .22f);
         var previous = root;
+        float stretch = rig.HandReach(index) * Math.Clamp((Distance(root, tip) - 34) / 36, 0, 1);
         float radius = 10.5f;
         // A single tangent at each moving joint keeps the taper continuous
         // as each arm plants, uncurls and pushes off the ground.
@@ -200,11 +213,12 @@ internal sealed partial class Canvas3D
                 float t = (part + u) / 3;
                 var point = Lerp(a, b, u * u * (3 - 2 * u)) +
                     .5f * u * (1 - u) * ((1 - u) * (b - from) - u * (to - a));
-                float r = 10.5f - 4.6f * t * t;
+                float r = 10.5f - 4.6f * t * t - 3.1f * stretch * Sin(PI * t);
                 int color = Blend(dye.Fur, dye.Cream, .28f * t * t);
                 Stroke(previous, point, radius, r, color);
                 // Only the little upturned pads reveal their suckers.
-                if (part == 2 && j is 2 or 5 && tip.Y > wrist.Y + 5 && (climbing || index < 2))
+                if (part == 2 && j is 2 or 5 && tip.Y > wrist.Y + 5 && (climbing || index < 2)
+                    && !(mittens && index < 2))
                 {
                     var pad = point + Toward * (r - .38f);
                     Oval(pad, new(1.62f), Quaternion.Identity, dye.Cream);

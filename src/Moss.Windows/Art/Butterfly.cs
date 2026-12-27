@@ -36,15 +36,16 @@ internal sealed partial class ToyArt
         // Project two wing pairs hinged along the thorax. The hindwings lag
         // the forewings slightly and the inside wing folds deeper in a bank.
         float phase = 37 * t + 1.15f * Sin(4.5f * t);
-        float bank = pose.Held ? .08f * Sin(3 * t) : pose.Rotation;
+        float bank = pose.ReducedMotion ? 0 : pose.Rotation + (pose.Held ? .05f * Sin(3 * t) : 0);
         g.RotateTransform(180 / PI * bank);
         for (int s = -1; s <= 1; s += 2)
         {
             for (int pair = 0; pair <= 1; ++pair)
             {
                 float stroke = Sin(phase + pair * .39f);
-                float flap = pose.ReducedMotion ? .39f : pose.Held ? .95f + .17f * Sin(8 * t) :
-                    pose.Flight <= 0 ? .76f + .44f * Sin(3 * t) : .45f + .73f * stroke + .15f * bank * s;
+                float folded = pose.Held ? .95f + .13f * Sin(8 * t) : .76f + .38f * Sin(3 * t);
+                float flying = .45f + .73f * stroke + .15f * bank * s;
+                float flap = pose.ReducedMotion ? .39f : folded + (flying - folded) * pose.WingOpenness;
                 using var projection = new Matrix(s * Cos(flap), -.39f * Sin(flap), 0, 1, 0, 0);
                 var state = g.Save();
                 g.MultiplyTransform(projection);
@@ -61,6 +62,8 @@ internal sealed partial class ToyArt
                     g.DrawBezier(vein, 10, 6, 12, 8, 13, 9, 12, 14);
                     g.DrawBezier(vein, 12, 5.7f, 15, 6, 17, 8, 18, 9);
                     g.DrawBezier(vein, 12, 2, 15, 2, 17, 2, 20, 2);
+                    g.DrawBezier(glint, 3, .6f, 7, 5, 11, 11, 11, 13);
+                    g.DrawBezier(glint, 6, 1, 9, 2, 14, 6, 16, 8);
                     Dot(6, 14); Dot(9, 15); Dot(12.2f, 14.4f); Dot(15.5f, 11.5f);
                     Dot(18.1f, 9); Dot(19.4f, 5.9f);
                 }
@@ -79,6 +82,7 @@ internal sealed partial class ToyArt
                     g.DrawBezier(vein, 13.6f, -7, 15, -6, 18, -7, 20, -8);
                     g.DrawLine(vein, 10.4f, -4.4f, 13.6f, -1.9f);
                     g.DrawLine(glint, 7, -9, 13.7f, -15);
+                    g.DrawBezier(glint, 4, -3, 8, -6, 12, -8, 16, -9);
                     g.FillEllipse(Brushes.Orange, 16.1f, -17.5f, 2.4f, 3.6f);
                     g.FillEllipse(Brushes.Orange, 18.2f, -13, 2, 3.2f);
                     g.FillEllipse(Brushes.Ivory, 20, -18, 2.1f, 2.6f);
@@ -94,11 +98,12 @@ internal sealed partial class ToyArt
         outline.Width = 2.4f;
         for (int s = -1; s <= 1; s += 2)
         {
-            float x = s * (6 + .5f * Sin(5 * t));
+            float x = s * (6 + .65f * Sin(5 * t + s)) - bank * 1.6f;
             g.DrawBezier(outline, 0, -5, 1 * s, -10, 3 * s, -15, x, -17);
             g.DrawBezier(vein, 0, -5, 1 * s, -10, 3 * s, -15, x, -17);
             g.FillEllipse(velvet, x - 1, -18, 2, 2.6f);
-            g.DrawBezier(vein, 0, 0, 3 * s, 3, 2 * s, 9, 4 * s, 10);
+            float leg = pose.ReducedMotion ? 0 : 1 - pose.WingOpenness;
+            g.DrawBezier(vein, 0, 0, 3 * s, 3, 2 * s, 9, (4 + leg * 2) * s, 10 + leg);
         }
         g.FillEllipse(velvet, -1.55f, 0, 3.1f, 13);
         g.FillEllipse(velvet, -2.35f, -5, 4.7f, 9);

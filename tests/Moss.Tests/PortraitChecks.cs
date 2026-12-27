@@ -7,6 +7,7 @@ internal static class PortraitChecks
 {
     public static void Run()
     {
+        SculptedChecks.Run();
         using var art = new PetRenderer();
         var canary = new Preferences { Sculpted = true, Pet = Species.Finch, Effects = false, Outline = false };
         var flight = new Pose(Act.Run, Speed: 350, Phase: .45f, Travel: TravelMode.Fly, Lift: 1);

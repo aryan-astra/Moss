@@ -72,5 +72,26 @@ public sealed partial class Skeleton
         pitch += .17f * bounce;
         tilt -= .15f * sway;
         Ear += .23f * bounce;
+        // Secondary motions share the pulse without moving a planted foot.
+        switch (pet)
+        {
+            case Species.Bird or Species.Finch or Species.Duck or Species.Aviator or Species.Penguin:
+                for (int i = 0; i < 2; i++)
+                    Feet[i] += new Vector3(Side(i) * 4 * bounce, 4 * bounce + Side(i) * 3 * sway, 0);
+                if (pet is Species.Bird or Species.Finch) Mouth = Max(Mouth, .48f * beat);
+                break;
+            case Species.Dog or Species.Rabbit or Species.Mouse:
+                Ear += .19f * sway;
+                break;
+            case Species.BlackCat or Species.Cat or Species.Fox:
+                yaw += .12f * sway;
+                break;
+            case Species.Bear or Species.Panda or Species.Hedgehog:
+                Lid = Max(Lid, .3f * beat * beat);
+                break;
+            case Species.Bean or Species.Octopus:
+                Mouth = Max(Mouth, .76f * beat);
+                break;
+        }
     }
 }

@@ -11,6 +11,7 @@ public static class RigChecks
         CheckPoses(rig);
         CheckGait(rig);
         CheckContact(rig);
+        CheckAimedReach(rig);
         CheckExpressions(rig);
         CheckSprout(rig);
         CheckTentacles(rig);
@@ -114,6 +115,44 @@ public static class RigChecks
         rig.Solve(Species.Cat, new(Act.Roll, Progress: .5f, ReducedMotion: true));
         Check(rig.BodyRotation == Quaternion.Identity && rig.Lid == 0 && rig.Mouth == 0,
             "reduced motion and reset between samples");
+    }
+
+    static void CheckAimedReach(Skeleton rig)
+    {
+        foreach (var pet in Enum.GetValues<Species>())
+        {
+            var hold = new Pose(Act.Drag, Progress: 1, AimY: -42);
+            rig.Solve(pet, hold);
+            var a = rig.Feet[0];
+            var b = rig.Feet[1];
+            Check(ProjectedHeight((a + b) * .5f) > 69, $"{pet} did not reach overhead");
+            Check(a.X + 8 < b.X && Distance(a, b) < 21, $"{pet} lost the two-handed grip");
+            Check(rig.Feet[2].Y >= 6 && rig.Feet[3].Y >= 6, $"{pet} lost its footing");
+            rig.Solve(pet, hold with { Action = Act.Both, Progress = .55f });
+            Check(Distance(a, rig.Feet[0]) < .01f && Distance(b, rig.Feet[1]) < .01f,
+                $"{pet} snapped when the drag released");
+            for (int i = 0; i < 16; i++)
+            {
+                float angle = i * MathF.Tau / 16;
+                var aim = hold with { AimX = 400 * Sin(angle), AimY = 400 * Cos(angle), Heading = angle };
+                rig.Solve(pet, aim);
+                for (int j = 0; j < 2; j++)
+                {
+                    float extent = Distance(rig.Roots[j], rig.Feet[j]);
+                    Check(extent <= (pet == Species.Octopus ? 74.1f : 47.1f), $"{pet} overextended to {extent}");
+                    float chain = Distance(rig.Roots[j], rig.Knees[j]) + Distance(rig.Knees[j], rig.Feet[j]);
+                    float limit = pet switch
+                    {
+                        Species.Octopus => 75, Species.Bean => 56,
+                        Species.Mouse or Species.Hedgehog => 44, _ => 51
+                    };
+                    Check(chain <= limit + .1f, $"{pet} stretched the elbow to {chain}");
+                    Check(rig.Feet[j].Y >= 5.99f, $"{pet} reached through the ground");
+                    if (pet == Species.Octopus)
+                        Check(rig.Tips[j] == rig.Feet[j], "Inky's suction cups lost the grip");
+                }
+            }
+        }
     }
 
     static void CheckSprout(Skeleton rig)

@@ -1,0 +1,113 @@
+using System.Numerics;
+using Moss.Core;
+using static System.MathF;
+using static System.Numerics.Vector3;
+
+namespace Moss.Windows;
+
+internal sealed partial class Canvas3D
+{
+    const int Linen = 0xfff2d5;
+    Outfit outfit;
+    bool mittens;
+    int wool, rib;
+    bool Shirt => outfit is Outfit.Sweater or Outfit.Tee;
+
+    void Dress(Preferences options)
+    {
+        outfit = options.Outfit;
+        mittens = options.Mittens;
+        (wool, rib) = options.Thread switch
+        {
+            ThreadColor.Berry => (0xde4a68, 0x9d304f),
+            ThreadColor.Honey => (0xee912a, 0xad541d),
+            ThreadColor.Sky => (0x488eda, 0x315c9d),
+            ThreadColor.Plum => (0x9861bf, 0x613985),
+            _ => (0x278772, 0x15564e)
+        };
+    }
+
+    // The garment follows the same moving axes as the coat. Repeat a
+    // diamond around the barrel and narrow the stitches toward the hem.
+    int Fabric(Vector3 n, bool wrap)
+    {
+        bool upright = wrap || Wings;
+        float v = upright ? n.Y : n.Z;
+        float u = Atan2(n.X, upright ? n.Z : -n.Y) / MathF.Tau;
+        if (outfit == Outfit.Tee)
+        {
+            if (Abs(v + .43f) < .09f || Abs(v + .15f) < .05f) return Linen;
+            float x = Abs((u - .063f) * 25), y = (v - .19f) * 4;
+            if (x < 1 && y > x - 1 && (x - .45f) * (x - .45f) + y * y < .49f)
+                return Linen;
+            return v > .67f ? rib : wool;
+        }
+        float angle = u * 14;
+        if (Abs(v) > .61f)
+            return Blend(rib, wool, .3f + .25f * Cos(3 * MathF.Tau * angle));
+        if (Abs(Abs(v) - .42f) < .045f) return Linen;
+        float diamond = Abs(angle - Round(angle)) * 2.4f + Abs(v) * 3.5f;
+        if (diamond < 1) return diamond < .25f ? rib : Linen;
+        return Blend(wool, rib, .06f + .055f * Cos(4 * MathF.Tau * angle));
+    }
+
+    void Neckwear(Skeleton rig)
+    {
+        if (outfit == Outfit.None) return;
+        bool bean = pet == Species.Bean, soft = bean || pet == Species.Octopus;
+        var q = soft ? rig.HeadRotation : rig.BodyRotation;
+        var s = rig.Squash;
+        float breadth = pet switch
+        {
+            Species.Bean => 39, Species.Octopus => 30,
+            Species.Bear or Species.Panda => 26,
+            Species.Mouse => 17, Species.Hedgehog => 23, Species.Finch => 20,
+            Species.BlackCat => 19, _ => Wings ? 24 : 22
+        };
+        float front = bean ? 34 : Wings ? 24 : breadth + 2;
+        var origin = soft ? rig.Head : rig.Chest;
+        Vector3 At(float x, float y, float z) => origin + Transform(new Vector3(x, y, z) * s, q);
+        if (Shirt && soft)
+        {
+            Oval(At(0, -20, 0), new Vector3(breadth, 11, front) * s, q, wool, Mark.Wrap);
+            return;
+        }
+        float height = soft ? -17 : Wings ? -2 : -4;
+        if (Shirt)
+        {
+            Oval(At(0, height, 0), new(breadth, 3, front), q, rib);
+            return;
+        }
+        var loop = At(0, height, 0);
+        Oval(loop, new Vector3(breadth + 2, 6, front + 2) * s, q, wool);
+        Oval(At(0, height - 2, 0), new Vector3(breadth + 2.5f, 1.2f, front + 2.5f) * s, q, Linen);
+        var knot = At(breadth * .62f, height - 2, front * .81f);
+        var end = At(breadth + 4, height - (soft ? 9 : 16), front * .6f);
+        Stroke(knot, end, 5, 4, wool);
+        Stroke(Lerp(knot, end, .69f), Lerp(knot, end, .78f), 4.9f, 4.8f, Linen);
+        Oval(knot, new(6, 6, 5), q, rib);
+        Oval(knot + Transform(UnitZ, q) * 2, new(5, 5, 4), q, wool);
+        for (int j = -1; j <= 1; j++)
+            Stroke(end, end + Transform(new Vector3(4 + j * 2, -4 + j * 2, 1), q), 1.65f, 1.35f, rib);
+    }
+
+    void Sleeve(Vector3 root, Vector3 elbow, float radius)
+    {
+        float length = outfit == Outfit.Sweater ? .93f : .52f;
+        var cuff = Lerp(root, elbow, length);
+        Stroke(root, cuff, radius + 1.7f, radius + .7f, wool);
+        Stroke(Lerp(cuff, root, .13f), cuff, radius + 1, radius + .99f, rib);
+    }
+
+    void Mitten(Vector3 wrist, Vector3 tip, float radius)
+    {
+        var axis = tip - wrist;
+        axis = axis.LengthSquared() < .01f ? UnitZ : Normalize(axis);
+        var side = Cross(Abs(axis.Y) < .95f ? UnitY : UnitZ, axis);
+        var cuff = tip - axis * radius;
+        Stroke(cuff - axis * 1.5f, cuff + axis, radius, radius, Linen);
+        Stroke(tip - axis * (radius * .48f), tip + axis * (radius * .26f), radius * .96f, radius, wool);
+        var thumb = tip + Normalize(side) * radius * .8f;
+        Stroke(Lerp(cuff, thumb, .6f), thumb + axis * 2, radius * .52f, radius * .44f, wool);
+    }
+}

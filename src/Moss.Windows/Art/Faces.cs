@@ -161,12 +161,14 @@ internal sealed partial class Canvas3D
             return;
         }
         Oval(At(0, -.19f, .48f), new(ex, ey, 1.8f), rot, dye.Iris | Enamel);
-        float gaze = pose.Gaze * ex * .24f;
+        var focus = rig.Focus;
+        float gaze = Math.Clamp(pose.Gaze + focus.X * .8f, -1, 1) * ex * .24f;
+        float look = -.16f * ey * focus.Y;
         float round = gold ? .58f + .14f * rig.Mouth : .77f;
-        Oval(At(gaze, .08f * ey, 1.35f), new(ex * round, ey * .83f, 1.7f), rot, pupil | Enamel);
+        Oval(At(gaze, .06f * ey + look, 1.35f), new(ex * round, ey * .83f, 1.7f), rot, pupil | Enamel);
         float r = Min(ex * .32f, ey * .35f);
-        Oval(At(gaze - ex * .25f, ey * .39f, 2.87f), new(r), rot, 0xfffcf4 | Shine);
-        Oval(At(gaze + ex * .27f, -ey * .32f, 2.91f), new(r * .42f), rot, 0xffead8 | Shine);
+        Oval(At(gaze - ex * .25f, ey * .39f + look, 2.87f), new(r), rot, 0xfffcf4 | Shine);
+        Oval(At(gaze + ex * .27f, -ey * .32f + look, 2.91f), new(r * .42f), rot, 0xffead8 | Shine);
     }
 
     void Muzzle(Skeleton rig, Vector3 radii)

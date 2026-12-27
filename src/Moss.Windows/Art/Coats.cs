@@ -6,7 +6,7 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    enum Mark { None, Head, Hood, Body, Haunch, Ear, Foot, Fur, Iris }
+    enum Mark { None, Head, Hood, Body, Haunch, Ear, Foot, Fur, Iris, Wrap }
     readonly record struct Palette(int Fur, int Stripe, int Cream, int Iris);
 
     static Palette Dyes(Species pet, Coat coat)
@@ -53,6 +53,8 @@ internal sealed partial class Canvas3D
     int Pattern(Vector3 n, int color, Mark mark)
     {
         if (mark == Mark.Iris) return Iris(n) | Shine;
+        if (mark == Mark.Wrap || mark == Mark.Body && Shirt && (Wings ? n.Y : n.Z) > -.75f)
+            return Fabric(n, mark == Mark.Wrap);
         if (pet == Species.Finch) return color;
         float x = Abs(n.X), y = n.Y, z = n.Z;
         // Longer strands fan down from the brow and sweep along the back.
@@ -142,6 +144,8 @@ internal sealed partial class Canvas3D
             }
             else if (pet is Species.Dog or Species.Fox)
                 t = Max(t, (z - .68f - .27f * y + edge) * 16);
+            else if (pet == Species.BlackCat)
+                t = Max(t, (z - .76f - .23f * y - .31f * x * x + edge) * 11);
             else if (pet is Species.Bear or Species.Cat or Species.Rabbit)
                 t = Max(t, (z - .78f - .26f * y - .29f * x * x + edge) * 14);
         }

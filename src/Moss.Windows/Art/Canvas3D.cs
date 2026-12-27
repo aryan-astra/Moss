@@ -235,9 +235,12 @@ internal sealed partial class Canvas3D
         float light = (.37f * dx + .64f * dy + .68f) * nz;
         if (anime) return CelShade(i, d, c, light, nz);
         float rim = 1 - nz;
-        float value = .85f + .19f * light;
+        float value = .81f + .25f * light;
         float edge = rim * rim;
-        float specular = edge * 23 + Math.Max(0, light - .64f) * 24;
+        // A broad warm key on fur, a smaller wet highlight on skin.
+        // The blue fill keeps the near leg readable against dark coats.
+        float sheen = Max(0, (light - .72f) * 3.57f);
+        float specular = edge * 20 + 7 * sheen;
         if ((c & Enamel) != 0)
         {
             value = .9f + light * .1f;
@@ -245,6 +248,8 @@ internal sealed partial class Canvas3D
         }
         else
         {
+            if (pet == Species.Octopus) specular += 17 * sheen * sheen * sheen;
+            if ((c & 0xff00) < 0x4200) specular += 10 * rim + 4 * nz;
             // Nearby surfaces deepen the shadow at a joint. Take a wider
             // sample toward the key light for a soft falloff under the chin.
             int t = Math.Max(1, (int)(2 * scale));
@@ -254,7 +259,7 @@ internal sealed partial class Canvas3D
                 float occlusion = Max(0, depth[i - up] - d - 2) + Max(0, depth[i - t] - d - 2)
                     + Max(0, depth[i + t] - d - 2) + Max(0, depth[i + up] - d - 2);
                 float overhead = Max(0, depth[i - 2 * up - t] - d - 5);
-                value -= Min(.14f, occlusion * .008f) + Min(.055f, overhead * .003f);
+                value -= Min(.16f, occlusion * .009f) + Min(.08f, overhead * .004f);
             }
             if (shelter > 0)
             {
@@ -275,7 +280,7 @@ internal sealed partial class Canvas3D
         }
         return Rgb((int)(((c >> 16) & 255) * value + specular),
                    (int)(((c >> 8) & 255) * value + specular * .91f),
-                   (int)((c & 255) * (.93f * value + .07f) + specular * .88f + edge * 5));
+                   (int)((c & 255) * (.89f * value + .11f) + specular * .88f + edge * 7));
     }
 
     uint Pixel(int i, bool outline)

@@ -14,6 +14,8 @@ internal sealed class PetRenderer : IDisposable
     readonly HeadsetMask mask = new();
     VectorCanvas? vectors;
     VectorHeadphones? phones;
+    WorkArt? desk;
+    Preferences? dressed, barePaws;
     double[] commands = [];
     Bitmap? frame;
     public bool LiveFrame { get; private set; }
@@ -25,7 +27,8 @@ internal sealed class PetRenderer : IDisposable
     public RectangleF Bounds { get; private set; }
 
     // The frame and headset mask are borrowed until the next render.
-    public Bitmap Render(Preferences options, Pose pose, float scale, float inside = 0)
+    public Bitmap Render(Preferences options, Pose pose, float scale, float inside = 0,
+        WorkFrame workFrame = default, DesktopReaction reaction = default)
     {
         int size = Math.Clamp((int)Round(220 * scale), 32, 1536);
         if (frame?.Width != size)
@@ -34,7 +37,22 @@ internal sealed class PetRenderer : IDisposable
             frame = new(size, size, PixelFormat.Format32bppPArgb);
         }
         pose = pose with { ReducedMotion = options.ReducedMotion || pose.ReducedMotion };
-        int count = options.Sculpted && !options.Guest ? 0 : LiveArt.Record(options, pose, ref commands);
+        if (inside > 0) workFrame = default;
+        if (workFrame.Open > 0) reaction = default;
+        pose = reaction.Apply(options, pose);
+        // Once the keyboard covers the wrists, WorkArt draws the moving
+        // mittens. Cache this immutable variant across the whole session.
+        var body = options;
+        if (options.Mittens && workFrame.Open > .78f)
+        {
+            if (!ReferenceEquals(dressed, options))
+            {
+                dressed = options;
+                barePaws = options with { Mittens = false };
+            }
+            body = barePaws!;
+        }
+        int count = options.Sculpted && !options.Guest ? 0 : LiveArt.Record(body, pose, ref commands);
         LiveFrame = count > 0;
         if (LiveFrame)
         {
@@ -56,7 +74,7 @@ internal sealed class PetRenderer : IDisposable
             rig.Solve(options.Pet, pose);
             Head = Canvas3D.Project(rig.Head);
             canvas.Begin(size, inside);
-            canvas.Paint(rig, options, pose);
+            canvas.Paint(rig, body, pose);
             Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose, mask) : RectangleF.Empty;
             canvas.Finish(frame, options.Outline);
 
@@ -80,11 +98,15 @@ internal sealed class PetRenderer : IDisposable
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Accents.Draw(g, options, pose, Head, Contact, Bounds);
         }
+        ReactionArt.Draw(frame, options, pose, reaction, Head, Bounds);
+        if (workFrame.Open > 0)
+            Bounds = RectangleF.Union(Bounds, (desk ??= new()).Draw(frame, options, pose, workFrame, LiveFrame));
         return frame;
     }
 
     public void Dispose()
     {
+        desk?.Dispose();
         phones?.Dispose();
         vectors?.Dispose();
         frame?.Dispose();
@@ -105,6 +127,7 @@ internal sealed partial class Canvas3D
     {
         pet = options.Pet;
         anime = options.Anime;
+        Dress(options);
         affection = rig.Blush;
         float airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
         shadowWeight = (1 - airborne) * (1 - airborne);
@@ -122,6 +145,7 @@ internal sealed partial class Canvas3D
         if (pet is Species.Bean or Species.Octopus)
         {
             SoftBody(rig, pose);
+            Neckwear(rig);
             if (anime) HairClip(rig);
             return;
         }
@@ -133,7 +157,8 @@ internal sealed partial class Canvas3D
         for (int i = Wings ? 2 : 0; i < 4; i++)
         {
             var foot = rig.Feet[i];
-            Shadow(foot, 15, .21f);
+            float pressure = Math.Clamp((24 - foot.Y) / 17, 0, 1);
+            Shadow(foot, 14, .08f + .14f * pressure);
             // A small, darker contact patch fades when a foot lifts.
             if (foot.Y < 11) Shadow(foot, 8, .22f * Math.Clamp((11 - foot.Y) * .2f, 0, 1));
         }
@@ -144,8 +169,9 @@ internal sealed partial class Canvas3D
             Tail(rig);
             Torso(rig);
             for (int i = 0; i < 4; i++) Paw(rig, pose, i);
-            if (pet is Species.Dog or Species.BlackCat) Collar(rig);
+            if (outfit == Outfit.None && pet is Species.Dog or Species.BlackCat) Collar(rig);
         }
+        Neckwear(rig);
         Face(rig, pose);
         if (anime) HairClip(rig);
     }
@@ -205,7 +231,10 @@ internal sealed partial class Canvas3D
         };
         // A continuous coat follows the spine, including during a bow or curl.
         var axis = Normalize(rig.Chest - rig.Hip);
-        var side = Normalize(Cross(Transform(UnitY, q), axis));
+        // Use the lateral axis through a rear-up. Up and the spine can
+        // briefly become parallel, flipping the belly onto the back.
+        var lateral = Transform(UnitX, q);
+        var side = Normalize(lateral - axis * Dot(lateral, axis));
         var normal = Cross(axis, side);
         if (float.IsFinite(normal.X))
         {
@@ -258,12 +287,35 @@ internal sealed partial class Canvas3D
             Species.BlackCat => 6.3f,
             _ => 7.4f
         };
-        Stroke(root, knee, width + (fore ? 1.2f : 3.5f), width, leg);
-        Stroke(knee, foot, width - .04f, width - .6f, pet == Species.Fox ? sock : leg);
+        float stroke = rig.HandReach(i);
+        float socket = width + (fore ? 1.25f : 3.7f);
+        Stroke(root, knee, socket, width, leg);
+        if (fore && Shirt) Sleeve(root, knee, width);
+        if (!fore)
+        {
+            // Carry the haunch down the thigh, leaving a slimmer hock
+            // between the hindquarter and its supporting paw.
+            var thigh = Lerp(root, knee, .36f);
+            Oval(thigh, new(socket + 1.1f, socket + 2.4f, socket + 1.1f), q, leg, Mark.Fur);
+        }
+        Stroke(knee, foot, width - .04f, width * .78f, pet == Species.Fox ? sock : leg);
+        if (fore && mittens)
+        {
+            Mitten(knee, foot, width + 1.8f);
+            return;
+        }
         // Rotate the toes up the wall or toward the viewer on a raised paw.
         // In either case the contact point stays on the wrist.
         if (pose.Travel == TravelMode.Climb)
             q *= Quaternion.CreateFromAxisAngle(UnitX, -1.41f * pose.Lift);
+        else if (stroke > 0)
+        {
+            float bearing = Math.Clamp((foot.X - knee.X) / 16, -1, 1);
+            float up = Math.Clamp((foot.Y - 8) / 28, 0, 1);
+            var palm = Quaternion.CreateFromAxisAngle(Toward, -bearing * 1.19f)
+                * Quaternion.CreateFromAxisAngle(UnitX, -1.83f);
+            q = Quaternion.Slerp(q, palm, up * stroke);
+        }
         else if (fore && pose.Action is Act.Wave or Act.Groom or Act.Both or Act.Left or Act.Right)
         {
             float lift = Math.Clamp((foot.Y - 15) / 26, 0, 1);
@@ -271,22 +323,23 @@ internal sealed partial class Canvas3D
         }
         bool rabbit = pet == Species.Rabbit;
         float length = rabbit && !fore ? 14 : width + 2.2f;
-        var toes = foot + Transform(new Vector3(0, 0, 2), q);
+        var toes = foot + Transform(new Vector3(0, 0, 2 - 2 * stroke), q);
         float height = Min(6.2f, width);
         Oval(toes, new(width + 1, height, length), q, sock, Mark.Foot);
         bool small = pet is Species.Mouse or Species.Hedgehog;
         bool pads = !rabbit && !small && Dot(Transform(-UnitY, q), Toward) > -.16f;
-        float tip = small ? 2.5f : 4;
+        float tip = small ? 2.5f : Min(4.5f, .54f * width);
         int pad = pet is Species.Fox or Species.Panda ? 0xa96a5f : 0xf58e8c;
         if (pads)
             Oval(toes + Transform(new Vector3(0, -height + .45f, -.6f), q),
                 new(width * .59f, 1.2f, 3.55f), q, pad);
         for (int j = -1; j <= 1; j++)
         {
-            var toe = toes + Transform(new Vector3(j * width * .55f, -1, length - 2.5f - Abs(j)), q);
-            Oval(toe, new(width * .45f, tip + .3f, tip), q, sock);
+            var toe = toes + Transform(new Vector3(j * width * .59f, -1 - stroke * 1.4f,
+                length - 2.3f - Abs(j) - stroke), q);
+            Oval(toe, new(width * .41f, tip + .3f, tip), q, sock);
             if (pads)
-                Oval(toe - Transform(UnitY * 4, q), new(width * .22f, .85f, 1.9f), q, pad);
+                Oval(toe - Transform(UnitY * tip, q), new(width * .22f, .85f, tip * .47f), q, pad);
         }
     }
 

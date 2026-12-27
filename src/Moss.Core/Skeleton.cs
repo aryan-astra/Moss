@@ -69,6 +69,7 @@ public sealed partial class Skeleton
         pitch = -.22f + .026f * breath;
         tilt = -.12f * pose.Gaze + .045f * Sin(1.6f * time);
         roll = curl = wingBend = contact = wall = Flight = 0;
+        reach = default;
         Squash = One;
         Lid = Math.Clamp(pose.Blink, 0, 1);
         Ear = pose.ReducedMotion ? 0 : .35f * pose.Twitch;
@@ -157,8 +158,9 @@ public sealed partial class Skeleton
             if (pet == Species.Octopus) Grip(pose);
             else Climb(pet, pose);
         }
-        ResolveLimbs(pet);
         BodyRotation = Quaternion.CreateFromYawPitchRoll(pose.Heading, 0, roll);
+        if (reach != default) Brace(pet, pose);
+        ResolveLimbs(pet);
         HeadRotation = BodyRotation * Quaternion.CreateFromYawPitchRoll(yaw, pitch, tilt);
         float support = Orient();
         if (pet == Species.Octopus) Tentacles(pose, time, support);
@@ -315,6 +317,21 @@ public sealed partial class Skeleton
         float up = drag ? 0 : Ease(p / .125f) * (1 - Ease((p - .125f) / .125f));
         float hit = drag ? 1 : Ease((p - .125f) / .125f) * Ease((.95f - p) / .4f);
         contact = hit;
+        var aim = new Vector2(pose.AimX, pose.AimY);
+        if (float.IsFinite(aim.LengthSquared()) && aim.LengthSquared() > .0001f && up + hit > 0)
+        {
+            reach = new(aim, up, hit, side);
+            if (pose.Speed > 0 && !pose.ReducedMotion)
+            {
+                float weight = Ease(pose.Speed / 50);
+                Hip += UnitX * (2.5f * weight * Sin(pose.Phase));
+                for (int i = 2; i < 4; i++)
+                    Feet[i] += weight * Step(pose.Phase / MathF.Tau + (i - 2) * .5f, .5f, 8, Stride(Act.Drag));
+            }
+            return;
+        }
+        // A gallery or keyboard preview has no pointer. Retain its
+        // authored forward swipe at any viewing angle.
         Chest = Lerp(Chest, new(side * 4, 29, 25), hit);
         Head = Lerp(Head, new(side * 5, 54, 34), hit) + UnitY * (3 * up);
         Hip += new Vector3(-4 * side * hit, 3 * hit, 7 * hit);
@@ -361,21 +378,28 @@ public sealed partial class Skeleton
     void ResolveLimbs(Species pet)
     {
         for (int i = 0; i < 4; i++)
+            Roots[i] = i < 2 ? Chest + new Vector3(Side(i) * (wings ? 16 : 12), -2, 2)
+                : Hip + new Vector3(Side(i) * 12, -2, 0);
+        if (reach != default) ReachHands(pet);
+        for (int i = 0; i < 4; i++)
         {
             int side = Side(i);
             bool fore = i < 2;
-            Roots[i] = fore ? Chest + new Vector3(side * (wings ? 16 : 12), -2, 2)
-                : Hip + new Vector3(side * 12, -2, 0);
             Vector3 span = Feet[i] - Roots[i];
             Vector3 pole = new(side * .45f, 0, fore ? -1 : 1);
             if (wall > 0)
                 pole = Lerp(pole, new(side * .55f, fore ? -1 : 1, -.45f), wall);
+            float stroke = fore ? HandReach(i) : 0;
+            if (stroke > 0)
+                pole = Lerp(pole, new(side * 1.08f, -.72f, .25f), stroke);
             // Project the elbow / stifle away from the line of the leg.
             // Let the limb straighten near full reach instead of inverting.
             float d2 = span.LengthSquared();
             pole -= span * (Dot(span, pole) / Max(.01f, d2));
-            float bend = .34f * Sqrt(Max(0, (fore ? 1024 : 900) + 500 * wall - d2));
-            Knees[i] = Lerp(Roots[i], Feet[i], .5f) + pole * bend;
+            float bend = .34f * Sqrt(Max(0, (fore ? 1024 : 900) + 500 * wall + 550 * stroke - d2));
+            var offset = pole * bend;
+            if (stroke > 0) offset = ElbowBend(pet, i, offset, d2);
+            Knees[i] = Lerp(Roots[i], Feet[i], .5f) + offset;
             if (wings && fore)
                 Knees[i] += UnitY * wingBend;
             if (pet == Species.Rabbit && !fore)
