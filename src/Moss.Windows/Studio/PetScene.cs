@@ -276,8 +276,19 @@ internal sealed class PetScene : Control
         pending = Task.Run(() => Render(back, snapshot, pose, resolution, work));
     }
 
-    private float Resolution => options.Sculpted && !options.Guest
-        ? 1.6f : Math.Clamp(2.1f * Width / SceneWidth, 1.8f, 3f);
+    private float Resolution
+    {
+        get
+        {
+            if (options.Sculpted && !options.Guest) return 1.6f;
+            // Use the original reference scale for the resting silhouette.
+            // Once the camera is fitted, rasterize at display size and avoid
+            // filtering every whisker and outline twice on each paint.
+            if (!front.LiveFrame || restBounds.IsEmpty)
+                return Math.Clamp(2.1f * Width / SceneWidth, 1.8f, 3f);
+            return Math.Clamp(Width / (float)SceneWidth * Magnification(), 1.25f, 3f);
+        }
+    }
 
     // Keep a constant camera distance throughout the action. Reserve space for
     // Clover's ears, the tallest particle effects and the speech bubble.
@@ -678,9 +689,13 @@ internal sealed class PetScene : Control
             float top = ground + (front.Bounds.Top - (options.Outline ? 5 : 1)) * zoom;
             RevealSky(g, reaching ? top * SceneHeight / Height : SceneHeight);
         }
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         int left = (Width - size) / 2;
-        g.DrawImage(frame, left, ground, size, size);
+        if (frame.Width == size) g.DrawImageUnscaled(frame, left, ground);
+        else
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(frame, left, ground, size, size);
+        }
         var face = front.HeadBounds;
         // Match the follower's torso 40 units above the ground. Aim in
         // artwork coordinates using the projection that received the click.
