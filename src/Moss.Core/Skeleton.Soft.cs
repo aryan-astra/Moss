@@ -10,8 +10,9 @@ public sealed partial class Skeleton
     void SoftBody(Species pet, Pose pose, float time, float breath)
     {
         bool sprout = pet == Species.Bean;
-        bool moving = pose.Action is Act.Walk or Act.Run or Act.Bound;
-        float weight = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
+        bool moving = pose.Action is Act.Walk or Act.Run or Act.Bound ||
+            pose.TravelWeight > .01f && pose.Action is Act.Idle or Act.Sniff;
+        float weight = pose.ReducedMotion ? .15f : pose.TravelWeight >= 0 ? pose.TravelWeight : Ease(pose.Speed / 50);
         Vector3 lean = Head - new Vector3(0, 61, 22);
         float stretch = 1 + .014f * breath + Math.Clamp(.009f * lean.Y, -.23f, .09f);
         float air = 0;
@@ -127,7 +128,8 @@ public sealed partial class Skeleton
         Vector3 ray = new(Sin(angle), 0, Cos(angle));
         float wave = pose.ReducedMotion ? 0 : Sin(3 * time + angle);
         var tip = ray * (30 + 1.4f * wave - 5 * curl) + UnitY * ((i < 2 ? 16 : 10) + 1.6f * wave);
-        if (pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag)
+        if (pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag ||
+            pose.TravelWeight > .01f && pose.Action is Act.Idle or Act.Sniff)
         {
             // A low ripple passes under the mantle. The short curls paddle
             // in sequence without splaying out as the cursor accelerates.

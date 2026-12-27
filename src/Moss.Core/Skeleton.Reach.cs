@@ -58,7 +58,7 @@ public sealed partial class Skeleton
     void Brace(Species pet, Pose pose)
     {
         var aim = reach.Aim;
-        float range = pet == Species.Octopus ? 31 : 23;
+        float range = pet == Species.Octopus && !shortTentacles ? 31 : 23;
         aim /= Max(1, aim.Length() / range);
         reach = reach with { Aim = aim };
         float load = reach.Hold + .25f * reach.Lift;
@@ -108,7 +108,7 @@ public sealed partial class Skeleton
         bool small = pet is Species.Mouse or Species.Hedgehog;
         float span = pet switch
         {
-            Species.Octopus => 74,
+            Species.Octopus => shortTentacles ? 48 : 74,
             Species.Bean => 47,
             Species.Mouse or Species.Hedgehog => 35,
             _ => wings ? 45 : 41

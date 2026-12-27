@@ -65,7 +65,7 @@ public sealed partial class Skeleton
         u -= Floor(u);
         float drive = Ease((pose.Speed - 100) / 330);
         float amount = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
-        float reach = Stride(pose.Action);
+        float reach = ModelStride(pose);
         float push = .46f - .12f * drive;
         float t = Math.Clamp((u - push) / (1 - push), 0, 1);
         float arc = 4 * t * (1 - t);
@@ -111,7 +111,7 @@ public sealed partial class Skeleton
         Head += walk * new Vector3(lean, .66f * bob, nod);
         tilt -= walk * .029f * lean;
         pitch += walk * .035f * nod;
-        float length = Stride(pose.Action);
+        float length = ModelStride(pose);
         for (int i = 0; i < 2; i++)
         {
             int s = Side(i);

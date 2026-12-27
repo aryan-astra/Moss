@@ -72,6 +72,11 @@ public static class Choreography
 
     internal static float JumpFlight(float progress) => Math.Clamp((progress * JumpSeconds - .1f) / .36f, 0, 1);
 
+    // Vertical projection of one unit along the floor in the depth camera.
+    internal const float ModelDepth = .375f;
+    internal static float ModelStride(Pose pose) =>
+        pose.StrideDistance > 0 ? 2.36f * pose.StrideDistance : Stride(pose.Action);
+
     internal static float Stride(Act gait) => gait switch
     {
         Act.Run => 96,

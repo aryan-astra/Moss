@@ -36,10 +36,18 @@ public sealed partial class Skeleton
     public float Blush { get; private set; }
 
     float yaw, pitch, tilt, roll, curl, wingBend, contact, wall;
-    bool wings;
+    bool wings, shortTentacles;
 
-    public void Solve(Species pet, Pose pose)
+    public void Solve(Species pet, Pose pose, string? breed = null)
     {
+        if (pose.StrideDistance > 0 && pose.Travel == TravelMode.Ground)
+        {
+            // The heading supplied by the desktop is measured on screen.
+            // Rotate the model on its floor so the projected paws advance
+            // in that direction. A Studio turn already uses model angles.
+            pose = pose with { Heading = Atan2(ModelDepth * Sin(pose.Heading), Cos(pose.Heading)) };
+        }
+        shortTentacles = breed is "axolotl" or "hermit";
         wings = pet is Species.Bird or Species.Finch or Species.Duck or Species.Aviator or Species.Penguin;
         float time = pose.ReducedMotion ? 0 : pose.Time;
         float breath = Sin((pet switch
@@ -80,6 +88,8 @@ public sealed partial class Skeleton
         {
             case Act.Idle:
                 if (!pose.ReducedMotion) Idle(pet, time);
+                if (pose.TravelWeight > .01f && !wings && pet is not (Species.Bean or Species.Octopus or Species.Rabbit))
+                    StrideCycle(pet, pose);
                 break;
             case Act.Walk or Act.Run or Act.Bound:
                 if (pose.Travel is TravelMode.Climb or TravelMode.Scramble or TravelMode.Grip)
@@ -153,6 +163,23 @@ public sealed partial class Skeleton
             SoftBody(pet, pose, time, breath);
         else if (pet is Species.Mouse or Species.Hedgehog or Species.Finch)
             SmallBody(pet, pose);
+        // Short legs change the height of the trunk, not the path of
+        // planted toes or a target held in screen space.
+        if (breed is "dachshund" or "munchkin" or "pug")
+        {
+            float squat = breed == "pug" ? 4 : 8;
+            float amount = Ease((Hip.Y - 17) / 14) * (1 - wall);
+            Head -= UnitY * (squat * .76f * amount);
+            Chest -= UnitY * (squat * amount);
+            Hip -= UnitY * (squat * amount);
+            if (breed == "dachshund")
+            {
+                Hip -= UnitZ * (9 * amount);
+                Chest += UnitZ * (3 * amount);
+                Head += UnitZ * (4 * amount);
+                for (int i = 2; i < 4; i++) Feet[i] -= UnitZ * (9 * amount);
+            }
+        }
         if (wall > 0)
         {
             if (pet == Species.Octopus) Grip(pose);
@@ -192,7 +219,7 @@ public sealed partial class Skeleton
         float speed = pose.Speed;
         float trot = Ease((speed - 100) / 155);
         float bound = Ease((speed - 290) / 155);
-        float weight = pose.ReducedMotion ? .16f : Ease(speed / 50);
+        float weight = pose.ReducedMotion ? .16f : pose.TravelWeight >= 0 ? pose.TravelWeight : Ease(speed / 50);
         int cycles = pet is Species.Mouse or Species.Hedgehog ? 2 : 1;
         float phase = cycles * pose.Phase;
         bool heavy = pet is Species.Bear or Species.Panda;
@@ -228,7 +255,7 @@ public sealed partial class Skeleton
             float lag = (i & 1) * (.5f - .41f * bound);
             float u = phase / MathF.Tau + lag + (fore ? 0 : .75f - .25f * trot);
             float clearance = heavy ? 7 : pet == Species.BlackCat ? 6 : 9;
-            Feet[i] += weight * Step(u, stance, clearance + 6 * trot, Stride(pose.Action) / cycles);
+            Feet[i] += weight * Step(u, stance, clearance + 6 * trot, ModelStride(pose) / cycles);
             Feet[i].X += weight * Side(i) * (fore ? -2 : 2) * trot;
             if (!fore)
             {

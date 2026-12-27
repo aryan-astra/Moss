@@ -86,7 +86,6 @@ public sealed class Follower(int? seed = null)
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         float dpi = float.IsFinite(dpiScale) ? Math.Clamp(dpiScale, .5f, 8) : 1;
         var pet = Personality.For(options);
-        bool live = !options.Sculpted || options.Guest;
         float scale = Math.Clamp(options.Size, 36, 160) * .01f * dpi;
         float gap = Math.Clamp(options.Gap, 0, 80) * dpi;
         // Long ears, a curled tail and outstretched feet can extend beyond
@@ -194,36 +193,30 @@ public sealed class Follower(int? seed = null)
         float units = distance / scale;
         _speed = dt > 0 ? units / dt : 0;
         _gait = Gait(_speed, options, pet);
-        float stride = Stride(dragging ? Act.Drag : _gait);
-        float drawingStride = 0, push = 0;
-        if (live)
-        {
-            // The paws are drawn on a foreshortened floor. Undo that
-            // projection on the path itself, even as the shoulders turn.
-            const float depth = .62f;
-            displacement.Y /= depth;
-            units = displacement.Length() / (scale * DrawingScale);
-            // Compare current speed to a short trailing average. Saturate
-            // monitor jumps before averaging so landing doesn't leave a
-            // long braking pose. Weight the gait separately from cadence.
-            float drive = MathF.Min(700, _speed);
-            float half = 1 - MathF.Exp(-5.5f * dt);
-            _drive += (drive - _drive) * half;
-            // Track the midpoint of the tick so a slower display does not
-            // lead acceleration. Keep some immediate extension on launch
-            // so the feet can cover a sudden dash at the cadence limit.
-            drawingStride = stride = pet.LiveStride(.6f * _drive + .4f * drive);
-            _drive += (drive - _drive) * half;
-            push = options.ReducedMotion ? 0 : Math.Clamp((drive - _drive) / 210, -1, 1);
-            float walking = options.ReducedMotion ? 0 : Ease(_speed / 48);
-            float rate = walking > _travelWeight ? 20 : 17;
-            _travelWeight += (walking - _travelWeight) * (1 - MathF.Exp(-rate * dt));
-        }
-        float strides = units / stride;
+        // The paws are drawn on a foreshortened floor. Undo that
+        // projection on the path itself, even as the shoulders turn.
+        float depth = options.Sculpted ? Choreography.ModelDepth : .62f;
+        displacement.Y /= depth;
+        units = displacement.Length() / (scale * DrawingScale);
+        // Compare current speed to a short trailing average. Saturate
+        // monitor jumps before averaging so landing doesn't leave a
+        // long braking pose. Weight the gait separately from cadence.
+        float drive = MathF.Min(700, _speed);
+        float half = 1 - MathF.Exp(-5.5f * dt);
+        _drive += (drive - _drive) * half;
+        // Track the midpoint of the tick so a slower display does not
+        // lead acceleration. Keep some immediate extension on launch
+        // so the feet can cover a sudden dash at the cadence limit.
+        float drawingStride = pet.LiveStride(.6f * _drive + .4f * drive);
+        _drive += (drive - _drive) * half;
+        float push = options.ReducedMotion ? 0 : Math.Clamp((drive - _drive) / 210, -1, 1);
+        float walking = options.ReducedMotion ? 0 : Ease(_speed / 48);
+        float rate = walking > _travelWeight ? 20 : 17;
+        _travelWeight += (walking - _travelWeight) * (1 - MathF.Exp(-rate * dt));
+        float strides = units / drawingStride;
         // Keep each planted step matched to the rig's stride. Cap only
         // impossible cadences during catch-up or a rapid drag.
-        float cadence = dragging ? 6.5f : pet.Travel == TravelMode.Grip ? 3.2f :
-            live ? 5.5f : 3.5f + 2.7f * pet.Speed;
+        float cadence = dragging ? 6.5f : pet.Travel == TravelMode.Grip ? 3.2f : 5.5f;
         _phase = (_phase + MathF.Min(strides, cadence * dt) * MathF.Tau) % MathF.Tau;
 
         if (moved || _timed || dragging || input.Toy || input.Busy || _gait != Act.Idle) _idle = 0;
@@ -255,26 +248,23 @@ public sealed class Follower(int? seed = null)
 
         // Keep the body's posture continuous through a change of clip,
         // including when a click or a fast sweep interrupts a nap.
-        if (live)
-        {
-            float tick = animationDt / DefaultTempo;
-            bool sit = visible is Act.Sit or Act.Groom or Act.Wave;
-            float rest = visible switch { Act.Sleep => 1, Act.Lie or Act.Yawn => .71f, _ => 0 };
-            _sitWeight = Math.Clamp(_sitWeight + (sit ? tick / .34f : -dt / .15f), 0, 1);
-            float rise = visible == Act.Wake ? tick / .42f : dt / .14f;
-            _restWeight += Math.Clamp(rest - _restWeight, -rise, tick / .9f);
-        }
+        float postureTick = animationDt / DefaultTempo;
+        bool sit = visible is Act.Sit or Act.Groom or Act.Wave;
+        float rest = visible switch { Act.Sleep => 1, Act.Lie or Act.Yawn => .71f, _ => 0 };
+        _sitWeight = Math.Clamp(_sitWeight + (sit ? postureTick / .34f : -dt / .15f), 0, 1);
+        float rise = visible == Act.Wake ? postureTick / .42f : dt / .14f;
+        _restWeight += Math.Clamp(rest - _restWeight, -rise, postureTick / .9f);
         Vector2 aim = (input.Position - _body) / (DrawingScale * scale);
         Pose pose = _demo ? Preview(_action, _age, _heading) :
             new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
                 AimX: aim.X, AimY: aim.Y, StrideDistance: drawingStride, Push: push,
-                TravelWeight: live ? _travelWeight : -1, Seated: live ? Ease(_sitWeight) : -1,
-                Resting: live ? Ease(_restWeight) : -1)
+                TravelWeight: _travelWeight, Seated: Ease(_sitWeight),
+                Resting: Ease(_restWeight))
             {
                 SupportPaw = visible is Act.Drag or Act.Both ? MathF.CopySign(Ease(MathF.Abs(_support)), _support) : 0
             };
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
-        if (live && !_demo && visible is Act.Lie or Act.Yawn)
+        if (!_demo && visible is Act.Lie or Act.Yawn)
             pose = pose with { Blink = MathF.Max(pose.Blink, Ease((_idle - 14.4f) / .6f)) };
         pose = Flight(pose, pet, dt, (start.Y - _body.Y) / scale,
             moved && !input.Toy ? travel / dpi : default);

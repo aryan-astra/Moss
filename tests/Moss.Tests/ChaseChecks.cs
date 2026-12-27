@@ -23,11 +23,12 @@ internal static class ChaseChecks
     static void PlantedStride()
     {
         foreach (var companion in Roster.Companions)
+        foreach (bool sculpted in new[] { false, true })
         foreach (float dpi in new[] { 1f, 1.75f })
         foreach (int fps in new[] { 30, 60, 144 })
         foreach (var velocity in new[] { new Vector2(95, 0), new Vector2(-132, 176), new Vector2(550, 0) })
         {
-            var settings = companion.Select(new Preferences { Sculpted = companion.Guest });
+            var settings = companion.Select(new Preferences { Sculpted = sculpted });
             var pet = companion.Name;
             float scale = dpi * settings.Size / 100, dt = 1f / fps;
             var follower = new Follower(11);
@@ -48,11 +49,11 @@ internal static class ChaseChecks
                 // Project one phase increment back to the screen. A foot
                 // in stance should cancel the distance the body advanced.
                 var ground = (frame.Origin - previous.Origin) / scale;
-                ground.Y /= .62f;
+                ground.Y /= settings.Sculpted ? Choreography.ModelDepth : .62f;
                 float cycles = MathF.IEEERemainder(pose.Phase - previous.Pose.Phase, MathF.Tau) / MathF.Tau;
                 float expected = ground.Length();
-                if (Personality.For(settings).Travel == TravelMode.Grip)
-                    expected = MathF.Min(expected, 3.2f * dt * pose.StrideDistance * 2.36f);
+                float cadence = Personality.For(settings).Travel == TravelMode.Grip ? 3.2f : 5.5f;
+                expected = MathF.Min(expected, cadence * dt * pose.StrideDistance * 2.36f);
                 float slip = MathF.Abs(expected - cycles * pose.StrideDistance * 2.36f);
                 Check(slip < .003f && pose.TravelWeight > .99f, $"{pet} slipped {slip} at {fps} Hz");
             }
