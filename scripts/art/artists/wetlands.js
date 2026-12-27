@@ -2,6 +2,8 @@ import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { tint } from './look.js';
 import { buttonEye, curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
+import { limitReach, rise, supportWeight } from './reach.js';
+import { garment, mitten } from './wardrobe.js';
 
 const { abs, atan2, cos, hypot, max, min, PI, sin, sqrt } = Math;
 const sides = [-1, 1];
@@ -23,14 +25,15 @@ function skin(original, color) {
 // overlap the cheek on the way to a high target.
 function limb(c, x, y, tx, ty, bend, color, width) {
   const len = hypot(tx - x, ty - y);
+  const elbow = bend * clamp(len / 7);
   c.save();
   c.translate(x, y);
   c.rotate(atan2(x - tx, ty - y));
   c.beginPath();
   c.moveTo(-width, 0);
-  c.quadraticCurveTo(bend - width, len * .63, -.64 * width, len);
+  c.bezierCurveTo(elbow - width, len * .51, elbow - .86 * width, len * .61, -.64 * width, len);
   c.quadraticCurveTo(0, len + width, .64 * width, len);
-  c.quadraticCurveTo(bend + width, len * .63, width, 0);
+  c.bezierCurveTo(elbow + .86 * width, len * .61, elbow + width, len * .51, width, 0);
   c.quadraticCurveTo(0, -width, -width, 0);
   fill(c, color, .77);
   c.restore();
@@ -144,7 +147,7 @@ function frogHead(c, p, iris, turn, depth, load, air, gape, coat) {
     oval(c, s * 11.45, 2.14, 1.18, .82, frog.spots, 0, -.62 * s);
     oval(c, s * 9.61, 3.89, .57, .52, frog.spots);
   }
-  const throat = .33 * sin(3.72 * p.time) + 1.54 * gape;
+  const throat = .33 * sin(3.72 * p.time) + 1.54 * gape + 1.55 * (p.beat || 0);
   const front = clamp(1 + 2 * depth);
   if (front) oval(c, turn * 2.89, 5.24 + throat * .58, 8.66 * front, 2.72 + throat * .56,
     glaze(c, 3, 10, '#ffffca', '#fbed93', '#d6c267'));
@@ -177,7 +180,9 @@ function frills(c, p, turn, depth, wave) {
     c.scale(s * (1 - .39 * max(0, s * turn)), 1);
     for (let i = 0; i < 3; i++) {
       c.save();
-      c.rotate(-1.05 + .69 * i + .12 * sin(p.time * 4.1 + i + s) + .15 * wave
+      const flutter = .12 * sin(p.time * 4.1 + i + s) + .11 * wave
+        + .15 * p.travel * sin(p.stride - .33 * i - .4) - .23 * (p.beat || 0);
+      c.rotate(-1.05 + .69 * i + flutter
         + .51 * p.sleep - .23 * p.stretch + .18 * s * (p.turn || 0));
       c.scale((1.17 - .15 * i) * (1 - .24 * p.curl), 1);
       c.beginPath();
@@ -233,14 +238,15 @@ function axolotlHead(c, p, iris, turn, depth, wave, gape, coat) {
 }
 
 function fin(c, p, x, y, turn, depth, wave, coat) {
-  const wag = sin(p.time * 2.47) * (1 - p.sleep) + wave;
+  // The broad base follows the hip, while the end of the fin trails it.
+  const wag = sin(p.time * 2.47) * (1 - p.sleep) + 1.26 * p.travel * sin(p.stride - 1.32);
   const back = -turn * 17 + depth * (7 * wag - 4 * (p.turn || 0)) + max(0, -depth) * 8.54;
-  const up = -3.48 - 3.2 * wag - 5 * depth + 3 * p.sleep;
+  const up = -3.48 - 3.2 * wag - 5 * depth + 3 * p.sleep - 1.23 * (p.beat || 0);
   c.save();
   c.translate(x, y);
   c.rotate(atan2(up, back));
   const len = min(19, hypot(back, up)) * (1 - p.curl * .55);
-  const bend = 4.11 * turn * cos(p.time * 2.47 - .5) + 3 * wave;
+  const bend = 4.11 * turn * cos(p.time * 2.47 - .5) + 4.4 * wave;
   c.beginPath();
   c.moveTo(0, -4);
   c.bezierCurveTo(len * .41, bend - 8.9, len * .8, 2.36, len, 0);
@@ -256,40 +262,47 @@ export function drawWetland(c, p, iris, pet) {
   const coat = skin(jumping ? frog : newt, p.look?.coatColor);
   const g = gesture(p);
   const { travel, stride, sprint, sleep, stretch, sit, curl, time, purr } = p;
-  const { load, air, rise, lift } = hop(p, .43 - .16 * sprint);
+  const stance = .43 - .16 * sprint;
+  const { load, air, rise: launch, lift } = hop(p, stance);
+  const high = rise(p), wall = p.climb || 0;
+  const landing = jumping ? max(0, -launch) : 0;
   const yaw = g.yaw + .2 * cos(g.yaw);
   const turn = cos(yaw), depth = sin(yaw);
-  const wave = travel * sin(stride);
+  const wave = jumping ? 0 : travel * sin(stride - .34);
   const jump = p.jump || 0;
   const leap = jumping ? (4.7 + 2.47 * sprint) * air : 0;
   const bounce = leap + lift * 1.55 + curl * 3.7;
-  const hip = -turn * (jumping ? 4.2 + 2.8 * air : 6.33) - depth * wave * 1.8;
-  const chest = turn * (jumping ? 2.2 : 3.81) + 1.47 * g.lean;
+  const hip = -turn * (jumping ? 4.2 + 2.8 * air : 6.33) - depth * wave * 2.16;
+  const chest = turn * (jumping ? 2.2 : 3.81) + 1.47 * g.lean + 2.05 * g.hit * g.dx
+    + 1.51 * depth * wave + (jumping ? 1.54 * turn * air : 0);
   const breath = sin(time * 3.54) * .51;
-  const body = -9.11 + 1.46 * sleep + .8 * sit + (jumping ? load : -.9 * wave) - bounce;
-  const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + depth * wave + g.lean;
+  const body = -9.11 + 1.46 * sleep + .8 * sit + (jumping ? load : -.48 * wave) - bounce - 5.82 * high;
+  const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + g.lean;
   const y = body - (jumping ? 10.16 : 8.57) + 4.83 * sleep + 1.16 * purr
     + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch
-    + (jumping ? 1.63 * load - 1.56 * rise : -1.1 * wave);
+    + (jumping ? 1.63 * load - 1.56 * launch : -.39 * wave);
   const gape = p.action === 'speak' || p.action === 'yawn'
     ? .61 + .37 * sin(time * 14) : max(.66 * g.hit, purr, .52 * stretch);
   const distance = p.strideDistance || 24 * (1 + sprint);
   const planted = clamp(1 - jump - lift - curl - leap * .4);
   const pads = [];
+  let contactX = 0, contactY = 0, weight = 0;
   c.save();
   c.lineCap = c.lineJoin = 'round';
   c.strokeStyle = ink;
   if (!jumping && depth >= -.45) fin(c, p, hip, body, turn, depth, wave, coat);
   for (const s of sides) {
-    const kick = pawStep(stride + (jumping ? -.48 : s * PI / 2), distance, jumping ? .32 : .49);
-    const forward = kick.forward * travel * (jumping ? 1 : .66) - 4 * jump;
+    const kick = pawStep(stride + (jumping ? 0 : s * PI / 2), distance, jumping ? stance : .54);
+    const push = jumping ? max(0, launch) : 0;
+    const forward = kick.forward * travel - 4 * jump - 3.38 * push;
     const thigh = hip + s * (jumping ? 8.05 : 5.89) * (.6 + .4 * abs(depth));
     const [heel, floor] = contactPoint(p, 0, s, thigh + 2.51 * s + turn * (forward - 2),
-      -2.44 - bounce - 2.44 * curl - 2.33 * kick.lift * travel - 2 * jump,
-      jumping ? max(kick.lift, air) : kick.lift);
-    limb(c, thigh, body + .8, heel, floor, -s * 3, coat.shade, jumping ? 2.86 : 1.89);
+      -2.44 - bounce - 2.44 * curl - 2.33 * kick.lift * travel - 2 * jump
+        + .62 * depth * forward + 4.05 * push,
+      jumping ? max(kick.lift, air) : kick.lift, 1, false);
+    limb(c, thigh, body + .8, heel, floor, -s * (3 - 2.42 * push), coat.shade, jumping ? 2.86 : 1.89);
     if (jumping) {
-      oval(c, thigh, body + 1.8, 4.94, 5.98 - load, coat.base, .85, s * .45);
+      oval(c, thigh, body + 1.8, 4.94 - push, 5.98 - load + push, coat.base, .85, s * .45 + turn * push);
       oval(c, thigh + 2 * s, body, 1.53, .87, coat.spots, 0, -.6 * s);
     }
     foot(c, coat, heel, floor, -s * .6 + turn * .42 * air, jumping ? 1.05 : .82);
@@ -300,32 +313,72 @@ export function drawWetland(c, p, iris, pet) {
     glaze(c, body - 7, body + 7, coat.light, coat.base, coat.shade), .95);
   if (back < 1) oval(c, chest + turn * 2.01, body + .72, 7.37 * (1 - back), 6.38,
     jumping ? '#fff1b5' : '#ffe5d4');
+  if (p.outfit) garment(c, p, .45 * hip, body + .67, 9.65 + 2.65 * abs(turn), 7.13, .09 * wave, depth);
   for (const s of g.order) {
-    const step = pawStep(stride + (jumping ? .38 : -s * PI / 2), distance, jumping ? .28 : .49);
-    const forward = step.forward * travel * (jumping ? 1 : .66) + 3.56 * stretch;
-    const tip = hand(p, g, s, chest + s * (3.33 + 2.27 * abs(depth)) + turn * (3.2 + forward),
-      -2.46 - bounce - 2 * jump - 2.89 * step.lift * travel - 2.37 * curl - 1.7 * purr, 21.55);
-    if (p.plant) [tip.x, tip.y] = contactPoint(p, 1, s, tip.x, tip.y, jumping ? max(step.lift, air) : step.lift);
-    const bend = s * (2.33 - 9.22 * tip.reach);
+    // Forearms reach ahead before touchdown. The hind legs fold later.
+    const step = pawStep(stride + (jumping ? .42 : -s * PI / 2), distance, jumping ? stance : .54);
+    const forward = step.forward * travel + 3.56 * stretch + 3.78 * landing;
+    const support = supportWeight(p, s);
+    const tuck = high * (p.side && p.side !== s ? 1 : 1 - support);
+    const root = chest + (4.22 + 1.68 * high) * s;
+    const joint = body - 1.5 - 2.34 * high;
+    const homeX = chest + s * (3.33 + 2.27 * abs(depth) - 1.67 * tuck) + turn * (3.2 + forward);
+    const homeY = -2.46 - bounce - 2 * jump - 2.89 * step.lift * travel - 2.37 * curl - 1.7 * purr
+      + .62 * depth * forward + 4.2 * landing - 6.24 * tuck;
+    const tip = hand(p, g, s, homeX, homeY, 21.55);
+    if (!p.side && g.aim > 1) {
+      const close = 4 * s * g.hit * (1 - supportWeight(p, -s));
+      tip.x += close * g.dy;
+      tip.y -= close * g.dx;
+    }
+    tip.x = homeX + support * (tip.x - homeX);
+    tip.y = homeY + support * (tip.y - homeY);
+    tip.reach *= support;
+    // Cock the wrist outside the eye ridge on a vertical reach. Both
+    // hands keep the same midpoint when they meet above the head.
+    const overhead = high * tip.reach * (1 - abs(g.dx)) ** 2;
+    tip.x += s * overhead * (9.05 - (p.side ? 0 : 4 * supportWeight(p, -s)));
+    tip.y -= overhead;
+    if (wall) {
+      const hold = pawStep(stride + (s < 0 ? PI : 0), 53 / 2.36, .56);
+      tip.x = homeX + wall * ((p.wallSide || 1) * (13.98 + 2.1 * hold.lift) - homeX);
+      tip.y = homeY + wall * (-16.5 - hold.forward + 4.43 * hold.lift - homeY);
+      tip.reach = wall;
+    }
+    if (p.plant) [tip.x, tip.y] = contactPoint(p, 1, s, tip.x, tip.y,
+      jumping ? max(step.lift, air) : step.lift, 1, tip.reach + tuck > 0);
+    [tip.x, tip.y] = limitReach(root, joint, tip.x, tip.y, jumping ? 20.3 : 19.86);
+    const bend = s * (2.71 + 1.36 * load - 1.84 * landing - 6.35 * tip.reach - 8.1 * overhead);
     const visible = max(1 - back, tip.reach);
-    if (visible) limb(c, chest + 4.22 * s, body - 1.5, tip.x, tip.y, bend, coat.base,
+    if (visible) limb(c, root, joint, tip.x, tip.y, bend, coat.base,
       (jumping ? 2.29 : 1.93) * visible);
-    if (tip.contact) c.anchor?.('paw', tip.x, tip.y, 0);
+    if (tip.contact && (!p.side || p.side === s)) {
+      contactX += tip.x * support;
+      contactY += tip.y * support;
+      weight += support;
+    }
     if (tip.reach) pads.push({ s, tip });
     else if (visible) {
       foot(c, coat, tip.x, tip.y, -.18 * s, visible);
+      if (p.mittens) mitten(c, p, tip.x, tip.y, 3.21 * visible, -.18 * s);
       c.anchor?.('foot', tip.x, tip.y + 2.53, visible * planted * clamp(1 - 3.5 * step.lift * travel - purr));
     }
   }
+  if (weight) c.anchor?.('paw', contactX / weight, contactY / weight, 0);
   if (!jumping && depth < -.45) fin(c, p, hip, body + 2.11, turn, depth, wave, coat);
   c.save();
   c.translate(x, y);
-  c.rotate(.81 * p.tilt + .12 * g.lean + .12 * turn * (p.push || 0) + .1 * wave + .18 * sleep);
-  if (jumping) frogHead(c, p, iris, turn, depth, load, air, gape, coat);
-  else axolotlHead(c, p, iris, turn, depth, wave, gape, coat);
+  c.rotate(.81 * p.tilt + .12 * g.lean + .12 * turn * (p.push || 0) + .1 * wave
+    + .18 * sleep - .19 * turn * launch * (jumping ? 1 : 0));
+  const look = g.aim > 1 ? { ...p, gazeX: p.gazeX + p.paw * (g.dx - p.gazeX),
+    gazeY: p.gazeY + p.paw * (g.dy - p.gazeY) } : p;
+  if (jumping) frogHead(c, look, iris, turn, depth, load, air, gape, coat);
+  else axolotlHead(c, look, iris, turn, depth, wave, gape, coat);
   c.restore();
   for (const { s, tip } of pads) {
-    foot(c, coat, tip.x, tip.y, -.18 * s - 2.84 * s * tip.reach, 1 + .18 * tip.reach);
+    const angle = -.18 * s - 2.84 * s * tip.reach;
+    foot(c, coat, tip.x, tip.y, angle, 1 + .18 * tip.reach);
+    if (p.mittens) mitten(c, p, tip.x, tip.y, 3.62, angle);
   }
   c.restore();
 }
