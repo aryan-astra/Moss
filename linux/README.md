@@ -53,4 +53,4 @@ dotnet run --project tests/Moss.Linux.Tests -c Release
 
 The packaging script publishes a trimmed, self-contained app. It unpacks both distributions, compares them with the publish tree, verifies the version and writes the downloads and SHA-256 file to `artifacts/`.
 
-For the graphical tests, install `xvfb xauth xcompmgr xdotool x11-utils dbus-x11 weston imagemagick` and run `./linux/test.sh`. It uses temporary profiles, a dummy audio device, an isolated X server and a headless Wayland compositor. The captures under `artifacts/linux-previews/` contain only test windows.
+For the graphical tests, install `xvfb xauth xcompmgr xdotool x11-utils dbus-x11 weston imagemagick` and run `./linux/test.sh`. It uses temporary profiles, a dummy audio device, an isolated X server and a nested Wayland compositor. The captures under `artifacts/linux-previews/` contain only test windows.

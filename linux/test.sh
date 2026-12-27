@@ -31,7 +31,7 @@ check() {
 }
 check "$portable" False
 
-xcompmgr -a &
+xcompmgr -n &
 compositor=$!
 trap 'kill "$compositor" 2>/dev/null || true' EXIT
 sleep .5
@@ -40,14 +40,16 @@ check "$deb" True
 # A forced X11 client under Wayland must stay in the Studio.
 XDG_SESSION_TYPE=wayland check "$portable" False
 
-# A real Wayland client runs without an X11 connection.
-weston --backend=headless-backend.so --socket=moss-wayland --idle-time=0 --no-config \
+# Nest Weston in the test X server to give GTK an input seat. The client
+# itself connects only to Wayland, with its X11 display cleared.
+weston --backend=x11-backend.so --renderer=pixman --socket=moss-wayland --idle-time=0 --no-config \
     --log="$HOME/weston.log" &
 weston=$!
 for i in {1..100}; do [[ -S "$XDG_RUNTIME_DIR/moss-wayland" ]] && break; sleep .1; done
 [[ -S "$XDG_RUNTIME_DIR/moss-wayland" ]] || { cat "$HOME/weston.log"; exit 1; }
 DISPLAY= GDK_BACKEND=wayland WAYLAND_DISPLAY=moss-wayland XDG_SESSION_TYPE=wayland check "$deb" False
 kill "$weston"
+wait "$weston" || true
 
 # Create a real X11 click receiver in the test server, behind the transparent pet.
 stdbuf -oL xev -name Receiver -geometry 430x800+1000+0 -event button >"$HOME/events" &
