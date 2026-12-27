@@ -6,6 +6,17 @@ public static class ButtonChecks
     public static void Run()
     {
         const Buttons none = Buttons.None, left = Buttons.Left, right = Buttons.Right, middle = Buttons.Middle;
+        var paused = new DesktopInput.PressBuffer();
+        paused.Add(1);
+        paused.Add(2);
+        paused.Add(1);
+        paused.Discard(left);
+        if (paused.Take(left) != none || paused.Take(left) != none || paused.Eligible(left | right) != right)
+            throw new InvalidOperationException("A paused click or hold escaped on resume");
+        paused.Add(2);
+        paused.Add(1);
+        if (paused.Take(left) != left || paused.Eligible(left) != left)
+            throw new InvalidOperationException("Discarding paused input swallowed a fresh click");
         foreach (bool swapped in new[] { false, true })
         {
             Buttons primary = swapped ? right : left;

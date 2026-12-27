@@ -44,7 +44,16 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         HotkeyRegistered = RegisterHotKey(Handle, ToggleId, AltCtrlShiftNoRepeat, (uint)Keys.M);
     }
 
-    public PointerSample Read(bool workAlong = false)
+    public PointerSample Discard()
+    {
+        var sample = Read();
+        presses.Discard(previousHeld);
+        typingUntil = 0;
+        Typing = false;
+        return new(sample.Position);
+    }
+
+    public PointerSample Read(bool workAlong = false, bool hideFullscreen = true)
     {
         ObjectDisposedException.ThrowIf(Handle == 0, this);
         long now = Environment.TickCount64;
@@ -60,15 +69,15 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         {
             mouseActivity |= cursor.Position != position || held != previousHeld;
             position = cursor.Position;
-            display.Update(position, now);
+            display.Update(position, now, hideFullscreen);
         }
 
         bool changed = volume.Changed(now);
         bool pulse = DetectTyping(now, changed);
-        if (workAlong && (Available || HiddenPointer))
+        if (workAlong && !display.Fullscreen && (Available || HiddenPointer))
             Edit = edits.Read(now, pulse, mouseActivity || changed || held != Buttons.None);
         else ResetWork();
-        var buttons = LogicalButtons(held, previousHeld, presses.Take(held), SystemInformation.MouseButtonsSwapped);
+        var buttons = LogicalButtons(presses.Eligible(held), previousHeld, presses.Take(held), SystemInformation.MouseButtonsSwapped);
         var sample = new PointerSample(new Vector2(position.X, position.Y), buttons.Held,
             buttons.Pressed, wheel, busy, changed);
         previousHeld = held;
@@ -82,14 +91,26 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     // repeat even when both complete clicks arrive during a single idle tick.
     internal struct PressBuffer
     {
-        private Buttons down, pending, repeated;
+        private Buttons down, pending, repeated, ignored;
+
+        // Paused and menu clicks can span several input ticks. Drain both
+        // queues and ignore depressed switches through their next release.
+        public void Discard(Buttons held)
+        {
+            down = ignored = held;
+            pending = repeated = Buttons.None;
+        }
+
+        public readonly Buttons Eligible(Buttons held) => held & ~ignored;
 
         public void Add(ushort flags)
         {
             Buttons edge = Decode(flags) & ~down;
             repeated |= edge & pending;
             pending |= edge;
-            down = (down | edge) & ~Decode(flags >> 1);
+            var released = Decode(flags >> 1);
+            down = (down | edge) & ~released;
+            ignored &= ~released;
         }
 
         public Buttons Take(Buttons held)
@@ -98,6 +119,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
             pending = repeated;
             repeated = Buttons.None;
             down = held;
+            ignored &= held;
             return current;
         }
 
@@ -147,7 +169,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
             if (lastInput.HasValue && lastInput != info.Time && now - lastMouse > 80)
             {
                 pulse = Fresh(lastInput.Value, info.Time, now);
-                typingUntil = now + 850;
+                if (pulse) typingUntil = now + 850;
             }
             lastInput = info.Time;
         }

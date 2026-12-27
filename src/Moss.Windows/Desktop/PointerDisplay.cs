@@ -12,7 +12,7 @@ internal sealed class PointerDisplay
     public float DpiScale { get; private set; } = 1;
     public bool Fullscreen { get; private set; }
 
-    public void Update(Point position, long now)
+    public void Update(Point position, long now, bool checkFullscreen = true)
     {
         nint current = MonitorFromPoint(position, 2); // MONITOR_DEFAULTTONEAREST
         if (current != monitor || now >= nextMetrics)
@@ -27,7 +27,12 @@ internal sealed class PointerDisplay
             nextMetrics = now + 1000;
             nextFullscreen = 0;
         }
-        if (now >= nextFullscreen)
+        if (!checkFullscreen)
+        {
+            Fullscreen = false;
+            nextFullscreen = 0;
+        }
+        else if (now >= nextFullscreen)
         {
             Fullscreen = CoversDisplay(bounds);
             nextFullscreen = now + 180;
