@@ -12,8 +12,10 @@ internal sealed class Cottage : IDisposable
     private CottageLip lip;
     private byte rimOpacity;
     private Species lastPet;
+    private HomeDecor lastDecor;
+    private CottageArt.Visit lastVisit;
     private Point position;
-    private float lastTime, lastProgress;
+    private float lastTime, lastProgress, ambientTime;
     private bool lastReduced;
     private nint above;
 
@@ -21,7 +23,7 @@ internal sealed class Cottage : IDisposable
     public CottageLip Lip => lip.At(position, rimOpacity);
 
     public void Show(Species pet, PointF ground, Rectangle area, float scale, float progress, float time,
-        bool reducedMotion, float inside = 0)
+        bool reducedMotion, float inside = 0, HomeDecor decor = HomeDecor.Natural, Pose pose = default)
     {
         Rectangle bounds = Placement(ground, area, scale);
         if (bounds.IsEmpty || !float.IsFinite(progress) || !float.IsFinite(time) || !float.IsFinite(inside))
@@ -31,12 +33,14 @@ internal sealed class Cottage : IDisposable
         }
         progress = Math.Clamp(progress, 0, 1);
         bool ready = progress == 1;
-        bool changed = !Visible || pet != lastPet || frame?.Size != bounds.Size ||
+        bool changed = !Visible || pet != lastPet || decor != lastDecor || frame?.Size != bounds.Size ||
             reducedMotion != lastReduced || ready != (lastProgress == 1) || progress < lastProgress;
 
-        // Only ambient details move once the home is complete.
+        // Refresh the room on contact and settle, then leave the empty house
+        // quiet. The foreground and its hit mask move independently below.
+        var visit = CottageArt.Visit.From(inside, pose, reducedMotion);
         bool reuse = ready
-            ? reducedMotion || time - lastTime < .1f
+            ? visit == lastVisit && (reducedMotion || time - lastTime < visit.Interval)
             : progress == lastProgress || (time - lastTime < .04f && progress - lastProgress < .005f);
         if (!changed && time >= lastTime && reuse)
         {
@@ -62,18 +66,27 @@ internal sealed class Cottage : IDisposable
         if (ready && house is null)
         {
             foreground = NewFrame(bounds.Size);
-            CottageArt.Front(foreground, pet);
+            CottageArt.Front(foreground, pet, decor);
             lip = new CottageLip(foreground);
             house = NewFrame(bounds.Size);
-            CottageArt.Build(house, pet, 1, reducedMotion, foreground);
+            CottageArt.Build(house, pet, 1, reducedMotion, foreground, decor);
         }
-        if (house is null) CottageArt.Build(frame, pet, progress, reducedMotion);
-        else CottageArt.Occupy(frame, house, time, reducedMotion);
+        if (house is null) CottageArt.Build(frame, pet, progress, reducedMotion, decor: decor);
+        else
+        {
+            // Slow the breeze with the refresh cadence so a bee or petal
+            // never jumps halfway across the room between quiet frames.
+            if (changed || time < lastTime) ambientTime = 0;
+            else ambientTime += Math.Min(.12f, (time - lastTime) * (.1f / lastVisit.Interval));
+            CottageArt.Occupy(frame, house, ambientTime, reducedMotion, visit);
+        }
 
         overlay.Show(frame, bounds.Location, 255);
         UpdateRim(bounds.Location, inside);
         position = bounds.Location;
         lastPet = pet;
+        lastDecor = decor;
+        lastVisit = visit;
         lastReduced = reducedMotion;
         lastProgress = progress;
         lastTime = time;

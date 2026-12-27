@@ -178,6 +178,16 @@ internal sealed partial class CottageArt
     {
         if (Ambient)
         {
+            // Part the clover from its stem rather than sliding the leaves.
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float u = s * (39 + 17 * Guest.Inside + 4 * Guest.Brush);
+                float v = -54 + 8 * Guest.Inside;
+                Line(Pine, 3, s * 57, -27, u, v);
+                for (int i = -1; i <= 1; ++i)
+                    Oval(u + i * 7, v - (i == 0 ? 7 : 0), 6, 6, 0x92c753, Pine, 1.6f);
+                Oval(u, v, 2, 2, Cream);
+            }
             float x = 39 + 34 * Sin(Time * 1.3f), y = -178 + 9 * Cos(3 * Time);
             float wing = 8 + 4 * Sin(12 * Time);
             for (int side = -1; side <= 1; side += 2)
@@ -274,7 +284,9 @@ internal sealed partial class CottageArt
     {
         if (Ambient)
         {
-            float x = -89 + 22 * Sin(Time * 1.6f), y = -83 + 17 * Sin(3.1f * Time);
+            float drop = -96 + 70 * Guest.Inside;
+            Cabochon(-61, drop, 5 + 2 * Guest.Rest, 7, 0xffef86, 0xf69220, 0xa8511d, 1.5f);
+            float x = -89 + 22 * Sin(Time * 1.6f), y = -83 + 17 * Sin(3.1f * Time) - 32 * Guest.Brush;
             Oval(x - 5, y - 9, 5, 6 + 3 * Sin(Time * 14), 0xcaf8ff, Ink, 1.5f);
             Oval(x + 1, y - 8, 4, 6, 0xfff9de, Ink, 1.5f);
             Oval(x, y, 11, 7, 0xffbc1a, Ink, 2.4f);
@@ -354,10 +366,15 @@ internal sealed partial class CottageArt
     {
         if (Ambient)
         {
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Frond(s * 69, -18, s * (-30 + 21 * Guest.Inside), -38 + 12 * Guest.Brush, 0x739e3b);
+                Frond(s * 71, -18, s * (-5 + 19 * Guest.Inside), -28, 0xa8b743);
+            }
             for (int i = 0; i < 5; i++)
             {
                 float t = Time * 1.45f + i * 2.4f;
-                float x = (i % 2 == 0 ? -1 : 1) * (79 + 20 * Sin(t));
+                float x = (i % 2 == 0 ? -1 : 1) * (79 + 20 * Sin(t) - 28 * Guest.Inside);
                 float y = -44 - 19 * i + 11 * Cos(1.6f * t);
                 float r = 2.6f + 1.6f * Sin(2 * t);
                 Glow(x, y, r * 4, r * 4, 0xffb52c, 195);
@@ -469,25 +486,28 @@ internal sealed partial class CottageArt
         {
             var state = g.Save();
             g.TranslateTransform(57, -157);
-            g.RotateTransform(8 * Sin(Time * 2.2f));
+            g.RotateTransform(8 * Sin(Time * 2.2f) + 24 * Guest.Brush);
             Line(0x783329, 3, 0, 0, 0, 64);
             Line(0xed9c36, 4, 0, 55, 0, 67);
             Block(-10, 12, 20, 41, 4, 0x6b3330, 0x49202b, 2);
             WoodOval(0, 32, 17, 18, 0xff9e39, 0xac1417, 0x7b2e2b);
             WoodOval(0, 32, 10, 17, 0xffed78, 0xf03a1a, 0xb4312c);
             Line(0xffc363, 3, 0, 18, 0, 46);
-            Glow(0, 32, 25, 23, 0xffb93a, (int)(94 + 28 * Sin(3 * Time)));
+            Glow(0, 32, 36, 32, 0xffb93a, (int)(77 + 112 * Guest.Warmth + 28 * Sin(3 * Time)));
             g.Restore(state);
             return;
         }
         Fit(0, () =>
         {
             Oval(0, -5, 120, 13, 0x235246, 0x213f38, 3);
-            using var disk = new GraphicsPath();
-            disk.AddEllipse(-102, -188, 168, 168);
-            Wash(disk, 0xff9e54, 0xffedb7, 0xbd8153, 2);
-            WoodLight(-27, -146, 55, 41, 0xffdf6e, 234);
-            WoodOval(-26, -141, 25, 25, 0xfff0ab, 0xffc441);
+            if (Decor != HomeDecor.Moonlight)
+            {
+                using var disk = new GraphicsPath();
+                disk.AddEllipse(-102, -188, 168, 168);
+                Wash(disk, 0xff9e54, 0xffedb7, 0xbd8153, 2);
+                WoodLight(-27, -146, 55, 41, 0xffdf6e, 234);
+                WoodOval(-26, -141, 25, 25, 0xfff0ab, 0xffc441);
+            }
             for (int i = 0; i < 3; i++)
             {
                 float y = -104 + 19 * i;
@@ -499,9 +519,12 @@ internal sealed partial class CottageArt
                 ridge.CloseFigure();
                 Wash(ridge, i == 0 ? 0xc7c770 : i == 1 ? 0x679264 : 0x1d5948, 0x102f2d, width: 0);
             }
-            Line(0xfff2cc, 4, -35, -132, -4, -132);
-            Line(0xfff2cc, 4, -10, -126, 21, -126);
-            WoodLight(40, -111, 64, 61, 0xffb338, 135);
+            if (Decor != HomeDecor.Moonlight)
+            {
+                Line(0xfff2cc, 4, -35, -132, -4, -132);
+                Line(0xfff2cc, 4, -10, -126, 21, -126);
+                WoodLight(40, -111, 64, 61, 0xffb338, 135);
+            }
             WoodLight(-31, -50, 64, 55, 0x031e25, 208);
         }, .15f);
         for (int i = 0; i < 6; i++)
@@ -570,6 +593,8 @@ internal sealed partial class CottageArt
     {
         if (Ambient)
         {
+            for (int s = -1; s <= 1; s += 2)
+                FallLeaf(s * 47, -19, s * (6 + 44 * Guest.Brush - 26 * Guest.Rest), .92f, s + 2);
             for (int i = 0; i < 3; i++)
             {
                 float t = Time * .2f + i / 3f;

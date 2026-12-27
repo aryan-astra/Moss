@@ -104,10 +104,12 @@ internal sealed partial class CottageArt
         {
             for (int side = -1; side <= 1; side += 2)
             {
-                Tassel(side, 5 * Sin(Time * 2.6f + side));
-                float light = (1 + Sin(Time * 2.4f + side)) / 2;
+                Tassel(side, 5 * Sin(Time * 2.6f + side) - 13 * side * Guest.Brush);
+                float light = (1 + Sin(Time * 2.4f + side)) / 2 * (1 - Guest.Rest * .8f);
                 Star(68 * side, -59, 3 + 7 * light, 0xfff2b0);
                 Star(88 * side, -48, 6 - light * 3, Cream);
+                float hem = -87 + 6 * Guest.Inside;
+                WaterCurve(0xffbf84, 3, 68 * side, hem, 53 * side, hem - 11, 42 * side, -94, 32 * side, -109);
             }
             return;
         }
@@ -223,10 +225,10 @@ internal sealed partial class CottageArt
         {
             var saved = g.Save();
             g.TranslateTransform(0, -162);
-            g.RotateTransform(7 * Sin(Time * 1.8f));
+            g.RotateTransform(7 * Sin(Time * 1.8f) + 15 * Guest.Brush);
             Line(Ink, 3.8f, 0, 0, 0, 22);
             Line(Brass, 1.6f, 0, 0, 0, 22);
-            Glow(0, 34, 29, 29, 0xffdf87, 80 + (int)(34 * Cos(Time * 3)));
+            Glow(0, 34, 36, 36, 0xffdf87, (int)(68 + 107 * Guest.Warmth + 26 * Cos(Time * 3)));
             using var moon = new GraphicsPath();
             moon.AddBezier(2, 18, -22, 18, -18, 51, 5, 46);
             moon.AddBezier(5, 46, 10, 45, 13, 42, 14, 38);
@@ -239,7 +241,7 @@ internal sealed partial class CottageArt
             return;
         }
 
-        Oval(0, 3, 102, 12, 0x352332, alpha: 68);
+        Oval(0, 2, 102, 12, 0x352332, alpha: 68);
         Fit(0, () => Oval(0, -8, 87, 16, Oak, Ink, 3), .12f);
         Fit(.12f, () =>
         {
@@ -337,12 +339,18 @@ internal sealed partial class CottageArt
     {
         if (Ambient)
         {
+            // The ball rolls out of the doorway as the dog comes in.
+            var roll = g.Save();
+            g.TranslateTransform(-97 - 16 * Guest.Inside, -9 - 3 * Guest.Brush);
+            g.RotateTransform(-57 * Guest.Inside);
+            TennisBall();
+            g.Restore(roll);
             float flick = Sin(Time * 3);
             Line(0xfff2ac, 2, 85 + 5 * flick, -15, 98 + 3 * flick, -15);
             Star(97 + 4 * flick, -15, 4 + flick, Cream);
             var saved = g.Save();
             g.TranslateTransform(-68, -101);
-            g.RotateTransform(8 * Sin(Time * 2.7f));
+            g.RotateTransform(8 * Sin(Time * 2.7f) + 16 * Guest.Brush);
             Line(Ink, 3, 0, 0, 0, 16);
             Oval(0, 21, 10, 10, 0x37b395, Ink, 3);
             Star(0, 21, 6, Cream);
@@ -424,11 +432,12 @@ internal sealed partial class CottageArt
             Hollow(0, -17, 47, 12, 0x7f1224, 0xf67c50);
             for (int i = -4; i <= 4; i++) Line(Cream, 2, i * 10, -13, i * 10 + 4, -5, 140);
         }, .08f, 9);
-        Fit(.85f, () =>
+        if (Progress < 1) Fit(.85f, () =>
         {
-            Oval(-97, -9, 16, 16, 0xb0c941, Ink, 3);
-            g.DrawBezier(Stroke(Cream, 3), -112, -11, -93, -7, -101, -22, -90, -23);
-            g.DrawBezier(Stroke(Cream, 3), -101, 5, -95, -5, -85, 1, -83, -12);
+            var state = g.Save();
+            g.TranslateTransform(-97, -9);
+            TennisBall();
+            g.Restore(state);
         }, .09f, 26, -14);
         Fit(.92f, () =>
         {
@@ -436,5 +445,12 @@ internal sealed partial class CottageArt
             Line(0x7cdbc1, 3, 72, -8, 108, -8);
             Oval(90, -15, 21, 6, 0x70c9eb, Ink, 3);
         }, .08f, 11);
+    }
+
+    private void TennisBall()
+    {
+        Cabochon(0, 0, 16, 16, 0xe8ed76, 0x7f9837, Ink, 3);
+        g.DrawBezier(Stroke(Cream, 3), -15, -2, 4, 2, -4, -13, 7, -14);
+        g.DrawBezier(Stroke(Cream, 3), -4, 14, 2, 4, 12, 10, 14, -3);
     }
 }

@@ -53,6 +53,7 @@ public static class CottageChecks
                 Check(first.SequenceEqual(Pixels(live)) == reduced, $"{pet} animation and reduced motion");
                 CheckEdges(live, pet, 41);
             }
+            CheckDecor(pet, still, front, live);
         }
 
         // Preparing another preview must not change the original home's animation.
@@ -63,6 +64,43 @@ public static class CottageChecks
         CottageArt.Build(second, Species.Dog, 1, false);
         CottageArt.Occupy(live, still, .5f, false);
         Check(cushion.SequenceEqual(Pixels(live)), "Independent cached homes");
+    }
+
+    private static void CheckDecor(Species pet, Bitmap still, Bitmap front, Bitmap live)
+    {
+        var previews = new HashSet<string>();
+        var arriving = CottageArt.Visit.From(.5f, new(Act.Walk), false);
+        var settled = CottageArt.Visit.From(1, new(Act.Sit), false);
+        var asleep = CottageArt.Visit.From(1, new(Act.Sleep), false);
+        Check(asleep.Interval > settled.Interval && default(CottageArt.Visit).Interval > asleep.Interval,
+            "Unoccupied and sleeping homes refresh less often");
+        Check(CottageArt.Visit.From(.5f, new(Act.Walk), true) == default, "Reduced motion skips moving decor");
+        foreach (var decor in Enum.GetValues<HomeDecor>())
+        {
+            using var preview = CottageArt.Preview(pet, decor, 80);
+            Check(preview.Size == new Size(80, 73) && previews.Add(Convert.ToBase64String(Pixels(preview))),
+                $"{pet} distinct {decor} studio preview");
+
+            CottageArt.Front(front, pet, decor);
+            CottageArt.Build(still, pet, 1, false, front, decor);
+            CottageArt.Occupy(live, still, .7f, false);
+            var empty = Pixels(live);
+            CottageArt.Occupy(live, still, .7f, false, arriving);
+            var threshold = Pixels(live);
+            CheckEdges(live, pet, 43);
+            Check(!empty.SequenceEqual(threshold), $"{pet} {decor} responds to entry");
+            CottageArt.Occupy(live, still, .7f, false, settled);
+            var seated = Pixels(live);
+            CottageArt.Occupy(live, still, .7f, false, asleep);
+            CheckEdges(live, pet, 44);
+            Check(!seated.SequenceEqual(Pixels(live)), $"{pet} {decor} softens on sleep");
+            CottageArt.Occupy(live, still, .7f, false, arriving);
+            Check(threshold.SequenceEqual(Pixels(live)), $"{pet} {decor} reverses at threshold");
+            CottageArt.Occupy(live, still, 0, true, asleep);
+            var frozen = Pixels(live);
+            CottageArt.Occupy(live, still, 8, true, asleep);
+            Check(frozen.SequenceEqual(Pixels(live)), $"{pet} {decor} respects reduced motion");
+        }
     }
 
     private static Bitmap Frame(int w, int h) => new(w, h, PixelFormat.Format32bppPArgb);

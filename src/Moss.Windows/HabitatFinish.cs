@@ -10,20 +10,20 @@ namespace Moss.Windows;
 // surface use the pet's upper-left key light and the same material space.
 internal static class HabitatFinish
 {
-    internal static void Apply(Bitmap frame, Species pet, bool front)
+    internal static void Apply(Bitmap frame, Species pet, bool front, HomeDecor decor)
     {
         int w = frame.Width, h = frame.Height;
         if (w < 3 || h < 3) return;
         bool premultiplied = frame.PixelFormat == PixelFormat.Format32bppPArgb;
         var format = premultiplied ? PixelFormat.Format32bppPArgb : PixelFormat.Format32bppArgb;
         var data = frame.LockBits(new(0, 0, w, h), ImageLockMode.ReadWrite, format);
-        try { Light(data, pet, front, premultiplied); }
+        try { Light(data, pet, front, premultiplied, decor); }
         finally { frame.UnlockBits(data); }
     }
 
     // The foreground lip typically fills only the bottom sixth of the layer.
     // Include a full blur margin, then skip the remaining transparent rows.
-    static unsafe void Light(BitmapData data, Species pet, bool front, bool premultiplied)
+    static unsafe void Light(BitmapData data, Species pet, bool front, bool premultiplied, HomeDecor decor)
     {
         int w = data.Width, h = data.Height;
         float scale = w / 288f;
@@ -120,6 +120,20 @@ internal static class HabitatFinish
                     float shine = gloss * (glazed ? 34 : 24) + (1 - nz) * 12;
                     float level = (tone - 1) * tint;
                     int cap = premultiplied ? alpha : 255;
+                    // The bedding, sill and the inside wall all catch the
+                    // same indirect light. Keep the color premultiplied.
+                    if (decor == HomeDecor.Moonlight)
+                    {
+                        red = (int)(.68f * red + .12f * blue);
+                        green = (int)(.81f * green + .10f * blue);
+                        blue = (int)(.84f * blue + .16f * cap);
+                    }
+                    else if (decor == HomeDecor.Lanterns)
+                    {
+                        red = (int)(.92f * red + .08f * cap);
+                        green = (int)(.92f * green + .06f * red);
+                        blue = (int)(.80f * blue + .04f * red);
+                    }
                     shine *= tint * (cap / 255f);
                     row[x] = (alpha << 24)
                         | (Math.Min(cap, (int)(red * (1 + level) + shine + .5f)) << 16)

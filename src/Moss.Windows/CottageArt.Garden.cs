@@ -78,13 +78,13 @@ internal sealed partial class CottageArt
             for (int i = 0; i < 5; i++)
             {
                 float t = Time * 1.3f + i * 2.3f;
-                float x = (i % 2 == 0 ? 1 : -1) * (87 + Sin(t) * 22);
+                float x = (i % 2 == 0 ? 1 : -1) * (87 + Sin(t) * 22 - 32 * Guest.Inside);
                 float y = -66 + 21 * Cos(t * 1.2f) - i * 6;
                 float r = 2.7f + Sin(t * 1.9f);
                 Glow(x, y, 5 * r, 5 * r, 0xffe96a, 170);
                 Oval(x, y, r, r, 0xffffc3);
             }
-            Glow(0, -116, 28, 24, 0xffed86, 110 + (int)(38 * Sin(Time * 2.6f)));
+            Glow(0, -116, 39, 36, 0xffed86, (int)(77 + 115 * Guest.Warmth + 30 * Sin(Time * 2.6f)));
             return;
         }
         Oval(0, 0, 129, 13, 0x122421, alpha: 75);
@@ -210,7 +210,7 @@ internal sealed partial class CottageArt
         {
             var saved = g.Save();
             g.TranslateTransform(89, -139);
-            g.RotateTransform(8 * Sin(Time * 1.7f));
+            g.RotateTransform(8 * Sin(Time * 1.7f) - 24 * Guest.Brush);
             Line(Ink, 4, 0, 0, 0, 19);
             Line(Brass, 1.4f, 0, 0, 0, 19);
             Oval(0, 0, 3, 3, Brass, Ink, 1.8f);
@@ -219,6 +219,13 @@ internal sealed partial class CottageArt
             Block(-13, 15, 26, 12, 6, Oak, Ink, 2);
             Line(Brass, 2, -7, 19, 5, 19);
             g.Restore(saved);
+            if (Guest.Inside > 0)
+            {
+                // A seed on the lowest bracket fungus by the doorway.
+                float x = -49 - 27 * Guest.Inside, y = -39 - 14 * Guest.Inside - 12 * Guest.Brush;
+                Cabochon(x, y, 7, 9, Cream, Honey, Oak, 2);
+                Line(Oak, 1.6f, x, y + 5, x - 1, y - 6);
+            }
             for (int j = 0; j < 2; j++)
             {
                 float t = Time * .18f + j * .5f;

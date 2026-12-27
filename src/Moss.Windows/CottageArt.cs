@@ -20,29 +20,72 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
     private float Time { get; init; }
     private bool Still { get; init; }
     private bool Ambient { get; init; }
+    private HomeDecor Decor { get; init; }
+    private Visit Guest { get; init; }
 
-    internal static void Build(Bitmap target, Species pet, float progress, bool reducedMotion, Bitmap? foreground = null)
+    // All state is seekable. Crossing partway and turning back moves the
+    // same foliage and water in reverse, even during a slow display frame.
+    internal readonly record struct Visit(float Inside, float Rest)
     {
-        target.Tag = pet; // Keep the design with this cached frame, even when multiple homes are previewed.
+        internal float Interval => Inside == 0 ? .5f : Rest == 1 ? .25f : .1f;
+        internal float Brush => 4 * Inside * (1 - Inside);
+        internal float Warmth => Inside * (1 - .66f * Rest);
+
+        internal static Visit From(float inside, Pose pose, bool still)
+        {
+            if (inside <= 0) return default;
+            if (still) return inside < 1 ? default : new(1, pose.Action == Act.Sleep ? 1 : 0);
+            float rest = pose.Action switch
+            {
+                Act.Lie => Min(1, pose.Progress / .11f),
+                Act.Sleep => 1,
+                Act.Wake => 1 - pose.Progress,
+                _ => 0
+            };
+            static float Sample(float value) => Round(Math.Clamp(value, 0, 1) * 16) / 16f;
+            return new(Sample(inside), Sample(rest));
+        }
+    }
+
+    // A self-contained design belongs to its bitmap, never to global state.
+    private readonly record struct Design(Species Pet, HomeDecor Decor);
+
+    internal static Bitmap Preview(Species pet, HomeDecor decor, int width)
+    {
+        int height = Math.Max(1, (int)Round(width * 264f / 288));
+        using var room = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        Build(room, pet, 1, true, decor: decor);
+        var preview = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+        Occupy(preview, room, 0, true, new(1, 0));
+        return preview;
+    }
+
+    internal static void Build(Bitmap target, Species pet, float progress, bool reducedMotion,
+        Bitmap? foreground = null, HomeDecor decor = HomeDecor.Natural)
+    {
+        if (progress >= 1) target.Tag = new Design(pet, decor);
         using (var graphics = Graphics.FromImage(target))
         {
             graphics.Clear(Color.Transparent);
-            using var art = new CottageArt(graphics) { Progress = Math.Clamp(progress, 0, 1), Still = reducedMotion };
+            using var art = new CottageArt(graphics)
+            {
+                Progress = Math.Clamp(progress, 0, 1), Still = reducedMotion, Decor = decor
+            };
             art.PaintHome(target, pet);
         }
         if (progress < 1) return;
-        HabitatFinish.Apply(target, pet, false);
+        HabitatFinish.Apply(target, pet, false, decor);
 
         // Keep the sill in place while the pet walks in front of the empty
         // building. The second window draws only the obstruction at entry.
         using var preview = foreground == null
             ? new Bitmap(target.Width, target.Height, PixelFormat.Format32bppPArgb) : null;
-        if (preview != null) Front(preview, pet);
+        if (preview != null) Front(preview, pet, decor);
         using var rear = Graphics.FromImage(target);
         rear.DrawImageUnscaled(foreground ?? preview!, 0, 0);
     }
 
-    internal static void Front(Bitmap target, Species pet)
+    internal static void Front(Bitmap target, Species pet, HomeDecor decor = HomeDecor.Natural)
     {
         using (var graphics = Graphics.FromImage(target))
         {
@@ -64,7 +107,7 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
                     break;
             }
         }
-        HabitatFinish.Apply(target, pet, true);
+        HabitatFinish.Apply(target, pet, true, decor);
     }
 
     // A short transition while stepping over the threshold. At full depth
@@ -90,18 +133,19 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
             new(bounds.Left, bounds.Bottom) }, new RectangleF(PointF.Empty, front.Size), GraphicsUnit.Pixel, opacity);
     }
 
-    internal static void Occupy(Bitmap target, Bitmap house, float time, bool reducedMotion)
+    internal static void Occupy(Bitmap target, Bitmap house, float time, bool reducedMotion, Visit visit = default)
     {
         using var graphics = Graphics.FromImage(target);
         graphics.CompositingMode = CompositingMode.SourceCopy;
         graphics.DrawImageUnscaled(house, 0, 0);
         graphics.CompositingMode = CompositingMode.SourceOver;
-        if (house.Tag is not Species pet) return;
+        if (house.Tag is not Design design) return;
         using var art = new CottageArt(graphics)
         {
-            Ambient = true, Progress = 1, Still = reducedMotion, Time = reducedMotion ? 0 : time
+            Ambient = true, Progress = 1, Still = reducedMotion, Time = reducedMotion ? 0 : time,
+            Decor = design.Decor, Guest = visit
         };
-        art.PaintHome(target, pet);
+        art.PaintHome(target, design.Pet);
     }
 
     private void SetView(Bitmap target)
@@ -116,9 +160,14 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
         SetView(target);
         if (!Ambient)
         {
-            Glow(6, 2, 127, 15, 0x201224, 86);
+            // Leave a transparent edge at desktop and thumbnail scales.
+            Glow(6, 0, 127, 14, 0x201224, 86);
             Glow(0, -1, 93, 12, 0x231425, 111);
+            Surroundings(pet);
         }
+        else if (Guest.Inside > 0)
+            Glow(0, -Outing.BedHeight(pet) - 24, 55, 43, Decor == HomeDecor.Moonlight ? 0xbfc8ff : 0xffae53,
+                (int)(124 * Guest.Warmth));
         switch (pet)
         {
             case Species.Cat: VelvetCushion(); break;
@@ -133,6 +182,7 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
                 Waterside(pet);
                 break;
         }
+        Dressing(pet);
     }
 
     // A small, damped rebound works for both wooden joints and soft furnishings.

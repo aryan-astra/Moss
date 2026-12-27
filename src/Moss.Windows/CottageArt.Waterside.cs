@@ -14,7 +14,7 @@ internal sealed partial class CottageArt
         {
             switch (pet)
             {
-                case Species.Bird or Species.Finch: FallingPetals(pet == Species.Bird); break;
+                case Species.Bird or Species.Finch: Bough(pet == Species.Bird); break;
                 case Species.Duck: PondSkimmer(); break;
                 case Species.Aviator: SailPennant(); break;
                 case Species.Penguin: SnowFlurry(); break;
@@ -208,14 +208,29 @@ internal sealed partial class CottageArt
         Oval(x - 1, y - 1.3f, .2f * r, .15f * r, 0xffffbf);
     }
 
-    private void FallingPetals(bool peach)
+    private void Bough(bool peach)
     {
+        if (peach)
+        {
+            float y = -196 + 11 * Guest.Brush + 4 * Guest.Inside;
+            Twig(34, -204, 50, -200, 59, y - 1, 68, y, 5);
+            Frond(62, y, -21, 20, 0x75993d);
+            Blossom(67, y, 11, true);
+        }
+        else
+        {
+            // Tuck a feather between the twigs on landing.
+            float x = 48 + 20 * Guest.Inside, y = -97 + 34 * Guest.Inside;
+            Leaf(43, -48, x, y, 12, 0x634453);
+            Leaf(43, -48, x, y, 9, 0xffeda8);
+            Line(0xd38c45, 1.7f, 41, -44, x, y + 5);
+        }
         if (Still) return;
         for (int i = 0; i < 4; i++)
         {
             float p = Time * .17f + i * .25f;
             p -= Floor(p);
-            float x = (i % 2 == 0 ? 1 : -1) * (90 + 17 * Sin(11 * p + i));
+            float x = (i % 2 == 0 ? 1 : -1) * (90 + 17 * Sin(11 * p + i) + 13 * Guest.Brush);
             float y = (1 - p) * (peach ? -190 : -133) - 9;
             float r = 4.5f * Sin(PI * p);
             Oval(x, y, r, r * (.52f + .23f * Sin(23 * p)), peach ? 0xffd6b0 : 0xff9fbb);
@@ -403,6 +418,13 @@ internal sealed partial class CottageArt
 
     private void Ripples()
     {
+        if (Guest.Brush > 0)
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float w = 28 + 94 * Guest.Inside;
+                WaterCurve(Foam, 2.4f, w * s, -3, w * s, 4, .7f * w * s, 6, .47f * w * s, 6,
+                    (int)(255 * Guest.Brush));
+            }
         for (int i = 0; i < 3; i++)
         {
             float u = Time * .42f + i / 3f;
@@ -497,6 +519,8 @@ internal sealed partial class CottageArt
     private void PondSkimmer()
     {
         Ripples();
+        for (int s = -1; s <= 1; s += 2)
+            Frond(70 * s, -24, s * (-29 + 37 * Guest.Inside), -50 + 8 * Guest.Brush, 0x74ae49);
         float x = 25 + 26 * Sin(Time * 1.3f), y = -135 + 7 * Cos(Time * 2.8f);
         float wing = 5 * Sin(17 * Time);
         for (int s = -1; s <= 1; s += 2)
@@ -590,8 +614,7 @@ internal sealed partial class CottageArt
         });
         Fit(.76f, () =>
         {
-            WaterCurve(Ink, 5, 104, -60, 126, -62, 104, -38, 120, -26);
-            WaterCurve(Cream, 2.4f, 104, -60, 126, -62, 104, -38, 120, -26);
+            if (Progress < 1) Mooring();
             Block(111, -37, 16, 36, 4, 0xbb693c, Ink, 3);
             Oval(119, -37, 8, 4, 0xffcc80, Ink, 2);
             for (int i = 0; i < 3; i++) Line(Cream, 3.3f, 110, -29 + 4 * i, 127, -27 + 4 * i);
@@ -603,7 +626,9 @@ internal sealed partial class CottageArt
     private void SailPennant()
     {
         Ripples();
-        float wave = 4 * Sin(3.2f * Time);
+        Mooring();
+        Glow(-50, -205, 21, 21, 0xffc64c, (int)(150 * Guest.Warmth));
+        float wave = 4 * Sin(3.2f * Time) + 6 * Guest.Brush;
         using var pennant = new GraphicsPath();
         pennant.AddBezier(-54, -201, -72, -204 + wave, -81, -191, -102, -196 - wave);
         pennant.AddLine(-102, -196 - wave, -90, -185 - wave);
@@ -612,6 +637,13 @@ internal sealed partial class CottageArt
         pennant.CloseFigure();
         Paint(pennant, 0xee5038, Ink, 2.6f);
         Star(-69, -190 + wave * .4f, 7, Cream);
+    }
+
+    private void Mooring()
+    {
+        float slack = 1 - Guest.Inside;
+        WaterCurve(Ink, 5, 104, -60, 109 + 17 * slack, -49 - 13 * slack, 114 - 10 * slack, -38, 120, -26);
+        WaterCurve(Cream, 2.4f, 104, -60, 109 + 17 * slack, -49 - 13 * slack, 114 - 10 * slack, -38, 120, -26);
     }
 
     private void Glacier()
@@ -701,6 +733,12 @@ internal sealed partial class CottageArt
 
     private void SnowFlurry()
     {
+        if (Guest.Brush > 0)
+            for (int i = 0; i < 5; ++i)
+            {
+                float r = (4 + i % 3) * Guest.Brush;
+                Oval(-82 + 6 * i, -90 + (55 + 6 * i) * Guest.Inside, r, r, Foam);
+            }
         for (int i = 0; i < 13; i++)
         {
             float p = Time * .15f + .618f * i;
@@ -825,6 +863,13 @@ internal sealed partial class CottageArt
 
     private void ReefBubbles()
     {
+        Glow(-28, -122, 32, 29, 0x92ffe6, (int)(169 * Guest.Warmth));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            float bend = s * (-19 + 28 * Guest.Inside);
+            Frond(s * 67, -25, bend, -44, 0x46bfa6);
+            Frond(s * 68, -25, bend + 18 * s, -33, 0x4b97bc);
+        }
         for (int i = 0; i < 8; i++)
         {
             float p = Time * .19f + i * .125f;
