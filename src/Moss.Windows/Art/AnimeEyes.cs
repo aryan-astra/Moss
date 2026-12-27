@@ -51,7 +51,7 @@ internal sealed partial class Canvas3D
         if (dizzy)
         {
             var last = At(0, 0, 1.88f);
-            float offset = pose.ReducedMotion ? 0 : -Tau * pose.Progress;
+            float offset = pose.ReducedMotion ? 0 : -MathF.Tau * pose.Progress;
             for (int j = 1; j <= 25; j++)
             {
                 float r = .033f * j, angle = .42f * j + offset;

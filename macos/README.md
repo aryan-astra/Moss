@@ -2,7 +2,7 @@
 
 [★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine) · [Play online](https://getmoss.pages.dev/)
 
-A native menu bar app for macOS 14 or newer, on Apple silicon and Intel. Choose from 40 companions in Original or Anime. Your pet follows the pointer over your other apps, naps when you stop and plays with a ball of yarn. There is no macOS download yet, so [build it from source](#build).
+A native menu bar app for macOS 14 or newer, on Apple silicon and Intel. Choose from 40 companions in Original or Anime. Your pet follows the pointer over your other apps, naps when you stop and plays with a ball of yarn. Look for the **macos-universal.zip** asset on the [releases page](https://github.com/aryan-astra/Moss/releases/latest). The first Mac packages follow v2.7.1. You can [build from source](#build) in the meantime.
 
 ## Play on your Mac
 
@@ -19,6 +19,8 @@ Clicks and scrolling still reach the app underneath, so a pat on a button also p
 In the studio, pick a companion and try ten actions in the meadow and on the desktop. **Look** changes the coat, eye and ear colors and resizes eyes and ears from 75% to 125%. **Settings** holds size, speed, yarn, sounds, **Reduce motion**, **Show over full-screen apps** and **Open at login**. Moss also follows Reduce Motion in System Settings. Your pet hides over full-screen apps until you allow it there.
 
 ## First launch
+
+Download the ZIP and its matching `.sha256` file into one folder. Run `shasum -a 256 -c Moss-<version>-macos-universal.sha256` there, replacing `<version>` with the release number. After the ZIP passes, unzip it and move **Moss.app** to Applications. To update, quit the running copy before replacing it.
 
 The default build has an ad-hoc signature. It has no Apple Developer ID or notarization, so Gatekeeper may block a downloaded copy. You can inspect the source and [build locally](#build). A matching checksum confirms the download matches the published archive. It does not establish the identity of the developer.
 
@@ -43,7 +45,7 @@ macos/scripts/build.sh
 
 The first command runs the Swift tests. The second builds for Apple silicon and Intel, verifies both signatures and runs the extracted app with `--smoke-test`. That check renders every companion in both styles and checks the sound files without opening windows or playing audio. The outputs in `artifacts/` are `Moss.app`, `Moss-<version>-macos-universal.zip` and a SHA-256 file. The version comes from [Directory.Build.props](../Directory.Build.props). Use `--debug` for a quicker build that only runs on your kind of Mac.
 
-The app gets an ad-hoc signature by default. To use a certificate and the hardened runtime, set `MOSS_SIGN_IDENTITY`. The script does not notarise.
+The app gets an ad-hoc signature by default. To use a certificate and the hardened runtime, set `MOSS_SIGN_IDENTITY`. Notarization is a separate step.
 
 ```sh
 MOSS_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" macos/scripts/build.sh

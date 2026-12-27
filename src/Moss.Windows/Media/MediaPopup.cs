@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using static Moss.Windows.StudioArt;
@@ -281,6 +282,7 @@ internal sealed class MediaPopup : IDisposable
     private sealed class TransportButton : Button
     {
         public MediaAction Action { get; }
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public bool Playing { get; set; }
 
         public TransportButton(MediaAction action, Action<MediaAction> send)

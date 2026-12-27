@@ -44,7 +44,7 @@ public sealed partial class Skeleton
         for (int i = 0; i < 4; i++)
         {
             bool fore = i < 2;
-            float cycle = phase / Tau + (i & 1) * .5f;
+            float cycle = phase / MathF.Tau + (i & 1) * .5f;
             if (!fore) cycle += scramble ? .29f : .45f;
             float x = Side(i) * (wings && fore ? 25 : small ? 11 : heavy ? 19 : 15);
             float y = fore ? high - (scramble ? 10 : 1) : small ? 19 : 29;

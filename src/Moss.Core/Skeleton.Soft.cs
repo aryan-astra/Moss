@@ -19,7 +19,7 @@ public sealed partial class Skeleton
         {
             // A short compression and release precede a ballistic bounce.
             // Let the hands and the stalk trail the change in velocity.
-            float u = pose.Phase / Tau;
+            float u = pose.Phase / MathF.Tau;
             u -= Floor(u);
             float t = Math.Clamp((u - .21f) / .79f, 0, 1);
             float height = 12 + 15 * Ease(pose.Speed / 410);
@@ -54,7 +54,7 @@ public sealed partial class Skeleton
             {
                 stretch += .18f * Pulse(pose.Progress, .12f, .24f, .53f)
                     - .16f * Pulse(pose.Progress, 0, .09f, .16f);
-                Ear += .23f * Sin(Tau * pose.Progress) * pose.Lift;
+                Ear += .23f * Sin(MathF.Tau * pose.Progress) * pose.Lift;
             }
         }
         if (!sprout && wall > 0 && !pose.ReducedMotion)
@@ -131,11 +131,11 @@ public sealed partial class Skeleton
         {
             // A low ripple passes under the mantle. The short curls paddle
             // in sequence without splaying out as the cursor accelerates.
-            var step = Step((pose.Phase + angle) / Tau, .55f, 8, 18);
+            var step = Step((pose.Phase + angle) / MathF.Tau, .55f, 8, 18);
             tip += weight * (step + UnitY * (6 - tip.Y));
         }
         else if (pose.Action == Act.Dance)
-            tip.Y += 10 * Max(0, Sin(4 * Tau * pose.Progress + angle));
+            tip.Y += 10 * Max(0, Sin(4 * MathF.Tau * pose.Progress + angle));
         if (pose.Action == Act.Jump) tip.Y += 12 * pose.Lift;
         return tip;
     }
@@ -175,7 +175,7 @@ public sealed partial class Skeleton
     static float Grasp(int i, in Pose pose, out float u)
     {
         float phase = pose.ReducedMotion ? 0 : pose.Phase;
-        u = phase / Tau + (i & 1) * .5f + (i >= 4 ? .25f : 0);
+        u = phase / MathF.Tau + (i & 1) * .5f + (i >= 4 ? .25f : 0);
         const float reach = .16f;
         u -= Floor(u + reach);
         if (i is not (0 or 1 or 4 or 5)) return 0;

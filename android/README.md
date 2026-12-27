@@ -47,11 +47,11 @@ Advance `versionCode` and `versionName` in `app/build.gradle`. Run the tests, th
 
 The Windows signing helper uses a protected local key under `%LOCALAPPDATA%\MossRelease\Android`. The encrypted password is tied to the Windows account. Keep a separate secure, recoverable backup of the signing identity before migrating machines. Never put the store, password or encrypted password file in Git. The repository contains only the [public certificate fingerprint](release-certificate.sha256). Initial key creation requires an explicit switch and is disabled once the release certificate is pinned.
 
-Verify the signed APK on the test device. Copy only `Moss-Android.apk` into an empty public staging folder and publish that folder to an immutable preview of the getmoss Pages project. Update `release.json` using the generated `../artifacts/moss-android.json` plus the preview's exact APK URL in `source`. Check the download and certificate with `./scripts/fetch-release.ps1 -VerifySigning`. The signed Git tag pins this content. The release workflow checks the file against that pin, omits the staging URL from the public descriptor and publishes both files alongside Windows. Retain the APK and descriptor in each subsequent stable release, including Windows-only updates.
+Verify the signed APK on the test device. Copy only `Moss-Android.apk` into an empty public staging folder and publish that folder to an immutable preview of the getmoss Pages project. Update `release.json` using the generated `../artifacts/moss-android.json` plus the preview's exact APK URL in `source`. Check the download and certificate with `./scripts/fetch-release.ps1 -VerifySigning`. The signed Git tag pins this content. The release workflow checks the file against that pin, omits the staging URL from the public descriptor and publishes both files alongside Windows, macOS and Linux. Retain the APK and descriptor in each subsequent stable release, including desktop-only updates.
 
 ## Layout
 
 - `app/src/main/java/dev/aryanastra/moss/` holds Studio, settings, overlay movement and turn detection. The `updates/` subfolder handles GitHub, notifications and the Android installer.
 - `app/src/main/assets/studio/` and `float/` contain the two local render surfaces. Gradle stages shared artwork separately.
 - `app/src/test/` and `app/src/androidTest/` contain JVM tests and device tests.
-- `scripts/` holds signing and release checks. The desktop application stays in the repository’s top-level `src/` folder.
+- `scripts/` holds signing and release checks. The Windows and Linux projects live in the top-level `src/` folder. The Mac app lives in `macos/`.

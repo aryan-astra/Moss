@@ -1,17 +1,8 @@
+using Moss.Core;
 using Vortice.Multimedia;
 using Vortice.XAudio2;
 
 namespace Moss.Windows;
-
-internal interface IEffectOutput : IDisposable
-{
-    const int Frames = SoundMixer.Rate / 100;
-    const int Capacity = 4;
-    int Pending { get; }
-    void Suspend();
-    void Resume();
-    void Submit(ReadOnlySpan<short> samples, bool last);
-}
 
 // One default-device voice, owned exclusively by the playback worker. Native
 // callbacks only signal the worker. No synthesis, IO or locks on the audio thread.

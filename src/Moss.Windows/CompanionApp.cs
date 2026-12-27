@@ -15,7 +15,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Cottage cottage = new();
     private readonly Toys toys = new();
     private readonly DirectPlay play;
-    private readonly PetSounds sounds = new();
+    private readonly PetSounds sounds = new(signal => new XAudioOutput(signal));
     private readonly MediaMonitor media = new();
     private readonly Listening listening = new();
     private readonly MediaPopup player;

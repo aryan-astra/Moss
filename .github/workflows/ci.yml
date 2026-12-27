@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
+    outputs:
+      proof:
+        description: SHA-256 of the verified, sorted release manifest
+        value: ${{ jobs.packages.outputs.proof }}
 
 permissions:
   contents: read
@@ -15,18 +20,30 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+      - name: Set up the .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Test Windows and verify the three distributions and update feed
         shell: pwsh
         run: ./scripts/build.ps1
+      - name: Stage Windows downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-windows
+          path: |
+            artifacts/Moss-*-windows-x64*
+            artifacts/AryanAstra.Moss-*-full.nupkg
+            artifacts/releases.win.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
 
   android:
     runs-on: ubuntu-latest
@@ -35,27 +52,51 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Install the pinned CLI build tools and artwork
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0"
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Test, lint and assemble Android
+        shell: bash
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease \
+                2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            if (( attempt == 3 )) || ! grep -Eq 'Could not (GET|HEAD).*Received status code (429|50[0234]) from server' "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            echo "Temporary dependency download failure. Retrying in $((30 * attempt)) seconds."
+            sleep "$((30 * attempt))"
+          done
       - name: Check the staged APK signature, version and release digest
         if: hashFiles('android/release.json') != ''
         shell: pwsh
         run: ./scripts/fetch-release.ps1 -VerifySigning
+      - name: Stage Android downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-android
+          path: |
+            artifacts/Moss-Android.apk
+            artifacts/moss-android.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
 
   macos:
     runs-on: xcode-27
@@ -68,17 +109,101 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
-      - name: Test the Swift package
+      - name: Test the Swift package and render offscreen previews
+        env:
+          MOSS_STUDIO_PNG: ${{ runner.temp }}/studio.png
+          MOSS_YARN_PNG: ${{ runner.temp }}/yarn.png
         run: ./macos/scripts/build.sh --test
+      - name: Retain the Mac Studio and yarn previews
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-previews
+          path: |
+            ${{ runner.temp }}/studio.png
+            ${{ runner.temp }}/yarn.png
+          if-no-files-found: error
+          retention-days: 3
       - name: Build and verify the universal app
         run: ./macos/scripts/build.sh
-      - name: Keep the ad-hoc signed app for testing
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Stage macOS downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Moss-macos
           path: |
             artifacts/Moss-*-macos-universal.zip
             artifacts/Moss-*-macos-universal.sha256
+          compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install Linux libraries and isolated test displays
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libcairo2 libjavascriptcoregtk-4.1-0 \
+            libsdl2-2.0-0 libx11-6 libxext6 desktop-file-utils dpkg-dev xz-utils xvfb xauth xcompmgr \
+            xdotool x11-utils dbus-x11 weston imagemagick fonts-liberation \
+            adwaita-icon-theme librsvg2-common shared-mime-info
+      - name: Build and extract both Linux packages
+        run: ./linux/build.sh
+      - name: Test audio, X11 overlays, Wayland Studio and packaged rendering
+        run: ./linux/test.sh
+      - name: Stage Linux downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-linux
+          path: |
+            artifacts/Moss-*-linux-x64.deb
+            artifacts/Moss-*-linux-x64.tar.gz
+            artifacts/Moss-*-linux-x64.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+      - name: Retain isolated Studio previews
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-previews
+          path: artifacts/linux-previews/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  packages:
+    needs: [build, android, macos, linux]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      proof: ${{ steps.verify.outputs.proof }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Moss-*
+          path: candidates
+          merge-multiple: true
+      - name: Verify all platform files, checksums and both update feeds
+        shell: pwsh
+        run: ./scripts/check-release.ps1 -Directory candidates
+      - name: Record a digest of the exact files that passed
+        id: verify
+        working-directory: candidates
+        run: |
+          export LC_ALL=C
+          sha256sum -- * > ../SHA256SUMS
+          cat ../SHA256SUMS
+          echo "proof=$(sha256sum ../SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

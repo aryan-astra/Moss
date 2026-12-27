@@ -1,0 +1,60 @@
+# Moss on Linux
+
+Meet the 40 companions in a native GTK 3 window. Choose Original or Anime, edit the colors and proportions, and try 31 actions. On a composited X11 desktop, your pet can also follow your pointer between monitors.
+
+## Install
+
+Look for **linux-x64** on the [release page](https://github.com/aryan-astra/Moss/releases/latest). The first Linux builds follow v2.7.1. You can [build from source](#build) in the meantime. The packages target x86-64 Linux with glibc. Both include the .NET runtime.
+
+- **Debian or Ubuntu** — Download the `.deb` file. In its folder, run `sudo apt install ./Moss-<version>-linux-x64.deb`, replacing `<version>` with the release number. Launch **Moss** from your applications menu or run `moss`.
+- **Portable** — Unpack the `.tar.gz` in your home directory and run `./Moss` from the extracted folder. Install the native libraries below if needed.
+
+To check a download, place the matching `.sha256` file beside the package and run `sha256sum --check --ignore-missing Moss-<version>-linux-x64.sha256`. Check that the package you downloaded is listed as `OK`. The files use manual updates.
+
+## Play
+
+Pick a pet in **Companions**. Click its head in the meadow to pat it. Rub back and forth for a reaction, drag to turn it, or select an action and press **Replay**. **Looks** changes the coat, eyes and ears. **Settings** controls size, pointer distance, speed, volume and reduced motion.
+
+Use **Mini view** for a small interactive meadow. Resize it or move it by its title bar. Moss asks to stay above other windows in this mode. Your window manager decides whether to honor that request. Click **Back to Studio** to restore the controls.
+
+| Shortcut | What happens |
+| --- | --- |
+| Ctrl + 1, 2 or 3 | Open Companions, Looks or Settings |
+| Ctrl + Tab or Ctrl + Shift + Tab | Cycle through the three pages |
+| Left, Right or Home | Turn the pet or face forward when the meadow has focus |
+| Space | Swat in the focused meadow |
+| Ctrl + M | Switch between Mini view and Studio |
+| Ctrl + W | Close to the desktop if the overlay is on, otherwise quit |
+| Ctrl + Q | Quit Moss |
+
+**Desktop pet** needs a composited X11 session with transparency and input shapes. The overlay samples pointer position and three mouse buttons. It lets clicks through, so patting over a button also clicks that button. Very quick taps can fall between samples. Select **Close to desktop** to leave the pet running. Launch Moss again to reopen Studio. Without a session bus, restore the minimized window instead. Use **Quit** to exit.
+
+On Wayland, XWayland and X11 without a compositor, play in Studio. [Wayland keeps global positions private](https://wayland.freedesktop.org/docs/book/Protocol.html). Moss does not request screen sharing, raw input devices or administrator access for pointer tracking. Desktop toys, houses, window climbing, the sculpted renderer and media controls are currently Windows features. The Mac version also has yarn.
+
+## Native libraries
+
+Moss uses GTK 3, Cairo, JavaScriptCoreGTK 4.1 and SDL 2. The drawing scripts and short pet sounds are bundled with the app. A browser, Node.js and an internet connection are unnecessary at runtime.
+
+On Ubuntu 24.04, install the libraries for the portable build with the following command.
+
+```sh
+sudo apt install libgtk-3-0t64 libcairo2 librsvg2-common adwaita-icon-theme shared-mime-info libjavascriptcoregtk-4.1-0 libsdl2-2.0-0 libx11-6 libxext6
+```
+
+On Debian 12, use `libgtk-3-0` in place of `libgtk-3-0t64`. Minimal systems also need the [native dependencies for .NET](https://learn.microsoft.com/dotnet/core/install/linux-debian#dependencies). On a typical desktop these are already present.
+
+Settings stay in `$XDG_CONFIG_HOME/moss/settings.json` or `~/.config/moss/settings.json`. To uninstall, quit and run `sudo apt remove moss` or delete the portable directory. Your settings remain until you delete that file.
+
+## Build
+
+Use the .NET 10 SDK from [global.json](../global.json). Run from the repository root. Building the packages also requires `desktop-file-utils`, `dpkg-dev` and `xz-utils`.
+
+```sh
+dotnet run --project src/Moss.Linux -c Release
+dotnet run --project tests/Moss.Linux.Tests -c Release
+./linux/build.sh
+```
+
+The packaging script publishes a trimmed, self-contained app. It unpacks both distributions, compares them with the publish tree, verifies the version and writes the downloads and SHA-256 file to `artifacts/`.
+
+For the graphical tests, install `xvfb xauth xcompmgr xdotool x11-utils dbus-x11 weston imagemagick` and run `./linux/test.sh`. It uses temporary profiles, a dummy audio device, an isolated X server and a nested Wayland compositor. The captures under `artifacts/linux-previews/` contain only test windows.

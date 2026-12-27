@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using Moss.Core;
 
@@ -11,17 +10,12 @@ namespace Moss.Windows;
 internal sealed class LiveArt
 {
     const string Engine = "chakra.dll";
-    const int Capacity = 65536;
+    const int Capacity = LiveArtists.Capacity;
     static readonly object Gate = new();
     static LiveArt? shared;
     internal static string? Failure { get; private set; }
     nint runtime, context, render, receiver, storage;
-    readonly int[] artists = new int[Roster.Companions.Count];
-
-    // RGB 0 is a valid choice. A negative number preserves the pet's palette.
-    static int Pigment(string? color) => color is { Length: 7 } && color[0] == '#' &&
-        int.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)
-        ? rgb : -1;
+    readonly LiveArtists artists;
 
     internal static unsafe int Record(Preferences options, Pose pose, ref double[] copy)
     {
@@ -39,40 +33,7 @@ internal sealed class LiveArt
                 try
                 {
                     var args = new Span<double>((void*)js.storage, Capacity);
-                    args[0] = js.artists[Roster.ArtIndex(options)];
-                    args[1] = options.Anime ? 1 : 0;
-                    args[2] = (int)pose.Action;
-                    args[3] = pose.Time;
-                    args[4] = pose.Progress;
-                    args[5] = pose.Heading;
-                    args[6] = pose.Phase;
-                    args[7] = pose.Speed;
-                    args[8] = pose.Turn;
-                    args[9] = pose.Gaze;
-                    args[10] = pose.Blink;
-                    args[11] = pose.Twitch;
-                    args[12] = pose.Direction;
-                    args[13] = pose.ReducedMotion ? 1 : 0;
-                    args[14] = pose.Lift;
-                    args[15] = (int)pose.Travel;
-                    args[16] = pose.Listening ? pose.Beat : 0;
-                    args[17] = pose.AimX;
-                    args[18] = pose.AimY;
-                    args[19] = pose.StrideDistance;
-                    args[20] = pose.Push;
-                    args[21] = pose.TravelWeight;
-                    args[22] = pose.Seated;
-                    args[23] = pose.Resting;
-                    args[24] = pose.Floor.HasValue ? 1 : 0;
-                    args[25] = pose.Floor.GetValueOrDefault().X;
-                    args[26] = pose.Floor.GetValueOrDefault().Y;
-                    args[27] = Pigment(options.CoatColor);
-                    args[28] = Pigment(options.EyeColor);
-                    args[29] = Pigment(options.EarColor);
-                    args[30] = options.EyeSize;
-                    args[31] = options.EarSize;
-                    args[32] = args[27] >= 0 || args[28] >= 0 || args[29] >= 0 ||
-                        args[30] != 1 || args[31] != 1 ? 1 : 0;
+                    js.artists.WritePose(args, options, pose);
                     var self = js.receiver;
                     Check(JsCallFunction(js.render, ref self, 1, out var result));
                     Check(JsNumberToInt(result, out var count));
@@ -121,13 +82,7 @@ internal sealed class LiveArt
                 // silently change the drawing selected on the desktop.
                 Check(JsRunScript("mossArt.petNames.join(',')", 5, "artists.js", out var names));
                 Check(JsStringToPointer(names, out var text, out var size));
-                var ids = Marshal.PtrToStringUni(text, (int)size)!.Split(',');
-                for (int i = 0; i < artists.Length; i++)
-                {
-                    string id = Roster.Companions[i].Id;
-                    artists[i] = Array.IndexOf(ids, id);
-                    if (artists[i] < 0) throw new InvalidOperationException($"Missing live artwork for {id}");
-                }
+                artists = new LiveArtists(Marshal.PtrToStringUni(text, (int)size)!);
                 Check(JsGetArrayBufferStorage(buffer, out storage, out uint length));
                 if (length != Capacity * sizeof(double)) throw new InvalidOperationException("Buffer length mismatch");
                 Check(JsGetGlobalObject(out receiver));

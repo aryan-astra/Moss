@@ -1,4 +1,4 @@
-namespace Moss.Windows;
+namespace Moss.Core;
 
 // Each effect owns its release tail. Mouse input, voice and toy sounds can
 // overlap, with one limiter and a local gain ramp after the sum.

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Moss.Core;
 using static Moss.Windows.StudioArt;
 
@@ -5,6 +6,7 @@ namespace Moss.Windows;
 
 internal class StudioButton : Button
 {
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Primary { get; init; }
 
     public StudioButton(string title)

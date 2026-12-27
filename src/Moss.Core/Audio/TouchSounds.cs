@@ -1,6 +1,4 @@
-using Moss.Core;
-
-namespace Moss.Windows;
+namespace Moss.Core;
 
 internal sealed partial class SoundDesign
 {

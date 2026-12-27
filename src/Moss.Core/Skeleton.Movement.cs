@@ -61,7 +61,7 @@ public sealed partial class Skeleton
     // push together. Only after push-off do all four feet leave the ground.
     void Hop(Pose pose)
     {
-        float u = pose.Phase / Tau;
+        float u = pose.Phase / MathF.Tau;
         u -= Floor(u);
         float drive = Ease((pose.Speed - 100) / 330);
         float amount = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
@@ -71,12 +71,12 @@ public sealed partial class Skeleton
         float arc = 4 * t * (1 - t);
         float load = Sin(PI * Min(1, u / push));
         float rise = (11 + 3 * drive) * arc - 6 * load;
-        float rock = Sin(Tau * (u - .24f));
+        float rock = Sin(MathF.Tau * (u - .24f));
         Head += amount * new Vector3(3 * pose.Turn, rise + 2 * rock, 4 * arc);
         Chest += amount * new Vector3(2 * pose.Turn, rise + 3 * rock, 3 * arc);
         Hip += amount * new Vector3(0, rise - 4 * rock, 4 * load - 4 * arc);
         pitch -= amount * .18f * rock;
-        Ear += amount * (.29f * Sin(Tau * (u - .27f)) - .12f * arc);
+        Ear += amount * (.29f * Sin(MathF.Tau * (u - .27f)) - .12f * arc);
         for (int i = 0; i < 4; i++)
         {
             bool fore = i < 2;
@@ -115,7 +115,7 @@ public sealed partial class Skeleton
         for (int i = 0; i < 2; i++)
         {
             int s = Side(i);
-            Feet[i + 2] += walk * Step(phase / Tau + i * .5f, Min(.57f, 35 / length), penguin ? 7 : 11, length);
+            Feet[i + 2] += walk * Step(phase / MathF.Tau + i * .5f, Min(.57f, 35 / length), penguin ? 7 : 11, length);
             Feet[i] += walk * new Vector3(s * (penguin ? 11 : 5), s * lean, s * 7 * Cos(phase));
         }
         if (fly > 0)

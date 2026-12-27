@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>Moss</AssemblyName>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <PlatformTarget>x64</PlatformTarget>
@@ -13,7 +13,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Art\Live\*.js" LogicalName="Live.%(Filename)%(Extension)" />
     <EmbeddedResource Include="app.ico" LogicalName="Moss.ico" />
-    <EmbeddedResource Include="Voices\*.pcm" LogicalName="Voice.%(Filename)" />
     <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="Vortice.XAudio2" Version="3.9.0" />
     <ProjectReference Include="..\Moss.Core\Moss.Core.csproj" />

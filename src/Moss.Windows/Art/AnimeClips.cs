@@ -49,7 +49,7 @@ internal sealed partial class Canvas3D
         {
             for (int i = 0; i < 5; i++)
             {
-                float a = Tau * i / 5;
+                float a = MathF.Tau * i / 5;
                 var point = center + Transform(new Vector3(Sin(a), Cos(a), 0) * size, rot);
                 Stroke(center, point, size * .53f, size * .12f, 0xffc338);
             }
@@ -61,7 +61,7 @@ internal sealed partial class Canvas3D
             var center = Pin(offset);
             for (int i = 0; i < 5; i++)
             {
-                float a = Tau * i / 5;
+                float a = MathF.Tau * i / 5;
                 var rot = rig.HeadRotation * Tilt(a);
                 var point = center + Transform(UnitY * (4.5f * size), rot);
                 Oval(point, new Vector3(3.1f, 4.3f, 2.45f) * size, rot, petals);

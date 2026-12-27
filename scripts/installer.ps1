@@ -24,7 +24,7 @@ foreach ($asset in $assets) {
 
 $app = Get-Item -LiteralPath (Join-Path $stage 'Moss.exe')
 if ($app.VersionInfo.ProductVersion.Split('+')[0] -cne $version) { throw "Expected a Moss $version build" }
-$required = @('Moss.exe', 'Moss.dll', 'Moss.Core.dll', 'Velopack.dll', 'coreclr.dll', 'LICENSE',
+$required = @('Moss.exe', 'Moss.dll', 'Moss.Core.dll', 'Velopack.dll', 'coreclr.dll', 'LICENSE', 'README.md',
     'Vortice.XAudio2.dll', 'Vortice.DirectX.dll', 'Vortice.Mathematics.dll',
     'SharpGen.Runtime.dll', 'SharpGen.Runtime.COM.dll')
 foreach ($name in $required) {

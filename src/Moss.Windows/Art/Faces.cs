@@ -149,7 +149,7 @@ internal sealed partial class Canvas3D
             // Draw a curl on the curved lens. Let the recovering blink
             // hide the transition back to normal pupils and highlights.
             var previous = At(0, 0, 1.8f);
-            float phase = pose.ReducedMotion ? 0 : -Tau * pose.Progress;
+            float phase = pose.ReducedMotion ? 0 : -MathF.Tau * pose.Progress;
             for (int j = 1; j <= 20; j++)
             {
                 float radius = .042f * j;

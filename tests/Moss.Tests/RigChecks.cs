@@ -57,7 +57,7 @@ public static class RigChecks
                         {
                             Check(Inside(rig.Arms[j]) && Inside(rig.Elbows[j]) && Inside(rig.Wrists[j])
                                 && Inside(rig.Tips[j]) && rig.Tips[j].Y >= 5.99f, "tentacle outside view");
-                            if (j < 4) Check(rig.Tips[j] == rig.Feet[j], "arm and cursor targets diverged");
+                            if (j < 4) Check(rig.Tips[j] == rig.Feet[j], $"arm and cursor targets diverged on {action} frame {i}, limb {j}: {rig.Tips[j]} vs {rig.Feet[j]}");
                         }
                 }
 
@@ -70,12 +70,12 @@ public static class RigChecks
         var walk = new Pose(Act.Walk, Speed: 120);
         rig.Solve(Species.Cat, walk);
         Vector3 start = rig.Feet[0];
-        rig.Solve(Species.Cat, walk with { Phase = Tau / 4 });
+        rig.Solve(Species.Cat, walk with { Phase = MathF.Tau / 4 });
         Check(Distance(start - 15 * UnitZ, rig.Feet[0]) < .01f, "sliding planted paw");
         Check(rig.Feet[1].Y > 10, "opposite paw must swing");
         rig.Solve(Species.Cat, walk with { Heading = PI / 2 });
         Check(Abs(rig.Feet[0].X - start.Z) < .01f && Abs(rig.Feet[0].Z + start.X) < .01f, "quarter turn");
-        rig.Solve(Species.Cat, walk with { Phase = Tau });
+        rig.Solve(Species.Cat, walk with { Phase = MathF.Tau });
         Check(Distance(start, rig.Feet[0]) < .01f, "stride loop");
         rig.Solve(Species.Penguin, walk);
         Check(rig.Feet[0].Y > 16 && rig.Feet[1].Y > 16, "wings should clear the floor");
@@ -95,7 +95,7 @@ public static class RigChecks
         {
             rig.Solve(species, new(Act.Left, Progress: .35f));
             Check(rig.Feet[0] == left, "left click contact");
-            rig.Solve(species, new(Act.Drag, Time: 3, Phase: .75f * Tau, Speed: 100));
+            rig.Solve(species, new(Act.Drag, Time: 3, Phase: .75f * MathF.Tau, Speed: 100));
             Check(rig.Feet[0] == a && rig.Feet[1] == b, "drag anchors both front paws");
             if (species == Species.Cat) Check(rig.Feet[2].Y > rig.Feet[3].Y, "rear paws walk during drag");
         }
@@ -118,13 +118,13 @@ public static class RigChecks
 
     static void CheckSprout(Skeleton rig)
     {
-        var bound = new Pose(Act.Bound, Phase: .085f * Tau, Speed: 420);
+        var bound = new Pose(Act.Bound, Phase: .085f * MathF.Tau, Speed: 420);
         rig.Solve(Species.Bean, bound);
         float low = rig.Head.Y;
         Check(rig.Squash.Y < .8f && rig.Squash.X > 1, "sprout compresses before takeoff");
-        rig.Solve(Species.Bean, bound with { Phase = .27f * Tau });
+        rig.Solve(Species.Bean, bound with { Phase = .27f * MathF.Tau });
         Check(rig.Squash.Y > 1.15f && rig.Squash.X < 1, "sprout stretches on release");
-        rig.Solve(Species.Bean, bound with { Phase = .6f * Tau });
+        rig.Solve(Species.Bean, bound with { Phase = .6f * MathF.Tau });
         Check(rig.Head.Y > low + 28 && rig.Feet[0].Y > 35, "sprout and hands leave ground together");
         rig.Solve(Species.Bean, bound with { ReducedMotion = true });
         Check(rig.Squash.Y > .94f, "reduced sprout motion");
@@ -136,7 +136,7 @@ public static class RigChecks
         int[] liftoffs = new int[8];
         for (int frame = 0; frame < 32; frame++)
         {
-            rig.Solve(Species.Octopus, new(Act.Walk, Phase: frame * Tau / 32, Speed: 120));
+            rig.Solve(Species.Octopus, new(Act.Walk, Phase: frame * MathF.Tau / 32, Speed: 120));
             int raised = 0;
             for (int i = 0; i < 8; i++)
             {
@@ -157,17 +157,17 @@ public static class RigChecks
 
     static void CheckHopAndFlight(Skeleton rig)
     {
-        var hop = new Pose(Act.Walk, Phase: .16f * Tau, Speed: 120);
+        var hop = new Pose(Act.Walk, Phase: .16f * MathF.Tau, Speed: 120);
         rig.Solve(Species.Rabbit, hop);
         float start = rig.Feet[2].Z, crouch = rig.Hip.Y;
-        rig.Solve(Species.Rabbit, hop with { Phase = .24f * Tau });
+        rig.Solve(Species.Rabbit, hop with { Phase = .24f * MathF.Tau });
         Check(Abs(start - rig.Feet[2].Z - 4.8f) < .01f && rig.Feet[2].Y == 6 && rig.Feet[3].Y == 6,
             "rabbit pushes from planted hind pair");
-        rig.Solve(Species.Rabbit, hop with { Phase = .68f * Tau });
+        rig.Solve(Species.Rabbit, hop with { Phase = .68f * MathF.Tau });
         Check(rig.Hip.Y > crouch + 12 && rig.Feet.All(v => v.Y > 9), "rabbit flight");
         foreach (var bird in new[] { Species.Finch, Species.Bird, Species.Duck, Species.Aviator })
         {
-            float period = bird is Species.Finch or Species.Bird ? PI : Tau;
+            float period = bird is Species.Finch or Species.Bird ? PI : MathF.Tau;
             var flight = new Pose(Act.Bound, Phase: .32f * period, Speed: 450);
             rig.Solve(bird, flight);
             float high = rig.Feet[0].Y;
@@ -221,7 +221,7 @@ public static class RigChecks
                     float p = i / 48f;
                     float t = Max(0, (p - .16f) / .84f);
                     float lift = action == Act.Jump ? 4 * t * (1 - t) : Min(1, 8 * Min(p, 1 - p));
-                    var pose = new Pose(action, p, p, side * 1.32f, p * Tau * 3, 260,
+                    var pose = new Pose(action, p, p, side * 1.32f, p * MathF.Tau * 3, 260,
                         Direction: side, Lift: lift, Travel: mode);
                     rig.Solve(pet, pose);
                     Check(ProjectedHeight(rig.Head) + crest < 136, "travel headroom");
@@ -233,10 +233,10 @@ public static class RigChecks
                         Check((lift < 1 || rig.Flight == 1) && (lift > 0 || rig.Flight == 0), "flight envelope");
                 }
         }
-        var fly = new Pose(Act.Run, Travel: TravelMode.Fly, Lift: 1, Phase: Tau * .28f);
+        var fly = new Pose(Act.Run, Travel: TravelMode.Fly, Lift: 1, Phase: MathF.Tau * .28f);
         rig.Solve(Species.Finch, fly);
         float top = rig.Feet[0].Y;
-        rig.Solve(Species.Finch, fly with { Phase = Tau * .78f });
+        rig.Solve(Species.Finch, fly with { Phase = MathF.Tau * .78f });
         Check(top - rig.Feet[0].Y > 40 && rig.Feet[2].Y > 16, "one wingbeat per flight cycle");
         rig.Solve(Species.Bean, new(Act.Jump, Progress: .09f, Travel: TravelMode.Hop));
         Check(rig.Flight == 0 && rig.Squash.Y < .78f, "sprout winds up");
@@ -248,15 +248,15 @@ public static class RigChecks
     {
         for (int side = -1; side <= 1; side += 2)
         {
-            var wall = new Pose(Act.Walk, Heading: side * 1.32f, Phase: .1f * Tau, Speed: 250,
+            var wall = new Pose(Act.Walk, Heading: side * 1.32f, Phase: .1f * MathF.Tau, Speed: 250,
                 Direction: side, Travel: TravelMode.Climb, Lift: 1);
             rig.Solve(Species.Cat, wall);
             var planted = rig.Feet[0];
-            rig.Solve(Species.Cat, wall with { Phase = .35f * Tau });
+            rig.Solve(Species.Cat, wall with { Phase = .35f * MathF.Tau });
             Check(Abs(planted.X - side * 34) < .01f && Abs(planted.X - rig.Feet[0].X) < .01f,
                 "claw stays against wall");
             Check(Abs(ProjectedHeight(planted - rig.Feet[0]) - 18) < .01f, "claw slip during pull");
-            rig.Solve(Species.Cat, wall with { Phase = .6f * Tau });
+            rig.Solve(Species.Cat, wall with { Phase = .6f * MathF.Tau });
             Check(Abs(rig.Feet[1].X - planted.X) < .01f && Abs(rig.Feet[0].X) < 33, "alternating grip");
             rig.Solve(Species.Penguin, wall with { Travel = TravelMode.Scramble });
             Check(rig.Feet[0].Y > 60 && rig.Feet[2].Y < 40, "flipper scramble");
@@ -266,7 +266,7 @@ public static class RigChecks
                 var contacts = new HashSet<int>();
                 for (int i = 0; i < 64; i++)
                 {
-                    rig.Solve(Species.Octopus, grip with { Phase = Tau * i / 64 });
+                    rig.Solve(Species.Octopus, grip with { Phase = MathF.Tau * i / 64 });
                     int anchored = 0;
                     int tucked = 0;
                     for (int arm = 0; arm < 8; arm++)
@@ -285,7 +285,7 @@ public static class RigChecks
                 Check(contacts.Count == 4, "both front and side arms take turns");
                 rig.Solve(Species.Octopus, grip);
                 float start = ProjectedHeight(rig.Tips[0]);
-                rig.Solve(Species.Octopus, grip with { Phase = Tau * .25f });
+                rig.Solve(Species.Octopus, grip with { Phase = MathF.Tau * .25f });
                 Check(Abs(start - ProjectedHeight(rig.Tips[0]) - 53 * .15f) < .01f, "Inky's planted grip slipped");
             }
         }
@@ -293,7 +293,7 @@ public static class RigChecks
 
     static void CheckGripTransitions(Skeleton rig)
     {
-        var walk = new Pose(Act.Walk, Time: .5f, Heading: .22f, Phase: Tau / 4, Speed: 80);
+        var walk = new Pose(Act.Walk, Time: .5f, Heading: .22f, Phase: MathF.Tau / 4, Speed: 80);
         rig.Solve(Species.Octopus, walk);
         var tips = rig.Tips.ToArray();
         var head = rig.Head;
@@ -321,9 +321,9 @@ public static class RigChecks
                 if (pose.Travel == TravelMode.Grip || previous.Travel == TravelMode.Grip)
                 {
                     Check(Abs(pose.Lift - previous.Lift) <= 6.01f / fps, "grip changed abruptly");
-                    Check(Abs(IEEERemainder(pose.Heading - previous.Heading, Tau)) <= 12.01f / fps,
+                    Check(Abs(IEEERemainder(pose.Heading - previous.Heading, MathF.Tau)) <= 12.01f / fps,
                         "grip snapped around");
-                    Check(Abs(IEEERemainder(pose.Phase - previous.Phase, Tau)) <= 3.21f * Tau / fps,
+                    Check(Abs(IEEERemainder(pose.Phase - previous.Phase, MathF.Tau)) <= 3.21f * MathF.Tau / fps,
                         "paddles lost the grip phase");
                     for (int arm = 0; arm < tips.Length; arm++)
                     {
