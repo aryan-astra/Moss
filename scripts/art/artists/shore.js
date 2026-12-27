@@ -1,6 +1,8 @@
 import { tint } from './look.js';
-import { pawStep } from './gait.js';
+import { hasPawTarget, pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
+import { limitReach, rise, supportWeight } from './reach.js';
+import { garment, mitten, sleeve } from './wardrobe.js';
 
 const { PI, abs, cos, sin, sqrt, min, max } = Math;
 const sides = [-1, 1];
@@ -95,7 +97,7 @@ function eye(c, p, iris, color, scale, sleepy) {
       }
       oval(c, -.59, -.79, .72, .72, '#fff');
       oval(c, .74, .84, .44, .38, '#ffdaac');
-      if (sleepy) arc(c, -2.48, -1.83, .09, -1.33, 2.35, -1.85, ink, .86);
+      if (sleepy) arc(c, -2.39, -1.58, .09, -2.08 - p.paw, 2.34, -1.58, ink, .74);
     }
   }
   c.restore();
@@ -149,23 +151,25 @@ function snout(c, p, small, x, z, munch, colors) {
       oval(c, 4.27 * s, 1.63, .38, .29, colors.light);
       oval(c, 3.21 * s, 2.31, .28, .27, colors.light);
     }
-    arc(c, 0, .52, 0, 1.55, 0, 2.31, ink, .64);
-    arc(c, -2.19, 2.95, 0, 3.78 + munch, 2.19, 2.95, ink, .76);
+    const smile = max(p.purr, p.paw, p.drag);
+    arc(c, 0, .52, 0, 1.55, 0, 2.78, ink, .64);
+    arc(c, -2.19, 2.72 - .52 * smile, 0, 3.78 + munch + .65 * smile, 2.19, 2.72 - .52 * smile, ink, .76);
     arc(c, -1.59, -1.81, -.3, -2.16, .82, -1.81, '#efb875', .55);
   }
   c.restore();
 }
 
 function rodentHead(c, p, v, iris) {
-  const { small, colors, yaw, rest, munch, idle } = v;
+  const { small, colors, yaw, rest, munch, idle, beat } = v;
   const x = cos(yaw), z = sin(yaw);
   const w = small ? 13.37 : 11.95;
   c.anchor?.('head', 0, 0, w - .74);
   for (const s of sides) {
-    const flick = idle * sin(16 * p.time + s);
+    const flick = idle * sin(16 * p.time + s) + (small ? .83 : .15) * s * beat;
     const angle = yaw - .97 * s;
     c.save();
-    c.translate((small ? 10.91 : 9.31) * cos(angle), -8.72 + 1.86 * sin(angle) + .65 * rest);
+    c.translate((small ? 10.91 : 9.31) * cos(angle), -8.72 + 1.86 * sin(angle) + .65 * rest -
+      (small ? 1.42 : .24) * beat);
     c.rotate(.27 * s + .36 * flick);
     const size = p.look?.earSize ?? 1;
     c.scale((small ? 1 : .71) * size, (small ? 1 : .8) * size);
@@ -176,7 +180,7 @@ function rodentHead(c, p, v, iris) {
   }
   const surface = coat(c, colors, 10);
   if (small) {
-    const cheeks = w + .92 * munch;
+    const cheeks = w + 1.16 * munch + .73 * max(p.paw, p.purr) + .43 * beat;
     c.beginPath();
     c.moveTo(0, -10.53);
     c.bezierCurveTo(9.08, -10.53, 11.26, -4.3, cheeks, 2.14);
@@ -185,7 +189,12 @@ function rodentHead(c, p, v, iris) {
     c.bezierCurveTo(-11.26, -4.3, -9.08, -10.53, 0, -10.53);
   } else {
     c.beginPath();
-    roundBody(c, w, -10.27, 9.98, 9.66);
+    // A flat brow and softly bowed jaw keep the face distinct from the hamster.
+    c.moveTo(0, -10.27);
+    c.bezierCurveTo(9.31, -10.27, 11.1, -7.61, w, .31);
+    c.bezierCurveTo(13.66, 9.33, 6.79, 10.15, 0, 10.15);
+    c.bezierCurveTo(-6.79, 10.15, -13.66, 9.33, -w, .31);
+    c.bezierCurveTo(-11.1, -7.61, -9.31, -10.27, 0, -10.27);
   }
   paint(c, surface, 1.09);
   c.save();
@@ -213,15 +222,16 @@ function rodentHead(c, p, v, iris) {
     c.save();
     c.translate((small ? 11.27 : 10.3) * cos(a), (small ? .61 : -1.28) - .34 * sin(a));
     c.scale(sqrt(visible), 1);
-    oval(c, 1.55 * s, 3.24, small ? 2.24 : 1.51, .88, small ? '#ff9ca1' : '#ed846c');
+    oval(c, 1.55 * s, 3.24, (small ? 2.24 : 1.63) + .31 * p.paw, .88, small ? '#ff9ca1' : '#ed846c');
+    oval(c, 1.19 * s, 2.98, .52, .22, '#fff2cc');
     eye(c, p, iris, small ? '#b383f1' : '#52ceb6', small ? 1.11 : .91, !small);
     c.restore();
   }
   snout(c, p, small, x, z, munch, colors);
   if (!small) {
     c.save();
-    c.translate(1.43 * x, -10.15 + .29 * sin(p.time * 3.14));
-    lily(c, p, -.62 * p.tilt + .12 * v.sway);
+    c.translate(1.43 * x, -10.15 + .29 * sin(p.time * 3.14) - .78 * beat);
+    lily(c, p, -.62 * p.tilt + .12 * v.sway + .22 * beat);
     c.restore();
   } else if (iris) {
     c.save();
@@ -289,7 +299,8 @@ function crabHead(c, p, v, iris) {
     const a = v.yaw - s * .73;
     const glance = .47 * sin(6.31 * p.time + s) * v.idle;
     const xx = 9.67 * cos(a) + s * (2.1 * size + glance) + .53 * p.gazeX;
-    const yy = -7.48 - 5.72 * (size - 1) - 1.74 * s * x + glance + 3.34 * v.rest;
+    const yy = -7.48 - 5.72 * (size - 1) - 1.74 * s * x + glance + 3.34 * v.rest
+      - (1.38 - .41 * s) * v.beat - .54 * v.rear;
     arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, ink, 1.67 + 3.16 * size);
     arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, stalk, 3.16 * size);
     // The stalk's rim is visible even when its shaft is hidden by the shell.
@@ -328,7 +339,7 @@ function crabHead(c, p, v, iris) {
 // on the backswing, pinch at contact, then keep a gentle hold on drags.
 function claw(c, p, v, side, raise, press) {
   const width = side < 0 ? 1.16 : .94;
-  const open = .09 + .51 * (raise - press) + .24 * p.drag +
+  const open = .09 + .51 * (raise - press) + .13 * p.drag + .2 * v.beat * (1 - press) +
     .18 * v.idle * (.5 + .5 * sin(14 * p.time + side));
   c.save();
   c.scale(side * width, width);
@@ -352,17 +363,24 @@ function claw(c, p, v, side, raise, press) {
   c.restore();
 }
 
+function wallHold(v, s, track, height, x, y) {
+  const step = pawStep(v.phase + (s > 0 ? PI : 0) + track * .9 * PI, (v.small ? 36 : 72) / 2.36, .54);
+  const edge = (v.crab && track ? 16.1 : v.small ? 15.06 : 14.32) - 4.8 * step.lift;
+  return [mix(x, v.wall * edge, v.climb), mix(y, height - step.forward, v.climb)];
+}
+
 function crabLegs(c, p, v) {
   for (const s of sides) {
     for (let i = -1; i <= 1; ++i) {
       const step = pawStep(p.stride + PI * (i + (s > 0 ? 1 : 0)), v.distance, .53 - .24 * p.sprint);
       const reach = v.walk * step.forward;
-      const root = v.bx + s * 7.98 + i * v.x * 3.57;
-      const [foot, y] = contactPoint(p, i + 1, s, s * (15.55 - i * 2.37) + reach * v.x,
-        -1.18 + 1.55 * i + .62 * v.z * reach - 4.13 * step.lift * v.walk - 5 * v.tuck, step.lift);
-      c.anchor?.('foot', foot, y + 1.44, (1 - v.tuck) * (1 - step.lift * v.walk));
-      const knee = s * (15.86 - i * 2.88) + v.x * .47 * reach;
-      const joint = v.by + i * 2.36 - 1.17 - .73 * step.lift * v.walk;
+      const root = v.bx + mix(s * 7.98 + i * v.x * 3.57, 4.86 * v.wall, v.climb);
+      let [foot, y] = contactPoint(p, i + 1, s, s * (15.55 - i * 2.37) + reach * v.x,
+        -1.18 + 1.55 * i + .62 * v.z * reach - 4.13 * step.lift * v.walk - 5 * v.tuck, step.lift, 1, false);
+      if (v.climb) [foot, y] = wallHold(v, s, i + 2, -9.61 + 4.73 * i, foot, y);
+      c.anchor?.('foot', foot, y + 1.44, (1 - max(v.tuck, v.climb)) * (1 - step.lift * v.walk));
+      const knee = mix(s * (15.86 - i * 2.88) + v.x * .47 * reach, v.wall * 11.35, v.climb);
+      const joint = mix(v.by + i * 2.36 - 1.17 - .73 * step.lift * v.walk, (v.by + y) * .5, v.climb);
       for (const outline of [true, false]) {
         const color = outline ? ink : i === 1 ? v.colors.base : v.colors.shade;
         const extra = outline ? 1.69 : 0;
@@ -374,13 +392,18 @@ function crabLegs(c, p, v) {
   }
 }
 
-function foot(c, s, x, y, color, small, roll) {
+function foot(c, s, x, y, color, small, roll, show = 0) {
   c.save();
   c.translate(x, y);
   c.rotate(roll);
-  c.scale(s, 1);
+  c.scale(s * (1 + .15 * show), 1 + .46 * show);
   oval(c, 0, 0, small ? 2.72 : 3.32, small ? 1.92 : 2.19, color, .87);
-  for (const toe of sides) arc(c, .88 * toe, .79, toe, 1.29, toe, 1.67,
+  if (show > .15) {
+    const pad = small ? '#e76e80' : '#e8a074';
+    c.scale(show, show);
+    oval(c, 0, .57, small ? 1.24 : 1.49, .81, pad);
+    for (let i = -1; i <= 1; i++) oval(c, i * 1.36, -.96 + .32 * abs(i), .49, .46, pad);
+  } else for (const toe of sides) arc(c, .88 * toe, .79, toe, 1.29, toe, 1.67,
     small ? '#ce6775' : '#562e2d', .54);
   c.restore();
 }
@@ -389,10 +412,13 @@ function hindLeg(c, p, v, s) {
   const { x, z, small, colors, walk, sit, rest, tuck } = v;
   const step = pawStep(v.phase + (s < 0 ? PI : 0), v.distance, .54 - .25 * p.sprint);
   const forward = (small ? -3.67 : -6.22) * (1 - sit - rest) + 1.38 * sit + walk * step.forward;
-  const hip = -x * (small ? 2.77 : 5.03) + s * z * 4.98;
-  const [tx, ty] = contactPoint(p, 0, s, x * forward + s * z * (small ? 5.91 : 6.37),
-    -2.04 + .62 * z * (walk * step.forward) - s * x * 1.37 -
-    4.47 * walk * step.lift - tuck * 5.76, step.lift);
+  const hip = mix(mix(-x * (small ? 2.77 : 5.03) + s * z * 4.98, s * 5.26, v.rear),
+    v.bx + v.wall * 1.21, v.climb);
+  const stance = mix(x * forward + s * z * (small ? 5.91 : 6.37), s * 6.25 + walk * step.forward * x, v.rear);
+  let [tx, ty] = contactPoint(p, 0, s, stance,
+    -2.04 + .62 * z * (walk * step.forward) - s * x * 1.37 * (1 - v.rear) -
+    4.47 * walk * step.lift - tuck * 5.76, step.lift, 1, false);
+  if (v.climb) [tx, ty] = wallHold(v, s, 1, -8.31, tx, ty);
   const color = s * x > 0 ? colors.shade : colors.base;
   const knee = v.by + (small ? 5.68 : 3.77);
   const r = small ? 4.53 : 5.16;
@@ -403,32 +429,82 @@ function hindLeg(c, p, v, s) {
   c.quadraticCurveTo(hip + r + 1.52, knee + 1.4, hip + r, knee - 1.53);
   c.bezierCurveTo(hip + r, knee - 6.6, hip - r, knee - 6.6, hip - r, knee - 1.53);
   paint(c, color);
-  c.anchor?.('foot', tx, ty + 2.14, (1 - tuck) * (1 - walk * step.lift));
+  c.anchor?.('foot', tx, ty + 2.14, (1 - max(tuck, v.climb)) * (1 - walk * step.lift));
   foot(c, s, tx, ty, small ? '#ffb9b2' : colors.stripe, small, x * step.roll * walk * .45);
+}
+
+// Keep an articulated bend even when only the wrist clears the cheek.
+// The crab's two rigid sections pivot at a visible knuckle. Rodent forearms
+// taper continuously from the shoulder to a much smaller set of digits.
+function arm(c, p, v, sx, sy, tx, ty, side, lift, far) {
+  const dx = tx - sx, dy = ty - sy;
+  const length = Math.hypot(dx, dy);
+  if (length < .1) return;
+  const bend = (dy * side * (3.68 + 1.68 * v.rear) - dx * 2.23) * lift / max(10, length)
+    - v.x * (1 - lift) + (v.crab ? 2.88 * side : 0);
+  const color = far ? v.colors.shade : v.colors.base;
+  c.save();
+  c.translate(sx, sy);
+  c.rotate(Math.atan2(-dx, dy));
+  const r = v.crab ? 1.81 : v.small ? 2.36 : 3.34;
+  const mid = length * .48;
+  if (v.crab) {
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(bend, mid);
+    c.lineTo(0, length);
+    c.strokeStyle = ink;
+    c.lineWidth = r * 2 + 1.64;
+    c.stroke();
+    c.strokeStyle = color;
+    c.lineWidth = r * 2;
+    c.stroke();
+    oval(c, bend, mid, 2.12, 2.14, v.colors.shade, .66);
+    oval(c, bend - .43, mid - .59, .93, .45, v.colors.light);
+  } else {
+    const wrist = r * .69;
+    c.beginPath();
+    c.moveTo(-r, 0);
+    c.bezierCurveTo(-r, -.99 * r, r, -.99 * r, r, 0);
+    for (const sign of sides) {
+      const w = -sign * r;
+      const y = sign < 0 ? 0 : length;
+      if (sign > 0) c.lineTo(-wrist, length);
+      c.bezierCurveTo(w, y - sign * mid * .48, bend + w, mid + sign * mid * .44, bend + w, mid);
+      c.bezierCurveTo(bend + w, mid - sign * mid * .44, w, length - y + sign * mid * .39,
+        sign < 0 ? wrist : -r, length - y);
+    }
+    paint(c, color, .93);
+    c.clip();
+    arc(c, -.63 * r, 0, 2 * bend - r, mid, 0, length, v.colors.shade, .92);
+  }
+  if (p.outfit) sleeve(c, p, 0, 0, r, length, bend, far);
+  c.restore();
 }
 
 function forelimb(c, p, v, s) {
   const { x, z, small, crab, colors, bx, by, walk, tuck, sit } = v;
   const hand = z < 0 ? -s : s;
-  const first = s === v.arm;
-  const side = first ? v.lead : -v.lead;
-  const show = p.action === 'dance' || p.action === 'wave';
-  const reach = max(p.drag, first || !p.side ? p.paw : 0);
-  const tap = show ? 0 : reach;
-  const press = tap ? min(tap, max(p.drag, p.attack ?? 0)) : 0;
-  const stretch = max(p.stretch, v.jump, p.climb ?? 0);
+  const support = !p.side || p.side === hand ? supportWeight(p, hand) : 0;
+  const tap = v.tap * support;
+  const press = v.hit * support;
+  const brace = (1 - support) * v.rear;
+  const stretch = max(p.stretch, v.jump);
   const wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .15) :
     p.action === 'dance' ? .5 + .47 * hand * sin(p.stride) : 0;
   const open = max(stretch, wave);
-  const lift = max(open, tap);
+  const lift = max(open, tap, brace, v.climb);
   const step = pawStep(v.phase + (s > 0 ? PI : 0) + .18, v.distance, .52 - .24 * p.sprint);
   const stride = walk * step.forward;
   const shoulder = (small ? 6.7 : 7.12) * s * z + x * (small ? 4.45 : 6.38);
-  const root = bx + mix(shoulder, side * 6.33, tap);
-  const joint = by + (crab ? 4.28 : -1.03) + 1.55 * min(1, -s * x);
+  const plantedRoot = crab ? hand * 8.14 : shoulder;
+  const socket = hand * (7.28 + 1.26 * v.rear - 3.46 * abs(v.aim)) + 5.29 * v.aim;
+  let root = bx + mix(plantedRoot, socket, max(tap, brace));
+  let joint = by + mix((crab ? 3.16 : -1.03) - 1.55 * s * x,
+    (crab ? .12 : -2.47) - 1.22 * v.rear + hand * 1.54 * v.aim * v.pair, max(tap, brace));
   let tx = x * ((small ? 4.68 : 6.26) + stride) + s * z * (small ? 4.43 : 5.45);
   let ty = -2.23 + .62 * z * stride - s * x * 1.17 - 4.63 * step.lift * walk - 5.16 * tuck;
-  if (!crab && p.plant) [tx, ty] = contactPoint(p, 1, s, tx, ty, step.lift);
+  if (!crab && p.plant) [tx, ty] = contactPoint(p, 1, s, tx, ty, step.lift, 1, lift > 0);
   if (crab) {
     tx = bx + hand * (15.55 + 1.49 * v.sway) + x * 3.45;
     ty = by - .18 + hand * v.sway * 2 - 2.57 * v.idle;
@@ -439,28 +515,45 @@ function forelimb(c, p, v, s) {
   }
   tx = mix(tx, bx + hand * (16.33 + 2.32 * wave), open);
   ty = mix(ty, by - 7.1 - 5.26 * wave + sin(p.time * 14) * 2.41 * wave, open);
-  tx = mix(tx, bx + side * 16.1, tap);
-  ty = mix(ty, by - 8.61, tap);
-  const aimX = p.aimX ?? 0, aimY = p.aimY ?? 0;
-  tx = mix(tx, aimX - (first ? 0 : v.lead * (crab ? 6.62 : 4.33)), press);
-  ty = mix(ty, aimY - 18 + (first ? 0 : 2.57), press);
-  const high = unit((joint - ty) / 17);
-  const elbow = 8.46 * high * lift * side + mix(root, tx, .43) + (crab ? hand * 3.76 : -x * 1.82) + 2.44 * lift * side;
-  const mid = mix(joint, ty, .48) + 3.52 * lift + (crab ? 4.11 : 0);
-  const r = crab ? 2.99 : small ? 3.53 : 5.25;
-  arc(c, root, joint, elbow, mid, tx, ty, ink, r + 1.8);
-  arc(c, root, joint, elbow, mid, tx, ty, s * x > .4 && !lift ? colors.shade : colors.base, r);
-  if (crab) {
-    c.save();
-    c.translate(tx, ty);
-    claw(c, p, v, hand, lift, press);
-    c.restore();
-  } else {
+  tx = mix(tx, bx + hand * (crab ? 12.17 : 4.2), brace);
+  ty = mix(ty, by + 3.81, brace);
+  if (tap) {
+    const spread = v.pair * (small ? 3.88 : crab ? 5.76 : 4.46);
+    const tipX = v.aimed ? p.aimX * v.clearance * (1 - .38 * v.rear)
+      + hand * mix(spread, crab ? 15.83 : 15.19, v.rear) * sqrt(max(0, 1 - v.aim * v.aim)) : hand * 15.72;
+    const tipY = v.aimed ? p.aimY * v.clearance - 18 + hand * v.aim * spread : by - 6.51;
+    // Wind up with a folded wrist, then hand the motion over to the elbow.
+    tx = mix(tx, tipX, press) + (bx + hand * (small ? 8.13 : 13.81) - tx) * (tap - press);
+    ty = mix(ty, tipY, press) + (by - 2.93 - ty) * (tap - press);
+  }
+  if (v.climb) {
+    root = mix(root, bx + 5.64 * v.wall, v.climb);
+    joint = mix(joint, by - (crab ? 1.62 : 4.3), v.climb);
+    [tx, ty] = wallHold(v, s, 0, crab ? -22 : -23.4, tx, ty);
+  }
+  if (lift) {
+    [tx, ty] = limitReach(root, joint, tx, ty, small ? 15.55 : crab ? 18.96 : 17.42);
+  }
+  arm(c, p, v, root, joint, tx, ty, hand, lift, s * x > .4 && !lift);
+  if (!crab) {
     const load = 1 - max(tuck, lift, small ? max(sit, v.munch, p.purr) : 0);
     c.anchor?.('foot', tx, ty + 2.14, load * (1 - walk * step.lift));
-    foot(c, s, tx, ty, small ? '#ffb9b2' : colors.stripe, small, hand * -.57 * lift + x * walk * step.roll * .4);
   }
-  if (first) c.anchor?.('paw', tx, ty, 0);
+  const roll = -.32 * hand * lift + x * walk * step.roll * .4;
+  const palm = () => {
+    if (p.mittens) mitten(c, p, tx, ty, crab ? 4.31 : (small ? 2.55 : 3.12) + .34 * lift, Math.atan2(root - tx, ty - joint));
+    else if (crab) {
+      c.save();
+      c.translate(tx, ty);
+      claw(c, p, v, hand, lift, press);
+      c.restore();
+    } else foot(c, s, tx, ty, small ? '#ffb9b2' : colors.stripe, small, roll, max(tap, wave));
+  };
+  if (lift > .04) v.palms.push(palm);
+  else palm();
+  v.tipX += tx * support;
+  v.tipY += ty * support;
+  v.tips += support;
 }
 
 function barrel(c, p, v, iris) {
@@ -468,10 +561,10 @@ function barrel(c, p, v, iris) {
   c.save();
   c.translate(v.bx, v.by);
   c.rotate(v.lean);
-  const w = small ? 10.76 + 1.57 * abs(x) : 10.6 + 4.08 * abs(x) * (1 - .55 * sit);
-  const h = (small ? 10.31 : 9.59) + 1.38 * sit - rest * 1.77;
-  const tail = () => oval(c, -x * 11.12, 2.93 - z * 2.28 + .44 * sway, 2.95, 2.65, cream, .87);
-  if (small && z >= 0) tail();
+  const w = (small ? 10.76 : 10.6) + (small ? 1.57 : 4.08 * (1 - .55 * sit)) * abs(x) * (1 - v.rear);
+  const h = (small ? 10.31 : 9.59) + 1.38 * sit - rest * 1.77 + v.rear * (small ? 1.31 : 1.99);
+  const tail = () => oval(c, -x * 11.12 * (1 - v.rear), 2.93 - z * 2.28 + .44 * sway, 2.95, 2.65, cream, .87);
+  if (small && v.front >= 0) tail();
   c.scale(1 - .03 * breath + .068 * rest, 1 + .04 * breath);
   const color = coat(c, colors, h);
   c.beginPath();
@@ -479,8 +572,8 @@ function barrel(c, p, v, iris) {
   paint(c, color, 1.03);
   c.save();
   c.clip();
-  const front = unit(1.15 + z * 1.62);
-  if (front) oval(c, x * (w - 2.76), h * .51, w * .71 * front, h * .87,
+  const front = unit(1.15 + v.front * 1.62);
+  if (front) oval(c, x * (w - 2.76) * (1 - v.rear), h * .51, w * .71 * front, h * .87,
     small ? cream : tint('#ebb67c', p.look?.coatColor, capybara.base));
   c.restore();
   if (!small && abs(x) > .58) {
@@ -489,14 +582,15 @@ function barrel(c, p, v, iris) {
       arc(c, a, -.91 + i % 2, a + x, -1.34 + i % 2, a + x * 1.23, -1.87 + i % 2, colors.shade, .67);
     }
   }
-  if (small && z < 0) tail();
-  if (iris && !small) {
+  if (small && v.front < 0) tail();
+  if (iris && !small && !p.outfit) {
     oval(c, x * 4.46, -4.63, 9.28, 3.99, '#279684', .86);
     if (z > -.22) {
       oval(c, x * 10.11, -1.74, 2.16, 2.15, '#ffcc49', .8);
       oval(c, x * 10.11 - .51, -2.37, .71, .58, '#fffbd4');
     }
   }
+  if (p.outfit) garment(c, p, 0, .37, w, h, 0, v.front);
   c.restore();
 }
 
@@ -508,7 +602,9 @@ export function drawShore(c, p, iris, pet) {
   const near = x < 0 ? 1 : -1;
   const turn = p.turn ?? 0, push = p.push ?? 0, jump = p.jump ?? 0;
   const rest = max(sleep, p.curl);
-  const tuck = max(rest, jump, .43 * drag, .52 * (p.climb ?? 0));
+  const climb = p.climb || 0;
+  const wall = p.wallSide || (x < 0 ? -1 : 1);
+  const tuck = max(rest, jump);
   const walk = travel * (1 - max(rest, jump));
   const sit = p.sit * (1 - max(stretch, rest, p.paw, walk));
   const idle = (1 - max(rest, stretch, travel, p.paw, drag, purr)) *
@@ -519,19 +615,31 @@ export function drawShore(c, p, iris, pet) {
   const sway = walk * sin(phase);
   const hop = walk * (.5 - .5 * cos(2 * phase));
   const breath = sin(time * (small ? 3.77 : 2.71));
-  const lead = p.side || (p.aimX < 0 ? -1 : 1);
-  const arm = z < 0 ? -lead : lead;
-  const hit = max(p.attack ?? 0, drag);
+  const beat = (p.beat || 0) * (1 - rest);
+  const rear = rise(p);
+  const front = mix(z, 1, rear);
+  const tap = p.action === 'wave' || p.action === 'dance' ? 0 : max(drag, p.paw * (1 - climb));
+  const pair = p.side ? 0 : min(supportWeight(p, -1), supportWeight(p, 1));
+  const hit = min(tap, max(p.attack ?? 0, drag));
+  const radius = Math.hypot(p.aimX || 0, p.aimY || 0);
+  const aim = (p.aimX || 0) / max(3, radius);
+  const clearance = max(1, (crab ? 20.5 : 18.4) / max(3, radius));
   const reach = hit * (p.aimX ?? 0) / 23;
-  const wind = p.paw - hit;
-  const bx = z * sway * (crab ? 1.83 : 1.07) + 2.84 * reach - .93 * wind * lead;
+  const wind = tap - hit;
+  const bx = z * sway * (crab ? 1.83 : small ? 1.07 : 1.36) + 2.84 * reach
+    - .93 * wind * (p.side || 0) + (crab ? -.52 : 2.1) * wall * climb;
   const by = (crab ? -11.56 : small ? -12.64 : -12.23) - hop * (small ? 2.61 : 1.33) +
-    (crab ? 3.84 : 4.64) * rest + .42 * breath + .54 * purr - 1.32 * wind + .61 * hit;
+    (crab ? 3.84 : 4.64) * rest + .42 * breath + .54 * purr - 1.32 * wind + .61 * hit
+    - (crab ? 2.82 : small ? 3.54 : 3.15) * rear - 2.32 * climb;
   const lean = .081 * sway * z + x * (.085 * sprint + .12 * push) + .15 * reach + .14 * z * turn;
-  const yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .22 * turn - .18 * reach * z +
+  const look = p.facing + .26 * (gazeY * x - gazeX * z) + .22 * turn - .18 * reach * z +
     idle * (small ? .08 : .34) * sin(5 * time);
-  const v = { small, crab, colors, x, z, walk, sit, tuck, rest, jump, turn, lean, bx, by,
-    yaw, sway, breath, hop, idle, munch, arm, lead, phase, distance: (p.strideDistance ?? 24 + 24 * sprint) / cycles };
+  const turnOut = rear + .53 * climb;
+  const yaw = Math.atan2(mix(sin(look), 1, turnOut), mix(cos(look), .25 * aim, turnOut));
+  const v = { small, crab, colors, x, z, walk, sit, tuck, rest, jump, turn, lean, bx, by, beat, climb, wall,
+    yaw, sway, breath, idle, munch, hit, tap, aim, pair, rear, front, phase, aimed: hasPawTarget(p), clearance,
+    palms: [], tipX: 0, tipY: 0, tips: 0,
+    distance: (p.strideDistance ?? 24 + 24 * sprint) / cycles };
 
   c.save();
   c.lineCap = c.lineJoin = 'round';
@@ -539,37 +647,36 @@ export function drawShore(c, p, iris, pet) {
     crabLegs(c, p, v);
   } else {
     hindLeg(c, p, v, -near);
-    hindLeg(c, p, v, near);
+    if (climb < .2) hindLeg(c, p, v, near);
   }
-  const raised = s => p.drag > .01 || stretch > .01 || jump > .01 ||
-    p.paw > .01 && (s === arm || !p.side);
-  const behind = s => !raised(s) && (z < -.36 || s * x > .42) && !crab;
+  const behind = s => !crab && max(p.paw, drag, stretch, jump, climb) < .01 && (z < -.36 || s * x > .42);
   for (const s of sides) if (behind(s)) forelimb(c, p, v, s);
   const drawShell = () => {
     c.save();
     c.translate(bx, by);
     c.rotate(lean);
     shell(c, p, v, iris);
+    if (p.outfit) garment(c, p, -x * 7.46, -3.1 - 2.4 * z, 13.24, 10.21, .15 * x, front);
     c.restore();
   };
   if (!crab) barrel(c, p, v, iris);
-  else if (z > -.42) drawShell();
-  for (const s of sides) {
-    if (!behind(s) && !raised(s)) forelimb(c, p, v, s);
-  }
+  else if (front > -.42) drawShell();
+  if (!crab && climb >= .2) hindLeg(c, p, v, near);
+  for (const s of [-near, near]) if (!behind(s)) forelimb(c, p, v, s);
   c.save();
-  const dodge = hit * unit(-(p.aimY ?? 0) / 17);
   const neck = crab ? 6.63 : (small ? 5.12 : 8.38) * (1 - .57 * sit) + 1.84 * sprint;
   const drop = crab ? .43 : (small ? -10.34 : -9.74) - 2.36 * sit +
     6.16 * rest - 1.85 * stretch + 1.07 * purr + .83 * munch;
-  c.translate(bx + neck * x + .85 * gazeX - 4.72 * lead * dodge,
+  // Look out past the planted hand, leaving the wall itself clear.
+  c.translate(bx + neck * x * (1 - rear - climb) + .85 * gazeX - 1.17 * aim * rear - 4.68 * wall * climb,
     by + drop + .51 * breath + .48 * gazeY + .67 * walk * sin(2 * stride - .71));
   c.rotate(p.tilt + .45 * lean + .38 * rest + idle * (small ? -.2 : .16) - .07 * sway);
   if (iris) c.scale(1.055, 1.055);
   if (crab) crabHead(c, p, v, iris);
   else rodentHead(c, p, v, iris);
   c.restore();
-  if (crab && z <= -.42) drawShell();
-  for (const s of [-arm, arm]) if (raised(s)) forelimb(c, p, v, s);
+  if (crab && front <= -.42) drawShell();
+  for (const palm of v.palms) palm();
+  c.anchor?.('paw', v.tipX / v.tips, v.tipY / v.tips, 0);
   c.restore();
 }
