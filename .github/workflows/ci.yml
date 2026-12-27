@@ -2,9 +2,14 @@ name: ci
 
 on:
   push:
-    branches: [main, feature/linux-release]
+    branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
+    outputs:
+      proof:
+        description: SHA-256 of the verified, sorted release manifest
+        value: ${{ jobs.packages.outputs.proof }}
 
 permissions:
   contents: read
@@ -27,6 +32,18 @@ jobs:
       - name: Test Windows and verify the three distributions and update feed
         shell: pwsh
         run: ./scripts/build.ps1
+      - name: Stage Windows downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-windows
+          path: |
+            artifacts/Moss-*-windows-x64*
+            artifacts/AryanAstra.Moss-*-full.nupkg
+            artifacts/releases.win.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
 
   android:
     runs-on: ubuntu-latest
@@ -57,6 +74,17 @@ jobs:
         if: hashFiles('android/release.json') != ''
         shell: pwsh
         run: ./scripts/fetch-release.ps1 -VerifySigning
+      - name: Stage Android downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-android
+          path: |
+            artifacts/Moss-Android.apk
+            artifacts/moss-android.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
 
   macos:
     runs-on: xcode-27
@@ -73,16 +101,17 @@ jobs:
         run: ./macos/scripts/build.sh --test
       - name: Build and verify the universal app
         run: ./macos/scripts/build.sh
-      - name: Keep the ad-hoc signed app for testing
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Stage macOS downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Moss-macos
           path: |
             artifacts/Moss-*-macos-universal.zip
             artifacts/Moss-*-macos-universal.sha256
+          compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   linux:
     runs-on: ubuntu-24.04
@@ -99,16 +128,57 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libcairo2 libjavascriptcoregtk-4.1-0 \
             libsdl2-2.0-0 libx11-6 libxext6 desktop-file-utils dpkg-dev xz-utils xvfb xauth xcompmgr \
-            xdotool x11-utils dbus-x11 weston imagemagick fonts-liberation
+            xdotool x11-utils dbus-x11 weston imagemagick fonts-liberation \
+            adwaita-icon-theme librsvg2-common shared-mime-info
       - name: Build and extract both Linux packages
         run: ./linux/build.sh
       - name: Test audio, X11 overlays, Wayland Studio and packaged rendering
         run: ./linux/test.sh
+      - name: Stage Linux downloads
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-linux
+          path: |
+            artifacts/Moss-*-linux-x64.deb
+            artifacts/Moss-*-linux-x64.tar.gz
+            artifacts/Moss-*-linux-x64.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
       - name: Retain isolated Studio previews
-        if: always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-previews
           path: artifacts/linux-previews/*.png
           if-no-files-found: ignore
           retention-days: 3
+
+  packages:
+    needs: [build, android, macos, linux]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      proof: ${{ steps.verify.outputs.proof }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Moss-*
+          path: candidates
+          merge-multiple: true
+      - name: Verify all platform files, checksums and both update feeds
+        shell: pwsh
+        run: ./scripts/check-release.ps1 -Directory candidates
+      - name: Record a digest of the exact files that passed
+        id: verify
+        working-directory: candidates
+        run: |
+          export LC_ALL=C
+          sha256sum -- * > ../SHA256SUMS
+          cat ../SHA256SUMS
+          echo "proof=$(sha256sum ../SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
