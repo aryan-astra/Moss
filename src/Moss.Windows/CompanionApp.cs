@@ -25,7 +25,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Icon icon = Program.LoadIcon();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem pause = new();
-    private readonly ToolStripMenuItem nowPlaying = new("Now playing…");
+    private readonly ToolStripMenuItem nowPlaying = new("Now playing");
     private readonly ToolStripMenuItem choose = new("Companion");
     private readonly UpdateMenu updates;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
@@ -36,7 +36,7 @@ internal sealed class CompanionApp : ApplicationContext
     private double lastTick, saveAt, nextLedgeCheck, lastMotion;
     private float worldTime, lastPhase, scale;
     private Rectangle work;
-    private Vector2? ground, perch;
+    private Vector2? ground;
     private FollowerFrame lastFrame;
     private PointerSample lastSample;
     private Vector2 target;
@@ -45,6 +45,13 @@ internal sealed class CompanionApp : ApplicationContext
     private Activity? afterExit;
     private Act? demoAfterExit;
     private readonly AdventureClock idle = new();
+    private readonly DesktopReactions reactions = new();
+    private readonly WorkAlong desk = new();
+    private readonly PointerDisplay editorDisplay = new();
+    private WorkSurface writingArea;
+    private nint editorWindow;
+    private double nextEditorCheck;
+    private string? guestVoice;
 
     public CompanionApp(EventWaitHandle signal, string[] args)
     {
@@ -78,14 +85,25 @@ internal sealed class CompanionApp : ApplicationContext
         sculpted.Click += (_, _) => Change(options with { Sculpted = !options.Sculpted });
         menu.Items.Add(sculpted);
         menu.Items.Add(nowPlaying);
-        nowPlaying.Click += (_, _) =>
+        MediaSnapshot? menuSession = null;
+        nowPlaying.DropDownItems.Add("Show player", null, (_, _) =>
         {
+            if (menuSession == null || !MediaMonitor.Matches(media.Current, menuSession)) return;
             if (studio is { IsDisposed: false, Visible: true }) studio.WindowState = FormWindowState.Minimized;
             listening.ShowFromTray();
-        };
+        });
+        foreach (var action in Enum.GetValues<MediaAction>())
+        {
+            var item = new ToolStripMenuItem(action.ToString()) { Tag = action };
+            item.Click += (_, _) =>
+            {
+                if (menuSession != null) media.Execute(action, menuSession);
+            };
+            nowPlaying.DropDownItems.Add(item);
+        }
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Follow pointer", null, (_, _) => Begin(Activity.Follow));
-        AddGroup("Toys", Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly);
+        AddGroup("Toys", Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall);
         AddGroup("Explore", Activity.Roam, Activity.Perch, Activity.TopLeft, Activity.TopRight,
             Activity.BottomLeft, Activity.BottomRight);
         AddGroup("Home", Activity.Build, Activity.Home, Activity.ClearHouse);
@@ -99,13 +117,22 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add("Exit Moss", null, (_, _) => updates.Exit());
         menu.Opening += (_, _) =>
         {
+            reactions.Reset();
+            input.ResetWork();
+            if (desk.Active) Return();
             if (!paused) sounds.Prepare();
             pause.Text = paused ? "Resume" : "Pause";
             anime.Checked = options.Anime;
             sculpted.Enabled = !options.Guest;
             sculpted.Checked = options.Sculpted && !options.Guest;
-            var state = media.Current;
-            nowPlaying.Enabled = options.Media && !paused && (state.Playing || state.CanToggle);
+            var state = menuSession = media.Current;
+            nowPlaying.Enabled = options.Media && !paused && state.HasPlayer;
+            foreach (ToolStripMenuItem transport in nowPlaying.DropDownItems)
+            {
+                if (transport.Tag is not MediaAction action) continue;
+                if (action == MediaAction.Toggle) transport.Text = state.Playing ? "Pause" : "Play";
+                transport.Enabled = MediaMonitor.Allows(state, action);
+            }
             foreach (ToolStripMenuItem category in choose.DropDownItems)
             {
                 category.Checked = category.Tag is CompanionGroup group && group == Roster.Current(options).Group;
@@ -140,7 +167,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (studio == null || studio.IsDisposed)
             studio = new StudioForm(options, Change, Play, Begin, action =>
             {
-                if (!paused && options.Sound) sounds.Play(options.Pet, action, options.Breed);
+                if (!paused && options.Sound) sounds.Play(options.Pet, action, guestVoice);
             }, () => Cue(SoundCue.Rub));
         studio.Show();
         studio.WindowState = FormWindowState.Normal;
@@ -149,6 +176,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     void ConfigurePlay()
     {
+        guestVoice = options.Guest ? Roster.Current(options).Id : null;
         media.SetEnabled(options.Media && !paused);
         SetVolume(media.Current.Playing);
         toys.Tempo = options.Tempo;
@@ -169,15 +197,18 @@ internal sealed class CompanionApp : ApplicationContext
     void Change(Preferences next)
     {
         bool petChanged = !Roster.Current(options).Matches(next);
-        if (petChanged || options.Size != next.Size || options.ReducedMotion != next.ReducedMotion)
+        if (petChanged || options.Size != next.Size || options.ReducedMotion != next.ReducedMotion ||
+            desk.Active && !next.WorkAlong)
             Return(pack: petChanged || options.Size != next.Size);
         else if (automatic && !next.Explore) Return();
         if (options.Sound && (!next.Sound || petChanged)) sounds.Stop();
+        if (!next.WorkAlong || petChanged) input.ResetWork();
+        if (!next.Reactions || petChanged) reactions.Reset();
         if (!next.Media || petChanged || next.Size != options.Size) ClearPlayer();
         bool hello = next.Sound && !options.Sound;
         options = next;
         ConfigurePlay();
-        if (hello && !paused) sounds.Play(options.Pet, Act.Speak, options.Breed);
+        if (hello && !paused) sounds.Play(options.Pet, Act.Speak, guestVoice);
         if (studio is { IsDisposed: false }) studio.Sync(options);
         UpdateTray();
         saveAt = clock.Elapsed.TotalSeconds + .4;
@@ -201,6 +232,7 @@ internal sealed class CompanionApp : ApplicationContext
             sounds.Stop();
             Hide(silence: false);
         }
+        else input.Read(); // discard mouse packets accumulated during pause
         UpdateTray();
         timer.Interval = paused ? 180 : 15;
     }
@@ -254,16 +286,17 @@ internal sealed class CompanionApp : ApplicationContext
         if (activity is Activity.Follow or Activity.ClearHouse) return;
 
         var from = ground ?? pointer;
-        if (activity is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly)
+        if (activity is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly or Activity.VillainBall)
         {
             toys.Toss(activity, new((int)pointer.X, (int)pointer.Y), work, input.DpiScale);
             if (activity == Activity.Yarn) RefreshSurfaces(lastTick);
             return;
         }
-        var surfaces = Ledges.Snapshot(work, scale);
-        perch = activity == Activity.Perch ? Ledges.Find(work, from, scale, surfaces, byItself) : null;
-        nextLedgeCheck = lastTick + .45;
-        outing.Start(activity, from, work, scale, options.ReducedMotion, perch, options.Pet, surfaces);
+        var surfaces = Ledges.Terrain(work, scale);
+        var perch = activity == Activity.Perch
+            ? Ledges.Find(work, from, scale, surfaces, byItself, Personality.For(options)) : null;
+        nextLedgeCheck = lastTick + .35;
+        outing.Start(activity, from, work, scale, options, perch, surfaces);
     }
 
     void RefreshSurfaces(double now)
@@ -276,13 +309,14 @@ internal sealed class CompanionApp : ApplicationContext
     {
         afterExit = null;
         demoAfterExit = null;
-        if (outing.Active || toys.Active || follower.Playing || play.Active)
+        if (outing.Active || toys.Active || follower.Playing || play.Active || desk.Active)
         {
             if (ground.HasValue) follower.Resume(ground.Value, scale);
             else follower.Reset();
         }
+        desk.Reset();
+        editorWindow = 0;
         outing.Stop(pack);
-        perch = null;
         if (outing.Progress == 0 && cottage.Visible) cottage.Hide();
         toys.Hide();
         play.Reset();
@@ -290,8 +324,10 @@ internal sealed class CompanionApp : ApplicationContext
         idle.Reset();
     }
 
-    void Hide(bool silence = true)
+    void Hide(bool silence = true, bool keepProbe = false)
     {
+        reactions.Reset();
+        if (!keepProbe) input.ResetWork();
         ClearPlayer();
         if (hidden && !outing.Active && !toys.Active && !follower.Playing) return;
         hidden = true;
@@ -308,6 +344,7 @@ internal sealed class CompanionApp : ApplicationContext
         float nextScale = options.Size * .01f * input.DpiScale;
         if (input.WorkArea == work && nextScale == scale) return;
         if (!work.IsEmpty) ClearPlayer();
+        reactions.Reset();
         Return(pack: true);
         work = input.WorkArea;
         scale = nextScale;
@@ -322,18 +359,24 @@ internal sealed class CompanionApp : ApplicationContext
         lastTick = now;
         if (saveAt > 0 && now >= saveAt) Save();
         if (signal.WaitOne(0)) OpenStudio();
+        if (paused) return;
 
-        var sample = input.Read();
+        var sample = input.Read(options.WorkAlong && !menu.Visible &&
+            !toys.Active && !follower.Playing && (!outing.Active || automatic) && !listening.Holding);
         var state = media.Current;
         SetVolume(state.Playing);
         bool overStudio = studio is { Visible: true, IsDisposed: false, ContainsFocus: true, WindowState: not FormWindowState.Minimized }
             && studio.Bounds.Contains((int)sample.Position.X, (int)sample.Position.Y);
-        if (paused || !input.Available || input.WorkArea.IsEmpty || (options.HideFullscreen && input.Fullscreen)
-            || (overStudio && !follower.Playing))
+        bool suppressed = input.WorkArea.IsEmpty || options.HideFullscreen && input.Fullscreen ||
+            overStudio && !follower.Playing;
+        // Windows often hides its pointer while writing. Keep listening for
+        // confirmed changes on this desktop, even while no pet is visible.
+        bool typingHidden = input.HiddenPointer && (input.Edit is { Confirmed: true, Recent: true } || desk.Active);
+        if (suppressed || !input.Available && !typingHidden)
         {
             // A studio preview may already have queued audio this frame.
-            Hide(silence: !overStudio);
-            timer.Interval = paused ? 180 : 45;
+            Hide(silence: !overStudio, keepProbe: !suppressed && input.HiddenPointer);
+            timer.Interval = 45;
             return;
         }
         if (menu.Visible) return;
@@ -342,24 +385,26 @@ internal sealed class CompanionApp : ApplicationContext
             if (now - lastMotion > 12) sounds.Prepare();
             lastMotion = now;
         }
-        CheckDisplay();
+        if (!desk.Active) CheckDisplay();
         hidden = false;
         sample = play.Read(sample);
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
+        var dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         var wasHolding = listening.Holding;
         bool direct = play.PatPressed || play.HasPriority(point) && !listening.Open;
         if (direct && wasHolding) listening.Dismiss();
         bool wasWearing = listening.Wearing;
         if (options.Media)
             listening.Update(state, sample, play.OverHeadphones(point) ? view.Headphones : Rectangle.Empty, view.Silhouette,
-                player.Visible ? player.Bounds : Rectangle.Empty, input.DpiScale, now, dt, options.ReducedMotion);
+                player.Visible ? player.Bounds : Rectangle.Empty, dpi, now, dt, options.ReducedMotion);
         if (wasWearing != listening.Wearing) view.Invalidate();
         if (!listening.Open && player.Visible)
         {
             player.Hide();
             displayed = null;
         }
-        if (wasHolding && !listening.Holding && !outing.Active && !toys.Active && !play.Active && ground.HasValue)
+        if (wasHolding && !listening.Holding && !outing.Active && !toys.Active && !play.Active &&
+            !desk.Active && ground.HasValue)
         {
             // Rejoining from the popup shouldn't look like a fast pointer flick.
             follower.Resume(ground.Value, scale);
@@ -375,18 +420,23 @@ internal sealed class CompanionApp : ApplicationContext
         // A tap reaches from where the pet is standing. Pin the rendered paw
         // to the pointer only while a drag eases in or out, or for a toy hit.
         bool paw = next.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
+        var reaction = reactions.Update(now, sample, next.Pose, options, input.Typing,
+            play.Active || follower.Playing || toys.Active || outing.Active || listening.Wearing ||
+            listening.Holding || desk.Active || next.Contact > 0);
+        var area = desk.Active ? desk.Surface.Area : work;
+        dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         view.Update(paw ? next with { Contact = follower.Grip } : next,
-            paw ? follower.GripPoint : target, work, input.DpiScale, options, now, outing.Inside);
+            paw ? follower.GripPoint : target, area, dpi, options, now, outing.Inside, desk.Frame, reaction);
         if (outing.Progress > 0)
         {
             cottage.Show(options.Pet, new(outing.Door.X, outing.Door.Y), work, scale,
-                outing.Progress, worldTime, options.ReducedMotion, outing.Inside);
+                outing.Progress, worldTime, options.ReducedMotion, outing.Inside, options.Decor, next.Pose);
         }
         else if (cottage.Visible) cottage.Hide();
         UpdateTargets();
         if (listening.Open)
         {
-            player.Present(state, listening.Anchor, work, input.DpiScale);
+            player.Present(state, listening.Anchor, area, dpi, options.ReducedMotion);
             displayed = state;
         }
         timer.Interval = next.Pose.Action == Act.Sleep && !toys.Active && !listening.Wearing ? 45 : 15;
@@ -397,7 +447,7 @@ internal sealed class CompanionApp : ApplicationContext
     void UpdateTargets()
     {
         if (cottage.Visible) cottage.PlaceBehind(view.Handle);
-        bool available = listening.Wearing && (listening.Holding || lastFrame.Contact == 0);
+        bool available = listening.Interactive && (listening.Holding || lastFrame.Contact == 0);
         play.Show(view.Head, lastSample, CanPet(lastFrame), listening.Open, available ? view.Headset : default, cottage.Lip);
     }
 
@@ -409,15 +459,15 @@ internal sealed class CompanionApp : ApplicationContext
     }
 
     bool CanPet(FollowerFrame frame) =>
-        !toys.Active && !follower.Playing && (!outing.Active || outing.Resting) &&
+        !desk.Active && !toys.Active && !follower.Playing && (!outing.Active || outing.Resting) &&
         frame.Contact == 0 && frame.Pose.Action is not (Act.Drag or Act.Left or Act.Right or Act.Both);
 
     FollowerFrame Advance(PointerSample sample, float dt, double now)
     {
-        if (perch.HasValue && now >= nextLedgeCheck)
+        if (outing.WatchingWindows && now >= nextLedgeCheck)
         {
-            nextLedgeCheck = now + .45;
-            if (!Ledges.StillValid(work, perch.Value, scale)) Return();
+            nextLedgeCheck = now + .35;
+            if (outing.RefreshWindows(Ledges.Terrain(work, scale))) play.Reset();
         }
 
         if (ground.HasValue && CanPet(lastFrame))
@@ -456,8 +506,9 @@ internal sealed class CompanionApp : ApplicationContext
         // Toys distinguish an approaching hand from retreat. Let a player
         // catch a surprise ball instead of cancelling it on the first motion.
         else if (automatic && toys.Active && input.Typing) Return();
+        if (Work(sample, dt, now, out var typing)) return typing;
         if ((!outing.Active || automatic && outing.Resting) &&
-            idle.Next(sample, dt, input.DpiScale, input.Typing || toys.Active || follower.Playing,
+            idle.Next(sample, dt, input.DpiScale, input.Typing || reactions.Pressure || toys.Active || follower.Playing,
             options, outing.Progress == 1) is Activity activity && activity != outing.Current)
             Begin(activity, sample.Position, true);
 
@@ -491,7 +542,8 @@ internal sealed class CompanionApp : ApplicationContext
                     automatic = false;
                 }
             }
-            next = follower.Step(sample, options, dt, input.DpiScale);
+            // The reaction controller debounces the Windows wait cursor.
+            next = follower.Step(sample with { Busy = false }, options, dt, input.DpiScale);
             if (next.Pose.Action == Act.Jump && next.Pose.Lift > 0 && !options.ReducedMotion)
                 next = next with { Origin = next.Origin - Vector2.UnitY * (Choreography.JumpHeight * next.Pose.Lift * scale) };
         }
@@ -500,14 +552,63 @@ internal sealed class CompanionApp : ApplicationContext
         return next;
     }
 
+    bool Work(PointerSample sample, float dt, double now, out FollowerFrame next)
+    {
+        next = default;
+        var edit = input.Edit;
+        if (!desk.Active && (!edit.Confirmed || outing.Active || toys.Active || follower.Playing ||
+            play.Active || lastFrame.Contact > 0 || follower.Grip > 0))
+        {
+            desk.Reset();
+            editorWindow = 0;
+            return false;
+        }
+        if (edit.Confirmed && (editorWindow != edit.Foreground || now >= nextEditorCheck))
+        {
+            var anchor = edit.Anchor;
+            editorDisplay.Update(new(anchor.Left + anchor.Width / 2, anchor.Top + anchor.Height / 2),
+                Environment.TickCount64);
+            writingArea = options.HideFullscreen && editorDisplay.Fullscreen ? default :
+                new(PointerDisplay.Client(edit.Foreground), editorDisplay.WorkArea, editorDisplay.DpiScale);
+            editorWindow = edit.Foreground;
+            nextEditorCheck = now + .18;
+        }
+        var prior = desk.Active ? desk.Surface : default;
+        var start = ground.HasValue ? lastFrame : new FollowerFrame(sample.Position, new Pose(), 0);
+        if (desk.TryStep(edit, writingArea, sample, options, start, now, dt, out next))
+        {
+            if (prior == default)
+            {
+                play.Reset();
+                idle.Reset();
+            }
+            target = sample.Position;
+            previous = Act.Sit;
+            return true;
+        }
+        if (prior != default)
+        {
+            idle.Reset();
+            CheckDisplay();
+            if (prior.Area == work && ground.HasValue) follower.Resume(ground.Value, scale);
+            else
+            {
+                ground = null;
+                follower.Reset();
+                view.Hide();
+            }
+        }
+        return false;
+    }
+
     void Cue(SoundCue cue)
     {
-        if (!paused && options.Sound) sounds.Play(options.Pet, cue, options.Breed);
+        if (!paused && options.Sound) sounds.Play(options.Pet, cue, guestVoice);
     }
 
     void SoundFrame(Pose pose, bool? gestureStarted = null)
     {
-        if (options.Sound)
+        if (options.Sound && (!input.Typing || gestureStarted == true || follower.Playing))
         {
             bool stride = pose.Action is Act.Walk or Act.Run or Act.Bound;
             if (stride && pose.Travel != TravelMode.Ground)
@@ -516,7 +617,7 @@ internal sealed class CompanionApp : ApplicationContext
                     Cue(pose.Travel == TravelMode.Fly ? SoundCue.Flutter :
                         pose.Travel == TravelMode.Grip ? SoundCue.Grab : SoundCue.Step);
             }
-            else if (gestureStarted ?? pose.Action != previous) sounds.Play(options.Pet, pose.Action, options.Breed);
+            else if (gestureStarted ?? pose.Action != previous) sounds.Play(options.Pet, pose.Action, guestVoice);
             else if (stride && pose.Phase < lastPhase) Cue(SoundCue.Step);
         }
         previous = pose.Action;

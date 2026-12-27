@@ -46,6 +46,10 @@ internal static class Program
         Console.WriteLine($"All {Roster.Companions.Count} live companions passed in both styles");
         ButtonChecks.Run();
         MovementChecks.Run();
+        EditFocusChecks.Run();
+        WorkAlongChecks.Run();
+        ReactionChecks.Run();
+        WorkArtChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
         ExcursionChecks.Run();
         LedgeChecks.Run();
@@ -85,6 +89,7 @@ internal static class Program
             StudioTouchChecks.Run();
             StyleControlChecks.Run();
             StudioLookChecks.Run();
+            StudioAccessibilityChecks.Run();
             Console.WriteLine("Native layered windows, toy overlays and scaling passed");
         }
     }
@@ -101,8 +106,8 @@ internal static class Program
         Check(card, 119, 81, StudioArt.Paper);
         Check(swatch, 75, 63, StudioArt.Paper);
         Check(toggle, 229, 40, StudioArt.Paper);
-        Check(picker, 118, 41, StudioArt.Pine);
-        Check(play, 149, 41, StudioArt.Pine);
+        Check(picker, 118, 41, StudioArt.Linen);
+        Check(play, 149, 41, StudioArt.Linen);
 
         static void Check(Control control, int width, int height, Color background)
         {

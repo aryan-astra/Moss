@@ -10,7 +10,7 @@ namespace Moss.Windows;
 internal sealed class CompanionView : IDisposable
 {
     readonly record struct Sample(FollowerFrame Frame, Vector2 Cursor, Rectangle Work,
-        float Dpi, Preferences Options, double Time, float Inside);
+        float Dpi, Preferences Options, double Time, float Inside, WorkFrame Desk, DesktopReaction Reaction);
 
     readonly Overlay window = new();
     readonly PetRenderer renderer = new();
@@ -23,6 +23,8 @@ internal sealed class CompanionView : IDisposable
     bool stale, shown, queued, dispatched;
     float scale;
     Act previous;
+    WorkFrame previousDesk;
+    ReactionKind previousReaction;
     PointF paw;
     RectangleF bounds, headphones, head;
     Point position;
@@ -62,9 +64,10 @@ internal sealed class CompanionView : IDisposable
     }
 
     public void Update(FollowerFrame next, Vector2 cursor, Rectangle work, float dpi,
-        Preferences options, double now, float inside = 0)
+        Preferences options, double now, float inside = 0, WorkFrame desk = default,
+        DesktopReaction reaction = default)
     {
-        latest = new(next, cursor, work, dpi, options, now, inside);
+        latest = new(next, cursor, work, dpi, options, now, inside, desk, reaction);
         if (job != null)
         {
             // A slow render may span several input ticks. Keep just the
@@ -90,7 +93,7 @@ internal sealed class CompanionView : IDisposable
 
     bool TryRender()
     {
-        var (next, _, work, dpi, options, now, inside) = latest;
+        var (next, _, work, dpi, options, now, inside, desk, reaction) = latest;
         var pose = next.Pose;
         // Animate movement on every input tick, including short ticks
         // around the nominal 15 ms cadence. Throttle only settled poses.
@@ -102,6 +105,8 @@ internal sealed class CompanionView : IDisposable
             _ => 0
         };
         if (pose.Listening && !options.ReducedMotion) interval = Math.Min(interval, .026);
+        if (desk != previousDesk || reaction.Kind != previousReaction) interval = 0;
+        else if (reaction.Kind != ReactionKind.None) interval = Math.Min(interval, .028);
         if (pose.Action == previous && now < submitted + interval) return false;
 
         float worldScale = options.Size * .01f * dpi;
@@ -117,8 +122,10 @@ internal sealed class CompanionView : IDisposable
             pose = pose with { Floor = next.Origin / units };
         }
         previous = pose.Action;
+        previousDesk = desk;
+        previousReaction = reaction.Kind;
         submitted = now;
-        var render = Task.Run(() => Fit(renderer.Render(options, pose, detail, inside), size));
+        var render = Task.Run(() => Fit(renderer.Render(options, pose, detail, inside, desk, reaction), size));
         job = render;
         // Capture the running WinForms context. Hosts without a message
         // pump still collect the result on their next Update.
