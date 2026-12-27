@@ -25,6 +25,11 @@ internal static class Program
             Task.Run(AudioOutputChecks.Device).GetAwaiter().GetResult();
             return;
         }
+        if (args is ["--path-qa", var pathFolder, ..] && args.Length <= 3)
+        {
+            PathQa.Run(pathFolder, args.Length == 3 ? args[2] : null);
+            return;
+        }
         if (args is ["--motion-qa", var qaFolder])
         {
             MotionQa.Export(qaFolder);
@@ -33,6 +38,11 @@ internal static class Program
         if (args is ["--render-bench"])
         {
             RenderBench.Run();
+            return;
+        }
+        if (args is ["--sculpted-gallery", var modelFolder])
+        {
+            LiveGallery.Export(modelFolder, sculpted: true);
             return;
         }
         if (args is ["--live-gallery", var liveFolder])

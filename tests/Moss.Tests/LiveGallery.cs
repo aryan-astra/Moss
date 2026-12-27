@@ -7,15 +7,15 @@ using static Moss.Windows.StudioArt;
 
 internal static class LiveGallery
 {
-    public static void Export(string folder)
+    public static void Export(string folder, bool sculpted = false)
     {
         Directory.CreateDirectory(folder);
         using var renderer = new PetRenderer();
-        Portraits(renderer, folder, anime: false);
-        Portraits(renderer, folder, anime: true);
+        Portraits(renderer, folder, anime: false, sculpted);
+        Portraits(renderer, folder, anime: true, sculpted);
     }
 
-    private static void Portraits(PetRenderer renderer, string folder, bool anime)
+    private static void Portraits(PetRenderer renderer, string folder, bool anime, bool sculpted)
     {
         const int columns = 8, width = 280, height = 272, margin = 24;
         var cast = Roster.Companions;
@@ -27,7 +27,7 @@ internal static class LiveGallery
         g.PixelOffsetMode = PixelOffsetMode.Half;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         var ink = anime ? Color.FromArgb(82, 43, 68) : Pine;
-        var style = new Preferences { Anime = anime, Effects = false, Outline = false };
+        var style = new Preferences { Anime = anime, Sculpted = sculpted, Effects = false, Outline = false };
         for (int i = 0; i < cast.Count; i++)
         {
             var pet = cast[i];
@@ -44,8 +44,8 @@ internal static class LiveGallery
                 _ => Choreography.Preview(Act.Idle, .4f, i % columns < 3 ? .43f : -.43f)
             };
             var image = renderer.Render(pet.Select(style), pose, 4);
-            if (!renderer.LiveFrame || renderer.Bounds.IsEmpty)
-                throw new InvalidOperationException($"No live portrait for {pet.Name}. {LiveArt.Failure}");
+            if (renderer.LiveFrame == sculpted || renderer.Bounds.IsEmpty)
+                throw new InvalidOperationException($"Wrong or missing portrait for {pet.Name}, sculpted={sculpted}. {LiveArt.Failure}");
 
             // Center the silhouette, including tails and wings, with feet on a shared baseline.
             var b = renderer.Bounds;
@@ -56,7 +56,8 @@ internal static class LiveGallery
             float titleSize = pet.Name.Length > 12 ? 25 : pet.Name.Length > 10 ? 29 : 34;
             Label(g, pet.Name, new(x, y + 207, width, 45), ink, titleSize, Face.Title, StringAlignment.Center);
         }
-        string file = anime ? "residents-live-anime.png" : "residents-live.png";
+        string model = sculpted ? "sculpted" : "live";
+        string file = anime ? $"residents-{model}-anime.png" : $"residents-{model}.png";
         sheet.Save(Path.Combine(folder, file), ImageFormat.Png);
     }
 }
