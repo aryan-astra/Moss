@@ -168,7 +168,7 @@ public abstract class LiveFrame
         "bengal" => new(0xedac57, 0xc67335, 0x633326),
         "ragdoll" => new(0xf6e3cc, 0xccb09e, 0x735366),
         "munchkin" => new(0x414361, 0x292743, 0x8284a6),
-        "shorthair" => new(0x889ec5, 0x596d95, 0x49547a),
+        "shorthair" => new(0x889ec5, 0x596d95, 0x49547a, 0x9db3d8),
         "bobtail" => new(0xfffbef, 0xe8c6a2, 0xdf713c),
         "fold" => new(0xdec0a0, 0xad826e, 0x825346),
         "spitz" => anime ? new(0xfffdf9, 0xdad6ef, 0xf5e5e2) : new(0xfffaf2, 0xddd8dc, 0xf5e6dc),
@@ -205,23 +205,68 @@ public abstract class LiveFrame
             _             => (0x94afbc, 0x728da3, 0x56687d, 0xc4d9e2)
         };
         int rgb = color.ToArgb() & 0xffffff;
-        int dye = breed?.Remap(rgb, fur, shade, stripe, light) ?? rgb switch
+        // Scope shared near-whites to the animal too. For example, Clover's
+        // chest highlight is the same color as Skipper's main plumage.
+        int dye = breed?.Remap(rgb, fur, shade, stripe, light) ?? (options.Pet, rgb) switch
         {
+            (Species.Cat, 0xffa957 or 0xffab64) => fur,
+            (Species.Cat, 0xe67b3e or 0xe67554) => shade,
+            (Species.Cat, 0xb64b29 or 0xcb5137) => stripe,
+            (Species.Cat, 0xffcc85) => light,
+            (Species.BlackCat, 0x28273d or 0x353358 or 0x050508 or 0x17152e) => fur,
+            (Species.BlackCat, 0x1b192e or 0x23203d or 0x302e45 or 0x403a61) => shade,
+            (Species.BlackCat, 0x22202c or 0x302b4a or 0x252334) when options.Guest => shade,
+            (Species.BlackCat, 0x504d6b or 0x6d6799 or 0x3a364e or 0x484369) => light,
+            (Species.Dog, 0xdf9b58 or 0xf7b263) => fur,
+            (Species.Dog, 0xbf7541 or 0xde8246) => shade,
+            (Species.Dog, 0x82432f or 0x9a503e) => stripe,
+            (Species.Fox, 0xed7937 or 0xff8538) => fur,
+            (Species.Fox, 0xc95129 or 0xdc502e) => shade,
+            (Species.Fox, 0x54312d or 0x523139) => stripe,
+            (Species.Bird, 0x73c9df or 0x79dafe) => fur,
+            (Species.Bird, 0x438db9 or 0x519fef) => shade,
+            (Species.Bird, 0x326798 or 0x466ac9) => stripe,
+            (Species.Bird, 0xc3eff3) => light,
+            (Species.Penguin, 0x354771) => fur,
+            (Species.Penguin, 0x304066) => shade,
+            (Species.Penguin, 0x243052) => stripe,
+            (Species.Penguin, 0x516792) => light,
+            (Species.Duck, 0xffe06a) => fur,
+            (Species.Duck, 0xffcd48) => shade,
+            (Species.Duck, 0xffb841 or 0xffba3e) => stripe,
+            (Species.Duck, 0xfff19a) => light,
             // Ducky shares pure white with the small highlights on the glasses.
-            0xffffff when options.Guest && options.Pet == Species.Aviator && PathWidth > 8 => fur,
-            0x22202c or 0x302b4a or 0x252334 when options.Pet == Species.BlackCat && options.Guest => shade,
-            0x516792 or 0xfff19a or 0xddf87a or 0xd9ec71 => light,
-            0xffa957 or 0xffab64 or 0x28273d or 0x353358 or 0x050508 or 0x17152e or // cats
-            0xdf9b58 or 0xf7b263 or 0xed7937 or 0xff8538 or // canids
-            0x73c9df or 0x79dafe or 0x354771 or 0xffe06a or 0xfffdf5 or // birds
-            0x9acd51 or 0xa6bd4c or 0xc990ff or 0xbc92df or 0xfff5e9 or // spring
-            0xfff8e9 or 0xdb8952 or 0xc5804e or 0xdc937a or 0xc78961 or 0xa25b36 or 0xab653a => fur,
-            0xe67b3e or 0xe67554 or 0x1b192e or 0x23203d or 0xbf7541 or 0xde8246 or 0xc95129 or
-            0xdc502e or 0x438db9 or 0x519fef or 0x304066 or 0xffcd48 or 0xfff9ef or 0x68a449 or
-            0x809639 or 0xb37ce4 or 0xb67bef or 0xa279cc or 0xefd8d0 or 0xded4d7 or 0xb56342 or
-            0xa45e40 or 0x975237 or 0x925339 => shade,
-            0xb64b29 or 0xcb5137 or 0x82432f or 0x9a503e or 0x54312d or 0x523139 or 0x326798 or
-            0x466ac9 or 0x243052 or 0xffb841 or 0xeadfea or 0x9465ba or 0x754330 or 0x85472e => stripe,
+            (Species.Aviator, 0xffffff) when options.Guest && PathWidth > 8 => fur,
+            (Species.Aviator, 0xfffdf5) => fur,
+            (Species.Aviator, 0xfff9ef or 0xdce9fb) => shade,
+            (Species.Aviator, 0xeadfea) => stripe,
+            (Species.Bean, 0x9ac551 or 0x9acd51 or 0xa6bd4c or 0xb6d958) => fur,
+            (Species.Bean, 0x60973f or 0x68a449 or 0x809639 or 0x7aa940 or 0x739137) => shade,
+            (Species.Bean, 0x45723e or 0x4b8442 or 0x647734) => stripe,
+            (Species.Bean, 0xdcee79 or 0xddf87a or 0xd9ec71 or 0xeff999 or 0xf6ffb7 or 0xc4e769 or
+                0xeefe95 or 0xd8ea83 or 0xe9f694 or 0xe5f594 or 0xedfb94) => light,
+            (Species.Octopus, 0xc990ff or 0xbc92df) => fur,
+            (Species.Octopus, 0xb37ce4 or 0xb67bef or 0xa279cc or 0x9161c4 or 0xa464ee) => shade,
+            (Species.Octopus, 0x9465ba or 0x8152b0) => stripe,
+            (Species.Octopus, 0xdea1fb or 0xe1bffd or 0xf6c7ff or 0xead1ff or 0xfaeaff or
+                0xe7c5fa or 0xe7c4f6 or 0xf3d3ff or 0xdbb3ee) => light,
+            (Species.Rabbit, 0xfff5e9) => fur,
+            (Species.Rabbit, 0xefd8d0 or 0xf6e0d8 or 0xf6ded3) => shade,
+            (Species.Rabbit, 0xdcafa6 or 0xe6c3bc) => stripe,
+            (Species.Rabbit, 0xfffdf5 or 0xfffdf7 or 0xfff9ee or 0xfffdf0 or 0xfffefb or 0xfffef8) => light,
+            (Species.Bear, 0xdb8952 or 0xc5804e) => fur,
+            (Species.Bear, 0xb56342 or 0xa45e40) => shade,
+            (Species.Bear, 0xaf6340) => stripe,
+            (Species.Bear, 0xf0ae75) => light,
+            (Species.Panda, 0xfff8e9) => fur,
+            (Species.Panda, 0xded4d7) => shade,
+            (Species.Mouse, 0xdc937a or 0xc78961) => fur,
+            (Species.Mouse, 0xac684c or 0xc37267) => shade,
+            (Species.Mouse, 0xf6ba8e) => light,
+            (Species.Hedgehog, 0xa25b36 or 0xab653a or 0xb36a3c) => fur,
+            (Species.Hedgehog, 0x935033 or 0x975237 or 0x925339) => shade,
+            (Species.Hedgehog, 0x754330 or 0x85472e or 0x83452d) => stripe,
+            (Species.Hedgehog, 0xe69a60) => light,
             _ => rgb
         };
         return Color.FromArgb(color.A, Color.FromArgb(dye));
