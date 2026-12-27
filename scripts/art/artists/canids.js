@@ -1,0 +1,715 @@
+import { hasPawTarget, pawStep } from './gait.js';
+import { hounds } from './hounds.js';
+import { luma, tint } from './look.js';
+
+const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
+const sides = [-1, 1];
+const ink = '#2b1b27';
+const milk = '#fff2d9';
+const tan = '#ee995b';
+
+function fill(c, color, width = 0) {
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  if (width) {
+    c.lineWidth = width;
+    c.stroke();
+  }
+}
+
+function oval(c, x, y, w, h, color, width) {
+  c.beginPath();
+  c.ellipse(x, y, w, h, 0, 0, 2 * PI);
+  fill(c, color, width);
+}
+
+// The hip starts the wag. The arc and the tip follow slightly later.
+function tail(c, p, fur, hip, x, z, rest) {
+  const brushy = fur.tail === 'brush' || fur.tail === 'feather';
+  const beat = p.time * fur.wag + p.travel * sin(p.stride) * .55;
+  const awake = 1 - max(p.sleep, p.curl);
+  const swing = awake * (sin(beat) + .48 * p.travel * sin(p.stride - .95));
+  const sweep = 13 + 3 * p.sprint + swing * 1.8;
+  const dx = -x * sweep + z * ((brushy ? 3 : 6) * swing - 11 * rest - 4 + 4 * min(0, z)
+    + 4 * (p.turn || 0));
+  const dy = (fur.name === 'wolf' ? 1 : brushy ? -6 : -12)
+    + 4 * p.sprint + 3.7 * swing + 5 * rest + 4 * p.sleep;
+  const len = hypot(dx, dy);
+  const w = brushy ? (fur.name === 'ember' ? 5.6 : 4.31) : fur.tail === 'whip' ? 1.5 : 2.5;
+  c.save();
+  c.translate(hip[0] - x * 2.5, hip[1] - .8);
+  c.rotate(atan2(dy, dx));
+  const span = fur.tail === 'short' ? .62 : fur.tail === 'whip' ? .81 : 1;
+  c.scale(span * (5 + 14 * Math.tanh(len / 14)) / 16 * (1 - .31 * p.curl), 1);
+  const bend = dx / max(2, len) * (brushy ? 1.1 : 3.3) + 1.1 * awake * sin(beat - 1.15);
+  const tip = .88 * bend - 1.65 * awake * sin(beat - 1.85);
+  if (fur.tail === 'curl') {
+    const plume = fur.name === 'spitz';
+    const width = plume ? 6.35 : 3.22;
+    const arch = Math.tanh(dx / 4);
+    c.beginPath();
+    c.moveTo(-1, 0);
+    c.bezierCurveTo(6, 0, 13.5, 4.8 * arch, 13.5, -3 * arch);
+    c.bezierCurveTo(13.5, -10.3 * arch, 5, -10.8 * arch, 7.3, (plume ? -3 : -4.56) * arch);
+    c.lineWidth = width + 1.74;
+    c.stroke();
+    c.lineWidth = width;
+    c.strokeStyle = fur.coat;
+    c.stroke();
+    if (plume) {
+      c.beginPath();
+      c.moveTo(12.9, -3.1 * arch);
+      c.bezierCurveTo(12.6, -8 * arch, 7.28, -7.8 * arch, 7.3, -3 * arch);
+      c.quadraticCurveTo(7.47, -.94 * arch, 10.29, -1.75 * arch);
+      c.lineWidth = 1.12;
+      c.strokeStyle = fur.shade;
+      c.stroke();
+    }
+    c.restore();
+    return;
+  }
+  function brush() {
+    if (fur.tail === 'feather') {
+      c.quadraticCurveTo(16.72, bend - w, 18.61, .11);
+      c.lineTo(15.34, 1.35);
+      c.lineTo(16.35, 2.48);
+      c.quadraticCurveTo(12.82, bend + w, 10, bend + w);
+    } else if (brushy) {
+      c.bezierCurveTo(13.5, bend - w, 15.7, tip - 1.7, 18.7, -.64);
+      c.bezierCurveTo(17.8, 1.45, 14.23, bend + w, 10, bend + w);
+    } else {
+      c.bezierCurveTo(14, bend - w, 16.1, tip - 1.22, 17.5, -1.38);
+      c.quadraticCurveTo(18.6, 1.1, 16.21, 1.62);
+      c.quadraticCurveTo(13.1, tip + w, 10, bend + w);
+    }
+  }
+  function outline() {
+    c.beginPath();
+    c.moveTo(-1, -1.6);
+    c.bezierCurveTo(1, -w * .83, 5, bend - w, 10, bend - w);
+    brush();
+    c.bezierCurveTo(5, bend + w * 1.2, 1, 2.5, -1, 1.6);
+    c.quadraticCurveTo(-2.1, 0, -1, -1.6);
+  }
+  outline();
+  fill(c, fur.coat);
+  c.beginPath();
+  c.moveTo(10, bend - w);
+  brush();
+  c.quadraticCurveTo(9.4, bend + w * .45, 8.54, bend + .8);
+  c.lineTo(10.56, bend + .55);
+  c.quadraticCurveTo(9.35, bend - w * .49, 10, bend - w);
+  fill(c, fur.name === 'wolf' ? fur.dark : fur.name === 'retriever' ? '#ffdf92'
+    : fur.name === 'dachshund' ? fur.shade : milk);
+  outline();
+  c.lineWidth = .96;
+  c.stroke();
+  c.restore();
+}
+
+// The knee pushes forward and the elbow folds back as a planted leg shortens.
+// In the limb's local frame y runs from the shoulder to the wrist.
+function leg(c, fur, fox, fore, far, root, foot, reach, angle, x, side) {
+  const dx = foot[0] - root[0], dy = foot[1] - root[1];
+  const length = hypot(dx, dy);
+  const width = fore ? 2.35 : 3.35;
+  const socks = fox ? fur.dark : fur.name === 'dachshund' ? tan
+    : fur.name === 'pug' || fur.name === 'retriever' ? (far ? fur.shade : fur.coat)
+    : far ? '#e7cab2' : milk;
+  const fold = max(0, 1 - length / 14);
+  const bend = (fore ? -1 : 1) * x * (.98 + 3.6 * fold) * (1 - reach)
+    + reach * (side * min(0, dy) * .25 - dx * .17);
+  const hock = (fore ? .47 : -.54) * bend;
+  c.save();
+  c.translate(...root);
+  c.rotate(atan2(-dx, dy));
+  c.beginPath();
+  c.moveTo(-width, 0);
+  c.bezierCurveTo(-width - .24, length * .18, bend - 2.7, length * .25, bend - 2.34, length * .44);
+  c.bezierCurveTo(bend - 2.16, length * .56, hock - 2.22, length * .65, -1.92, length);
+  c.lineTo(1.92, length);
+  c.bezierCurveTo(hock + 2.22, length * .65, bend + 2.16, length * .56, bend + 2.34, length * .44);
+  c.bezierCurveTo(bend + 2.7, length * .25, width + .24, length * .18, width, 0);
+  c.bezierCurveTo(width, -width * 1.36, -width, -width * 1.36, -width, 0);
+  fill(c, far ? fur.shade : fur.coat, .88);
+  if (!far && reach < .1) {
+    // A short crease at the haunch, no heavy seam across the shoulder.
+    oval(c, 0, -.36, width + .16, width + .86, fur.coat);
+  }
+  const ankle = .39 * bend + .47 * hock;
+  c.beginPath();
+  c.moveTo(-1.68, length);
+  c.lineTo(ankle - 1.68, length * .62);
+  c.quadraticCurveTo(ankle, length * .76, ankle + 1.68, length * .62);
+  c.lineTo(1.68, length);
+  fill(c, socks);
+  c.restore();
+
+  c.save();
+  c.translate(...foot);
+  c.rotate(angle);
+  c.scale(1 + .24 * reach, 1 + .5 * reach);
+  c.beginPath();
+  c.moveTo(-2.84, .24);
+  c.bezierCurveTo(-2.84, -3.15, 2.84, -3.15, 2.84, .24);
+  c.quadraticCurveTo(2.86, 2.19, 1.18, 2.19);
+  c.lineTo(-1.18, 2.19);
+  c.quadraticCurveTo(-2.86, 2.19, -2.84, .24);
+  fill(c, socks, .8);
+  if (reach > .05) {
+    c.globalAlpha = reach;
+    const pads = fox ? '#ff9a8b' : '#ed8394';
+    oval(c, 0, .63, 1.32, .85, pads);
+    for (const s of [-1, 0, 1]) oval(c, s * 1.23, -1 + .35 * abs(s), .48, .54, pads);
+  } else {
+    for (const s of sides) {
+      c.beginPath();
+      c.moveTo(s + .48 * x, 2.07);
+      c.quadraticCurveTo(s * 1.17 + .48 * x, 1.57, s + .48 * x, 1.01);
+      c.lineWidth = .43;
+      c.stroke();
+    }
+  }
+  c.restore();
+}
+
+function body(c, hip, chest, fur, sit) {
+  const dx = chest[0] - hip[0], dy = chest[1] - hip[1];
+  const d = hypot(dx, dy) * .5, r = 6.43 + .54 * sit;
+  const up = dx / max(1, d * 2);
+  c.save();
+  c.translate(hip[0] + .5 * dx, hip[1] + .5 * dy);
+  c.rotate(atan2(dy, dx));
+  // Blend the tucked waist into the round haunch and deep chest.
+  c.beginPath();
+  c.moveTo(-d, -r);
+  c.bezierCurveTo(-.44 * d, -r + .87 - up, .48 * d, -r - .6, d, -r);
+  c.bezierCurveTo(d + 8.72, -r, d + 8.72, r, d, r);
+  c.bezierCurveTo(.42 * d, r + .46, -.48 * d, r - .87 - up, -d, r);
+  c.bezierCurveTo(-d - 8.44, r, -d - 8.44, -r, -d, -r);
+  fill(c, fur.coat, .94);
+  if (fur.name === 'terrier') {
+    oval(c, -d + 3, -up * 3.08, 3.7, 2.84, fur.dark);
+    oval(c, -d + 7.36, -up * 2, 1.06, 1.33, fur.dark);
+  }
+  c.save();
+  c.scale(1, up < 0 ? -1 : 1);
+  c.globalAlpha = abs(up);
+  c.beginPath();
+  c.moveTo(-d - 4.76, 2.92);
+  c.bezierCurveTo(-d + .3, 5.15, .43 * d, 1.57, d + 4.09, 3.2);
+  c.quadraticCurveTo(d + 3.14, r - .41, d, r - .41);
+  c.bezierCurveTo(.42 * d, r, -.48 * d, r - 1.36 - abs(up), -d, r - .41);
+  c.quadraticCurveTo(-d - 3.51, r - .65, -d - 4.76, 2.92);
+  fill(c, fur.shade);
+  c.restore();
+  c.restore();
+}
+
+function ear(c, p, s, fur, x, z) {
+  const { earSize = 1, earColor } = p.look || {};
+  const outer = earColor || (fur.name === 'spitz' ? fur.coat : fur.dark);
+  const flick = max(0, sin(p.time * 2 + s * 1.7)) ** 22;
+  const lag = ((1 - p.sprint) * sin(2 * p.stride - .85) + p.sprint * sin(p.stride - .85)) * p.travel;
+  c.save();
+  if (fur.ears === 'point' || fur.ears === 'tip') {
+    c.translate(s * (3.4 + 2.18 * abs(z)) - x, -4.5);
+    c.scale(s * earSize, earSize * (fur.name === 'spitz' ? .73 : .955));
+    c.rotate(.07 + .14 * flick + p.sleep * .7 + p.curl * .42 + p.purr * .23
+      - s * x * (.34 * p.sprint + .09 * lag));
+    c.beginPath();
+    c.moveTo(-4.55, -.38);
+    c.quadraticCurveTo(-2.3, -5.5, 1.6, -10.42);
+    c.bezierCurveTo(3.1, -12.2, 4.33, -11.1, 4.46, -.4);
+    c.quadraticCurveTo(4.6, 3.2, -4.55, -.38);
+    fill(c, outer, .94);
+    if (z > -.35) {
+      c.globalAlpha = min(1, (z + .35) * 2.5);
+      c.beginPath();
+      c.moveTo(-2.65, -1);
+      c.lineTo(2.08, -8.2);
+      c.quadraticCurveTo(3.08, -5.2, 2.99, -.15);
+      fill(c, '#f69b80');
+      c.beginPath();
+      c.moveTo(-2.5, -1.14);
+      c.lineTo(.35, -5.27);
+      c.lineTo(.79, -3.3);
+      c.lineTo(2.17, -4.3);
+      c.lineTo(3.12, 1.1);
+      fill(c, milk);
+    }
+    if (fur.ears === 'tip') {
+      c.beginPath();
+      c.moveTo(.12, -8.58);
+      c.quadraticCurveTo(2.23, -13.4, 4.18, -10.1);
+      c.quadraticCurveTo(6.06 + lag, -6.48, 3.8, -5.68 + flick);
+      c.quadraticCurveTo(2.89, -6.59, .12, -8.58);
+      fill(c, tint(fur.coat, earColor, fur.dark), .82);
+    }
+  } else if (fur.ears === 'fold') {
+    c.translate(s * (5.76 + 1.28 * abs(z)) - x * 2.1, -6);
+    c.scale(s * earSize, earSize * (fur.name === 'pug' ? .74 : 1));
+    c.rotate(-.09 + .22 * flick + .23 * lag + s * x * .53 * p.sprint);
+    c.beginPath();
+    c.moveTo(-2, 0);
+    c.quadraticCurveTo(1.58, -5.11, 5.33, -1.4);
+    c.quadraticCurveTo(6.72, .41, 5.66, 4.31);
+    c.quadraticCurveTo(4.91, 7.27, 3.1, 5.16);
+    c.quadraticCurveTo(2.02, 3.4, -2, 0);
+    fill(c, outer, .9);
+    c.beginPath();
+    c.moveTo(-.36, .12);
+    c.quadraticCurveTo(1.53, -2.35, 4.38, -.62);
+    c.quadraticCurveTo(2.13, -1.3, -.36, .12);
+    fill(c, tint(fur.name === 'pug' ? '#916963' : '#e58f4e', earColor, fur.dark));
+  } else {
+    const wrap = sin(PI * min(1, max(0, s * x) / .52));
+    // In profile, keep an enlarged far ear behind the cheek during a bow.
+    const tuck = 10 * max(0, earSize - 1) * max(0, s * x);
+    c.translate(s * (5.44 + 2.45 * abs(z) + 1.76 * wrap - tuck) - 2.34 * x, -5.45);
+    c.scale(s * earSize * (.97 - .12 * abs(z)) * (fur.name === 'retriever' ? 1.22 : 1),
+      earSize * (fur.name === 'dachshund' ? 1.34 : fur.name === 'retriever' ? .91 : 1));
+    c.rotate(-.18 - .17 * flick - .16 * p.purr - .32 * p.drag
+      + .21 * lag + s * x * (.79 * p.sprint + .11 * lag) + .16 * p.sleep);
+    c.beginPath();
+    c.moveTo(-1.31, .5);
+    c.bezierCurveTo(-1.31, -3.84, 3.31, -3.95, 4.19, 1);
+    if (fur.name === 'retriever') {
+      c.bezierCurveTo(5.81, 7.1, 5.26, 9.3, 6.21, 10.52);
+      c.lineTo(4.36, 9.81);
+      c.quadraticCurveTo(4.26, 11.66, 2.9, 12.51);
+      c.lineTo(2.67, 11.24);
+      c.lineTo(1.2, 12.31);
+    } else c.bezierCurveTo(5.81, 7.1, 4.6, 12.31, 1.2, 12.31);
+    c.bezierCurveTo(-3.17, 12.18, -2.42, 8.23, -1.31, .5);
+    fill(c, outer, .94);
+    c.beginPath();
+    c.moveTo(.18, -.19);
+    c.quadraticCurveTo(2.02, -4.37, 3.25, 1.69);
+    c.quadraticCurveTo(1.68, -.71, .18, -.19);
+    fill(c, tint(fur.shade, earColor, fur.dark));
+  }
+  c.restore();
+}
+
+function eye(c, p, iris, fur, fox, s, yaw) {
+  const angle = yaw - s * .49;
+  const depth = sin(angle);
+  if (depth <= .01) return;
+  const height = max(0, 1 - max(p.blink, p.sleep * 1.96, p.purr * 3, p.stretch * 1.55));
+  c.save();
+  c.translate((8.15 - 1.31 * cos(yaw) ** 2) * cos(angle) + .36 * p.gazeX, -.4 - depth * .36 + .62 * p.gazeY);
+  c.scale(sqrt(depth), 1);
+  if (iris) oval(c, s * .82, 2.87, 1.49, .73, '#fa8690');
+  if (!fox && fur.name !== 'pug') {
+    oval(c, -.18 * s, -3.28 + p.purr * .6, 1.06, .55, fur.name === 'dachshund' ? tan : milk);
+  }
+  const { eyeSize = 1, eyeColor, coatColor } = p.look || {};
+  if (eyeSize !== 1) c.scale(eyeSize, eyeSize);
+  const lowContrast = coatColor && luma(coatColor) < 60 && fur.name !== 'wolf';
+  if (lowContrast) {
+    if (height < .25 || p.dizzy > .35) c.strokeStyle = milk;
+    else if (!iris) oval(c, 0, 0, 2.19, 2.37 * height, milk);
+  }
+  if (fur.name === 'pug') {
+    c.scale(1.23, 1.23);
+    oval(c, 0, 0, 2.22, 2.37, fur.dark);
+    if (height > .25) oval(c, 0, 0, 1.95, 2.03 * height, milk);
+  }
+  if (!iris && !eyeColor && height > .25 && (fur.name === 'collie' || fur.name === 'wolf' || fur.name === 'dachshund')) {
+    oval(c, 0, 0, 1.97, 2.19 * height, fur.eye);
+  }
+  if (p.dizzy > .35 && p.dizzy < 1.85) {
+    c.beginPath();
+    c.moveTo(-1.25, -1.25);
+    c.lineTo(1.25, 1.25);
+    c.moveTo(1.25, -1.25);
+    c.lineTo(-1.25, 1.25);
+    c.lineWidth = .96;
+    c.stroke();
+  } else if (height < .25) {
+    c.beginPath();
+    c.moveTo(-1.8, .34);
+    c.quadraticCurveTo(0, p.purr ? -2.2 : 1.87, 1.8, .34);
+    c.lineWidth = .94;
+    c.stroke();
+  } else if (iris) {
+    if (fox) {
+      c.beginPath();
+      c.moveTo(0, -2.1 * height);
+      c.quadraticCurveTo(2 * s, -1.07 * height, 3 * s, -2.25 * height);
+      c.quadraticCurveTo(2.36 * s, -.15, 1.17 * s, .17);
+      fill(c, ink);
+    }
+    c.scale(2.08, 2.33 * height);
+    iris(c, p, fur.eye);
+  } else {
+    c.scale(1, height);
+    if (eyeColor) {
+      oval(c, 0, 0, 1.82, 2.01, eyeColor, .36);
+      oval(c, .12 * p.gazeX, -.17, .92, 1.22, ink);
+    } else oval(c, 0, 0, 1.58, 1.81, ink);
+    oval(c, -.47, -.58, .55, .55, '#fff');
+  }
+  c.restore();
+}
+
+function muzzle(c, p, fur, x, z) {
+  if (z < -.51) return;
+  const show = min(1, 2 * (z + .51));
+  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : 0;
+  const pant = max(speak, p.purr, .8 * p.paw, p.travel * (.82 + .18 * sin(12 * p.time))) * (1 - p.sleep);
+  c.save();
+  const pug = fur.name === 'pug', fox = fur.name === 'ember';
+  const long = fur.name === 'dachshund' || fur.name === 'wolf';
+  const color = pug ? fur.dark : fur.name === 'dachshund' ? tan
+    : fur.name === 'retriever' ? '#ffe197' : milk;
+  c.translate(x * (pug ? 6.4 : 7.05 + 2.31 * x * x + (long ? 1.22 : 0)), 3.57 + .86 * p.gazeY);
+  c.scale(show * (1 - .11 * x * x), show * (1 - .13 * x * x));
+  const w = fox ? 4.05 : 5.04;
+  const rim = .89 * max(0, 2.12 * x * x - 1.12);
+  oval(c, 0, 0, w, pug ? 3.93 : 3.13, color, rim);
+  oval(c, -2 * x, -.22 * rim, w, 3.13, color);
+  c.translate(x * (fox ? 2.45 : 2.61), -.21 * x * x);
+  if ((pant > .05 || (pug && p.sleep < .98)) && (!fox || speak)) {
+    c.save();
+    c.translate(0, .64);
+    c.rotate(.12 * sin(12 * p.time) - .2 * x);
+    c.scale(1, max(pant, pug ? .7 * (1 - p.sleep) : .01));
+    c.beginPath();
+    c.moveTo(-1.23, 0);
+    c.bezierCurveTo(-1.6, 4.13, 1.6, 4.13, 1.23, 0);
+    fill(c, '#ff7c8d', .63);
+    c.restore();
+  }
+  c.beginPath();
+  c.moveTo(0, -.62);
+  c.lineTo(0, .49);
+  c.moveTo(-1.88, .63);
+  c.quadraticCurveTo(-.96, 1.68, 0, .49);
+  c.quadraticCurveTo(.96, 1.68, 1.88, .63);
+  c.lineWidth = .63;
+  if (pug) c.strokeStyle = '#f3a580';
+  c.stroke();
+  c.beginPath();
+  c.moveTo(-1.54, -1.14);
+  c.bezierCurveTo(-1.95, -2.93, 1.95, -2.93, 1.54, -1.14);
+  c.quadraticCurveTo(0, 1.24, -1.54, -1.14);
+  fill(c, ink);
+  oval(c, -.43, -1.76, .51, .28, '#fff');
+  c.restore();
+}
+
+// Paint in the cranium's clip so markings disappear around the far cheek.
+function markings(c, fur, x, z) {
+  if (z < -.48) return;
+  c.save();
+  c.clip();
+  c.globalAlpha = min(1, (z + .48) * 2.42);
+  if (fur.name === 'wolf' || fur.name === 'ember') {
+    c.beginPath();
+    c.moveTo(-12, 0);
+    c.quadraticCurveTo(-5, 1, x * 6.6, 3.63);
+    c.quadraticCurveTo(5, 1, 12, 0);
+    c.lineTo(12, 10);
+    c.lineTo(-12, 10);
+    fill(c, milk);
+  }
+  if (fur.name === 'wolf') {
+    c.translate(x * 6.48, 0);
+    c.scale(1 - .37 * x * x, 1);
+    for (const s of sides) {
+      c.beginPath();
+      c.moveTo(.58 * s, 4.4);
+      c.bezierCurveTo(2.68 * s, .82, 3.22 * s, -5.32, 9.72 * s, -6.41);
+      c.quadraticCurveTo(7.52 * s, -2, 11.84 * s, 4.48);
+      fill(c, milk);
+    }
+    c.beginPath();
+    c.moveTo(-6.91, -9.63);
+    c.quadraticCurveTo(-1.62, -6.38, 0, -2.18);
+    c.quadraticCurveTo(1.62, -6.38, 6.91, -9.63);
+    fill(c, fur.dark);
+  } else if (fur.name === 'terrier') {
+    oval(c, 4.86 * x - 5.68 * z, -3.34, 4.48, 6.71, fur.dark);
+    oval(c, 4.86 * x + 7.88 * z, -6.77, 3.14, 3.66, fur.dark);
+  } else if (fur.name === 'collie') {
+    c.translate(7 * x, 0);
+    c.scale(1 - .46 * x * x, 1);
+    c.beginPath();
+    c.moveTo(-2.87, -10);
+    c.bezierCurveTo(-3.54, -4.9, .76, -1.92, -2.18, .15);
+    c.quadraticCurveTo(-4.52, 2.67, -10.46, 2.98);
+    c.quadraticCurveTo(-6.84, 4.2, -6.62, 9.35);
+    c.lineTo(10.57, 9.19);
+    c.quadraticCurveTo(6.34, 4.74, 11.44, 2);
+    c.quadraticCurveTo(1.27, 2.5, 1.09, -.72);
+    c.quadraticCurveTo(.96, -6.78, 2.25, -10);
+    fill(c, '#fff9ed');
+  } else if (fur.name === 'pug') {
+    c.translate(5.2 * x, -4.2);
+    c.scale(1 - .48 * x * x, 1);
+    c.strokeStyle = fur.shade;
+    c.lineWidth = .84;
+    c.beginPath();
+    c.moveTo(-4.8, -.85);
+    c.quadraticCurveTo(-2.82, -1.87, 0, 1.23);
+    c.quadraticCurveTo(2.82, -1.87, 4.8, -.85);
+    c.moveTo(-2.41, -2.32);
+    c.quadraticCurveTo(0, -.72, 2.41, -2.32);
+    c.stroke();
+  } else if ((fur.name === 'ember' || fur.name === 'pip') && z > .19) {
+    c.translate(x * 5.68, -5.49);
+    c.scale((z - .19) / .81, 1);
+    const fox = fur.name === 'ember';
+    c.beginPath();
+    c.moveTo(0, -2.58);
+    c.lineTo(fox ? 1.53 : 1.03, 0);
+    c.lineTo(0, fox ? 2.42 : 4.2);
+    c.lineTo(fox ? -1.53 : -1.03, 0);
+    fill(c, milk);
+  }
+  c.restore();
+}
+
+function face(c, p, fox, fur, iris, head, yaw, nod) {
+  const x = cos(yaw), z = sin(yaw);
+  c.save();
+  c.translate(...head);
+  c.rotate(nod);
+  const scale = fur.head * (iris ? 1.07 : 1) * (1 - .09 * x * x * (1 - p.sit));
+  c.scale(scale, scale * (fur.name === 'pug' ? .92 : 1));
+  c.anchor?.('head', 0, 0, 9.8);
+  const upright = fur.ears === 'point' || fur.ears === 'tip';
+  for (const s of sides) if (upright || s * x > .22) ear(c, p, s, fur, x, z);
+  c.beginPath();
+  c.moveTo(-9.32, .04);
+  c.bezierCurveTo(-9.1, -12.68, 9.1, -12.68, 9.32, .04);
+  if (upright) {
+    c.lineTo(11.37, -.68);
+    c.quadraticCurveTo(11.47, 1.56, 9.53, 2.86);
+    c.lineTo(10.75, 3.12);
+    c.bezierCurveTo(7.46, 10.66, -7.46, 10.66, -10.75, 3.12);
+    c.lineTo(-9.53, 2.86);
+    c.quadraticCurveTo(-11.47, 1.56, -11.37, -.68);
+  } else {
+    c.bezierCurveTo(9.77, 11.6, -9.77, 11.6, -9.32, .04);
+  }
+  fill(c, fur.coat, .97);
+
+  markings(c, fur, x, z);
+  muzzle(c, p, fur, x, z);
+  for (const s of sides) eye(c, p, iris, fur, fox, s, yaw);
+  if (!upright) for (const s of sides) {
+    if (s * x <= .22) ear(c, p, s, fur, x, z);
+  }
+  c.restore();
+}
+
+function collar(c, fur, iris, neck, x, z, sway) {
+  const fox = fur.name === 'ember' || fur.name === 'wolf';
+  if (fox && !iris) return;
+  c.save();
+  c.translate(...neck);
+  c.rotate(.14 * x - .06 * sway);
+  const fabric = fox ? '#22b8ab' : fur.name === 'spitz' || fur.name === 'retriever' ? '#2473c5'
+    : fur.name === 'collie' || fur.name === 'dachshund' ? '#319679' : iris ? '#c53f5b' : '#a82b36';
+  oval(c, 0, 0, 6.46, 2.53, fabric, .81);
+  if (z > -.35) {
+    c.translate(4.7 * x, 2.36);
+    c.rotate(.24 * sway + .12 * x);
+    c.scale(min(1, 2.9 * (z + .35)), 1);
+    if (fox) {
+      c.beginPath();
+      c.moveTo(-3.91, -.83);
+      c.lineTo(-.4, 3.65);
+      c.lineTo(3.91, -.83);
+      fill(c, fabric, .71);
+      oval(c, 0, .45, .77, .77, '#ffe78a');
+    } else if (iris) {
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = i * PI / 5, r = i % 2 ? 1.27 : 2.39;
+        if (!i) c.moveTo(0, -r);
+        else c.lineTo(r * sin(a), -r * cos(a));
+      }
+      fill(c, '#ffcf45', .69);
+      oval(c, -.43, -.31, .59, .43, '#fff7bb');
+    } else {
+      oval(c, 0, 0, 1.9, 1.9, '#ffbc35', .74);
+      oval(c, -.55, -.65, .64, .49, '#fff7bb');
+    }
+  }
+  c.restore();
+}
+
+// Once a foot leaves the ground, gesture in screen space. For a two-paw
+// grip the wrists straddle the pointer perpendicular to the reach.
+function swat(p, foot, root, side, weight, aimX, aimY, show) {
+  const tracking = !show && hasPawTarget(p);
+  const touch = show ? 0 : max(p.drag, tracking ? p.attack ?? weight : weight * weight);
+  const pair = p.side ? p.drag : 1;
+  const distance = max(1, hypot(p.aimX || 0, p.aimY || 0));
+  const spread = (4.2 + 2.09 * max(0, -(p.aimY || 0) / distance)) * side * pair;
+  const targetX = tracking ? p.aimX + spread * (distance > 1 ? -p.aimY / distance : 1)
+    : 15.65 * side + 2.34 * aimX;
+  const targetY = tracking ? p.aimY - 18 + spread * p.aimX / distance : -17 + 2.65 * aimY;
+  const groom = p.action === 'groom';
+  const wave = sin(10 * p.time + side);
+  const out = side * (groom ? 5 : 13 + 1.5 * wave) + 2.3 * aimX;
+  const up = (groom ? -21 : -17.5) + 2 * wave;
+  const lift = sin(PI * weight);
+  foot[0] += (out - foot[0]) * weight + (targetX - out) * touch;
+  foot[1] += (up - foot[1]) * weight + (targetY - up) * touch - 3.7 * lift;
+  // Follow the paw with the shoulder on long reaches. Keep the muzzle
+  // visible between the arms when the pointer is directly overhead.
+  const high = max(0, min(1, (root[1] - foot[1]) / 18));
+  root[0] += side * high * weight * 2.68 + (foot[0] - root[0]) * .27 * touch;
+  root[1] += (foot[1] - root[1]) * (.24 - .2 * high) * touch;
+}
+
+export function drawCanid(c, p, eyes, pet) {
+  const fox = pet === 'ember';
+  const natural = hounds[pet][eyes ? 'anime' : 'original'];
+  const coat = p.look?.coatColor;
+  // Keep breed markings, collars and socks separate from the dyed coat.
+  const fur = coat ? { ...natural, coat, shade: tint(natural.shade, coat, natural.coat) } : natural;
+  const { time, travel, sprint, curl, drag, paw, lift = 0, climb = 0,
+    turn = 0, push = 0, jump = 0, strideDistance = 24 + sprint * 24 } = p;
+  const quick = pet === 'dachshund' || pet === 'pug' || pet === 'terrier';
+  const stride = p.stride * (quick ? 2 : 1);
+  const x = cos(p.facing), z = sin(p.facing);
+  const show = p.action === 'wave' || p.action === 'dance' || p.action === 'groom'
+    || p.action === 'build' || p.action === 'jump' || p.action === 'pounce' || climb > 0;
+  const attack = show ? 0 : max(paw, drag);
+  const gx = p.gazeX + x * .19, gy = p.gazeY * 1.8 + z * .18;
+  const gaze = max(.46, hypot(gx, gy));
+  const aimX = gx / gaze, aimY = gy / gaze;
+  const sleep = p.sleep * (1 - curl);
+  const gather = max(curl, sleep);
+  const bow = p.stretch * (1 - gather);
+  const sit = p.sit * (1 - gather) * (1 - bow);
+  const run = travel * (1 - gather);
+  const swing = run * sin(stride), bound = sprint * run;
+  const spring = run * (.5 - .5 * cos(2 * stride - .63));
+  const bounce = spring * (1.05 + sprint * (fox || pet === 'collie' ? 2.3 : 1.62))
+    * (quick ? .66 : 1)
+    + (p.side ? 0 : 1.1 * paw) + .76 * lift;
+  const breath = sin(time * (fox ? 2.41 : 2.8)) * (.47 - .23 * run);
+  const spine = (1 - .59 * sit - .67 * curl - .28 * sleep) * fur.length;
+  const length = spine + bound * ((quick ? .08 : .18) * cos(stride + .52));
+  const height = fur.height * (1 - gather) * (1 - .42 * sit);
+  // The spine flexes around the fixed foot tracks. Only the torso bobs.
+  const project = (along, across, up) => [
+    along * x - across * z,
+    .22 * (along * z + across * x) - up - bounce,
+  ];
+  // A roll gathers the feet towards the pivot. Keep the back high enough
+  // that the cheeks don't hide the tucked paws on the inverted frames.
+  const hip = project(-6.51 * length, -.65 * swing - 1.3 * turn, 11.87 + height + 1.45 * bound * cos(stride)
+    - 4.69 * sit - 5.35 * sleep + 1.33 * curl + 1.73 * bow - push);
+  const chest = project(5.8 * length + push, .64 * swing + turn, 12.9 + height + breath
+    - 5.13 * sleep + 1.66 * curl - 4.4 * bow + 1.27 * sit - 1.07 * bound * cos(stride));
+  const head = project(6.2 * length + 4.78 * spine / fur.length + 1.8 * bow + push,
+    .76 * swing + turn, 23.6 + height + breath
+    - 1.85 * sprint - 13.9 * sleep - 2.68 * curl - 9.15 * bow + .94 * sit + .58 * paw + .25 * climb);
+  // As the shoulder follows the paw, the muzzle dips and the hind feet brace.
+  const lean = attack * (2.42 * aimX + .73 * p.side);
+  chest[0] += lean;
+  chest[1] += attack * (1.4 + 1.25 * aimY);
+  head[0] += lean + sleep * (6.3 * z - 2.2 * x) + 2.1 * curl * z;
+  head[1] += attack * (1.86 + 1.36 * aimY) + x * x * (1 - sit) * (1 - gather) * 2.24;
+  hip[0] -= (5.45 * sleep + 3.04 * curl) * z;
+  // Cushion the top of a leap so the raised ears can still tumble freely.
+  if (head[1] < -25) head[1] = -25 - 1.22 * Math.tanh((-head[1] - 25) / 1.22);
+  const yaw = p.facing + .25 * (p.gazeY * x - p.gazeX * z) + .54 * sit * x
+    + .18 * turn + .18 * sleep;
+  const nod = p.tilt + .06 * swing + x * (.06 * sprint + .19 * bow + .09 * drag + .085 * push)
+    + .21 * sleep + .05 * lean + .13 * p.purr * sin(time * 7);
+
+  let touchX = 0, touchY = 0, contacts = 0;
+  function paws(layer) {
+    for (const fore of [false, true]) {
+      for (const s of sides) {
+        const side = -s;
+        const leading = fore && (!p.side || side === p.side);
+        const active = fore ? max(drag, leading ? paw : 0) : 0;
+        const far = (fore ? z : -z) * .68 + s * x < 0;
+        const order = active > .05 ? 2 : far ? 0 : 1;
+        if (order !== layer) continue;
+        // Diagonal support at a trot gives way to closely staggered pairs.
+        const phase = stride + (s > 0 ? 0 : PI - sprint * (quick ? 1.5 : 2.39))
+          + (fore ? 0 : PI + .16 - .37 * sprint + .09 * fur.height);
+        const step = pawStep(phase, strideDistance / (quick ? 2 : 1), .51 - .24 * sprint);
+        const spread = s * (3.64 + sit * (fore ? .15 : 2.92) + .67 * step.lift * run + 1.56 * curl);
+        const along = (fore ? 6.78 : -6.31) * spine + (fore ? 6.32 * bow : -.91 * bow)
+          + (fore ? 1 : -1) * (1.56 * drag + 2.28 * lift - 3.2 * jump);
+        const reach = step.forward * run * (1 - jump);
+        const foot = [
+          (along + reach) * x - spread * z,
+          .24 * (along * z + spread * x) + .62 * reach * z - 2.57
+            - step.lift * run * (3.48 + 1.17 * sprint + .42 * fur.height) - (fore ? 6.58 : 4.7) * curl - 3.8 * jump
+            - 1.26 * lift - (fore ? climb * 4 : 0),
+        ];
+        if (sleep) foot[0] += z * sleep * (fore ? 5.8 : -5.4);
+        const base = fore ? chest : hip;
+        const root = [base[0] - 3 * s * z, base[1] + 1.36 + s * x * .69];
+        p.plant?.(fore, s, foot, step.lift);
+        if (active) swat(p, foot, root, side, active, aimX, aimY, show);
+        const pitch = .5 * x * step.roll * run + active * (.48 * side + .62 * aimX);
+        const weight = 1 - max(active, jump, lift, climb, curl, min(1, step.lift * run * 3));
+        c.anchor?.('foot', foot[0], foot[1] + 2.57, weight);
+        if (leading) {
+          touchX += foot[0];
+          touchY += foot[1];
+          contacts++;
+        }
+        leg(c, fur, fox, fore, !layer, root, foot, active, pitch, x, side);
+      }
+    }
+  }
+
+  c.save();
+  c.strokeStyle = ink;
+  c.lineCap = c.lineJoin = 'round';
+  c.scale(1 - .065 * curl, 1 - .065 * curl);
+  tail(c, p, fur, hip, x, z, sit + gather);
+  paws(0);
+  body(c, hip, chest, fur, sit);
+  if (z > -.5 && pet !== 'pug') {
+    c.save();
+    c.translate(chest[0] + 2.36 * x, chest[1]);
+    c.scale(min(1, 2 * (z + .5)), 1);
+    c.beginPath();
+    if (pet === 'collie' || pet === 'wolf' || pet === 'retriever' || pet === 'spitz') {
+      c.moveTo(-6.21, -3);
+      c.quadraticCurveTo(-6.89, 1.52, -4.94, 4.41);
+      c.lineTo(-4.13, 2.8);
+      c.quadraticCurveTo(-3.18, 5.58, -.7 * x, 6.11);
+      c.quadraticCurveTo(3.08, 5.58, 4.13, 2.8);
+      c.lineTo(4.94, 4.41);
+      c.quadraticCurveTo(6.89, 1.52, 6.21, -3);
+    } else {
+      c.moveTo(-4.88, -2.67);
+      c.quadraticCurveTo(-4.91, 3.71, -.7 * x, 5.68);
+      c.quadraticCurveTo(4.91, 3.71, 4.88, -2.67);
+    }
+    fill(c, pet === 'dachshund' ? tan : pet === 'retriever' ? '#ffe197' : milk,
+      pet === 'wolf' || pet === 'collie' || pet === 'spitz' || pet === 'retriever' ? .76 : 0);
+    c.restore();
+  }
+  paws(1);
+  const neck = [chest[0] + .53 * (head[0] - chest[0]), chest[1] - 1.2 - sit];
+  collar(c, fur, eyes, neck, x, z, swing);
+  face(c, p, fox, fur, eyes, head, yaw, nod);
+  if (z < -.31) {
+    c.save();
+    c.globalAlpha = min(1, (-z - .31) * 2.8);
+    tail(c, p, fur, hip, x, z, sit + gather);
+    c.restore();
+  }
+  if (paw > .05 || drag > .05) paws(2);
+  c.anchor?.('paw', touchX / contacts, touchY / contacts, 0);
+  c.restore();
+}

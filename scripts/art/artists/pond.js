@@ -1,0 +1,579 @@
+import { tint } from './look.js';
+import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
+
+const { PI, abs, sin, cos, max, min, sqrt } = Math;
+const unit = n => max(0, min(1, n));
+const mix = (a, b, t) => a + (b - a) * t;
+const sides = [-1, 1];
+const ink = '#281e31';
+const orange = '#ffa038';
+const ember = '#eb6423';
+const coats = {
+  puck: { penguin: true, light: '#516792', down: '#354771', shade: '#243052', wing: '#304066', belly: '#fff6df', eye: '#54bfff' },
+  waffle: { chick: true, light: '#fff19a', down: '#ffe06a', shade: '#ffb841', wing: '#ffcd48', belly: '#fff1bb', eye: '#e68b37' },
+  skipper: { pilot: true, light: '#ffffff', down: '#fffdf5', shade: '#eadfea', wing: '#fff9ef', belly: '#ffffff', eye: '#24ceda' },
+};
+
+function plumage(coat, color) {
+  if (!color) return coat;
+  const dye = swatch => tint(swatch, color, coat.down);
+  return { ...coat, down: color, shade: dye(coat.shade), wing: dye(coat.wing), light: dye(coat.light) };
+}
+
+function fill(c, color, width = .93) {
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  if (width) {
+    c.lineWidth = width;
+    c.strokeStyle = ink;
+    c.stroke();
+  }
+}
+
+function oval(c, x, y, w, h, color, width = 0) {
+  c.beginPath();
+  c.ellipse(x, y, w, h, 0, 0, 2 * PI);
+  fill(c, color, width);
+}
+
+function arc(c, x, y, a, b, u, v, color, width) {
+  c.beginPath();
+  c.moveTo(x, y);
+  c.quadraticCurveTo(a, b, u, v);
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.stroke();
+}
+
+// Puck, Waffle and the two pilots share a pair of webbed feet. The sole
+// follows the ground plane during stance. The ankle folds behind the hip
+// in the air, then the toes spread just before the next footfall.
+export function paddleGait(c, p, pet) {
+  const penguin = pet === 'puck', duckling = pet === 'waffle';
+  const { travel, sprint, stride, time, drag } = p;
+  const x = cos(p.facing), z = sin(p.facing);
+  const rest = max(p.sleep, p.curl);
+  const sit = p.sit * (1 - p.stretch) * (1 - rest);
+  const jump = p.jump ?? 0, climb = p.climb ?? 0;
+  const chase = unit((sprint - .38) * 1.66) * travel;
+  const airborne = p.flying ? (p.lift ?? 1) : p.flying === false ? 0 : chase;
+  const flight = penguin || p.action === 'dance' ? 0 :
+    (duckling ? .45 * chase : airborne) * (1 - max(rest, drag, p.paw));
+  const beat = stride + .19 * sin(stride);
+  const flap = sin(beat);
+  const ground = travel * (1 - max(rest, jump, flight, climb));
+  const distance = p.strideDistance ?? (24 + 24 * sprint);
+  const stance = (penguin ? .545 : .505) - sprint * .235;
+  const phase = stride - PI * stance;
+  const sway = ground * cos(phase);
+  const bounce = (.5 + .5 * cos(phase * 2)) * ground;
+  const bob = bounce * ((penguin ? 1.2 : duckling ? 2.1 : 1.75) + sprint) +
+    flight * (4.12 - sin(beat - .75)) + (p.action === 'dance' ? 1.75 * p.paw : 0);
+  const turn = p.turn ?? 0, push = p.push ?? 0;
+  const bank = turn * z * (.08 + .13 * flight);
+  const roll = z * sway * (penguin ? .18 : duckling ? .119 : .097);
+  const lean = roll + bank + x * (.076 * sprint + .14 * flight + .11 * push);
+  const tuck = max(rest, jump, flight, .47 * drag, .5 * climb);
+  const near = x < 0 ? 1 : -1;
+  for (const s of [-near, near]) {
+    const step = pawStep(stride + (s < 0 ? PI : 0), distance, stance);
+    const lift = ground * step.lift;
+    const carry = drag * sin(8 * time + s);
+    const reach = step.forward * ground + (penguin ? 2.1 : 1.2) * sit - 6.5 * flight;
+    const hip = s * z * (penguin ? 5.1 : 4.33);
+    const ankleX = hip + x * reach + 1.25 * carry + s * z * lift;
+    const depth = .62 * z * reach - .97 * s * x;
+    const ankleY = -2.65 + depth - (penguin ? 3.28 : 4.32) * lift - 6.6 * tuck -
+      3.46 * flight + .88 * carry;
+    const [toe, y] = contactPoint(p, 0, s, ankleX + 1.27 * x, ankleY, max(flight, step.lift));
+    const heel = toe - 1.27 * x;
+    c.anchor?.('foot', toe, y + 2.52, (1 - tuck) * (1 - lift));
+    const knee = hip + .34 * (heel - hip) - x * (1.56 + 1.94 * lift);
+    const joint = min(-6.65 - bob * .55, y - 2.35);
+    const far = s * x > .45;
+    c.beginPath();
+    c.moveTo(hip - 1.45, -11.95 - bob);
+    c.quadraticCurveTo(knee - 1.91, joint, heel - 1.19, y + .2);
+    c.lineTo(heel + 1.16, y + .2);
+    c.quadraticCurveTo(knee + 1.36, joint, hip + 1.42, -11.95 - bob);
+    fill(c, far ? '#d36529' : ember, .8);
+    c.save();
+    c.translate(heel, y);
+    c.rotate(.56 * x * step.roll * ground - .12 * s * z + .41 * carry + .62 * flight * x);
+    c.translate(1.27 * x * (1 - flight), 0);
+    c.scale((penguin ? 1.18 : 1.06) * (1 - .14 * lift), .86 + .22 * lift + .2 * drag);
+    const base = -1.22 * x * (1 - flight);
+    c.beginPath();
+    c.moveTo(base - 1.55, -1.1);
+    c.quadraticCurveTo(base, -2.1, base + 1.55, -1.1);
+    c.bezierCurveTo(4.7, .26, 4.1, 2.85, 1.54, 1.91);
+    c.quadraticCurveTo(0, 3.92, -1.6, 1.91);
+    c.bezierCurveTo(-4.2, 2.85, -4.75, .1, base - 1.55, -1.1);
+    fill(c, far ? '#e87a26' : orange, .82);
+    for (const i of sides) arc(c, i * 1.55, 1.9, i * 1.5, 1.6, i * 1.21, 1.1, '#b64b27', .49);
+    if (!far) oval(c, -.93, -.13, .74, .37, '#ffe188');
+    c.restore();
+  }
+  return { x, z, near, roll, lean, sway, ground, flight, flap, beat, bob, sit, rest, jump, turn, push };
+}
+
+// The flippers sweep in opposition to the feet. A duck instead unfolds
+// its primaries, flexing the wrist on the return stroke.
+export function pondWing(c, p, coat, motion, s, gesture, contact) {
+  const { x, z, sway, flight, flap, beat, jump, ground, rest, turn } = motion;
+  const penguin = coat.penguin;
+  const side = s * z, hand = z < 0 ? -s : s;
+  const pulse = ground * sin(2 * p.stride - .89);
+  const climb = p.climb ?? 0;
+  const wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .16) :
+    p.action === 'dance' ? .48 + .43 * sin(p.stride + hand * 1.57) : 0;
+  const open = max(wave, jump, p.stretch, climb * (.72 + .28 * s * sin(p.stride)));
+  const sweep = x * abs(x) * (penguin ? .56 : 1.1) - side *
+    (.21 + (penguin ? .36 : .62) * ground + (penguin ? .19 : .38) * pulse);
+  const folded = mix(sweep + s * x * .43 * sway, .62 * side + x, rest);
+  const angle = mix(folded, -hand * (2.34 + .35 * wave), open);
+  let ax = 8.82 * side + .58 * x, ay = -2.15 - 1.75 * s * x;
+  let length = (penguin ? 11.18 : 9.72) * (1 - .19 * rest) + 1.95 * open;
+  let dx = -sin(angle) * length, dy = cos(angle) * length;
+  const fold = max(0, cos(beat));
+  const span = 16.16 - 3.71 * flap * flap - 4.62 * fold;
+  const wind = x * (10.34 + 3.3 * flap + 2.4 * fold);
+  dx = mix(dx, side * span - wind + 3.1 * s * x, flight);
+  dy = mix(dy, -15.2 * flap - 1.63 - 2.76 * s * x + side * 3.3 * turn, flight);
+  ay -= flight * sin(beat + .4);
+  let bow = -side * (.78 * ground + 4.39 * flight * cos(beat) + 1.6 * open);
+  let fan = max(flight * (1 - .45 * fold), open);
+  if (gesture) {
+    const { dir, raise, hit, targetX, targetY } = gesture;
+    const high = unit(-targetY / 17);
+    const across = unit(-dir * targetX / 15) * hit;
+    ax = mix(ax, dir * (8.08 + 1.8 * high - 8.15 * across), raise);
+    ay = mix(ay, 1.39 - 4.27 * high, raise);
+    const arc = 2.27 + .22 * sin(12 * p.time + dir * .4);
+    dx = mix(dx, dir * sin(arc) * (length + 2), raise);
+    dy = mix(dy, cos(arc) * (length + 2), raise);
+    dx = mix(dx, targetX - ax, hit);
+    dy = mix(dy, targetY - ay, hit) + 26 * across * (1 - hit);
+    fan = raise;
+    if (Math.hypot(dx, dy) < 4.5) {
+      ax += dx - dir * 4.5;
+      dx = dir * 4.5;
+    }
+    bow = hit * (1.25 * dir * dx + 5.5 * dir * dy * high) / Math.hypot(dx, dy);
+  }
+  length = Math.hypot(dx, dy);
+  c.save();
+  c.translate(ax, ay);
+  c.rotate(Math.atan2(-dx, dy));
+  c.scale(s, 1);
+  const edge = 3.38 + 1.08 * fan;
+  const end = length - min(length * .31, 1.34 + .77 * fan);
+  const bend = s * min(.36 * length, max(-.36 * length, bow));
+  c.beginPath();
+  c.moveTo(-3.12, .9);
+  c.bezierCurveTo(-3.54, -4.86, 3.71, -4.01, 3.64, .94);
+  if (penguin) {
+    c.bezierCurveTo(4.42 + bend, length * .41, 2.51 + .24 * bend, length, 0, length);
+    c.bezierCurveTo(-2.33 + .24 * bend, length, -3.51 + bend, length * .42, -3.12, .9);
+  } else {
+    c.bezierCurveTo(edge + bend, .38 * length, edge + .46 * bend, length + .71, 1.56, end);
+    c.quadraticCurveTo(.94, length, 0, length);
+    c.quadraticCurveTo(-1, length, -1.56, end);
+    c.bezierCurveTo(-edge + .46 * bend, length + .61, -edge + bend, .42 * length, -3.12, .9);
+  }
+  const surface = c.createLinearGradient(0, -1, 0, length);
+  surface.addColorStop(0, coat.down);
+  surface.addColorStop(.55, coat.wing);
+  surface.addColorStop(1, coat.shade);
+  fill(c, surface);
+  arc(c, -2.12, .17 * length, -2.1 + 1.08 * bend, .61 * length,
+    -.31 + .62 * bend, .73 * length, penguin ? '#172740' : coat.shade, 1.13);
+  if (!penguin) {
+    for (const i of sides) arc(c, i * 1.56, end, i * 1.55 + .15 * bend, end - .68,
+      i * 1.23 + .38 * bend, end - 1.53, ink, .54);
+  }
+  arc(c, .05, -.8, 1.58, -.78, 1.91, .74, penguin ? '#8194bd' : '#fff5d3', .78);
+  if (contact) c.anchor?.('paw', 0, length, 0);
+  c.restore();
+}
+
+function tail(c, coat, x, z, wag) {
+  const penguin = coat.penguin;
+  c.save();
+  c.translate(-x * 6.5, 1 - 1.4 * z);
+  c.rotate(x * (penguin ? -1.95 : -1.16) + .14 * wag);
+  c.scale(1, penguin ? .66 : 1);
+  c.beginPath();
+  c.moveTo(-3.75, 0);
+  c.quadraticCurveTo(-5, -8.75, -1.92, -6.95);
+  c.quadraticCurveTo(.05, -11.15, 1.99, -6.88);
+  c.bezierCurveTo(5.45, -8.9, 4.74, -.64, 2.4, 1.68);
+  c.quadraticCurveTo(-1.74, 4.35, -3.75, 0);
+  fill(c, coat.wing, .9);
+  arc(c, -.96, -5.71, -.1, -2.4, 2.36, -3.6, coat.shade, .94);
+  c.restore();
+}
+
+// The scarf ends trail the neck on turns, then settle on the back.
+function scarf(c, p, x, color) {
+  const flutter = .4 * sin(3.1 * p.time) + p.travel * sin(2 * p.stride - .66);
+  c.save();
+  c.translate(-6.74 * x, -4.4);
+  c.rotate(1.12 * x + .14 * flutter + p.tilt * .6);
+  c.beginPath();
+  c.moveTo(-2.23, 0);
+  c.quadraticCurveTo(-3.68, 5, -1.7 + flutter, 10);
+  c.lineTo(.19 + flutter, 8.48);
+  c.lineTo(2.28 + flutter, 10);
+  c.quadraticCurveTo(1.52, 6, 2.11, 0);
+  fill(c, color, .86);
+  arc(c, -1.61 + flutter, 6.2, .33 + flutter, 5.98, 1.34 + flutter, 5.69, '#fff0a4', .92);
+  c.restore();
+}
+
+function torso(c, p, coat, x, z, wag, ribbon) {
+  const penguin = coat.penguin, chick = coat.chick;
+  const width = (penguin ? 10.05 : 9.55) + (penguin ? .88 : chick ? 2.02 : 2.7) * abs(x);
+  const back = max(0, min(1, -z * 3));
+  if (ribbon && back < 1) scarf(c, p, x, ribbon);
+  if (back < 1) tail(c, coat, x, z, wag);
+  const h = penguin ? 9.91 : chick ? 9.27 : 8.92;
+  const w = width, rear = -2.52 * x;
+  const down = c.createLinearGradient(0, -8, 0, h);
+  down.addColorStop(0, coat.shade);
+  down.addColorStop(.46, coat.down);
+  down.addColorStop(1, coat.shade);
+  c.save();
+  c.beginPath();
+  c.moveTo(0, -10.25);
+  c.bezierCurveTo(w * .68, -10.25, w - rear * .25, -3, w, 2.2);
+  c.bezierCurveTo(w, h - 2.18, .59 * w, h, 0, h);
+  c.bezierCurveTo(-.59 * w, h, -w, h - 2.18, -w, 2.2);
+  c.bezierCurveTo(-w - rear * .25, -3, -.68 * w, -10.25, 0, -10.25);
+  fill(c, down, .98);
+  c.clip();
+  const chest = max(0, min(1, .48 + z * .67));
+  if (chest > .01) oval(c, x * (width - 1.6 - 6.7 * chest), 1.1,
+    chest * 7.68, (h - 1.75) * sqrt(chest), coat.belly);
+  c.restore();
+  if (back > 0) {
+    c.save();
+    c.globalAlpha = back;
+    tail(c, coat, x, z, wag);
+    if (ribbon) scarf(c, p, x, ribbon);
+    c.restore();
+  }
+  if (ribbon) {
+    oval(c, x * 1.15, -2.02, 8.79, 4.11, ribbon, .88);
+    arc(c, -4.85, .22, -.2, 1.98, 4.86, .22, '#fff1b5', .52);
+    if (z > 0) {
+      c.save();
+      c.translate(6.84 * x, .44);
+      c.scale(sqrt(z), 1);
+      oval(c, 0, 0, 1.76, 1.76, '#ffbb4f', .59);
+      oval(c, -.32, -.33, .76, .78, '#fff5b6');
+      c.restore();
+    }
+  }
+}
+
+function bill(c, p, x, z, penguin) {
+  // At the horizon, slide the bill around the cheek until just the tip shows.
+  const visible = min(1, 1 + z * 1.77);
+  if (visible < .01) return;
+  const call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : 0;
+  const quack = max(.87 * p.paw, p.purr, p.stretch, .64 * p.drag, call);
+  c.save();
+  c.translate(x * (11.64 - (1 - visible) * .6), 4.36 + z * .07 + p.gazeY);
+  c.scale(visible * (1 - .08 * abs(x)), .88 * sqrt(visible));
+  const span = penguin ? 2.12 : 4.22;
+  oval(c, 0, .89 + quack * .57, span * .87, 1.32 + .89 * quack, quack > .2 ? '#682538' : ember, .73);
+  if (quack > .2) oval(c, 0, 1.57 + quack, span * .49, .66 * quack, '#ff868a');
+  c.beginPath();
+  c.moveTo(-span, .17);
+  c.bezierCurveTo(-span * .98, -1.29, -span * .56, -2.03, 0, -2.03);
+  c.bezierCurveTo(span * .56, -2.03, span * .98, -1.29, span, .17);
+  if (penguin) {
+    c.quadraticCurveTo(x * 1.6, 3.41, -span, .17);
+  } else {
+    c.bezierCurveTo(.6 * span, 1.73, -.6 * span, 1.73, -span, .17);
+  }
+  fill(c, orange, .76);
+  if (penguin) oval(c, -.45, -.88, .65, .28, '#ffdf7b');
+  else for (const s of sides) oval(c, s * 1.23 + x * .76, -.67, .37, .29, '#a04a23');
+  c.restore();
+}
+
+function eyespot(c, p, coat, iris, yaw, s) {
+  const angle = yaw - s * .565;
+  const light = sin(angle);
+  if (light <= .01) return;
+  const joy = max(p.purr, p.stretch);
+  const blink = max(p.blink, p.sleep, joy * 1.65, p.curl);
+  const penguin = coat.penguin;
+  const glint = iris ? '#fa859c' : '#fca188';
+  c.save();
+  c.translate((iris ? 10 : 10.34) * cos(angle) + .48 * p.gazeX * light,
+    .28 + p.gazeY * .91 - .4 * light + (coat.pilot ? .66 : 0));
+  c.scale(sqrt(light), 1);
+  oval(c, 1.16 * s, 3.39, iris ? 1.92 : 1.24, iris ? .8 : .53, glint);
+  if (iris) {
+    for (const i of sides) arc(c, 1.09 * s + .48 * i, 3.28, 1.01 * s + .48 * i, 3.42,
+      .89 * s + .48 * i, 3.62, '#ffc8bd', .31);
+  }
+  const eyeSize = p.look?.eyeSize ?? 1;
+  c.scale(eyeSize, eyeSize);
+  if (blink > .8) {
+    arc(c, -1.96, .39, 0, joy > .45 ? -2.58 : 2.12, 1.96, .39, ink, .94);
+  } else if (p.dizzy > .35 && p.dizzy < 1.85) {
+    arc(c, -1.37, -1.14, 0, 0, 1.37, 1.14, ink, .9);
+    arc(c, -1.37, 1.14, 0, 0, 1.37, -1.14, ink, .9);
+  } else {
+    const surprise = 1 + .11 * max(0, p.paw - (p.attack ?? 0));
+    c.scale(surprise, (1 - blink) * surprise);
+    if (iris) {
+      if (!penguin) {
+        c.beginPath();
+        c.moveTo(s * 1.62, -2.09);
+        c.quadraticCurveTo(s * 3.09, -1.55, s * 3.91, -2.43);
+        c.quadraticCurveTo(s * 3.69, -.7, s * 1.84, -.17);
+        fill(c, ink, 0);
+      }
+      c.scale(2.65, 3.04);
+      iris(c, p, coat.eye);
+    } else {
+      oval(c, 0, 0, 2.11, 2.52, ink);
+      if (p.look?.eyeColor) {
+        oval(c, 0, .06, 1.77, 2.16, p.look.eyeColor);
+        oval(c, .12 * p.gazeX, -.16, .95, 1.34, ink);
+      } else {
+        oval(c, .16, 1.13, 1.29, .82, penguin ? '#516999' : '#945049');
+      }
+      oval(c, -.6, -.93, .74, .79, '#ffffff');
+      oval(c, .79, .63, .36, .35, '#fff9ed');
+    }
+  }
+  c.restore();
+}
+
+function goggles(c, p, yaw) {
+  const z = sin(yaw);
+  const lift = .27 * sin(2 * p.stride - .5) * p.travel + p.purr * .78;
+  const size = p.look?.earSize ?? 1;
+  const rim = p.look?.earColor;
+  const belt = -4.58 - lift - (size - 1) * 2.79;
+  arc(c, -10.1, belt, 0, belt - 4 * z, 10.1, belt, ink, 2.64);
+  arc(c, -10.1, belt, 0, belt - 4 * z, 10.1, belt, tint('#994d30', rim, '#f9b744'), 1.37);
+  for (const s of sides) {
+    const position = yaw - .58 * s;
+    const visible = sin(position);
+    if (visible <= -.25) continue;
+    c.save();
+    c.translate(9.29 * cos(position), belt - .98 - 1.09 * visible);
+    c.scale(sqrt(min(1, .25 + visible)) * size, .92 * size);
+    oval(c, 0, 0, 3.99, 3.94, rim || '#f9b744', .84);
+    oval(c, 0, .1, 3.05, 3.08, '#146070', .57);
+    oval(c, -.2, -.46, 2.58, 2.35, '#2dc6bb');
+    oval(c, .38, 1.83, 1.34, .54, '#5bedda');
+    arc(c, -1.93, -.11, -1.96, -1.59, -.61, -2.06, '#e9ffed', .81);
+    oval(c, 1.54, -.76, .38, .44, '#e9ffed');
+    arc(c, .72, 1.29, 1.36, 1.04, 1.64, .42, '#89ffeb', .32);
+    c.restore();
+  }
+}
+
+function crest(c, p, x, sway, coat) {
+  const size = p.look?.earSize ?? 1;
+  const color = p.look?.earColor || coat.down;
+  const base = -1.6 * x;
+  const tip = base - 2.22 * x - 1.45 * p.sprint * x + .8 * sway + .43 * sin(4 * p.time);
+  const a = base - 3.26, b = base + 3.56;
+  const top = u => -10.41 + .061 * u * u;
+  c.beginPath();
+  c.save();
+  c.translate(base, -10.41);
+  c.scale(sqrt(size), size);
+  c.translate(-base, 10.41);
+  c.moveTo(a, top(a));
+  c.bezierCurveTo(base - 3.69, -11.41, tip - 5.95, -15.76, tip - .53, -12.77);
+  c.bezierCurveTo(tip - 1.61, -15.27, tip + .03, -14.68, tip + 1.82, -12.78);
+  c.quadraticCurveTo(tip + 4.04, -13.69, b, top(b));
+  c.lineWidth = 1.58;
+  c.strokeStyle = ink;
+  c.stroke();
+  c.lineTo(base, -7.75);
+  c.fillStyle = color;
+  c.fill();
+  arc(c, tip - 1.79, -12.5, tip - .21, -11.65, base - .3, -10.14, tint('#ffba3e', p.look?.earColor || p.look?.coatColor, coats.waffle.down), .72);
+  c.restore();
+}
+
+function blossom(c, p, yaw) {
+  const show = sin(yaw + .86);
+  if (show < .01) return;
+  c.save();
+  c.translate(9.3 * cos(yaw + .86), -7.09);
+  c.scale(sqrt(show), 1);
+  c.rotate(.17 * sin(3 * p.time) - .6 * p.tilt);
+  for (let i = 0; i < 5; ++i) {
+    c.rotate(2 * PI / 5);
+    oval(c, 0, -1.91, 1.44, 1.57, '#ff8996', .55);
+  }
+  oval(c, 0, 0, 1.51, 1.51, '#ffdf63', .62);
+  oval(c, -.45, -.45, .39, .39, '#fff7dc');
+  c.restore();
+}
+
+// Clamp the two cheeks to the head's horizon independently. The heart
+// above the bill becomes a single white crescent in profile.
+function mask(c, yaw, look) {
+  // The auricular patches form the two upper lobes of Puck's heart mask.
+  const size = look?.earSize ?? 1;
+  const view = Math.atan2(cos(yaw), sin(yaw));
+  const edge = a => sin(min(PI / 2, max(-PI / 2, a)));
+  const left = 11.35 * edge(view - 1.31), right = 11.35 * edge(view + 1.31);
+  const width = right - left;
+  if (width < .08) return;
+  const middle = 11.35 * edge(view);
+  const h = min(1, width * .34);
+  const low = 1.45 + 10.16 * sqrt(width / 22);
+  const crown = 1.45 - (5.13 + (size - 1) * 2.35) * h;
+  c.save();
+  c.globalAlpha = h;
+  c.beginPath();
+  c.moveTo(.87 * middle, crown);
+  c.bezierCurveTo(.45 * middle + .34 * right, crown - 4.77 * h * size,
+    .98 * right, crown - 1.34 * h, right, 1.45);
+  c.bezierCurveTo(right, low, left, low, left, 1.45);
+  c.bezierCurveTo(.98 * left, crown - 1.34 * h,
+    .45 * middle + .34 * left, crown - 4.77 * h * size, .87 * middle, crown);
+  let patches = '#fff8ec';
+  if (look?.earColor) {
+    patches = c.createLinearGradient(0, crown - 2.4, 0, 1.45);
+    patches.addColorStop(0, look.earColor);
+    patches.addColorStop(.48, look.earColor);
+    patches.addColorStop(1, '#fff8ec');
+  }
+  fill(c, patches, 0);
+  c.restore();
+}
+
+function head(c, p, coat, iris, yaw, sway) {
+  const x = cos(yaw), z = sin(yaw);
+  const penguin = coat.penguin;
+  c.anchor?.('head', 0, 0, 11.6);
+  c.beginPath();
+  c.moveTo(0, -10.41);
+  c.bezierCurveTo(7.58, -10.41, 12.08, -5.42, 12.08, 1.18);
+  c.bezierCurveTo(12.08, 6.89, 7.68, 10.37, 0, 10.37);
+  c.bezierCurveTo(-7.68, 10.37, -12.08, 6.89, -12.08, 1.18);
+  c.bezierCurveTo(-12.08, -5.42, -7.58, -10.41, 0, -10.41);
+  const plumage = c.createLinearGradient(-3, -10.4, 2, 9.61);
+  plumage.addColorStop(0, coat.light);
+  plumage.addColorStop(.57, coat.down);
+  plumage.addColorStop(1, coat.shade);
+  fill(c, plumage, .99);
+  if (coat.chick) crest(c, p, x, sway, coat);
+  c.beginPath();
+  c.moveTo(-11.41, 2.45);
+  c.bezierCurveTo(-9, 9.87, 9, 9.87, 11.41, 2.45);
+  c.bezierCurveTo(9.96, 12.17, -9.96, 12.17, -11.41, 2.45);
+  fill(c, coat.shade, 0);
+  if (penguin) {
+    mask(c, yaw, p.look);
+    oval(c, -2.38, -8.65, .65, .43, '#768fbd');
+  }
+  arc(c, -7.94, -6.24, -6.46, -7.83, -4.44, -8.15, penguin ? '#667caa' : '#fff6ca', .82);
+  if (coat.pilot) goggles(c, p, yaw);
+  if (coat.chick && iris) blossom(c, p, yaw);
+  for (const s of sides) eyespot(c, p, coat, iris, yaw, s);
+  bill(c, p, x, z, penguin);
+}
+
+export function drawPond(c, p, eyes, pet) {
+  const coat = plumage(coats[pet], p.look?.coatColor);
+  const penguin = pet === 'puck', chick = pet === 'waffle';
+  const { time, travel, sprint, sleep, stretch, gazeX, gazeY } = p;
+  const drag = p.drag > .01 ? p.drag : 0;
+  const show = p.action === 'wave' || p.action === 'dance';
+  const point = (p.aimX ?? 0) ** 2 + (p.aimY ?? 0) ** 2 > .01 || p.attack > 0;
+  const lead = p.side || (point && p.aimX < 0 ? -1 : 1);
+  const hit = show ? 0 : max(drag, point ? (p.attack ?? p.paw) : 0);
+  const reach = show || p.climb || p.jump ? 0 : max(p.paw, hit);
+  const wind = reach - hit;
+  const aimX = point ? p.aimX : 22.3 * lead;
+  const aimY = point ? p.aimY : 5.25 + 8 * gazeY;
+  const lean = hit * aimX / 23 - .54 * wind * lead;
+  c.save();
+  c.lineCap = c.lineJoin = 'round';
+  const motion = paddleGait(c, p, pet);
+  const { x, z, near, sway, sit, rest, flight, turn, push } = motion;
+  const idle = (1 - max(rest, stretch, travel, p.paw, drag, p.purr)) *
+    max(0, sin((chick ? 1.7 : 1.28) * time - .94)) ** 10;
+  const peek = idle * sin((chick ? 11 : 6) * time);
+  const breath = (.31 + .17 * sleep) * sin((chick ? 3.5 : 2.71) * time);
+  const press = p.purr * (1.1 - .64 * sin(time * 10));
+  const bodyX = motion.roll * 8.55 + lean * 2.18;
+  const bodyY = -14.48 - motion.bob + breath + 1.88 * sit + 5.18 * rest +
+    .42 * press + hit * 1.23 - wind * (1 - travel);
+  const twist = motion.lean + lean * .16 + idle * (chick ? .13 * x : -.06);
+  const squash = .08 * rest + .039 * press + .032 * (motion.ground - motion.bob * (1 - flight));
+  const width = 1 + .7 * squash, height = 1 - squash;
+  const ribbon = eyes && !chick ? (penguin ? '#3dbadb' : '#fe5e53') : null;
+  c.translate(bodyX, bodyY);
+  c.rotate(twist);
+  c.scale(width, height);
+
+  // Keep the anatomical sides through a turn. The nearer flipper passes
+  // in front of the cheek only when the wing is extended.
+  const arm = abs(x) > .45 ? near : z < 0 ? -lead : lead;
+  const active = s => s === arm || !p.side ? reach : drag;
+  const front = unit((.64 - abs(x)) / .23);
+  if (front < 1 && !active(-near)) pondWing(c, p, coat, motion, -near, null, arm === -near && front === 0);
+  torso(c, p, coat, x, z, sway - 1.33 * turn, ribbon);
+  if (front && !active(-near)) {
+    c.save();
+    c.globalAlpha = front;
+    pondWing(c, p, coat, motion, -near, null, arm === -near);
+    c.restore();
+  }
+  const out = max(flight, show ? p.paw : 0, stretch, motion.jump);
+  if (out < .24 && !active(near)) pondWing(c, p, coat, motion, near, null, arm === near);
+
+  c.save();
+  const neck = (penguin ? 1.57 : chick ? 3.52 : 4.42) + 1.2 * sprint + 1.76 * sleep;
+  const yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .11 * x * sit - .22 * lean * z +
+    .17 * turn + (chick ? .1 : .37) * peek;
+  const dodge = hit * unit(-aimY / 17);
+  const nod = (chick ? 2.3 : -.72) * idle + (chick ? .95 : .26) * peek;
+  c.translate(neck * x * (1 - .54 * dodge) + .71 * gazeX + .8 * lean - 4.53 * lead * dodge,
+    -12.26 + breath + 5.47 * rest - 1.45 * stretch * (1 - travel) + press + nod +
+    .42 * gazeY + .44 * motion.ground * sin(2 * p.stride - 1) + .51 * hit + .022 * aimY * hit);
+  c.rotate(p.tilt - .48 * motion.roll + sleep * .38 + .15 * p.purr * sin(7 * time) +
+    .069 * x * sprint + .12 * push * x + (chick ? .17 * idle : -.2 * peek));
+  if (eyes) c.scale(1.048, 1.048);
+  if (penguin) c.scale(.965, 1.031);
+  if (chick) c.scale(1.025, .99);
+  head(c, p, coat, eyes, yaw, sway + 1.5 * turn);
+  c.restore();
+
+  if (out >= .24 && !active(near)) pondWing(c, p, coat, motion, near, null, arm === near);
+  for (const s of [-arm, arm]) {
+    const raise = active(s);
+    if (!raise) continue;
+    const primary = s === arm;
+    const dir = primary ? lead : -lead;
+    // Invert all body transforms. One wing lands exactly at the
+    // pointer while the other steadies a dragged object from below.
+    const u = (primary ? aimX : aimX - 5.65 * lead) - bodyX;
+    const v = aimY + (primary ? 0 : 2.88 + .53 * sin(12 * time)) - 18 - bodyY;
+    pondWing(c, p, coat, motion, s, {
+      dir, raise, hit: primary || !p.side ? hit : drag,
+      targetX: (u * cos(twist) + v * sin(twist)) / width,
+      targetY: (v * cos(twist) - u * sin(twist)) / height,
+    }, primary);
+  }
+  c.restore();
+}

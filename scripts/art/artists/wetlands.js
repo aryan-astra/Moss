@@ -1,0 +1,331 @@
+import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
+import { tint } from './look.js';
+import { buttonEye, curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
+
+const { abs, atan2, cos, hypot, max, min, PI, sin, sqrt } = Math;
+const sides = [-1, 1];
+const clamp = n => min(1, max(0, n));
+const frog = { base: '#72c779', shade: '#37947c', spots: '#d9ef78', light: '#bcf787', foot: '#f3b552', sole: '#ef833e' };
+const newt = { base: '#ffbac6', shade: '#e57a9d', spots: '#ed507b', light: '#fff0df', foot: '#ffb6ba' };
+
+function skin(original, color) {
+  if (!color) return original;
+  const paint = value => tint(value, color, original.base);
+  return {
+    base: paint(original.base), light: paint(original.light), shade: paint(original.shade),
+    spots: original.spots, sole: original.sole,
+    foot: original === frog ? original.foot : paint(original.foot),
+  };
+}
+
+// The forearms pass behind the head, while the rounded fingertips can
+// overlap the cheek on the way to a high target.
+function limb(c, x, y, tx, ty, bend, color, width) {
+  const len = hypot(tx - x, ty - y);
+  c.save();
+  c.translate(x, y);
+  c.rotate(atan2(x - tx, ty - y));
+  c.beginPath();
+  c.moveTo(-width, 0);
+  c.quadraticCurveTo(bend - width, len * .63, -.64 * width, len);
+  c.quadraticCurveTo(0, len + width, .64 * width, len);
+  c.quadraticCurveTo(bend + width, len * .63, width, 0);
+  c.quadraticCurveTo(0, -width, -width, 0);
+  fill(c, color, .77);
+  c.restore();
+}
+
+function foot(c, coat, x, y, angle, size) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  c.scale(size, size);
+  // Scalloped toe pads share a web and one continuous ink contour.
+  c.beginPath();
+  c.moveTo(-2.34, -.24);
+  c.bezierCurveTo(-2.1, -3.08, 2.1, -3.08, 2.34, -.24);
+  c.bezierCurveTo(5, 1.34, 2.77, 3.52, 1.14, 1.73);
+  c.bezierCurveTo(1.2, 3.59, -1.2, 3.59, -1.14, 1.73);
+  c.bezierCurveTo(-2.77, 3.52, -5, 1.34, -2.34, -.24);
+  fill(c, glaze(c, -2, 2, coat.light, coat.foot, coat.sole || coat.shade), .77);
+  curve(c, -1.4, -.36, -.78, -1.25, .22, -.97, .56, '#fff6da');
+  c.restore();
+}
+
+function eye(c, p, iris, coat, happy) {
+  c.save();
+  const size = p.look?.eyeSize || 1;
+  if (size !== 1) c.scale(size, size);
+  const closed = clamp(max(p.sleep * 1.5, happy * 1.55, p.blink));
+  if (p.dizzy > .32 && p.dizzy < 2) {
+    for (const s of sides) curve(c, -1.6, s * 1.6, 0, 0, 1.6, -s * 1.6, 1.1);
+  } else if (closed > .86) {
+    curve(c, -2, 0, 0, happy > .4 ? -2.8 : 2.1, 2, 0, 1.05);
+  } else {
+    c.scale(1, 1 - closed);
+    if (coat === frog) oval(c, 0, 0, 3.55, 3.78, '#fffbd9', .64);
+    c.translate(.73 * p.gazeX, .86 * p.gazeY);
+    if (iris) {
+      c.scale(2.36, 2.66);
+      iris(c, p, coat === frog ? '#f0bb30' : '#679ada');
+    } else {
+      const w = coat === frog ? 2.42 : 1.68;
+      buttonEye(c, p, w, w + .21);
+      oval(c, -.51, -.74, .66, .66, '#fff');
+      oval(c, .53, .8, .29, .29, '#ffe4ad');
+    }
+  }
+  c.restore();
+}
+
+function smile(c, p, coat, turn, depth, gape) {
+  if (depth < -.12) return;
+  c.save();
+  c.translate(turn * 9.65, coat === frog ? 2.03 : 3.24);
+  c.scale(clamp((depth + .12) * 2.3) * (1 - .47 * abs(turn)), 1);
+  const wide = coat === frog ? 4.61 : 3.71;
+  const bottom = 1.62 + 3.27 * gape;
+  c.beginPath();
+  c.moveTo(-wide, 0);
+  c.quadraticCurveTo(.26 * p.gazeX, 1.62, wide, 0);
+  c.quadraticCurveTo(0, bottom + 1.55 * gape, -wide, 0);
+  fill(c, ink, .79);
+  if (gape > .32) oval(c, 0, bottom * .54 - .05, 1.58 * gape, .68 * gape, '#ff8993');
+  if (coat === frog) {
+    for (const s of sides) oval(c, 1.12 * s, -1.72, .36, .53, '#357563', 0, -.4 * s);
+  }
+  c.restore();
+}
+
+function frogHead(c, p, iris, turn, depth, load, air, gape, coat) {
+  const happy = max(p.purr, p.stretch);
+  c.scale(1 + .1 * load, 1 + .1 * air - .12 * load - .16 * p.sleep);
+  c.anchor?.('head', 0, -1.1, 12.54);
+  const green = glaze(c, -10, 9, coat.light, coat.base, coat.shade);
+  const ridge = p.look?.earColor ? skin(frog, p.look.earColor) : coat;
+  const browPaint = ridge === coat ? green : glaze(c, -10, 9, ridge.light, ridge.base, ridge.shade);
+  // Raise the ridges from the skull. A broad base leaves room for the
+  // independently sized eyes even when the ridge control is at minimum.
+  const size = p.look?.earSize || 1;
+  const width = 1 + .32 * (size - 1);
+  // Two eye turrets sink into the brow when asleep. Both remain part of
+  // the silhouette as the pupils disappear around the far side.
+  const brow = s => s * (2.93 + 4.67 * abs(depth)) + turn * 5.28;
+  const bulb = s => 1 - clamp((s * turn - .75) * 4.2) * clamp(1.72 - 2.65 * abs(depth));
+  const height = -6.7 + 2.81 * p.sleep - 6 * (size - 1);
+  for (const s of sides) {
+    const r = bulb(s);
+    if (r > 0) oval(c, brow(s), height * r, 5.26 * r * width, 5.66 * r * width, browPaint, .91);
+  }
+  c.beginPath();
+  c.moveTo(-13.86, .16);
+  c.bezierCurveTo(-13.24, -10.91, 13.24, -10.91, 13.86, .16);
+  c.bezierCurveTo(14.84, 11.21, -14.84, 11.21, -13.86, .16);
+  fill(c, green);
+  for (const s of turn < 0 ? sides : [1, -1]) {
+    c.save();
+    const r = bulb(s);
+    c.translate(brow(s), height * r);
+    c.scale(r, r);
+    c.save();
+    if (width !== 1) c.scale(width, width);
+    oval(c, 0, .13, 4.69, 5.24, browPaint);
+    curve(c, -3.34, -2.67, -2.62, -4.02, -.95, -4.31, .72, tint('#efffac', p.look?.earColor, frog.base));
+    c.restore();
+    const show = clamp((depth - s * turn * .56 + .23) * 1.72);
+    if (show) {
+      c.translate(turn * 1.35, .24);
+      c.scale(sqrt(show), 1);
+      eye(c, p, iris, frog, happy);
+      oval(c, 0, 5.17 - p.sleep, 2.27, 1.08, iris ? '#ff8b93' : '#f6ad76');
+    }
+    c.restore();
+    oval(c, s * 11.45, 2.14, 1.18, .82, frog.spots, 0, -.62 * s);
+    oval(c, s * 9.61, 3.89, .57, .52, frog.spots);
+  }
+  const throat = .33 * sin(3.72 * p.time) + 1.54 * gape;
+  const front = clamp(1 + 2 * depth);
+  if (front) oval(c, turn * 2.89, 5.24 + throat * .58, 8.66 * front, 2.72 + throat * .56,
+    glaze(c, 3, 10, '#ffffca', '#fbed93', '#d6c267'));
+  smile(c, p, frog, turn, depth, gape);
+  if (iris) {
+    // A little water lily floats between the eye ridges.
+    c.save();
+    const growth = clamp(4 * (max(size, p.look?.eyeSize || 1) - 1));
+    c.translate((-2.16 + 7.44 * growth) * turn, -9.14 + p.sleep - growth * (1.12 + 2.12 * abs(turn)));
+    if (growth) c.scale(1 - .28 * growth, 1 - .2 * growth);
+    c.rotate(.24 * sin(p.time * 2.54) - .19 * air);
+    oval(c, -.52, .32, 3.73, 1.19, '#338462', .6, -.23);
+    for (let s = -1; s <= 1; s++) oval(c, 1.44 * s, -1.53 + .66 * abs(s), 1.22, 1.92, '#ffa8c2', .51, .79 * s);
+    oval(c, 0, -.12, 1.15, .83, '#ffda65', .42);
+    c.restore();
+  }
+}
+
+// Three independently flexing gill branches on each side. The serrated
+// edges and red veins bend in the same local frame as their attachment.
+function frills(c, p, turn, depth, wave) {
+  const size = p.look?.earSize || 1;
+  const color = value => tint(value, p.look?.earColor, '#ff7798');
+  const light = color('#ffb2a8'), base = color('#ff7798'), dark = color(newt.spots);
+  const vein = color('#bf396c'), shine = color('#ffe2cc');
+  for (const s of sides) {
+    c.save();
+    c.translate(s * (8.83 + .64 * abs(depth)) - turn * 2.61, -.6);
+    if (size !== 1) c.scale(size, size);
+    c.scale(s * (1 - .39 * max(0, s * turn)), 1);
+    for (let i = 0; i < 3; i++) {
+      c.save();
+      c.rotate(-1.05 + .69 * i + .12 * sin(p.time * 4.1 + i + s) + .15 * wave
+        + .51 * p.sleep - .23 * p.stretch + .18 * s * (p.turn || 0));
+      c.scale((1.17 - .15 * i) * (1 - .24 * p.curl), 1);
+      c.beginPath();
+      c.moveTo(0, -1.28);
+      c.quadraticCurveTo(2.27, -4.16, 3.88, -2.25);
+      c.quadraticCurveTo(5.86, -4.15, 6.37, -2.31);
+      c.bezierCurveTo(10.82, -4.53, 11.08, .82, 6.62, 1.2);
+      c.quadraticCurveTo(5.38, 3.07, 4.1, 1.93);
+      c.quadraticCurveTo(1.96, 3.72, 0, 1.42);
+      fill(c, glaze(c, -3, 3, light, base, dark), .78);
+      curve(c, .37, .41, 4.05, .5, 7.52, -1.14, .69, vein);
+      oval(c, 8.04, -1.72, .78, .43, shine, 0, -.36);
+      c.restore();
+    }
+    c.restore();
+  }
+}
+
+function axolotlHead(c, p, iris, turn, depth, wave, gape, coat) {
+  frills(c, p, turn, depth, wave);
+  c.scale(1 + .06 * p.sleep, 1 - .14 * p.sleep + .02 * wave);
+  c.anchor?.('head', 0, 0, 11.95);
+  c.beginPath();
+  c.moveTo(0, -9.71);
+  c.bezierCurveTo(8.92, -9.71, 12.79, -4.91, 12.79, 1.37);
+  c.bezierCurveTo(12.79, 11.66, -12.79, 11.66, -12.79, 1.37);
+  c.bezierCurveTo(-12.79, -4.91, -8.92, -9.71, 0, -9.71);
+  fill(c, glaze(c, -9, 10, coat.light, coat.base, coat.shade));
+  oval(c, -4.91, -6.19, 2.26, .89, '#fff9e9', 0, -.39);
+  oval(c, -1.84, -7.22, .71, .57, '#fff9e9');
+  for (const s of sides) {
+    const a = atan2(depth, turn) - .58 * s;
+    const show = clamp(sin(a) * 1.72);
+    if (!show) continue;
+    c.save();
+    c.translate(10.8 * cos(a) - .61 * turn, .29 + p.gazeY);
+    c.scale(sqrt(show), 1);
+    eye(c, p, iris, newt, max(p.purr, p.stretch));
+    const blush = max(0, (p.look?.eyeSize || 1) - 1) * 3;
+    oval(c, (1.17 + blush) * s, 2.97 + blush, 2.15, 1.07, '#f88396');
+    for (const d of sides) oval(c, (1.1 + blush) * s + .65 * d, 2.8 + blush, .3, .32, '#fff4ce');
+    c.restore();
+  }
+  smile(c, p, newt, turn, depth, gape);
+  if (iris && depth > -.58) {
+    c.save();
+    c.scale(clamp((depth + .58) * 2), 1);
+    for (let i = -1; i <= 1; i++) {
+      oval(c, 2.25 * i + 3 * turn, -3.44 - .88 * abs(i), .61, .89, '#ffecb3', .32, .31 * i);
+    }
+    c.restore();
+  }
+}
+
+function fin(c, p, x, y, turn, depth, wave, coat) {
+  const wag = sin(p.time * 2.47) * (1 - p.sleep) + wave;
+  const back = -turn * 17 + depth * (7 * wag - 4 * (p.turn || 0)) + max(0, -depth) * 8.54;
+  const up = -3.48 - 3.2 * wag - 5 * depth + 3 * p.sleep;
+  c.save();
+  c.translate(x, y);
+  c.rotate(atan2(up, back));
+  const len = min(19, hypot(back, up)) * (1 - p.curl * .55);
+  const bend = 4.11 * turn * cos(p.time * 2.47 - .5) + 3 * wave;
+  c.beginPath();
+  c.moveTo(0, -4);
+  c.bezierCurveTo(len * .41, bend - 8.9, len * .8, 2.36, len, 0);
+  c.bezierCurveTo(len * .76, 7.63, len * .39, bend + 4.63, 0, 4.14);
+  c.quadraticCurveTo(-2, 0, 0, -4);
+  fill(c, glaze(c, -6, 5, tint('#ff7696', p.look?.coatColor, newt.base), coat.base, coat.shade), .86);
+  curve(c, 0, .49, len * .53, bend, len * .82, 1.46, 1.18, '#fff2c9');
+  c.restore();
+}
+
+export function drawWetland(c, p, iris, pet) {
+  const jumping = pet === 'frog';
+  const coat = skin(jumping ? frog : newt, p.look?.coatColor);
+  const g = gesture(p);
+  const { travel, stride, sprint, sleep, stretch, sit, curl, time, purr } = p;
+  const { load, air, rise, lift } = hop(p, .43 - .16 * sprint);
+  const yaw = g.yaw + .2 * cos(g.yaw);
+  const turn = cos(yaw), depth = sin(yaw);
+  const wave = travel * sin(stride);
+  const jump = p.jump || 0;
+  const leap = jumping ? (4.7 + 2.47 * sprint) * air : 0;
+  const bounce = leap + lift * 1.55 + curl * 3.7;
+  const hip = -turn * (jumping ? 4.2 + 2.8 * air : 6.33) - depth * wave * 1.8;
+  const chest = turn * (jumping ? 2.2 : 3.81) + 1.47 * g.lean;
+  const breath = sin(time * 3.54) * .51;
+  const body = -9.11 + 1.46 * sleep + .8 * sit + (jumping ? load : -.9 * wave) - bounce;
+  const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + depth * wave + g.lean;
+  const y = body - (jumping ? 10.16 : 8.57) + 4.83 * sleep + 1.16 * purr
+    + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch
+    + (jumping ? 1.63 * load - 1.56 * rise : -1.1 * wave);
+  const gape = p.action === 'speak' || p.action === 'yawn'
+    ? .61 + .37 * sin(time * 14) : max(.66 * g.hit, purr, .52 * stretch);
+  const distance = p.strideDistance || 24 * (1 + sprint);
+  const planted = clamp(1 - jump - lift - curl - leap * .4);
+  const pads = [];
+  c.save();
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = ink;
+  if (!jumping && depth >= -.45) fin(c, p, hip, body, turn, depth, wave, coat);
+  for (const s of sides) {
+    const kick = pawStep(stride + (jumping ? -.48 : s * PI / 2), distance, jumping ? .32 : .49);
+    const forward = kick.forward * travel * (jumping ? 1 : .66) - 4 * jump;
+    const thigh = hip + s * (jumping ? 8.05 : 5.89) * (.6 + .4 * abs(depth));
+    const [heel, floor] = contactPoint(p, 0, s, thigh + 2.51 * s + turn * (forward - 2),
+      -2.44 - bounce - 2.44 * curl - 2.33 * kick.lift * travel - 2 * jump,
+      jumping ? max(kick.lift, air) : kick.lift);
+    limb(c, thigh, body + .8, heel, floor, -s * 3, coat.shade, jumping ? 2.86 : 1.89);
+    if (jumping) {
+      oval(c, thigh, body + 1.8, 4.94, 5.98 - load, coat.base, .85, s * .45);
+      oval(c, thigh + 2 * s, body, 1.53, .87, coat.spots, 0, -.6 * s);
+    }
+    foot(c, coat, heel, floor, -s * .6 + turn * .42 * air, jumping ? 1.05 : .82);
+    c.anchor?.('foot', heel, floor + 2.53, planted * clamp(1 - 3.5 * kick.lift * travel));
+  }
+  const back = clamp(-2.5 * depth);
+  oval(c, .45 * hip, body, 9.51 + 2.8 * abs(turn), 7.45,
+    glaze(c, body - 7, body + 7, coat.light, coat.base, coat.shade), .95);
+  if (back < 1) oval(c, chest + turn * 2.01, body + .72, 7.37 * (1 - back), 6.38,
+    jumping ? '#fff1b5' : '#ffe5d4');
+  for (const s of g.order) {
+    const step = pawStep(stride + (jumping ? .38 : -s * PI / 2), distance, jumping ? .28 : .49);
+    const forward = step.forward * travel * (jumping ? 1 : .66) + 3.56 * stretch;
+    const tip = hand(p, g, s, chest + s * (3.33 + 2.27 * abs(depth)) + turn * (3.2 + forward),
+      -2.46 - bounce - 2 * jump - 2.89 * step.lift * travel - 2.37 * curl - 1.7 * purr, 21.55);
+    if (p.plant) [tip.x, tip.y] = contactPoint(p, 1, s, tip.x, tip.y, jumping ? max(step.lift, air) : step.lift);
+    const bend = s * (2.33 - 9.22 * tip.reach);
+    const visible = max(1 - back, tip.reach);
+    if (visible) limb(c, chest + 4.22 * s, body - 1.5, tip.x, tip.y, bend, coat.base,
+      (jumping ? 2.29 : 1.93) * visible);
+    if (tip.contact) c.anchor?.('paw', tip.x, tip.y, 0);
+    if (tip.reach) pads.push({ s, tip });
+    else if (visible) {
+      foot(c, coat, tip.x, tip.y, -.18 * s, visible);
+      c.anchor?.('foot', tip.x, tip.y + 2.53, visible * planted * clamp(1 - 3.5 * step.lift * travel - purr));
+    }
+  }
+  if (!jumping && depth < -.45) fin(c, p, hip, body + 2.11, turn, depth, wave, coat);
+  c.save();
+  c.translate(x, y);
+  c.rotate(.81 * p.tilt + .12 * g.lean + .12 * turn * (p.push || 0) + .1 * wave + .18 * sleep);
+  if (jumping) frogHead(c, p, iris, turn, depth, load, air, gape, coat);
+  else axolotlHead(c, p, iris, turn, depth, wave, gape, coat);
+  c.restore();
+  for (const { s, tip } of pads) {
+    foot(c, coat, tip.x, tip.y, -.18 * s - 2.84 * s * tip.reach, 1 + .18 * tip.reach);
+  }
+  c.restore();
+}
