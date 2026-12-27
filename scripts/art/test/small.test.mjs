@@ -87,3 +87,27 @@ test('a two-paw hold remains steady as the cursor crosses the crown', () => {
     }
   }
 });
+
+test('Moss and Pipkin close their painted palms around the overhead contact', () => {
+  const hold = { action: 'drag', paw: 1, attack: 1, side: 0, drag: 1, sit: 0, aimY: -23 };
+  for (const pet of ['moss', 'pipkin']) {
+    const { contact: [x, y], paths } = frame(pet, hold);
+    // The palms are painted in separate wrist frames in ground space.
+    // Check their centers independently of the averaged contact anchor.
+    const palms = [];
+    let wrist;
+    for (const [command, u, v, width, height] of paths) {
+      if (command === 'translate') wrist = [u, v];
+      if (command !== 'ellipse') continue;
+      const pad = pet === 'moss' ? width === 3.46 && height === 3.19 :
+        width === 1.28 && height === 1.12;
+      if (pad) palms.push(wrist);
+    }
+    assert.equal(palms.length, 2, pet);
+    assert.ok(palms[0][0] < x && palms[1][0] > x, pet + ' crossed wrists');
+    for (const [px, py] of palms) {
+      assert.ok(Math.abs(px - x) < 3.4, pet + ' left a gap');
+      assert.ok(py < -30 && Math.abs(py - y) < 2.5, pet + ' hid the eyes');
+    }
+  }
+});

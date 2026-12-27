@@ -273,12 +273,12 @@ function gardenGesture(p) {
 
 // Keep spring's shared hand path for the lift, then constrain the wrist to
 // the actual shoulder. A second palm slides into place as it joins the hold.
-function reachTip(p, g, s, x, y, span, offset = 0) {
+function reachTip(p, g, s, x, y, span, offset = 0, spacing = 4) {
   const weight = supportWeight(p, s);
   const tip = hand(p, g, s, x, y, span);
-  const join = !p.side && g.aim > 1 ? 1 - supportWeight(p, -s) : 0;
-  const gripX = 4 * s * g.dy * join;
-  const gripY = -4 * s * g.dx * join;
+  const close = !p.side && g.aim > 1 ? 4 - spacing * supportWeight(p, -s) : 0;
+  const gripX = s * g.dy * close;
+  const gripY = -s * g.dx * close;
   tip.x = mix(x, tip.x + gripX * g.hit, weight);
   tip.y = mix(y, tip.y + (gripY + offset) * g.hit, weight);
   tip.reach *= weight;
@@ -492,7 +492,8 @@ function moss(c, p, iris) {
       - 2.24 * purr - 1.26 * sniff - 2.21 * high) * height;
     const px = centerX + cos(tilt) * u - sin(tilt) * v;
     const py = min(-2.63, centerY + sin(tilt) * u + cos(tilt) * v);
-    const tip = reachTip(p, g, s, px, py, 21.58);
+    // Draw the soft inner edges together as the sprout bends clear.
+    const tip = reachTip(p, g, s, px, py, 21.58, 0, 3.22 - 1.04 * high);
     tip.y = min(tip.y, -1.41);
     const visible = max(tip.reach, clamp((.31 + front - .71 * turn * s) * 1.79));
     tips.push(tip);
@@ -505,7 +506,7 @@ function moss(c, p, iris) {
       const dx = tip.x - centerX, dy = tip.y - centerY;
       const rim = 1 / max(1, hypot(dx * sqrt(height) / 11.9, dy / (11.3 * height)));
       const wrap = .82 * high * (1 - abs(g.dx));
-      const shoulderX = mix(dx * rim, 8.84 * s, wrap);
+      const shoulderX = mix(dx * rim, 7.62 * s, wrap);
       const shoulderY = mix(dy * rim, -6.03 * height, wrap);
       forearm(c, s, centerX + shoulderX, centerY + shoulderY, tip);
       palm(c, p, tip);

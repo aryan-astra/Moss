@@ -341,9 +341,10 @@ export function drawWoodland(c, p, eyes, pet) {
   const { push = 0, turn = 0, jump = 0, strideDistance = 24 + 24 * sprint } = p;
   const fur = p.look?.coatColor || (mouse ? (eyes ? '#dc937a' : '#c78961') : bramble);
   const pad = mouse ? '#ffa690' : '#c9794b';
-  const heading = facing + climb * Math.atan2(cos(facing), sin(facing));
-  const x = cos(heading), z = sin(heading);
   const high = rise(p);
+  const stand = mouse ? high : 0;
+  const heading = facing + max(climb, .71 * stand) * Math.atan2(cos(facing), sin(facing));
+  const x = cos(heading), z = sin(heading);
   const tuck = max(sleep, curl);
   // Pipkin takes two quick steps per cycle. Bramble plants each foot longer.
   const step = mouse ? 2 * p.stride : p.stride;
@@ -365,7 +366,7 @@ export function drawWoodland(c, p, eyes, pet) {
   const center = -.94 * x + (mouse ? .71 : 1.17) * sway * z + 3.24 * lean + .83 * turn * z
     - 2.84 * high * (p.side || p.supportPaw || 0);
   const belly = -14.41 + 2.61 * sit + 3.38 * sleep - .84 * bob - 4.3 * curl
-    + .34 * breath + .79 * hit * dy - .56 * wind - 2.24 * high;
+    + .34 * breath + .79 * hit * dy - .56 * wind - 2.24 * high - .72 * stand;
   const headY = (mouse ? -23.28 : -21.1) - bob + breath + 1.55 * sprint
     + 8.81 * sleep + 2.3 * curl - 1.62 * stretch + 1.3 * p.purr
     + hit * (.47 + 1.24 * dy) - .85 * wind + .37 * high;
@@ -483,8 +484,12 @@ export function drawWoodland(c, p, eyes, pet) {
     const raisedY = armY + (-20.8 - 3.31 * climb - armY) * liftPaw - 3.74 * wind * open;
     const upward = max(0, -dy);
     const pair = p.side ? drag : supportWeight(p, -s);
-    const goalX = tracking ? aimX + s * pair * (distance <= 1 ? 1 : -dy) * 3.84 : 14.73 * s + 1.94 * dx;
-    const goalY = tracking ? -18 + aimY + s * pair * dx * 3.84 : -15.9 + 2.61 * dy;
+    // Pipkin rolls both palms inward above the ears. The first paw
+    // stays put until the second one actually joins the hold.
+    const cup = stand * pair * upward;
+    const spread = pair * (3.84 - 3.02 * stand * upward);
+    const goalX = tracking ? aimX + s * spread * (distance <= 1 ? 1 : -dy) : 14.73 * s + 1.94 * dx;
+    const goalY = tracking ? -18 + aimY + s * spread * dx : -15.9 + 2.61 * dy;
     // Turn the shoulder into the reach, with the upper arm still rooted
     // inside the chest even for a swat across the opposite cheek.
     const root = s * 5.63 + x * (1.27 + .8 * swing) - 2.37 * s * x * x;
@@ -492,7 +497,7 @@ export function drawWoodland(c, p, eyes, pet) {
     const shoulderY = belly - .34 + 1.73 * sleep - 1.09 * open - punch * 1.18 * upward;
     const angle = Math.atan2(shoulderX - goalX, goalY - shoulderY);
     const rest = s * (.34 + 1.88 * liftPaw - .31 * sway) - .55 * s * high;
-    const pitch = rest + punch * Math.atan2(sin(angle - rest), cos(angle - rest));
+    const pitch = rest + punch * (Math.atan2(sin(angle - rest), cos(angle - rest)) - .78 * s * cup);
     const finger = 3.06;
     const tuckPaw = high * (1 - punch);
     let tx = raisedX + (goalX + finger * sin(angle) - raisedX) * punch - 1.07 * s * tuckPaw;
