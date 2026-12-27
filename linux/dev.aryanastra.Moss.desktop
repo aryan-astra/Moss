@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Moss
+GenericName=Desktop pet
+Comment=Pick a companion and play in the meadow
+Exec=moss
+Icon=moss
+Terminal=false
+Categories=Game;Simulation;
+Keywords=pet;companion;cat;meadow;
+StartupWMClass=Moss
