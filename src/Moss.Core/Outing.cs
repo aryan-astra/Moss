@@ -12,16 +12,17 @@ public sealed class Outing
     readonly Excursion trip = new();
     Rectangle work;
     Species pet;
-    IReadOnlyList<Rectangle>? surfaces;
+    IReadOnlyList<WindowSurface> surfaces = [];
+    Personality traits;
     float scale, unit, facing, elapsed;
-    bool reduced;
+    bool reduced, onWindow, recovering;
     int stop, nextCue;
     Vector2 goal;
     Vector2 departure;
     Pose homePose;
     public Activity Current { get; private set; }
     public bool Active => Current != Activity.Follow;
-    public bool Resting => Active && trip.Arrived && Current is not (Activity.Build or Activity.Roam) &&
+    public bool Resting => Active && !recovering && trip.Arrived && Current is not (Activity.Build or Activity.Roam) &&
         (Current != Activity.Home || Inside == 1 && !Leaving);
     public float Inside { get; private set; }
     public bool Leaving { get; private set; }
@@ -45,14 +46,22 @@ public sealed class Outing
     public void Stop(bool pack = false)
     {
         Current = Activity.Follow;
+        onWindow = recovering = false;
+        surfaces = [];
         Inside = 0;
         Leaving = false;
         if (pack || Progress < 1) Progress = 0;
     }
 
     public void Start(Activity kind, Vector2 from, Rectangle area, float petScale, bool reducedMotion,
-        Vector2? ledge = null, Species pet = Species.Cat, IReadOnlyList<Rectangle>? surfaces = null)
+        Vector2? ledge = null, Species pet = Species.Cat, IReadOnlyList<Rectangle>? surfaces = null) =>
+        Start(kind, from, area, petScale, new Preferences { Pet = pet, ReducedMotion = reducedMotion },
+            ledge, WindowSurface.Wrap(surfaces));
+
+    internal void Start(Activity kind, Vector2 from, Rectangle area, float petScale, Preferences options,
+        Vector2? ledge, IReadOnlyList<WindowSurface> surfaces)
     {
+        Species pet = options.Pet;
         Stop(kind is Activity.ClearHouse or Activity.Build || area != work || scale != petScale || this.pet != pet);
         if (kind is Activity.Follow or Activity.ClearHouse) return;
         if (kind is not (Activity.Roam or Activity.Perch or Activity.Build or Activity.Home or
@@ -63,7 +72,8 @@ public sealed class Outing
         unit = Math.Min(Math.Min(scale, 6), Math.Min(area.Width / 288f, area.Height / 264f));
         this.pet = pet;
         this.surfaces = surfaces;
-        reduced = reducedMotion;
+        traits = Personality.For(options);
+        reduced = options.ReducedMotion;
         Ground = from;
         Current = kind;
         stop = nextCue = 0;
@@ -81,6 +91,7 @@ public sealed class Outing
         else if (Current == Activity.Home) GoInside();
         else if (Current == Activity.Perch)
         {
+            onWindow = ledge.HasValue;
             var top = Excursion.Corner(work, scale, Activity.TopLeft);
             Travel(ledge ?? new Vector2(area.Left + area.Width * .5f, top.Y));
         }
@@ -91,7 +102,23 @@ public sealed class Outing
     {
         goal = destination;
         elapsed = 0;
-        trip.Start(Ground, goal, scale, reduced, work, pet, surfaces);
+        trip.Start(Ground, goal, scale, reduced, work, traits, surfaces);
+    }
+
+    internal bool WatchingWindows => Active && (onWindow || trip.WatchingWindows);
+
+    // Only recheck occupied and upcoming contacts. Movement of an unrelated
+    // window should never restart a climb or wake a sleeping companion.
+    internal bool RefreshWindows(IReadOnlyList<WindowSurface> current)
+    {
+        if (!WatchingWindows) return false;
+        surfaces = current;
+        if ((!onWindow || current.Any(s => s.Supports(goal, scale))) && trip.Supported(current)) return false;
+        goal = WindowSurface.Below(Ground, work, scale, current);
+        onWindow = current.Any(s => s.Supports(goal, scale));
+        recovering = true;
+        trip.Start(Ground, goal, scale, reduced, work, traits, current, slipping: true);
+        return true;
     }
 
     void GoInside()
@@ -119,10 +146,11 @@ public sealed class Outing
     {
         if (!Active) throw new InvalidOperationException("No outing is in progress.");
         dt = Math.Clamp(float.IsFinite(dt) ? dt : 0, 0, .25f);
-        if (!trip.Arrived)
+        if (!trip.Arrived || recovering)
         {
             var frame = trip.Step(dt);
             Ground = frame.Origin;
+            if (recovering && trip.Arrived) Stop();
             return frame;
         }
         elapsed += dt;
@@ -167,7 +195,6 @@ public sealed class Outing
 
     FollowerFrame Nest()
     {
-        var traits = Personality.For(pet);
         float pace = MathF.Sqrt(traits.Speed);
         float duration = reduced ? .4f : .82f / pace;
         Vector2 bed = Door - Vector2.UnitY * (BedHeight(pet) * unit);
@@ -226,7 +253,7 @@ public sealed class Outing
         }
         float distance = Vector2.Distance(departure, goal) / unit;
         float initial = wake == 0 ? homePose.Heading : 0;
-        float duration = reduced ? .3f : (.18f + distance / 130) / MathF.Sqrt(Personality.For(pet).Speed);
+        float duration = reduced ? .3f : (.18f + distance / 130) / MathF.Sqrt(traits.Speed);
         if (!reduced)
         {
             // Allow time to turn in place when interrupted halfway across the
@@ -262,7 +289,7 @@ public sealed class Outing
             heading = (initialHeading + (direction * CrossingAngle(distance) - initialHeading) * Ease(t / .45f))
                 * Ease((1 - t) / .34f);
             float arc = 4 * t * (1 - t) * stride;
-            var travel = Personality.For(pet).Travel;
+            var travel = traits.Travel;
             if (travel is TravelMode.Fly or TravelMode.Hop)
             {
                 mode = travel;
@@ -323,7 +350,6 @@ public sealed class Outing
     {
         const int rounds = 3;
         var style = Style;
-        var traits = Personality.For(pet);
         float cycle = 3.1f / MathF.Sqrt(traits.Speed);
         float total = rounds * cycle;
         float cycles = elapsed / cycle;

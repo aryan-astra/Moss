@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Moss.Core;
 
 namespace Moss.Windows;
 
@@ -37,7 +38,10 @@ internal static class Ledges
 
     public static IReadOnlyList<Rectangle> Snapshot(Rectangle area) => Snapshot(area, 0);
 
-    public static IReadOnlyList<Rectangle> Snapshot(Rectangle area, float scale)
+    public static IReadOnlyList<Rectangle> Snapshot(Rectangle area, float scale) =>
+        Terrain(area, scale).Select(s => s.Bounds).ToArray();
+
+    internal static IReadOnlyList<WindowSurface> Terrain(Rectangle area, float scale)
     {
         List<(Rectangle Bounds, bool Perch)> windows = [];
         bool complete = Enumerate(area, (box, perch) =>
@@ -45,20 +49,25 @@ internal static class Ledges
             windows.Add((box, perch));
             return true;
         });
-        return complete ? Visible(area, windows, scale) : [];
+        return complete ? Terrain(area, windows, scale) : [];
     }
 
     // Return exposed horizontal spans, preserving the actual top of each
     // window. Clipping a hidden top to the screen edge would invent a ledge.
     internal static IReadOnlyList<Rectangle> Visible(Rectangle area,
+        IReadOnlyList<(Rectangle Bounds, bool Perch)> windows, float scale) =>
+        Terrain(area, windows, scale).Select(s => s.Bounds).ToArray();
+
+    internal static IReadOnlyList<WindowSurface> Terrain(Rectangle area,
         IReadOnlyList<(Rectangle Bounds, bool Perch)> windows, float scale)
     {
-        List<Rectangle> surfaces = [], blockers = [];
+        List<WindowSurface> surfaces = [];
+        List<Rectangle> blockers = [];
         for (int i = 0; i < windows.Count; ++i)
         {
             var (bounds, perch) = windows[i];
             int top = bounds.Top, bottom = Math.Min(bounds.Bottom, area.Bottom);
-            float clearance = top - 127 * scale;
+            float clearance = top - (WindowSurface.Height + WindowSurface.Feet) * scale;
             if (!perch || clearance < area.Top || bottom - top < EdgeDepth) continue;
             int left = Math.Max(area.Left, bounds.Left), right = Math.Min(area.Right, bounds.Right);
             blockers.Clear();
@@ -80,15 +89,24 @@ internal static class Ledges
             void AddSpan(int start, int end)
             {
                 if (end - start < EdgeDepth) return;
-                // A second window lower down can hide the side of a climb.
-                int floor = bottom;
+                // A palette can cover one side without covering the other.
+                // Include the space outside the frame occupied by the climber.
+                int floor = bottom, leftEnd = bottom, rightEnd = bottom;
+                float outside = (42 + WindowSurface.Half) * scale;
                 for (int j = 0; j < i; ++j)
                 {
                     var front = windows[j].Bounds;
                     if (front.Top >= top + EdgeDepth && front.Right > start && front.Left < end)
                         floor = Math.Min(floor, front.Top);
+                    if (front.Bottom <= clearance) continue;
+                    if (front.Right > start - outside && front.Left < start + EdgeDepth)
+                        leftEnd = Math.Min(leftEnd, front.Top);
+                    if (front.Left < end + outside && front.Right > end - EdgeDepth)
+                        rightEnd = Math.Min(rightEnd, front.Top);
                 }
-                surfaces.Add(Rectangle.FromLTRB(start, top, end, floor));
+                surfaces.Add(new(Rectangle.FromLTRB(start, top, end, floor),
+                    start == bounds.Left ? Math.Max(0, leftEnd - top) : 0,
+                    end == bounds.Right ? Math.Max(0, rightEnd - top) : 0));
             }
         }
         return surfaces;
@@ -99,25 +117,32 @@ internal static class Ledges
 
     public static Vector2? Find(Rectangle area, Vector2 from, float scale,
         IReadOnlyList<Rectangle> surfaces, bool random = false) =>
-        Choose(area, from, scale, surfaces, random ? Random.Shared : null);
+        Choose(area, from, scale, WindowSurface.Wrap(surfaces), random ? Random.Shared : null);
+
+    internal static Vector2? Find(Rectangle area, Vector2 from, float scale,
+        IReadOnlyList<WindowSurface> surfaces, bool random, Personality traits) =>
+        Choose(area, from, scale, surfaces, random ? Random.Shared : null, traits);
 
     internal static Vector2? Select(Rectangle area, Vector2 from, float scale,
         IReadOnlyList<(Rectangle Bounds, bool Perch)> windows, Random? random = null) =>
-        Choose(area, from, scale, Visible(area, windows, scale), random);
+        Choose(area, from, scale, Terrain(area, windows, scale), random);
 
     private static Vector2? Choose(Rectangle area, Vector2 from, float scale,
-        IReadOnlyList<Rectangle> surfaces, Random? random)
+        IReadOnlyList<WindowSurface> surfaces, Random? random, Personality? traits = null)
     {
-        float half = 63 * scale;
+        float half = WindowSurface.Half * scale;
         int count = 0;
         float best = float.PositiveInfinity;
         Vector2? selected = null;
-        foreach (var surface in surfaces)
+        foreach (var terrain in surfaces)
         {
-            float y = surface.Top - 6 * scale;
+            var surface = terrain.Bounds;
+            float y = surface.Top - WindowSurface.Feet * scale;
             float left = Math.Max(area.Left, surface.Left) + half;
             float right = Math.Min(area.Right, surface.Right) - half;
-            if (right < left || y - 121 * scale < area.Top || surface.Top >= area.Bottom) continue;
+            if (right < left || y - WindowSurface.Height * scale < area.Top || surface.Top >= area.Bottom) continue;
+            if (traits is { Travel: not TravelMode.Fly } pet &&
+                WindowRoute.Plan(from, new(left, y), area, scale, pet, surfaces) == null) continue;
             if (random != null)
             {
                 // Reservoir sampling gives each usable span an equal chance.
@@ -152,10 +177,10 @@ internal static class Ledges
 
     internal static bool? Support(Vector2 ground, float scale, Rectangle box, bool perch)
     {
-        float left = ground.X - 63 * scale, right = ground.X + 63 * scale;
-        float top = ground.Y + 6 * scale;
+        float left = ground.X - WindowSurface.Half * scale, right = ground.X + WindowSurface.Half * scale;
+        float top = ground.Y + WindowSurface.Feet * scale;
         if (box.Right <= left || box.Left >= right || box.Top >= top + EdgeDepth ||
-            box.Bottom <= ground.Y - 121 * scale) return null;
+            box.Bottom <= ground.Y - WindowSurface.Height * scale) return null;
         return perch && MathF.Abs(box.Top - top) < .5f && box.Left <= left && box.Right >= right;
     }
 

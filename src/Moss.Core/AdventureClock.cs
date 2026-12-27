@@ -83,7 +83,7 @@ public sealed class AdventureClock(int? seed = null)
         seconds = delay = 0;
         quietPoint = input.Position;
 
-        Activity favorite = Personality.For(prefs.Pet).Favorite;
+        Activity favorite = Personality.For(prefs).Favorite;
         Activity choice = Draw();
         if (choice == previous) choice = Draw();
         previous = choice;

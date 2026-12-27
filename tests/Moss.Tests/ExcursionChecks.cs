@@ -9,8 +9,79 @@ public static class ExcursionChecks
     {
         Corners();
         WindowRoutes();
+        GapsAndHolds();
         Timing();
         Perches();
+    }
+
+    static void GapsAndHolds()
+    {
+        Rectangle area = new(0, 0, 1400, 900);
+        var cat = Personality.For(Species.Cat);
+        var trip = new Excursion();
+        var spans = WindowSurface.Wrap([new(180, 410, 350, 380), new(568, 410, 550, 390)]);
+        Vector2 from = new(300, 404), to = new(940, 404);
+        trip.Start(from, to, 1, false, area, cat, spans);
+        bool crossed = false, landed = false;
+        for (int i = 0; i < 1200 && !trip.Arrived; i++)
+        {
+            var frame = trip.Step(1f / 120);
+            var pose = frame.Pose;
+            if (frame.Origin.X is > 530 and < 568)
+            {
+                Check(pose.Action == Act.Jump && frame.Origin.Y < from.Y, "walked across open air");
+                crossed = true;
+            }
+            if (pose.Action == Act.Land)
+            {
+                Check(frame.Origin.X >= 631, "landed on the unsupported edge");
+                landed = true;
+            }
+            if (pose.Action is Act.Walk or Act.Run)
+                Check(pose.StrideDistance is >= 24 and <= 48, "walking without a live paw stride");
+        }
+        Check(trip.Arrived && trip.Step(0).Origin == to && crossed && landed, "did not jump the gap");
+
+        // The first grip is above the floor. Spring to it rather than
+        // climbing up an imaginary extension of the window frame.
+        var ledge = WindowSurface.Wrap([new(315, 310, 600, 500)]);
+        trip.Start(new(250, 888), new(550, 304), 1, false, area, cat, ledge);
+        bool launch = false, latch = false;
+        for (int i = 0; i < 1200 && !trip.Arrived; i++)
+        {
+            var frame = trip.Step(1f / 120);
+            Check(trip.Supported(ledge), "rejected unchanged contact");
+            if (frame.Pose.Action == Act.Jump && frame.Origin.Y > 810) launch = true;
+            if (frame.Pose.Travel == TravelMode.Climb)
+            {
+                Check(frame.Origin.Y <= 810 && frame.Pose.StrideDistance == 0, "started climbing below a real wall");
+                Check(!trip.Supported([ledge[0] with { LeftDepth = 90 }]), "kept grip on covered side");
+                latch = true;
+            }
+        }
+        Check(trip.Arrived && launch && latch, "missed airborne latch");
+
+        foreach (var scale in new[] { .56f, 1.675f, 2.25f })
+        {
+            int Pixel(float model) => (int)MathF.Round(model * scale);
+            var display = new Rectangle(-1700, -940, Pixel(1400), Pixel(900));
+            var frame = new Rectangle(display.Left + Pixel(315), display.Top + Pixel(310), Pixel(600), Pixel(500));
+            var windows = WindowSurface.Wrap([frame]);
+            var floor = Excursion.Floor(display, scale, 0);
+            var point = new Vector2(frame.Left + 100 * scale, frame.Top - 6 * scale);
+            trip.Start(floor, point, scale, false, display, cat, windows);
+            Check(trip.WatchingWindows && trip.Supported(windows), $"lost initial grip at scale {scale}");
+            bool climb = false;
+            for (int i = 0; i < 600 && !trip.Arrived; i++)
+            {
+                var sample = trip.Step(1f / 60);
+                if (sample.Pose.Travel != TravelMode.Climb) continue;
+                Check(sample.Origin.Y <= frame.Bottom + .01f &&
+                    Math.Abs(sample.Origin.X + 42 * scale - frame.Left) < .01f, "DPI changed wall position");
+                climb = true;
+            }
+            Check(climb && trip.Arrived && trip.Step(0).Origin == point, "DPI changed launch reach");
+        }
     }
 
     private static void Check(bool ok, string reason)

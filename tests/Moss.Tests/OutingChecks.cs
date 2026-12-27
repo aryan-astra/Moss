@@ -12,6 +12,7 @@ public static class OutingChecks
     public static void Run()
     {
         Visits();
+        LosingSupport();
         Tour(false);
         Tour(true);
         foreach (var pet in Enum.GetValues<Species>())
@@ -23,6 +24,55 @@ public static class OutingChecks
         }
         InterruptAndPack();
         DisplayChanges();
+    }
+
+    static void LosingSupport()
+    {
+        var area = new Rectangle(-1600, -900, 1600, 900);
+        var upper = WindowSurface.Wrap([new(-1220, -570, 880, 570)]);
+        var lower = WindowSurface.Wrap([new(-1020, -240, 620, 240)]);
+        foreach (float scale in new[] { .56f, 1, 2.25f })
+        foreach (var species in Enum.GetValues<Species>())
+        foreach (bool reduced in new[] { false, true })
+        {
+            var options = new Preferences { Pet = species, ReducedMotion = reduced };
+            Vector2 start = new(-720, -570 - 6 * scale), end = new(-720, -240 - 6 * scale);
+            var visit = new Outing();
+            visit.Start(Activity.Perch, start, area, scale, options, start, upper);
+            Check(visit.Resting && visit.WatchingWindows, "missed a resting window");
+            Check(!visit.RefreshWindows([upper[0], lower[0]]), "unrelated window woke pet");
+            Check(visit.RefreshWindows(lower) && !visit.Resting, "lost support without recovery");
+            Check(Vector2.Distance(visit.Step(0).Origin, start) < .001f, "slip snapped away from perch");
+            bool fly = Personality.For(species).Travel == TravelMode.Fly;
+            int landings = 0;
+            FollowerFrame frame = visit.Step(0);
+            for (int i = 0; visit.Active && i < 720; ++i)
+            {
+                var prior = frame;
+                frame = visit.Step(1f / 120);
+                if (i % 40 == 0) Check(!visit.RefreshWindows(lower), "fall restarted");
+                var pose = frame.Pose;
+                if (pose.Action == Act.Land && prior.Pose.Action != Act.Land) landings++;
+                if (landings == 0) Check(frame.Origin.Y >= prior.Origin.Y - .001f, "slip jumped upward");
+                if (reduced) Check(pose.ReducedMotion && pose.Lift == 0 && pose.Action is Act.Walk or Act.Idle,
+                    "bounced in reduced motion");
+                else if (pose.Lift > 0) Check(fly ? pose.Travel == TravelMode.Fly : pose.Action == Act.Jump,
+                    "wrong species recovery");
+                Check(frame.Origin.Y <= end.Y + .001f, "fell through lower surface");
+            }
+            Check(!visit.Active && !visit.WatchingWindows && frame.Origin == end &&
+                landings == (reduced ? 0 : 1), "slip missed its landing or follow handoff");
+        }
+
+        var trip = new Outing();
+        trip.Start(Activity.Perch, new(-1400, -12), area, 1, new Preferences(), new(-720, -576), upper);
+        var climb = Until(trip, Act.Walk, 1f / 120);
+        for (int i = 0; i < 30; i++) climb = trip.Step(1f / 60);
+        Check(climb.Pose.Travel == TravelMode.Climb, "test never reached window side");
+        Check(trip.RefreshWindows([upper[0] with { LeftDepth = 15 }]), "climbed an occluded wall");
+        Check(Vector2.Distance(trip.Step(0).Origin, climb.Origin) < .001f, "grip loss changed origin");
+        for (int i = 0; i < 500 && trip.Active; i++) trip.Step(1f / 60);
+        Check(!trip.Active && trip.Ground.Y == -12, "failed to regain desktop floor");
     }
 
     static void Check(bool condition, string message)

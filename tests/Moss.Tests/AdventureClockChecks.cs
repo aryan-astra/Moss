@@ -49,6 +49,20 @@ public static class AdventureClockChecks
                 Check(choices.Contains(goal), $"{pet} never selected {goal}");
         }
 
+        // Give guest and resident the same random draws. Only the favorite
+        // should differ when a new pause selects the pet's own game.
+        var bengal = new Preferences { Pet = Species.Cat, Guest = true, Breed = "bengal" };
+        bool pickedFavorite = false;
+        for (int seed = 0; seed < 32; seed++)
+        {
+            var guest = Wait(new AdventureClock(seed), bengal, false);
+            var tabby = Wait(new AdventureClock(seed), new Preferences(), false);
+            Check(guest.Delay == tabby.Delay, "guest changed the quiet interval");
+            if (guest.Choice == tabby.Choice) continue;
+            Check(guest.Choice == Activity.Butterfly && tabby.Choice == Activity.Yarn, "wrong guest game");
+            pickedFavorite = true;
+        }
+        Check(pickedFavorite, "guest never selected its favorite");
         Check(clock.Next(cursor, 31, 1, false, prefs, false) == null, "Premature exploration");
         Check(clock.Next(drag, 1, 1, false, prefs, false) == null, "Ignored new drag");
         Check(clock.Next(cursor, 31, 1, false, prefs, false) == null, "Stale inactivity");

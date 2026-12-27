@@ -8,15 +8,17 @@ namespace Moss.Core;
 /// <summary>A trip between two physical screen contacts, planned in model units.</summary>
 public sealed class Excursion
 {
-    readonly record struct Ledge(float Wall, float Top, float Bottom, float Lip, int Side);
+    readonly record struct Hold(int Until, Vector2 From, Vector2 To, int Side = 0, Vector2 Wall = default);
     readonly record struct Leg(Act Action, Vector2 From, Vector2 To, float Duration,
-        float Face, TravelMode Mode = TravelMode.Ground, float Arc = 0, float Windup = 0);
+        float Face, TravelMode Mode = TravelMode.Ground, float Arc = 0, float Windup = 0,
+        bool Falling = false, float DrawingStride = 0);
 
     readonly List<Leg> legs = [];
+    readonly List<Hold> holds = [];
     int index;
     double elapsed, clock;
     Vector2 end, offset;
-    float scale;
+    float scale, initialHeading;
     bool reduced;
     Personality traits;
     public bool Arrived => index >= legs.Count;
@@ -39,16 +41,23 @@ public sealed class Excursion
     }
 
     public void Start(Vector2 start, Vector2 destination, float scale, bool reducedMotion, Rectangle work,
-        Species pet = Species.Cat, IReadOnlyList<Rectangle>? surfaces = null)
+        Species pet = Species.Cat, IReadOnlyList<Rectangle>? surfaces = null) =>
+        Start(start, destination, scale, reducedMotion, work, Personality.For(pet), WindowSurface.Wrap(surfaces));
+
+    internal void Start(Vector2 start, Vector2 destination, float scale, bool reducedMotion, Rectangle work,
+        Personality personality, IReadOnlyList<WindowSurface> surfaces, bool slipping = false)
     {
+        float heading = slipping ? Step(0).Pose.Heading : 0;
         legs.Clear();
+        holds.Clear();
         index = 0;
         clock = elapsed = 0;
         end = destination;
         this.scale = scale = float.IsFinite(scale) && scale > 0 ? scale : 1;
         offset = new(work.Left, work.Top);
         reduced = reducedMotion;
-        traits = Personality.For(pet);
+        traits = personality;
+        initialHeading = heading;
         Vector2 a = (start - offset) / scale, b = (end - offset) / scale;
         float distance = Vector2.Distance(a, b);
         if (distance < .01f) return;
@@ -58,109 +67,124 @@ public sealed class Excursion
             legs.Add(new(Act.Walk, a, b, Math.Clamp(distance / 420, .28f, 2.4f), 0));
             return;
         }
-        if (traits.Travel == TravelMode.Fly && (distance > 95 || Abs(a.Y - b.Y) > 14))
+        if (slipping) Drop(a, b, heading);
+        else if (traits.Travel == TravelMode.Fly && (distance > 95 || Abs(a.Y - b.Y) > 14 ||
+            surfaces.Any(s => s.Supports(destination, scale) && !s.Supports(start, scale))))
         {
             Cruise(a, b, TravelMode.Fly, Sign(b.X - a.X));
             Land(b, 2);
         }
+        else if (WindowRoute.Plan(start, destination, work, scale, traits, surfaces) is { } route)
+            Traverse(a, b, route, surfaces);
         else if (Abs(a.Y - b.Y) < 14) Across(a, b);
-        else Route(a, b, work.Width / scale, surfaces);
+        else Desktop(a, b, work.Width / scale);
 
         // Turn back to the viewer after the paws have settled.
         legs.Add(new(Act.Idle, b, b, .2f, 0));
     }
 
-    // Plan from low to high in both directions. Reversing the contacts, rather
-    // than playing the animation backwards, preserves each landing and push-off.
-    void Route(Vector2 a, Vector2 b, float width, IReadOnlyList<Rectangle>? surfaces)
+    internal bool WatchingWindows => holds.Count > 0 && index < holds[^1].Until;
+
+    internal bool Supported(IReadOnlyList<WindowSurface> surfaces)
+    {
+        foreach (var hold in holds)
+        {
+            if (index >= hold.Until) continue;
+            bool found = false;
+            foreach (var surface in surfaces)
+            {
+                if (!surface.Supports(hold.From, scale) || !surface.Supports(hold.To, scale)) continue;
+                if (hold.Side != 0)
+                {
+                    var edge = surface.Bounds;
+                    int depth = hold.Side > 0 ? surface.LeftDepth : surface.RightDepth;
+                    float x = hold.Side > 0 ? edge.Left : edge.Right;
+                    if (Abs(x - hold.Wall.X) >= .5f || depth == 0 || edge.Top + depth < hold.Wall.Y - .01f) continue;
+                }
+                found = true;
+                break;
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    void Traverse(Vector2 a, Vector2 b, WindowRoute route, IReadOnlyList<WindowSurface> surfaces)
+    {
+        Vector2 cursor = a;
+        if (!route.Down && Vector2.DistanceSquared(a, route.Base) > .001f)
+        {
+            Drop(a, route.Base, 0);
+            cursor = route.Base;
+        }
+        foreach (var step in route.Steps)
+        {
+            var (launch, foot, grip, lip, side) = step;
+            WalkTo(route.Down ? lip : launch);
+            if (side == 0) Spring(cursor, route.Down ? launch : lip);
+            else
+            {
+                if (route.Down)
+                {
+                    Spring(lip, grip, side, latch: grip != foot);
+                    Wall(grip, foot, side, landing: foot == launch);
+                    if (foot != launch) Spring(foot, launch);
+                }
+                else
+                {
+                    if (launch != foot) Spring(launch, foot, side, latch: grip != foot);
+                    Wall(foot, grip, side);
+                    Spring(grip, lip, side);
+                }
+                var edge = new Vector2(lip.X - side * WindowSurface.Half, foot.Y);
+                holds.Add(new(legs.Count, Physical(lip), Physical(lip), side, Physical(edge)));
+            }
+            cursor = route.Down ? launch : lip;
+        }
+        WalkTo(b);
+
+        Vector2 Physical(Vector2 point) => offset + point * scale;
+
+        void WalkTo(Vector2 target)
+        {
+            Across(cursor, target);
+            if (surfaces.Any(s => s.Supports(Physical(cursor), scale) && s.Supports(Physical(target), scale)))
+                holds.Add(new(legs.Count, Physical(cursor), Physical(target)));
+            cursor = target;
+        }
+    }
+
+    // The desktop itself supports corner visits when no window is involved.
+    void Desktop(Vector2 a, Vector2 b, float width)
     {
         bool down = a.Y < b.Y;
         float contact = traits.Travel == TravelMode.Grip ? 33 : 42;
         var (low, high) = down ? (b, a) : (a, b);
-        var shelves = new List<Ledge>();
-        Ledge? target = null;
-        if (surfaces != null)
+        if (low.Y - high.Y <= traits.Leap * .8f)
         {
-            foreach (var rect in surfaces)
-            {
-                float left = (rect.Left - offset.X) / scale, right = (rect.Right - offset.X) / scale;
-                float top = (rect.Top - offset.Y) / scale - 6, bottom = (rect.Bottom - offset.Y) / scale;
-                if (right - left < 106 || bottom < top + 16 || top < 120) continue;
-                bool destination = Abs(top - high.Y) <= 1 && high.X >= left && high.X <= right;
-                Add(new(left - contact, top, bottom, left + 52, 1));
-                Add(new(right + contact, top, bottom, right - 52, -1));
-
-                void Add(Ledge ledge)
-                {
-                    if (ledge.Wall < contact || ledge.Wall > width - contact) return;
-                    if (destination)
-                    {
-                        if (target == null || Abs(low.X - ledge.Wall) < Abs(low.X - target.Value.Wall))
-                            target = ledge;
-                    }
-                    else if (top >= high.Y + 75 && top <= low.Y - 65) shelves.Add(ledge);
-                }
-            }
+            Approach(a, b);
+            return;
         }
-
-        // Use exposed intermediate shelves that are within reach and close to
-        // the intended path. Never weave through a pile of overlapping windows.
-        List<Ledge> route = [];
-        Vector2 cursor = low;
-        for (int n = 0; n < 2; n++)
+        bool left = high.X <= width * .5f, corner = high.Y <= 134 && width >= 148;
+        float wall = corner ? (left ? contact : width - contact) : high.X;
+        int side = left ? -1 : 1;
+        Vector2 lip = new(corner ? (left ? 74 : width - 74) : high.X, high.Y);
+        Vector2 grip = new(wall, high.Y + traits.Leap * .55f);
+        Vector2 foot = new(wall, low.Y);
+        if (down)
         {
-            Ledge? next = null;
-            float best = float.PositiveInfinity;
-            foreach (var shelf in shelves)
-            {
-                if (shelf.Top > cursor.Y - 65 || shelf.Bottom < cursor.Y - traits.Leap) continue;
-                float detour = Abs(shelf.Wall - cursor.X) + Abs(shelf.Lip - high.X) - Abs(high.X - cursor.X);
-                if (detour > 275) continue;
-                float cost = detour + .35f * Abs(shelf.Wall - cursor.X) + .18f * (cursor.Y - shelf.Top);
-                if (cost < best) (best, next) = (cost, shelf);
-            }
-            if (next is not Ledge step) break;
-            route.Add(step);
-            cursor = new(step.Lip, step.Top);
+            Across(a, lip);
+            Spring(lip, grip, side, latch: true);
+            Wall(grip, foot, side);
+            Across(foot, b);
         }
-
-        if (target is Ledge window) route.Add(window);
-        else if (cursor.Y - high.Y > traits.Leap * .8f)
+        else
         {
-            // A corner uses the monitor frame. An arbitrary starting point
-            // (such as the pointer) has no guaranteed platform underneath it.
-            bool left = high.X <= width * .5f;
-            float wall = high.Y <= 134 && width >= 148 ? (left ? contact : width - contact) : high.X;
-            float lip = high.Y <= 134 && width >= 148 ? (left ? 74 : width - 74) : high.X;
-            route.Add(new(wall, high.Y, cursor.Y, lip, left ? -1 : 1));
+            Across(a, foot);
+            Wall(foot, grip, side);
+            Spring(grip, lip, side);
+            Across(lip, b);
         }
-
-        if (down) route.Reverse();
-        cursor = a;
-        for (int i = 0; i < route.Count; i++)
-        {
-            var ledge = route[i];
-            float below = down ? (i + 1 < route.Count ? route[i + 1].Top : low.Y) : cursor.Y;
-            float crest = Min(traits.Leap * .55f, below - ledge.Top);
-            Vector2 lip = new(ledge.Lip, ledge.Top);
-            Vector2 grip = new(ledge.Wall, ledge.Top + crest);
-            Vector2 foot = new(ledge.Wall, below);
-            if (down)
-            {
-                Approach(cursor, lip);
-                Spring(lip, grip, ledge.Side);
-                Wall(grip, foot, ledge.Side);
-                cursor = foot;
-            }
-            else
-            {
-                Across(cursor, foot);
-                Wall(foot, grip, ledge.Side);
-                Spring(grip, lip, ledge.Side);
-                cursor = lip;
-            }
-        }
-        Approach(cursor, b);
     }
 
     void Approach(Vector2 a, Vector2 b)
@@ -184,14 +208,14 @@ public sealed class Excursion
             Cruise(a, b, TravelMode.Ground, Sign(b.X - a.X));
     }
 
-    void Wall(Vector2 a, Vector2 b, int side)
+    void Wall(Vector2 a, Vector2 b, int side, bool landing = true)
     {
         if (Abs(a.Y - b.Y) < .01f) return;
         if (traits.Travel == TravelMode.Hop) Springs(a, b, .83f * traits.Leap, side);
         else
         {
             Cruise(a, b, traits.Travel, side);
-            if (a.Y < b.Y) Land(b, 1.5f);
+            if (a.Y < b.Y && landing) Land(b, 1.5f);
         }
     }
 
@@ -208,7 +232,10 @@ public sealed class Excursion
         });
         float time = length / speed;
         var action = mode == TravelMode.Fly || mode == TravelMode.Ground && length >= 110 ? Act.Run : Act.Walk;
-        Add(new(action, a, b, Max(.2f, time + Min(time, .15f)), side * 1.32f, mode));
+        float duration = Max(.2f, time + Min(time, .15f));
+        float stride = mode == TravelMode.Ground ? traits.LiveStride(length / (duration - Min(.15f, duration / 2))) : 0;
+        Add(new(action, a, b, duration, side * (mode == TravelMode.Ground ? PI / 2 : 1.32f), mode,
+            DrawingStride: stride));
     }
 
     void Springs(Vector2 a, Vector2 b, float reach, int wall = 0)
@@ -223,7 +250,29 @@ public sealed class Excursion
         }
     }
 
-    void Spring(Vector2 a, Vector2 b, int wall = 0)
+    const float Gravity = 2180, Terminal = 720;
+
+    void Drop(Vector2 a, Vector2 b, float heading)
+    {
+        // The pointer can start in the narrow margin below the floor.
+        if (a.Y >= b.Y)
+        {
+            Cruise(a, b, TravelMode.Ground, Sign(b.X - a.X));
+            return;
+        }
+        float height = b.Y - a.Y;
+        bool flying = traits.Travel == TravelMode.Fly;
+        float coast = Terminal * Terminal / (2 * Gravity);
+        float duration = flying ? .2f + height / (380 * traits.Speed) :
+            height <= coast ? Sqrt(2 * height / Gravity) : Terminal / Gravity + (height - coast) / Terminal;
+        // No takeoff or windup. Birds catch themselves on a downstroke,
+        // other companions tuck until reaching the first safe landing.
+        legs.Add(new(flying ? Act.Run : Act.Jump, a, b, Max(.13f, duration), heading,
+            flying ? TravelMode.Fly : TravelMode.Ground, Falling: true));
+        Land(b, flying ? 1 : Min(4, Sqrt(height) * .33f));
+    }
+
+    void Spring(Vector2 a, Vector2 b, int wall = 0, bool latch = false)
     {
         // The ascent plus clearance can never exceed the species' leap height.
         // Solve the parabola from its two endpoints and its chosen apex.
@@ -231,21 +280,23 @@ public sealed class Excursion
         float room = Max(0, Min(a.Y, b.Y) - 114);
         float clearance = Min(room, Min(Max(0, traits.Leap - height), 18 + .17f * Abs(a.X - b.X)));
         float roots = Sqrt(height + clearance) + Sqrt(clearance);
-        float flight = Max(.23f, roots * Sqrt(2f / 2180)) / traits.Speed;
+        float flight = Max(Max(.23f, roots * Sqrt(2f / Gravity)) / traits.Speed,
+            Vector2.Distance(a, b) / 760);
         float windup = .095f / traits.Speed;
         float face = wall != 0 ? wall : Sign(b.X - a.X);
         var mode = traits.Travel == TravelMode.Hop ? TravelMode.Hop : TravelMode.Ground;
         Add(new(Act.Jump, a, b, windup + flight, face * 1.32f, mode, roots * roots, windup));
-        Land(b, Min(4, .045f * (clearance + Max(0, b.Y - a.Y))));
+        if (!latch || traits.Travel == TravelMode.Hop)
+            Land(b, Min(4, .045f * (clearance + Max(0, b.Y - a.Y))));
     }
 
     void Land(Vector2 at, float rebound) =>
-        legs.Add(new(Act.Land, at, at, .18f / traits.Speed, legs[^1].Face, Arc: rebound));
+        legs.Add(new(Act.Land, at, at, (.16f + .015f * rebound) / traits.Speed, legs[^1].Face, Arc: rebound));
 
     void Add(Leg leg)
     {
         if (legs.Count > 0 && leg.Face * legs[^1].Face < 0)
-            legs.Add(new(Act.Idle, leg.From, leg.From, .34f, leg.Face));
+            legs.Add(new(Act.Idle, leg.From, leg.From, Max(.34f, Abs(leg.Face - legs[^1].Face) / 8), leg.Face));
         legs.Add(leg);
     }
 
@@ -264,14 +315,34 @@ public sealed class Excursion
         float lift = 0, phase = 0, speed = 0;
         Vector2 point = leg.From;
         int side = Sign(leg.Face);
-        if (leg.Action == Act.Jump)
+        if (leg.Falling)
+        {
+            float u = Ease(p);
+            lift = Ease(p / .24f) * Ease((1 - p) / .23f);
+            if (leg.Mode == TravelMode.Fly)
+            {
+                phase = Tau * (time * 4.4f * traits.Speed % 1);
+                point = Vector2.Lerp(leg.From, leg.To, u);
+                speed = 6 * p * (1 - p) * Vector2.Distance(leg.From, leg.To) / leg.Duration;
+            }
+            else
+            {
+                float accelerating = Min(time, Terminal / Gravity);
+                float fallen = .5f * Gravity * accelerating * accelerating + Terminal * (time - accelerating);
+                speed = Gravity * accelerating;
+                point = Vector2.Lerp(leg.From, leg.To, u);
+                point.Y = Min(leg.To.Y, leg.From.Y + fallen);
+                p = .44f + .35f * p;
+            }
+        }
+        else if (leg.Action == Act.Jump)
         {
             if (time < leg.Windup) p = .16f * time / leg.Windup;
             else
             {
                 float flight = leg.Duration - leg.Windup;
                 float t = (time - leg.Windup) / flight;
-                p = .16f + .84f * t;
+                p = .16f + .63f * t;
                 lift = 4 * t * (1 - t);
                 point = Vector2.Lerp(leg.From, leg.To, t);
                 point.Y -= leg.Arc * t * (1 - t);
@@ -313,16 +384,17 @@ public sealed class Excursion
             }
             else
             {
-                float cycles = length / Stride(leg.Action);
+                float cycles = length / (reduced ? Stride(leg.Action) : 2.36f * leg.DrawingStride);
                 if (reduced) cycles = Min(cycles, leg.Duration * 1.6f);
                 phase = Tau * (cycles * u % 1);
             }
         }
-        float prior = index == 0 ? 0 : legs[index - 1].Face;
+        float prior = index == 0 ? initialHeading : legs[index - 1].Face;
         float turn = Max(.16f, Abs(leg.Face - prior) / 8);
         float heading = prior + (leg.Face - prior) * Ease(time / turn);
         var pose = new Pose(leg.Action, (float)clock, p, heading, phase, speed,
-            Direction: side == 0 ? 1 : side, ReducedMotion: reduced, Lift: lift, Travel: leg.Mode);
+            Direction: side == 0 ? 1 : side, ReducedMotion: reduced, Lift: lift, Travel: leg.Mode,
+            StrideDistance: leg.DrawingStride);
         return new(offset + point * scale, Animate(pose), 0);
     }
 }

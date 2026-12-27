@@ -1,4 +1,5 @@
 using Moss.Windows;
+using Moss.Core;
 using System.Numerics;
 
 public static class LedgeChecks
@@ -39,6 +40,29 @@ public static class LedgeChecks
         Check(Ledges.Support(occupied, 1, new(-1310, 20, 20, 60), false) == false, "obscured headroom");
         Check(Ledges.Support(occupied, 1, window, false) == false, "ineligible window");
         Check(Ledges.Select(area, from, 4, layers) == null, "high DPI headroom");
+        RealSides();
+    }
+
+    static void RealSides()
+    {
+        Rectangle area = new(0, 0, 1400, 900);
+        Rectangle window = new(150, 300, 1040, 600);
+        var cut = Ledges.Terrain(area, [(new(520, 230, 240, 120), false), (window, true)], 1);
+        Check(cut.Count == 2 && cut[0].LeftDepth == 600 && cut[0].RightDepth == 0 &&
+            cut[1].LeftDepth == 0 && cut[1].RightDepth == 600, "occluder became a climbable wall");
+        var clip = Ledges.Terrain(area, [(new(-90, 300, 1000, 600), true)], 1).Single();
+        Check(clip.LeftDepth == 0 && clip.RightDepth == 600, "clipped monitor edge became a wall");
+        var covered = Ledges.Terrain(area, [(new(90, 460, 130, 300), false), (window, true)], 1);
+        Check(covered.Single().LeftDepth == 160 && covered.Single().RightDepth == 600,
+            "a single obstruction shortened both walls");
+        var cat = Personality.For(Species.Cat);
+        var floor = new Vector2(200, 888);
+        var spot = Ledges.Find(area, floor, 1, covered, false, cat);
+        Check(spot.HasValue && covered.Single().Supports(spot.Value, 1), "lost usable right-side route");
+        var floating = Ledges.Terrain(area, [(new(400, 240, 560, 180), true)], 1);
+        Check(Ledges.Find(area, floor, 1, floating, false, cat) == null, "claimed unreachable floating wall");
+        Check(Ledges.Find(area, floor, 1, floating, false, Personality.For(Species.Finch)).HasValue,
+            "rejected a clear flight path");
     }
 
     private static void Check(bool condition, string detail)
