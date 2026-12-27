@@ -4170,7 +4170,7 @@ var mossArt = (function () {
         c.stroke();
         c.restore();
     }
-    function leg(c, p, fur, fore, far, root, foot, reach, angle, x, side, high) {
+    function leg(c, p, fur, fore, far, root, foot, reach, angle, x, side, high, brace) {
         var dx = foot[0] - root[0], dy = foot[1] - root[1];
         var length = hypot(dx, dy);
         var width = (fore ? 2.58 : 3.13) * fur.paw;
@@ -4180,10 +4180,14 @@ var mossArt = (function () {
         var fold = max(0, 1 - length / (12.5 + fur.height));
         var walk = (fore ? -1 : 1) * x * (1.21 + 2.95 * fold);
         var cross = max(0, min(1, -side * dx / 8));
-        var hinge = side * min(0, dy) * (.11 + .36 * high) * (1 - cross * (1 - high))
+        var hinge = side * min(0, dy) * (.11 + (.36 + .08 * brace) * high) * (1 - cross * (1 - high))
             - (.22 + .12 * cross) * dx;
         var bend = min(1, length / 5) * (walk + (hinge - walk) * reach);
-        var hock = (fore ? .55 : -.41) * bend;
+        var shoulder = length * (.19 - .05 * brace);
+        var before = length * (.29 - .06 * brace);
+        var elbow = length * (.46 - .1 * brace);
+        var after = length * (.62 - .1 * brace);
+        var hock = (fore ? .55 + .35 * brace : -.41) * bend;
         var joint = (fore ? 2.15 : 2.42) * fur.paw;
         var wrist = 1.74 * fur.paw;
         c.save();
@@ -4191,11 +4195,11 @@ var mossArt = (function () {
         c.rotate(atan2(-dx, dy));
         c.beginPath();
         c.moveTo(-width, -.25);
-        c.bezierCurveTo(-width, .19 * length, bend - joint - .39, .29 * length, bend - joint, .46 * length);
-        c.bezierCurveTo(bend - joint + .18, .62 * length, hock - wrist, .73 * length, -wrist, length);
+        c.bezierCurveTo(-width, shoulder, bend - joint - .39, before, bend - joint, elbow);
+        c.bezierCurveTo(bend - joint + .18, after, hock - wrist, .73 * length, -wrist, length);
         c.lineTo(wrist, length);
-        c.bezierCurveTo(hock + wrist, .73 * length, bend + joint + .18, .62 * length, bend + joint, .46 * length);
-        c.bezierCurveTo(bend + joint + .39, .29 * length, width, .19 * length, width, -.25);
+        c.bezierCurveTo(hock + wrist, .73 * length, bend + joint + .18, after, bend + joint, elbow);
+        c.bezierCurveTo(bend + joint + .39, before, width, shoulder, width, -.25);
         c.fillStyle = far ? fur.shade : fur.coat;
         c.fill();
         c.lineWidth = .82;
@@ -4604,20 +4608,28 @@ var mossArt = (function () {
         }
         c.restore();
     }
-    function face(c, p, fox, fur, iris, head, yaw, nod) {
+    function face(c, p, fox, fur, iris, head, yaw, nod, upperArms) {
         var _a;
         var x = cos(yaw), z = sin(yaw);
-        c.save();
-        c.translate.apply(c, head);
-        c.rotate(nod);
         var scale = fur.head * (iris ? 1.07 : 1) * (1 - .09 * x * x * (1 - p.sit));
-        c.scale(scale, scale * (fur.name === 'pug' ? .92 : 1));
+        function place() {
+            c.save();
+            c.translate.apply(c, head);
+            c.rotate(nod);
+            c.scale(scale, scale * (fur.name === 'pug' ? .92 : 1));
+        }
+        place();
         (_a = c.anchor) === null || _a === void 0 ? void 0 : _a.call(c, 'head', 0, 0, 9.8);
         var upright = fur.ears === 'point' || fur.ears === 'tip';
         for (var _i = 0, sides_3 = sides; _i < sides_3.length; _i++) {
             var s = sides_3[_i];
-            if (upright || s * x > .22)
+            if (upright || upperArms || s * x > .22)
                 ear(c, p, s, fur, x, z);
+        }
+        if (upperArms) {
+            c.restore();
+            upperArms();
+            place();
         }
         c.beginPath();
         c.moveTo(-9.32, .04);
@@ -4640,7 +4652,7 @@ var mossArt = (function () {
             var s = sides_4[_b];
             eye(c, p, iris, fur, fox, s, yaw);
         }
-        if (!upright)
+        if (!upright && !upperArms)
             for (var _c = 0, sides_5 = sides; _c < sides_5.length; _c++) {
                 var s = sides_5[_c];
                 if (s * x <= .22)
@@ -4795,7 +4807,8 @@ var mossArt = (function () {
         if (targeted)
             p = __assign(__assign({}, p), { gazeX: p.gazeX + intent * (pointX - p.gazeX), gazeY: p.gazeY + intent * (pointY - p.gazeY) });
         var hold = targeted && !p.side ? grip(p, chest, fur, pointX, high) : null;
-        var touchX = 0, touchY = 0, contacts = 0, crossingPad;
+        var overhead = hold && high > .72 && z > .62 && abs(pointX) < .56;
+        var touchX = 0, touchY = 0, contacts = 0, frontPads;
         function paws(layer) {
             var _a, _b;
             for (var _i = 0, _c = [false, true]; _i < _c.length; _i++) {
@@ -4808,7 +4821,7 @@ var mossArt = (function () {
                     var active = fore ? max(drag, leading ? paw : 0) * share * (1 - climb) : 0;
                     var tuck = fore ? high * (leading ? 1 - share : 1) : 0;
                     var far = (fore ? z : -z) * .68 + s * x < 0 && max(active, tuck) < .05;
-                    var crossing = active > .05 && targeted && (high > .72
+                    var crossing = !overhead && active > .05 && targeted && (high > .72
                         ? side * (x + .42 * pointX) > .47 : side * pointX < -.73 && pointY < 0);
                     var inFront = (active > .05 && !crossing) || (fore && !far && climb > .1);
                     if (layer !== (inFront ? 2 : far ? 0 : 1))
@@ -4855,9 +4868,13 @@ var mossArt = (function () {
                         contacts += load;
                     }
                     var flex = max(active, .76 * climb);
-                    var pad = leg(c, p, fur, fore, far, root, foot, flex, pitch, x, side, high);
-                    if (crossing)
-                        crossingPad = { foot: foot, pad: pad, flex: flex };
+                    var brace = overhead && layer === 2 ? active : 0;
+                    var pad = leg(c, p, fur, fore, far, root, foot, flex, pitch, x, side, high, brace);
+                    if (crossing || brace) {
+                        if (!frontPads)
+                            frontPads = [];
+                        frontPads.push({ foot: foot, pad: pad, flex: flex });
+                    }
                     else
                         pawPad(c, p, fur, fore, foot, pad, flex, x);
                 }
@@ -4908,10 +4925,13 @@ var mossArt = (function () {
             tail(c, p, fur, hip, x, z, sit + gather);
             c.restore();
         }
-        face(c, p, fox, fur, eyes, head, yaw, nod);
-        if (crossingPad)
-            pawPad(c, p, fur, true, crossingPad.foot, crossingPad.pad, crossingPad.flex, x);
-        if (paw > .05 || drag > .05 || climb > .1)
+        face(c, p, fox, fur, eyes, head, yaw, nod, overhead ? function () { return paws(2); } : null);
+        if (frontPads)
+            for (var _i = 0, frontPads_1 = frontPads; _i < frontPads_1.length; _i++) {
+                var tip = frontPads_1[_i];
+                pawPad(c, p, fur, true, tip.foot, tip.pad, tip.flex, x);
+            }
+        if (!overhead && (paw > .05 || drag > .05 || climb > .1))
             paws(2);
         (_c = c.anchor) === null || _c === void 0 ? void 0 : _c.call(c, 'paw', touchX / contacts, touchY / contacts, 0);
         c.restore();
