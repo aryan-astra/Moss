@@ -10,6 +10,7 @@ Midnight is a little black cat who follows your pointer. Lead her around a meado
 | --- | --- |
 | Windows 10 (1809+) and Windows 11 x64 | [Install with automatic updates](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64-Setup.exe) · [Standalone EXE](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64.exe) · [Portable ZIP](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64.zip) |
 | Android 8 or newer | [Download the signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) · [Android guide](android/README.md) |
+| macOS 14 or newer | [Build it from source](macos/README.md#build) · [macOS guide](macos/README.md) |
 | Web | [Play with Midnight](https://getmoss.pages.dev/?pet=midnight) · [Movement Studio](https://getmoss.pages.dev/#motion) · [Embed guide](https://github.com/aryan-astra/moss-npm-package#readme) |
 
 ![Moss bounces, Inky crawls, Clover hops and Soot, Skipper and Ayush follow](assets/playtime.gif)
@@ -173,6 +174,7 @@ dotnet run --project tests/Moss.Tests -c Release
 ### Inside Moss
 
 - [Android](android) contains the offline playground, overlay service, rotation handling, update installer and Android build scripts.
+- [macOS](macos) contains the native Swift app, its tests and its build script. It uses the same drawing functions as Windows.
 - [Moss.Core](src/Moss.Core) translates pointer samples and elapsed time into motion, expressions, a 3D skeleton and trips across the desktop.
 - [Art](src/Moss.Windows/Art) converts each pose into vector paths and paints them into a transparent Windows bitmap. The sculpted renderer uses a 3D skeleton and depth buffer.
 - [Desktop](src/Moss.Windows/Desktop) reads Windows input, finds clear edges and presents premultiplied pixels. [DirectPlay](src/Moss.Windows/DirectPlay.cs) routes presses on toys and faces.

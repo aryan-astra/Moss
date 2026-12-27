@@ -1,0 +1,8 @@
+{
+  "name": "moss-macos-assets",
+  "private": true,
+  "description": "Pins the pet sounds bundled into the Moss macOS app.",
+  "dependencies": {
+    "getmoss": "0.5.0"
+  }
+}

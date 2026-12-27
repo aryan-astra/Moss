@@ -56,3 +56,29 @@ jobs:
         if: hashFiles('android/release.json') != ''
         shell: pwsh
         run: ./scripts/fetch-release.ps1 -VerifySigning
+
+  macos:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Test the Swift package
+        run: ./macos/scripts/build.sh --test
+      - name: Build and verify the universal app
+        run: ./macos/scripts/build.sh
+      - name: Keep the ad-hoc signed app for testing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Moss-macos
+          path: |
+            artifacts/Moss-*-macos-universal.zip
+            artifacts/Moss-*-macos-universal.sha256
+          if-no-files-found: error
+          retention-days: 14
