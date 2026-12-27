@@ -63,7 +63,10 @@ try {
 
     dotnet @publish -o $portable
     if ($LASTEXITCODE -ne 0) { throw 'Portable publish failed' }
-    Copy-Item -LiteralPath 'README.md', 'LICENSE', 'licenses', 'assets' -Destination $portable -Recurse
+    # The renderer embeds its own artwork. Keep the full Windows guide and
+    # notices offline without shipping the repository's screenshot and GIF gallery.
+    Copy-Item -LiteralPath 'windows/README.md' -Destination (Join-Path $portable 'README.md')
+    Copy-Item -LiteralPath 'LICENSE', 'licenses' -Destination $portable -Recurse
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($portable, $zip)
 
@@ -75,6 +78,8 @@ try {
     # Exercise the actual distribution files, including native extraction into an empty cache.
     $extracted = Join-Path $stage 'extracted'
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $extracted)
+    if ((Get-FileHash -LiteralPath (Join-Path $extracted 'README.md')).Hash -ne
+        (Get-FileHash -LiteralPath 'windows/README.md').Hash) { throw 'Invalid Windows guide in ZIP' }
     Invoke-MossSmokeTest (Join-Path $extracted 'Moss.exe')
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $stage 'bundle'
     Invoke-MossSmokeTest $exe
