@@ -53,7 +53,7 @@ internal sealed partial class Canvas3D
             int count = row == 0 ? 18 : 15;
             for (int i = 0; i < count; i++)
             {
-                float a = Tau * (i + .44f * row) / count;
+                float a = MathF.Tau * (i + .44f * row) / count;
                 float radius = 8.7f + 1.25f * Sin(i * 9 + row);
                 float x = (row == 0 ? 30 : 24) * Cos(a);
                 float y = (row == 0 ? 24 : 20) * Sin(a);
@@ -65,7 +65,7 @@ internal sealed partial class Canvas3D
         }
         for (int i = 0; i < 7; i++)
         {
-            float a = i * Tau / 7;
+            float a = i * MathF.Tau / 7;
             Oval(At(13 * Cos(a), 11 * Sin(a), -23), new Vector3(9, 9, 8) * s, q,
                 Blend(moss, dye.Stripe, .18f - .19f * Sin(a)), Mark.Ear);
         }
@@ -139,7 +139,7 @@ internal sealed partial class Canvas3D
             if (pose.Action == Act.Dizzy && pose.Progress is > .045f and < .77f && half > 2)
             {
                 var start = Eye(0, 0, 2.65f);
-                float phase = pose.ReducedMotion ? 0 : -Tau * pose.Progress;
+                float phase = pose.ReducedMotion ? 0 : -MathF.Tau * pose.Progress;
                 for (int j = 1; j <= 20; j++)
                 {
                     float a = .42f * j + phase;

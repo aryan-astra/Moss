@@ -17,7 +17,7 @@ public sealed partial class Skeleton
         float hold = Ease(p / .18f) * Ease((1 - p) / .23f);
         Blush = hold;
         Lid = Max(Lid, hold);
-        float rub = pose.ReducedMotion ? 0 : Sin(2 * Tau * p);
+        float rub = pose.ReducedMotion ? 0 : Sin(2 * MathF.Tau * p);
         float lean = .65f * pose.Gaze + .23f * rub + .12f * pose.Direction;
         float amount = hold * (pose.ReducedMotion ? .22f : 1);
         float nuzzle = amount * lean;
@@ -42,12 +42,12 @@ public sealed partial class Skeleton
                 break;
             case Species.Rabbit:
                 Ear -= .38f * amount;
-                Head += UnitZ * (amount * Sin(8 * Tau * p));
+                Head += UnitZ * (amount * Sin(8 * MathF.Tau * p));
                 break;
             case Species.Duck or Species.Aviator or Species.Bird or Species.Finch:
                 bool duck = pet is Species.Duck or Species.Aviator;
                 Mouth = hold * (.43f + .2f * rub);
-                float flutter = amount * Sin((duck ? 2 : 4) * Tau * p);
+                float flutter = amount * Sin((duck ? 2 : 4) * MathF.Tau * p);
                 for (int i = 0; i < 2; i++)
                     Feet[i] += new Vector3(Side(i) * (10 * amount + 6 * flutter), 7 * flutter, (duck ? 14 : 4) * amount);
                 Hip += UnitX * ((duck ? 5 : 2) * flutter);
@@ -82,7 +82,7 @@ public sealed partial class Skeleton
         // smaller, ending with a single blink and both feet planted.
         float stun = Ease(p * 10) * Ease((1 - p) / .83f);
         float amount = stun * (pose.ReducedMotion ? .12f : 1);
-        float angle = 2.5f * Tau * p;
+        float angle = 2.5f * MathF.Tau * p;
         float sway = amount * Sin(angle) * pose.Direction;
         float lag = amount * Sin(angle - .65f) * pose.Direction;
         bool heavy = pet is Species.Panda or Species.Bear or Species.Hedgehog;
@@ -121,7 +121,7 @@ public sealed partial class Skeleton
             case Act.Groom:
                 Sit(1, breath);
                 // Lick the paw low, then brush it over the cheek.
-                float brush = (.5f - .5f * Cos(3 * Tau * p)) * hold;
+                float brush = (.5f - .5f * Cos(3 * MathF.Tau * p)) * hold;
                 Head += new Vector3(side * 5, -9, -2) * hold;
                 Feet[paw] = Lerp(Feet[paw], new(side * (7 + 14 * brush), 37 + 18 * brush, 31), hold);
                 pitch += .43f * hold;
@@ -131,8 +131,8 @@ public sealed partial class Skeleton
                 Lid = Max(Lid, hold);
                 break;
             case Act.Sniff:
-                float sniff = hold * Sin(5 * Tau * p);
-                float scan = hold * Sin(Tau * p);
+                float sniff = hold * Sin(5 * MathF.Tau * p);
+                float scan = hold * Sin(MathF.Tau * p);
                 Chest += new Vector3(4 * scan, -10 * hold, 4 * hold);
                 Head += new Vector3(13 * scan, -26 * hold + 1.6f * sniff, 16 * hold + 2 * sniff);
                 pitch += .68f * hold + .055f * sniff;
@@ -141,7 +141,7 @@ public sealed partial class Skeleton
                 break;
             case Act.Wave:
                 Sit(1, breath);
-                float wave = strength * Sin(3 * Tau * p);
+                float wave = strength * Sin(3 * MathF.Tau * p);
                 Feet[paw] = Lerp(Feet[paw], new(side * (31 + 8 * wave), 49 + 5 * wave, 21), hold);
                 Head -= side * 5 * hold * UnitX;
                 tilt += side * .21f * hold;
@@ -158,7 +158,7 @@ public sealed partial class Skeleton
                 float shake = strength * hold;
                 // The twist arrives at the shoulders after the head and at
                 // the hips last. The four planted paws carry the reaction.
-                float beat = 5 * Tau * p;
+                float beat = 5 * MathF.Tau * p;
                 yaw += .56f * shake * Sin(beat);
                 tilt += .18f * shake * Cos(beat);
                 Head += UnitX * (6 * shake * Sin(beat));
@@ -174,7 +174,7 @@ public sealed partial class Skeleton
                 float reach = Ease((p - .31f) / .32f) * Ease((1 - p) / .24f);
                 float catchWeight = Pulse(p, .65f, .73f, 1);
                 Crouch(ready + catchWeight);
-                Hip += ready * new Vector3(4 * Sin(5 * Tau * p), 7, -5) + new Vector3(0, 20 * flight, 8 * reach);
+                Hip += ready * new Vector3(4 * Sin(5 * MathF.Tau * p), 7, -5) + new Vector3(0, 20 * flight, 8 * reach);
                 Chest += new Vector3(0, 15 * flight, 12 * reach);
                 Head += new Vector3(0, 10 * flight - 8 * reach, 14 * reach);
                 pitch += .24f * reach;
@@ -216,7 +216,7 @@ public sealed partial class Skeleton
                 float release = strength * Pulse(p, .5f, .72f, 1);
                 Crouch(impact - .24f * release);
                 pitch += .14f * impact - .07f * release;
-                Ear -= .13f * strength * Sin(Tau * p);
+                Ear -= .13f * strength * Sin(MathF.Tau * p);
                 if (wings)
                     for (int i = 0; i < 2; i++)
                         Feet[i] += new Vector3(Side(i) * 15, 8, -6) * impact;
@@ -238,7 +238,7 @@ public sealed partial class Skeleton
         float lift = Math.Clamp(pose.Lift, 0, 1) * (pose.ReducedMotion ? .16f : 1);
         if (wings && pet != Species.Penguin)
         {
-            Fly(pet, lift, pose.Progress * Tau * (pet is Species.Bird or Species.Finch ? 2 : 1), false, pose.ReducedMotion);
+            Fly(pet, lift, pose.Progress * MathF.Tau * (pet is Species.Bird or Species.Finch ? 2 : 1), false, pose.ReducedMotion);
             return;
         }
         float lead = lift * (pose.Travel == TravelMode.Ground && pose.Speed == 0

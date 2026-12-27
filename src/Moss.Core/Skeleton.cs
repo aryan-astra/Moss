@@ -118,7 +118,7 @@ public sealed partial class Skeleton
                 break;
             case Act.Purr:
                 float rub = Ease(p / .2f) * Ease((1 - p) / .25f);
-                float sway = rub * Sin(2 * Tau * p);
+                float sway = rub * Sin(2 * MathF.Tau * p);
                 Lid = Max(Lid, rub);
                 pitch -= .3f * rub;
                 tilt += .21f * sway;
@@ -130,10 +130,10 @@ public sealed partial class Skeleton
                 Mouth = Ease(p / .22f) * Ease((1 - p) / .55f);
                 pitch -= .25f * Mouth;
                 Head += UnitY * (4 * Mouth);
-                Ear += .14f * Sin(Tau * p);
+                Ear += .14f * Sin(MathF.Tau * p);
                 break;
             case Act.Dance:
-                float beat = 4 * Tau * p;
+                float beat = 4 * MathF.Tau * p;
                 float dance = pose.ReducedMotion ? .1f : Ease(p * 12) * Ease((1 - p) * 12);
                 Head += dance * new Vector3(9 * Sin(beat), 5 * Sin(2 * beat), 0);
                 Chest += UnitX * (dance * 6 * Sin(beat));
@@ -223,7 +223,7 @@ public sealed partial class Skeleton
         {
             bool fore = i < 2;
             float lag = (i & 1) * (.5f - .41f * bound);
-            float u = phase / Tau + lag + (fore ? 0 : .75f - .25f * trot);
+            float u = phase / MathF.Tau + lag + (fore ? 0 : .75f - .25f * trot);
             float clearance = heavy ? 7 : pet == Species.BlackCat ? 6 : 9;
             Feet[i] += weight * Step(u, stance, clearance + 6 * trot, Stride(pose.Action) / cycles);
             Feet[i].X += weight * Side(i) * (fore ? -2 : 2) * trot;
@@ -332,7 +332,7 @@ public sealed partial class Skeleton
             Hip += UnitX * (3 * Sin(7 * time));
             float weight = pose.ReducedMotion ? .16f : Ease(pose.Speed / 50);
             for (int i = 2; i < 4; i++)
-                Feet[i] += weight * Step(pose.Phase / Tau + (i - 2) * .5f, .5f, 8, Stride(Act.Drag));
+                Feet[i] += weight * Step(pose.Phase / MathF.Tau + (i - 2) * .5f, .5f, 8, Stride(Act.Drag));
         }
     }
 
@@ -342,7 +342,7 @@ public sealed partial class Skeleton
         int sign = pose.Direction < 0 ? -1 : 1;
         float fold = Ease(p * 6) * Ease((1 - p) * 5);
         if (pose.Action == Act.Roll)
-            roll = -sign * Tau * Ease(p);
+            roll = -sign * MathF.Tau * Ease(p);
         else
         {
             // Tip over, linger on one side, then bounce back to standing.
@@ -393,7 +393,11 @@ public sealed partial class Skeleton
         {
             Roots[i] = Transform(Roots[i], BodyRotation);
             Knees[i] = Transform(Knees[i], BodyRotation);
+            // A yaw cannot lift or sink a planted foot. Some SIMD rotations
+            // round its height below the floor while the matching tip stays on it.
+            float footHeight = Feet[i].Y;
             Feet[i] = Transform(Feet[i], BodyRotation);
+            if (roll == 0) Feet[i].Y = footHeight;
         }
         if (roll == 0) return 0;
         // Support the entire rolling animal on its lowest contact.
