@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Numerics;
 using Moss.Core;
 using static Moss.Windows.StudioArt;
@@ -22,7 +23,9 @@ internal sealed class PetScene : Control
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
     private Form? host;
     private bool minimized;
-    private Bitmap? backdrop;
+    private Bitmap? backdrop, sky;
+    private long headerTime;
+    private float titleCover, captionCover;
     private int backdropMinute;
     private readonly int stillMinute = (int)DateTime.Now.TimeOfDay.TotalMinutes;
     private readonly long breezeStart = Stopwatch.GetTimestamp();
@@ -30,10 +33,11 @@ internal sealed class PetScene : Control
     private float heading = InitialHeading;
     private Act action;
     private Act? paw;
-    private double pawStart;
+    private double pawStart, aimedAt;
     private Vector2 torso, pawAim;
-    private float aimScale;
+    private float aimScale, releaseSupport;
     private MouseButtons meadowButton;
+    private bool Holding => meadowButton != MouseButtons.None && paw.HasValue;
     private Point dragOrigin;
     private bool headphones;
     private readonly Affection affection = new();
@@ -59,7 +63,8 @@ internal sealed class PetScene : Control
         AccessibleRole = AccessibleRole.Graphic;
         AccessibleDescription = "Click or rub the head to pat. Wiggle quickly for Dizzy. " +
             "Click the meadow to lift the left paw, right-click for the right paw or middle-click for both. " +
-            "Drag the meadow to rotate. Use Space for a paw, Left or Right to rotate and Home to face forward.";
+            "Hold still to reach, then move to guide the paws. Drag immediately to rotate. " +
+            "Use Space for a paw, Left or Right to rotate and Home to face forward.";
         timer.Tick += (_, _) => NextFrame();
     }
 
@@ -211,7 +216,16 @@ internal sealed class PetScene : Control
             ? live with { Heading = heading, Progress = options.ReducedMotion ? .38f : live.Progress }
             : Choreography.Preview(preview, time, heading);
         if (WorkPreview && pose.Action == Act.Sit) pose = pose with { Seated = 1, Heading = 0 };
-        if (paw.HasValue) pose = pose with { AimX = pawAim.X, AimY = pawAim.Y };
+        if (paw.HasValue)
+        {
+            pose = pose with { AimX = pawAim.X, AimY = pawAim.Y, SupportPaw = releaseSupport };
+            if (Holding)
+                pose = pose with
+                {
+                    Progress = Math.Min(Choreography.OpenPawsAt, time / Choreography.Duration(Act.Both)),
+                    SupportPaw = LeadWeight(time)
+                };
+        }
         if (!headphones) return pose;
         float beat = options.ReducedMotion ? 0 : MathF.Pow(.5f + .5f * MathF.Cos(time * MathF.Tau * 1.8f), 4);
         return pose with { Listening = true, Beat = beat };
@@ -231,7 +245,8 @@ internal sealed class PetScene : Control
     private void NextFrame()
     {
         if (minimized) return;
-        if (paw is Act strike && PreviewTime - pawStart >= Choreography.Duration(strike))
+        if (meadowButton != MouseButtons.None && !rotating) GuidePaws();
+        if (!Holding && paw is Act strike && PreviewTime - pawStart >= Choreography.Duration(strike))
         {
             paw = null;
             RefreshScene();
@@ -359,6 +374,7 @@ internal sealed class PetScene : Control
         affection.Reset();
         reaction = null;
         paw = null;
+        releaseSupport = 0;
         meadowButton = MouseButtons.None;
         pressing = rotating = false;
         sampledAt = nextRub = 0;
@@ -436,6 +452,56 @@ internal sealed class PetScene : Control
     private bool Dragged(Point point) =>
         Math.Max(Math.Abs(point.X - dragOrigin.X), Math.Abs(point.Y - dragOrigin.Y)) > 4f * Width / SceneWidth;
 
+    private static Act Strike(MouseButtons button) => button switch
+    {
+        MouseButtons.Left => Act.Left, MouseButtons.Right => Act.Right, _ => Act.Both
+    };
+
+    // A still press gives the paw time to find the spot. A moving press
+    // turns the camera instead. Once the catch starts it owns this drag.
+    private void GuidePaws()
+    {
+        double now = touchClock.Elapsed.TotalSeconds;
+        if (options.ReducedMotion || aimScale <= 0 || now < Choreography.HoldSeconds) return;
+        var target = (hand - torso) / aimScale;
+        float span = options is { Pet: Species.Octopus, Guest: false } ? 40 : 23;
+        target /= Math.Max(1, target.Length() / span);
+        if (!Holding)
+        {
+            paw = Act.Both;
+            pawStart = PreviewTime - .04;
+            pawAim = target;
+            RefreshScene();
+            Gesture?.Invoke(Strike(meadowButton));
+        }
+        else
+        {
+            float follow = 1 - MathF.Exp(-22 * (float)(now - aimedAt));
+            pawAim = Vector2.Lerp(pawAim, target, follow);
+        }
+        aimedAt = now;
+    }
+
+    private float LeadWeight(float age)
+    {
+        int lead = meadowButton == MouseButtons.Left ? -1 : meadowButton == MouseButtons.Right ? 1 : 0;
+        return lead * Choreography.Ease(1 - (age - .16f) / Choreography.GripSeconds);
+    }
+
+    private void ReleaseMeadow()
+    {
+        if (Holding)
+        {
+            double now = PreviewTime;
+            releaseSupport = LeadWeight((float)(now - pawStart));
+            // Finish a short pickup, or open straight from a settled grip.
+            pawStart = Math.Max(pawStart, now - Choreography.OpenPawsAt * Choreography.Duration(Act.Both));
+        }
+        meadowButton = MouseButtons.None;
+        rotating = false;
+        if (!Disposing && !IsDisposed) UpdateTimer();
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -446,6 +512,12 @@ internal sealed class PetScene : Control
         }
         if (meadowButton != MouseButtons.None)
         {
+            if (!rotating)
+            {
+                GuidePaws();
+                hand = new(e.X, e.Y);
+                if (Holding) return;
+            }
             if (!rotating && !Dragged(e.Location)) return;
             rotating = true;
             if (meadowButton != MouseButtons.Left) return;
@@ -478,12 +550,9 @@ internal sealed class PetScene : Control
         if (e.Button == meadowButton && meadowButton != MouseButtons.None)
         {
             // Wait for release so a rotation never also plays a click.
-            meadowButton = MouseButtons.None;
-            if (!rotating && !Dragged(e.Location) && ClientRectangle.Contains(e.Location))
-                Paw(e.Button switch { MouseButtons.Left => Act.Left, MouseButtons.Right => Act.Right, _ => Act.Both },
-                    e.Location);
-            rotating = false;
-            UpdateTimer();
+            bool tap = !Holding && !rotating && !Dragged(e.Location) && ClientRectangle.Contains(e.Location);
+            ReleaseMeadow();
+            if (tap) Paw(Strike(e.Button), e.Location);
             return;
         }
         if (e.Button != MouseButtons.Left) return;
@@ -506,9 +575,8 @@ internal sealed class PetScene : Control
         base.OnMouseCaptureChanged(e);
         if (!Capture)
         {
-            pressing = rotating = false;
-            meadowButton = MouseButtons.None;
-            if (!Disposing && !IsDisposed) UpdateTimer();
+            pressing = false;
+            ReleaseMeadow();
         }
     }
 
@@ -568,6 +636,10 @@ internal sealed class PetScene : Control
             var pet = Roster.Current(options);
             if (HighContrast) art.Clear(Linen);
             else Meadow.Draw(art, pet, minute);
+            // Keep a small clean strip so a reaching paw can uncover the
+            // sky behind the lettering without moving the feet or camera.
+            sky = backdrop.Clone(new Rectangle(0, 0, Width, (int)Math.Ceiling(Height * 76d / SceneHeight)),
+                PixelFormat.Format32bppPArgb);
             float titleSize = pet.Name.Length > 12 ? 27 : pet.Name.Length > 10 ? 32 : 36;
             Label(art, pet.Name, new(0, 4, SceneWidth, 52), Pine, titleSize, Face.Title, StringAlignment.Center);
             string description = $"{pet.Kind}  ·  {pet.Trait}";
@@ -599,11 +671,17 @@ internal sealed class PetScene : Control
         float rise = displayed.Action == Act.Jump ? Choreography.JumpHeight * size / 220f : 28 * scale;
         if (options.ReducedMotion) rise = 0;
         int ground = (int)MathF.Round((front.LiveFrame ? 268 : 262) * scale - rise * displayed.Lift - size * (145f / 220f));
+        float zoom = size / 220f;
+        bool reaching = displayed.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
+        if (reaching || titleCover > 0 || captionCover > 0)
+        {
+            float top = ground + (front.Bounds.Top - (options.Outline ? 5 : 1)) * zoom;
+            RevealSky(g, reaching ? top * SceneHeight / Height : SceneHeight);
+        }
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
         int left = (Width - size) / 2;
         g.DrawImage(frame, left, ground, size, size);
         var face = front.HeadBounds;
-        float zoom = size / 220f;
         // Match the follower's torso 40 units above the ground. Aim in
         // artwork coordinates using the projection that received the click.
         torso = new(left + 110 * zoom, ground + 105 * zoom);
@@ -631,15 +709,48 @@ internal sealed class PetScene : Control
         if (keyboard) FocusRing(g, new(24, 316, 276, 30), 10, Pine);
         string hint = WorkPreview && !options.ReducedMotion
             ? Focused ? "Try letters, Space or a click" : "Click the meadow, then try typing"
-            : keyboard ? "Space to paw  ·  Arrows to rotate" : "Click the meadow to paw  ·  Drag to rotate";
+            : keyboard ? "Space to paw  ·  Arrows to rotate"
+            : Holding ? "Guide the paws  ·  Release to settle"
+            : options.ReducedMotion ? "Click to paw  ·  Drag to rotate" : "Tap to paw  ·  Hold to reach  ·  Drag to turn";
         Label(g, hint,
             new(0, 318, SceneWidth, 26), Pine, 14, Face.Strong, StringAlignment.Center);
+    }
+
+    private void RevealSky(Graphics g, float top)
+    {
+        if (sky == null) return;
+        long now = Stopwatch.GetTimestamp();
+        float step = options.ReducedMotion ? 1 : (float)Stopwatch.GetElapsedTime(headerTime, now).TotalSeconds / .085f;
+        headerTime = now;
+        int split = (int)MathF.Round(Height * 51f / SceneHeight);
+        Fade(new(0, split, Width, sky.Height - split), 74, 10, ref captionCover);
+        Fade(new(0, 0, Width, split), 47, 5, ref titleCover);
+
+        void Fade(Rectangle row, float bottom, float clearance, ref float cover)
+        {
+            // Once a hand approaches, finish the fade even if it stops.
+            // Leave a little hysteresis so breathing won't flash a title.
+            bool hide = top < bottom + clearance + (cover > 0 ? 3 : 0);
+            cover = top <= bottom ? 1 : Math.Clamp(cover + (hide ? step : -step), 0, 1);
+            if (cover == 0 || row.Height <= 0) return;
+            if (cover == 1)
+            {
+                g.DrawImage(sky, row, row, GraphicsUnit.Pixel);
+                return;
+            }
+            using var fade = new ImageAttributes();
+            fade.SetColorMatrix(new ColorMatrix { Matrix33 = Choreography.Ease(cover) });
+            g.DrawImage(sky, row, row.Left, row.Top, row.Width, row.Height, GraphicsUnit.Pixel, fade);
+        }
     }
 
     private void ForgetBackdrop()
     {
         backdrop?.Dispose();
-        backdrop = null;
+        sky?.Dispose();
+        backdrop = sky = null;
+        titleCover = captionCover = 0;
+        headerTime = 0;
     }
 
     protected override void Dispose(bool disposing)

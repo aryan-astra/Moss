@@ -55,8 +55,6 @@ internal static class StudioTouchChecks
         // painted pose and will move with the selected action and heading.
         using var idle = new Bitmap(scene.Width, scene.Height);
         scene.DrawToBitmap(idle, scene.ClientRectangle);
-        var face = scene.FaceBounds;
-        int cx = (int)(face.Left + face.Width / 2), cy = (int)(face.Top + face.Height / 2);
         // WinForms can derive the held buttons for WM_MOUSEMOVE from the
         // real desktop. Give this button-free stroke explicit event arguments.
         T Handler<T>(string method) where T : Delegate => typeof(PetScene).GetMethod(method,
@@ -65,6 +63,37 @@ internal static class StudioTouchChecks
         var leave = Handler<Action<EventArgs>>("OnMouseLeave");
         var tick = Handler<Action>("NextFrame");
         var pose = Handler<Func<Pose>>("CurrentPose");
+        // Hold above the crown, then drag across it. The same drag without
+        // the pause is covered by the camera rotation checks above.
+        studio.Sync(new() { Pet = Species.Bean, Tempo = 100 });
+        scene.Action = Act.Idle;
+        scene.DrawToBitmap(idle, scene.ClientRectangle);
+        float angle = scene.Heading;
+        Mouse(Down, scene.Width / 2, 24);
+        Thread.Sleep(245);
+        tick();
+        var lead = pose();
+        Check(lead.Action == Act.Both && lead.SupportPaw < -.8f && lead.AimY < -15 &&
+            sounds.SequenceEqual([Act.Left]), "A high hold did not lift the lead paw");
+        Thread.Sleep(490);
+        tick();
+        var grip = pose();
+        Check(grip.Action == Act.Both && grip.SupportPaw == 0 && grip.Progress is >= .45f and <= .55f,
+            "A sustained hold restarted instead of staying closed");
+        Mouse(Move, scene.Width - 6, 150, true);
+        Thread.Sleep(70);
+        tick();
+        Check(pose().AimX > 3 && scene.Heading == angle, "A held paw rotated the meadow");
+        Mouse(Up, scene.Width - 6, 150);
+        Check(pose().Action == Act.Both && pose().Progress >= .5f && sounds.Count == 1,
+            "Letting go restarted the paw strike");
+        Thread.Sleep(255);
+        tick();
+        Check(pose().Action == Act.Idle && !scene.Capture, "A release left the meadow in a grip");
+        sounds.Clear();
+        scene.DrawToBitmap(idle, scene.ClientRectangle);
+        var face = scene.FaceBounds;
+        int cx = (int)(face.Left + face.Width / 2), cy = (int)(face.Top + face.Height / 2);
         foreach (var button in new[] { MouseButtons.None, MouseButtons.Left, MouseButtons.Right })
         {
             scene.Action = Act.Idle;

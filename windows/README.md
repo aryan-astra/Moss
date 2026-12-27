@@ -16,7 +16,9 @@ The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn
 
 Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% to 125%. A bird’s crest or an axolotl’s gills can take the place of ears. Under **Outfits and home**, choose a sweater, T-shirt or scarf, five thread colors, matching mittens and home decorations. Turn on **Only this pet** to save a separate look. Turn it off to use the shared look again. Moss remembers the individual look for next time.
 
-**Try a swat.** Click the grass beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the meadow has focus. On the desktop, quick double-clicks produce two swats. Drag the pointer with a button down to engage both paws. Try the same gestures with [Snorlax in the browser](https://getmoss.pages.dev/?pet=snorlax).
+**Try a swat.** Click the grass beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the meadow has focus. On the desktop, quick double-clicks produce two swats.
+
+**Try a high reach.** Press the sky above your companion and hold still for a moment. Once the first paw lifts, move across the meadow to guide both paws. Release to let your pet settle. Drag straight away to rotate the view instead. On the desktop, hold and move the pointer to pull your companion along.
 
 **Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 44 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
