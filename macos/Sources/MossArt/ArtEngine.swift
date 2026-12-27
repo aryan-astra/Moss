@@ -77,6 +77,7 @@ public final class ArtEngine {
 
     isolated deinit {
         // The arrays borrow this memory, so the context has to go first.
+        if let render { JSValueUnprotect(context, render) }
         JSGlobalContextRelease(context)
         input.deallocate()
         buffer.deallocate()
