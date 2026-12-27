@@ -7,6 +7,7 @@ import MossCore
 public final class SoundPlayer {
     private var selector = SoundCueSelector()
     let mixer: SoundMixer
+    private var tail: Task<Void, Never>?
 
     /// `volume` scales every clip.
     public init(volume: Double = 1, locate: @escaping @Sendable (String) -> URL? = ResourceLocator.sound) {
@@ -14,17 +15,32 @@ public final class SoundPlayer {
     }
 
     public func play(_ cue: SoundCue, pet: String) {
-        guard let clip = selector.select(cue, pet: pet, now: ProcessInfo.processInfo.systemUptime) else { return }
-        mixer.play(clip)
+        let asked = ProcessInfo.processInfo.systemUptime
+        guard let clip = selector.select(cue, pet: pet, now: asked) else { return }
+        enqueue { await $0.play(clip, asked: asked) }
     }
 
     /// Silences everything, for pausing, hiding or turning sound off.
     public func stop() {
         selector.reset()
-        mixer.stop()
+        enqueue { await $0.stop() }
     }
 
-    func status() async -> SoundMixer.Status { await mixer.status }
+    // Actor jobs alone can run out of order. Chain submissions so stop always
+    // follows earlier plays, without blocking a display frame or using GCD
+    // callbacks to enter the actor (which can trap on macOS 14).
+    private func enqueue(_ command: @escaping @Sendable (SoundMixer) async -> Void) {
+        let previous = tail
+        tail = Task { [mixer] in
+            await previous?.value
+            await command(mixer)
+        }
+    }
+
+    func status() async -> SoundMixer.Status {
+        await tail?.value
+        return await mixer.status
+    }
 }
 
 /// Owns the audio engine on its own serial queue, in the order of the calls.
@@ -46,7 +62,7 @@ actor SoundMixer {
     private var buffers: [String: AVAudioPCMBuffer] = [:]
     private(set) var rig: SoundRig?
     private var quietAt = 0.0
-    private var watching = false
+    private var timer: Task<Void, Never>?
     private var played = 0, failed = 0
 
     init(volume: Float, locate: @escaping @Sendable (String) -> URL?) {
@@ -54,24 +70,28 @@ actor SoundMixer {
         self.locate = locate
     }
 
-    nonisolated func play(_ clip: SoundClip) {
-        let asked = ProcessInfo.processInfo.systemUptime
-        queue.async { self.assumeIsolated { $0.start(clip, asked: asked) } }
-    }
-
-    nonisolated func stop() {
-        queue.async { self.assumeIsolated { $0.rig = nil } }
+    func stop() {
+        timer?.cancel()
+        timer = nil
+        quietAt = 0
+        rig = nil
     }
 
     var status: Status { Status(running: rig?.engine.isRunning ?? false, played: played, failed: failed) }
 
-    private func start(_ clip: SoundClip, asked: TimeInterval) {
-        guard let buffer = buffer(clip.file), let rig = openRig() else {
+    func play(_ clip: SoundClip, asked: TimeInterval) {
+        guard ProcessInfo.processInfo.systemUptime - asked < Self.patience,
+              let buffer = buffer(clip.file), let rig = openRig() else {
             failed += 1
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
-        if now - asked < Self.patience, rig.play(buffer, clip) { played += 1 } else { failed += 1 }
+        guard now - asked < Self.patience, rig.play(buffer, clip) else {
+            failed += 1
+            if timer == nil { stop() }
+            return
+        }
+        played += 1
         let length = Double(buffer.frameLength) / buffer.format.sampleRate / clip.rate
         quietAt = max(quietAt, now + length + Self.linger)
         watch()
@@ -79,22 +99,31 @@ actor SoundMixer {
 
     private func buffer(_ name: String) -> AVAudioPCMBuffer? {
         if let known = buffers[name] { return known }
-        guard let url = locate(name), let file = try? AVAudioFile(forReading: url), file.length > 0,
-              let buffer = AVAudioPCMBuffer(
-                  pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+        guard let url = locate(name), let buffer = Self.decode(url) else { return nil }
+        buffers[name] = buffer
+        return buffer
+    }
+
+    /// Only short, mono effects ship with Moss. Bound both the PCM allocation
+    /// and the idle deadline, and convert the 64-bit frame count exactly.
+    static func decode(_ url: URL) -> AVAudioPCMBuffer? {
+        guard let file = try? AVAudioFile(forReading: url),
+              let frames = AVAudioFrameCount(exactly: file.length), frames > 0 else { return nil }
+        let format = file.processingFormat
+        guard format.channelCount == 1, (1.0...192_000).contains(format.sampleRate),
+              Double(frames) <= 10 * format.sampleRate,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
               (try? file.read(into: buffer)) != nil, buffer.frameLength > 0
         else { return nil }
-        buffers[name] = buffer
         return buffer
     }
 
     private func openRig() -> SoundRig? {
         if let rig, rig.engine.isRunning { return rig }
         // A new engine picks up whatever the output device is now.
-        rig = nil
+        stop()
         rig = SoundRig(volume: volume) { [weak self] in
-            guard let self else { return }
-            queue.async { self.assumeIsolated { $0.outputChanged() } }
+            Task { [weak self] in await self?.outputChanged() }
         }
         return rig
     }
@@ -102,23 +131,24 @@ actor SoundMixer {
     /// The engine stops itself when the output device changes. It may not be
     /// released inside the notification, which is why this runs on our queue.
     private func outputChanged() {
-        if let rig, !rig.engine.isRunning { self.rig = nil }
+        if let rig, !rig.engine.isRunning { stop() }
     }
 
     /// Checks once, when the last clip should be over. No repeating timer.
     private func watch() {
-        guard !watching else { return }
-        watching = true
+        guard timer == nil else { return }
         let wait = max(0, quietAt - ProcessInfo.processInfo.systemUptime)
-        queue.asyncAfter(deadline: .now() + wait) { [weak self] in
-            self?.assumeIsolated { $0.settle() }
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+            await self?.settle()
         }
     }
 
     private func settle() {
-        watching = false
+        guard !Task.isCancelled else { return }
+        timer = nil
         guard rig != nil else { return }
-        if ProcessInfo.processInfo.systemUptime < quietAt { watch() } else { rig = nil }
+        if ProcessInfo.processInfo.systemUptime < quietAt { watch() } else { stop() }
     }
 }
 
