@@ -1,168 +1,139 @@
-![Moss, a little sprout peeking over a laptop](assets/branding/moss-banner.png)
+[![Moss, a little sprout peeking over a laptop](assets/branding/moss-banner.png)](https://getmoss.pages.dev/)
 
 # Moss
 
-[★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine) · [Play online](https://getmoss.pages.dev/) · [npm](https://www.npmjs.com/package/getmoss)
+Meet **Midnight**, a little black cat who follows your pointer. Click the grass and she reaches for it. Leave her alone for a while and she curls up for a nap.
 
-Midnight is a little black cat who follows your pointer. Lead her around a meadow, toss her a ball of yarn or watch her settle down for a nap. Choose from **40 companions**, including cats, dogs, birds and a tiny hermit crab. Each comes in **Original** and **Anime** styles.
+**[Play in the meadow](https://getmoss.pages.dev/?pet=midnight)** · **[Latest downloads](https://github.com/aryan-astra/Moss/releases/latest)** · [Movement Studio](https://getmoss.pages.dev/#motion) · [npm](https://www.npmjs.com/package/getmoss) · [Support Moss](https://buymeacoffee.com/ryanlovescaffeine)
 
-| Where to play | Get Moss |
-| --- | --- |
-| Windows 10 (1809+) and Windows 11 x64 | [Install with automatic updates](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64-Setup.exe) · [Standalone EXE](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64.exe) · [Portable ZIP](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-windows-x64.zip) |
-| Android 8 or newer | [Download the signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) · [Android guide](android/README.md) |
-| macOS 14 or newer | [Build it from source](macos/README.md#build) · [macOS guide](macos/README.md) |
-| Web | [Play with Midnight](https://getmoss.pages.dev/?pet=midnight) · [Movement Studio](https://getmoss.pages.dev/#motion) · [Embed guide](https://github.com/aryan-astra/moss-npm-package#readme) |
+![Midnight chases the pointer across the meadow, swats at a click and rolls at a scroll](assets/readme/midnight.gif)
 
-![Moss bounces, Inky crawls, Clover hops and Soot, Skipper and Ayush follow](assets/playtime.gif)
+## Get Moss
+
+| Platform | Choose a build | First thing to try |
+| --- | --- | --- |
+| [Windows](windows/README.md) · 10 (1809+) or 11, x64 | [Setup, standalone EXE or ZIP](https://github.com/aryan-astra/Moss/releases/latest) | Open the sprout in the tray and toss a ball of yarn. |
+| [Android](android/README.md) · 8+ | [Signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) | Tap the meadow to lead your pet, then try the floating pet. |
+| [macOS](macos/README.md) · 14+, Apple silicon and Intel | Universal ZIP · [Build on a Mac](macos/README.md#build) | Open the paw in the menu bar and pick a companion. |
+| [Linux](linux/README.md) · x86-64, glibc | Debian package or portable tarball · [Build on Linux](linux/README.md#build) | Press **Ctrl + M** to keep a small meadow nearby. |
+| [Web](https://getmoss.pages.dev/) | [Play online](https://getmoss.pages.dev/) · [Embed a pet](#put-a-pet-on-your-website) | Pick a coat and copy your custom pet to a page. |
+
+The [v2.7.1 release](https://github.com/aryan-astra/Moss/releases/tag/v2.7.1) includes Windows and Android. The macOS and Linux packages start with the next version. Until then, use the build guides above.
 
 ## Meet the companions
 
-![Forty companions drawn by the Windows renderer](assets/residents-live.png)
+The wave starts with an orange cat and ends with a golden hamster. Along the way, look for Ducky in sunglasses, Skipper in pilot goggles and Inky waving a tentacle.
 
-**Live 2D** is the default. Each frame uses the same drawings as the [web playground](https://getmoss.pages.dev/). Watch Clover tuck her paws mid-hop or follow the wave down Inky’s arms. Windows draws the paths locally and adds a shadow, an optional outline and interactive headphones.
+[![All 40 named companions wave in turn, from Snorlax at the top left to Golden Hamster at the bottom right](assets/readme/wave.gif)](assets/residents-live.png)
 
-On Windows, the 16 original residents also have an optional **Settings → Sculpted 3D** style. [See the sculpted companions](assets/residents.png) and [their Anime style](assets/anime.png). Other pets always use Live 2D. Switching back to a sculpted resident restores your choice.
+All **40 companions** have **Original** and **Anime** artwork. Open either portrait sheet to see the details at full resolution.
 
-## Float over other apps on Android
+**[Original portraits](assets/residents-live.png)** · **[Anime portraits](assets/residents-live-anime.png)** · [Watch six different walks and hops](assets/playtime.gif)
 
-Choose **Start floating pet** and grant **Display over other apps**. The pet can walk over other apps even after you swipe Moss away from Recents. Tap to pat, drag to move and hold to reopen Moss. Turn your phone to see your pet look up. Use the notification or Studio to stop. Force stop, Android’s active-apps Stop control and a reboot end the session. Some sensitive screens temporarily hide overlays.
+Rub Skipper’s head for hearts or wiggle over Inky’s cheeks for stars. On Windows, start a song and Moss puts on headphones.
+
+![Inky sees stars, Skipper gets a pat, Maple waves and Moss nods in headphones in Anime style](assets/readme/gestures.gif)
+
+## Windows
+
+Choose **Setup** for automatic updates, the standalone **EXE** to run one file or the **ZIP** to keep a portable folder. Each includes the runtime. Windows may show a SmartScreen warning because the binaries have no Authenticode signature.
+
+Open the tray sprout to choose a companion. Drag the meadow to turn your pet, click to try a swat or pick one of **31 actions**. **Play on desktop** brings the action to your pointer. **Ctrl + Alt + Shift + M** pauses and resumes when available.
+
+![Windows Studio showing Midnight and the eleven cats in Companions](assets/readme/companions.png)
+
+<details>
+<summary><strong>Explore Play, Settings and Looks</strong></summary>
+
+### Play
+
+Try a three-goal football match, pop a bubble, catch a butterfly or send Skipper home to a floating dock. [Watch four pets head home](assets/homecoming.gif) or [browse all sixteen habitats](assets/homes.png).
+
+![Skipper blushes beside the desktop toys, window outings and home controls](assets/readme/play.png)
+
+### Settings
+
+Change the pace, hide the pet in full screen or turn on reduced motion. Hover over the headphones for media controls. The 16 original residents also have an optional [Sculpted 3D style](assets/residents.png).
+
+![Maple in headphones beside Windows motion, sound, behavior and display settings](assets/readme/settings.png)
+
+### Looks
+
+Recolor the coat, eyes and ears. Give Midnight a lilac coat or resize an axolotl’s gills. Choose **Reset look** to go back.
+
+![Midnight with a lilac coat, teal eyes and smaller ears in Anime style](assets/readme/looks.png)
+
+</details>
+
+[Windows guide](windows/README.md) · [Desktop toys](windows/README.md#play-on-the-desktop) · [Headphones and audio](windows/README.md#listen-along) · [Privacy and settings files](windows/README.md#on-your-computer)
+
+## Android
+
+Tap **All pets** to search by name, or open **More** to try a roll, a dizzy spell or a yarn toss. The meadow works offline. To let your pet walk over other apps, choose **Start floating pet** and allow **Display over other apps**.
+
+<p align="center">
+  <img width="31%" src="assets/readme/android.png" alt="Midnight and a yarn ball in the Android meadow">
+  <img width="31%" src="assets/readme/android-gallery.png" alt="Android pet picker with search and five animal groups">
+  <img width="31%" src="assets/readme/android-tricks.png" alt="More tricks sheet with Roll, Speak, Dizzy, Busy and Toss the yarn">
+</p>
+
+Tap the floating pet to pat it, drag to move it or hold to reopen Moss. Use the notification or return to the app to stop. [Android setup, permissions and updates](android/README.md)
+
+## macOS
+
+Moss lives in the menu bar. Search the pet picker, preview ten tricks or throw the yarn across displays. **Control + Option + Shift + M** pauses and resumes when the shortcut is available. Clicks on the pet also reach the app underneath.
+
+![Clover beside the yarn ball in the Mac Studio with the pet picker and Look editor](assets/readme/macos.png)
+
+The universal build uses an ad-hoc signature and has no Apple notarization. Gatekeeper may block it. [Mac setup, privacy and build instructions](macos/README.md)
+
+## Linux
+
+Choose a pet, adjust its look and try all 31 actions in the native GTK Studio. Switch to **Mini view** for a small, resizable meadow. Click a head to pat it, drag the grass to turn your companion or focus the meadow and press **Space** to swat.
+
+<p align="center">
+  <img width="69%" src="assets/readme/linux.png" alt="Linux Studio showing Midnight, the action picker and the desktop pet switch">
+  <img width="27%" src="assets/readme/linux-mini.png" alt="The compact Linux meadow with a Back to Studio button">
+</p>
+
+**Wayland and X11** support Studio and Mini view. On **composited X11** you can also enable a click-through desktop pet that follows the pointer between monitors. [Linux packages, native libraries and shortcuts](linux/README.md)
 
 ## Put a pet on your website
 
-Run `npm install getmoss`, add `import 'getmoss';` to your browser entry point and place a `<moss-pet>` on the page. For plain HTML, paste both lines below. The [playground](https://getmoss.pages.dev/) copies the code for a custom look, including coat, eyes and ears.
+Install [getmoss](https://www.npmjs.com/package/getmoss) with `npm install getmoss`, then add `import 'getmoss'` to your browser entry point. For plain HTML, paste these two lines.
 
 ```html
 <script type="module" src="https://getmoss.pages.dev/v0.5.0/moss-pet.js"></script>
 <moss-pet pet="midnight" eye-color="#ffcd58" ear-size="1.08" yarn></moss-pet>
 ```
 
-## Start on Windows
-
-Run **Moss-2.7.1-windows-x64-Setup.exe** for automatic updates. The tray’s **Updates** menu controls daily checks for stable GitHub releases. Verified downloads install when you exit normally or choose to restart. To run without installing, use the standalone EXE or extract the portable ZIP and run **Moss.exe**. All downloads include the .NET runtime. Portable builds link to GitHub for manual updates. Windows may show a SmartScreen warning because the binaries have no Authenticode signature.
-
-- **Left-click the sprout** in the notification area to open the studio. Launching Moss again opens the same studio.
-- **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
-- **Ctrl + Alt + Shift + M** pauses and resumes Moss when the shortcut is available.
-
-The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn the preview, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 4**.
-
-Open **Looks** to pick custom colors or change eye and ear sizes from 75% to 125%. The look follows you across Live 2D pets. Use **Reset look** to restore each pet’s colors and proportions. A bird’s crest or an axolotl’s gills can take the place of ears.
-
-**Try a swat.** Click the grass beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the meadow has focus. On the desktop, quick double clicks produce two swats. Drag the pointer with a button down to engage both paws. Try the same gestures with [Snorlax in the browser](https://getmoss.pages.dev/?pet=snorlax).
-
-**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 40 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
-
-![Inky climbs with alternating arms, Waffle leans into a pat and Moss sees stars](assets/reactions.gif)
-
-## Try the Anime style
-
-Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 40 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
-
-![Snorlax waves, Inky sees stars, Soot dances, Skipper gets a pat and Moss listens to music](assets/spring.gif)
-
-[See all 40 anime portraits](assets/residents-live-anime.png). To preview them on a fresh launch, run `Moss.exe --studio --anime`. This starts in Anime without saving a change until you adjust a setting.
-
-## Play on the desktop
-
-Open **Play** and pick an activity. The studio minimizes so you can watch. Choose **Follow pointer** to bring your companion back at any time.
-
-| Activity | What to try |
-| --- | --- |
-| Yarn | Hold the ball and swing it to see the thread trail behind. Toss it onto a window ledge, then move the window to let it fall. |
-| Football | Tap to kick or drag and release to throw. The goal switches sides after a score. A match lasts three goals. |
-| Bubble | Brush it with the pointer or click to pop it. |
-| Butterfly | Approach to slow its flight. Hold to catch it, carry it across the screen and release to let it fly away. |
-| Explore desktop | Tour the four corners or send the pet to one corner to settle down. |
-| Visit a window | Climb, hop or fly to a clear ledge. If none is available, the pet heads to the top of the display. |
-| Home | Build a home, go back for a nap, or pack it up. Your companion gathers and arranges its own materials. |
-
-Look for the hand cursor over a toy or your companion's head. Use your primary mouse button, including if you’ve swapped buttons in Windows. A drag that starts in another window passes through Moss. Click away to leave an outing, or move away once your pet has settled.
-
-## A home for every pet
-
-Snorlax kneads a velvet cushion. Soot curls up in a moonlit basket. Ayush, the yellow canary, nests among blossoms. Pipkin shelters in a hollow branch, and Inky settles among corals. Ducky shares Skipper’s floating dock. Midnight shares Soot’s basket.
-
-![Lark, Soot, Skipper and Clover step inside, curl up to sleep and come back out](assets/homecoming.gif)
-
-![The sixteen habitats, from a forest burrow to a coral reef](assets/homes.png)
-
-You can pat a sleeping pet on the exposed part of its head. The front of a bed or doorway lets clicks through to the desktop.
-
-Homes last for the current session. Switching pets, size or displays clears the home. Packing it up stops automatic building until you choose **Build a home** or **Go home** again.
-
-## Listen along
-
-![Six companions wearing headphones and nodding along](assets/listening.gif)
-
-Start a song or video in a Windows player or browser. Hover over the headphones for the title and controls, or click the headphones to keep the panel open while you move to it. You can also use **Now playing** in the tray menu. Preview the headphones in the studio without starting playback.
-
-- Previous, play or pause, and next depend on the commands the active player provides to Windows. Moss rechecks the session before each command.
-- For audio without a media session, the pet can respond to sound on the default output. The panel shows the available source. It cannot provide missing titles or transport controls.
-- Aim at an earcup or the band for controls. Pat the visible cheek, especially when your pet turns sideways. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
-- Moss lowers its own effects during playback and restores them when you pause, even while the headphones are still visible. Your Windows volume stays unchanged.
-- Pet sounds follow the default Windows output. Moss reuses it between footsteps, pauses the audio engine after 1.2 seconds of quiet and releases the device after 12 seconds. If the output stalls or disconnects, Moss retries once. Your next interaction can start playback again.
-
-## Everyday gestures
-
-[Watch Snorlax chase and roll in Sculpted 3D](assets/snorlax.gif)
-
-| What you do | What your companion does |
-| --- | --- |
-| Move, sweep or change direction | Follows at a walk, run, hop or bound |
-| Left, right or middle click away from a toy or pet | Reaches with the corresponding paw or both paws |
-| Hold and drag | Grips the pointer while moving |
-| Scroll | Rolls in the wheel direction |
-| Wiggle slowly or quickly away from the head | Purrs or takes a tumble |
-| Change output volume or mute | Speaks in a voice bubble |
-| Wait on a busy pointer | Watches the loading dots |
-| Leave the pointer alone | Sits, grooms, stretches, yawns and drifts off |
-
-## Settings
-
-Windows starts with **Midnight**, a **56 px** size, an **18 px** pointer gap and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved pets, sizes and coats carry over. Ayush keeps his yellow plumage with preset coats and accepts custom colors in Looks. Pets keep their full color while idle and while you type.
-
-- **Sound** and **Headphones** start on. Pet volume starts at 45%. Existing preferences, including mute, carry over. Use **Volume** for voices, footfalls, petting, toys and home sounds.
-- **Idle adventures** chooses a favorite toy, a surprise ball, a ledge or a home after 32–58 seconds of quiet. Approach a ball to join in. A pet on an outing returns to the pointer when you resume work.
-- A bird uses its wings on long climbs. Cats plant their claws, Inky alternates tentacle holds and Moss springs up in small hops. On an empty screen the desktop itself provides support.
-- **Reduce motion** disables automatic outings, holds the preview still and replaces big leaps with gentle walks. Outline, particles and full-screen hiding have independent switches.
-
-## On your computer
-
-Moss draws the pet and its home in nonactivating Windows layers and adapts to each display's scale. It uses mouse events, last-input timestamps, cursor state and the output volume level. To find perches and rolling surfaces, Moss checks window positions and exposed edges. It leaves a perch that moves or becomes covered. With headphones enabled it reads playback metadata, process names and numeric audio levels locally. Moss does not collect typed text, capture the screen or record audio. You can play offline without an account. Update checks and downloads contact GitHub.
-
-Preferences live in `%LOCALAPPDATA%\Moss\companion.json` with a backup alongside it. The previous desktop world, notebook and reminders remain in the legacy version. Moss 2 leaves those files alone. To uninstall, exit from the tray and choose Moss in Windows **Installed apps**. For a portable copy, delete the standalone executable or extracted folder. Keep the rest of the data folder if you have older notes.
+Use the [playground](https://getmoss.pages.dev/) to copy a custom look or read the [component guide](https://github.com/aryan-astra/moss-npm-package#readme).
 
 ## Build and test
 
-Use PowerShell on Windows x64 with the .NET 8 SDK specified in [global.json](global.json).
+Run the commands below from the repository root on the target platform. Windows and Linux use the .NET 10 SDK in [global.json](global.json). The platform guides list the remaining prerequisites.
 
-```powershell
-./scripts/build.ps1
-```
+| Target | Local checks and builds |
+| --- | --- |
+| [Windows](windows/README.md#build-and-test) | Run `./scripts/build.ps1` in PowerShell for the tests, installer, update feed and portable packages. |
+| [Android](android/README.md#cli-build) | From `android/`, run `npm ci --ignore-scripts` and `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`. On Windows use `./gradlew.bat`. |
+| [macOS](macos/README.md#build) | Run `./macos/scripts/build.sh --test`, then `./macos/scripts/build.sh`. |
+| [Linux](linux/README.md#build) | Run `./linux/build.sh`, then `./linux/test.sh` for audio and isolated X11 and Wayland checks. |
 
-The script runs the tests and writes the EXE, ZIP, Velopack installer, update package, stable feed and SHA-256 checksums to `artifacts/`. Pass `-OutputDirectory` to choose another location. Both portable packages run `--smoke-test` to check the pets, habitat layers, toys and audio in memory without opening the studio or playing a sound. The installer build verifies the feed and checks the packaged binaries against the tested publish directory.
+### Releases
 
-To run just the tests or open the studio from source, use the following commands.
+The [release workflow](.github/workflows/release.yml) checks a pushed `vX.Y.Z` tag against the version in [Directory.Build.props](Directory.Build.props). It runs [all four platform jobs](.github/workflows/ci.yml), verifies their files, checksums and update feeds together, then publishes the packages and `SHA256SUMS`. A manual run rehearses those checks without publishing.
 
-```powershell
-dotnet run --project tests/Moss.Tests -c Release
-dotnet run --project src/Moss.Windows -c Release -- --studio
-```
+Android keeps its own version and signing identity. CI builds the Android source and verifies the separately [signed and staged APK](android/README.md#release) against the [release pin](android/release.json) and certificate. A desktop-only release carries forward that verified APK.
 
-To check Windows resource use, run these optional tests on an interactive desktop. The first draws the headphones and player offscreen and measures memory and Windows handles. The second requires a working output device and sends silent audio through it.
+### Artwork and previews
 
-```powershell
-dotnet run --project tests/Moss.Tests -c Release -- --media-stress
-dotnet run --project tests/Moss.Tests -c Release -- --audio-device
-```
+The [shared drawings](src/Moss.Windows/Art/Live) power the desktop apps. Windows and Linux also share [motion and audio](src/Moss.Core). Android and the [web component](https://github.com/aryan-astra/moss-npm-package) use the same artists from the pinned npm package.
 
-Use `--live-gallery assets` with the test project to regenerate both 40-pet portrait sheets. The optional `--gallery assets` command needs FFmpeg on PATH and exports the habitat gallery and animation loops.
+<details>
+<summary><strong>Regenerate artwork, portraits and README animations</strong></summary>
 
-### Shared drawings
-
-The [web component](https://github.com/aryan-astra/moss-npm-package/tree/c761876d47b35a7d28c2adc9a5ca0d30201810af/art), Android and Windows use the same drawing functions. The desktop app embeds a snapshot of the artwork so ordinary builds and runtime work without Node.js or a browser. If the Windows script engine is unavailable, Moss falls back to the sculpted model for the corresponding resident.
-
-To reproduce the snapshot from the pinned package, run the following from the root. To work on a sibling checkout of `moss-npm-package`, omit the directory argument to `sync`.
+On Windows, use the following commands to refresh the embedded drawings and run the tests.
 
 ```powershell
 npm ci --prefix scripts/art --ignore-scripts
@@ -171,16 +142,15 @@ npm --prefix scripts/art run sync -- ../../android/node_modules/getmoss/art
 dotnet run --project tests/Moss.Tests -c Release
 ```
 
-### Inside Moss
+With FFmpeg on PATH, export both portrait sheets, the four Windows Studio tabs and all three README loops. The renderer draws the frames offscreen.
 
-- [Android](android) contains the offline playground, overlay service, rotation handling, update installer and Android build scripts.
-- [macOS](macos) contains the native Swift app, its tests and its build script. It uses the same drawing functions as Windows.
-- [Moss.Core](src/Moss.Core) translates pointer samples and elapsed time into motion, expressions, a 3D skeleton and trips across the desktop.
-- [Art](src/Moss.Windows/Art) converts each pose into vector paths and paints them into a transparent Windows bitmap. The sculpted renderer uses a 3D skeleton and depth buffer.
-- [Desktop](src/Moss.Windows/Desktop) reads Windows input, finds clear edges and presents premultiplied pixels. [DirectPlay](src/Moss.Windows/DirectPlay.cs) routes presses on toys and faces.
-- [Media](src/Moss.Windows/Media) reads Windows playback sessions, samples app-level peak meters and presents the compact player.
-- [Studio](src/Moss.Windows/Studio) uses the same renderer as the desktop for its portraits and rotating preview.
-- [Audio](src/Moss.Windows/Audio) mixes short mono voice clips and synthesized effects at 24 kHz.
-- [Tests](tests/Moss.Tests) exercise input, gestures, toys, trips, houses, display scaling, overlay windows, audio, settings recovery and rendered pixels.
+```powershell
+dotnet run --project tests/Moss.Tests -c Release -- --live-gallery assets
+dotnet run --project scripts/readme -c Release -- assets/readme
+```
 
-[MIT license](LICENSE) · [Runtime notices](licenses)
+The [macOS tests](macos/Tests/MossStudioTests/StudioPreviewTests.swift) and [Linux checks](linux/test.sh) also generate native window previews. In trusted CI runs, look for the `macos-previews` and `linux-previews` artifacts.
+
+</details>
+
+[MIT license](LICENSE) · [Runtime notices](licenses) · [Star Moss on GitHub](https://github.com/aryan-astra/Moss)
