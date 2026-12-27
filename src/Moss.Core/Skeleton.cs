@@ -68,7 +68,7 @@ public sealed partial class Skeleton
         yaw = .45f * pose.Gaze;
         pitch = -.22f + .026f * breath;
         tilt = -.12f * pose.Gaze + .045f * Sin(1.6f * time);
-        roll = curl = wingBend = contact = wall = Flight = 0;
+        roll = curl = wingBend = contact = wall = lead = Flight = 0;
         reach = default;
         Squash = One;
         Lid = Math.Clamp(pose.Blink, 0, 1);
@@ -180,6 +180,7 @@ public sealed partial class Skeleton
     {
         Act.Left => index == 0 ? contact : 0,
         Act.Right => index == 1 ? contact : 0,
+        Act.Drag or Act.Both => index < 2 ? contact * HandShare(index) : 0,
         Act.Build or Act.Kick => index == (pose.Direction < 0 ? 0 : 1) ? contact : 0,
         _ => index < 2 ? contact : 0
     };
@@ -313,14 +314,15 @@ public sealed partial class Skeleton
     void Reach(Pose pose, float p, float time)
     {
         bool drag = pose.Action == Act.Drag;
-        int side = pose.Action == Act.Left ? -1 : pose.Action == Act.Right ? 1 : 0;
+        lead = pose.Action == Act.Left ? -1 : pose.Action == Act.Right ? 1 :
+            CopySign(Max(0, 1 - Pickup(pose) / Join), pose.SupportPaw);
         float up = drag ? 0 : Ease(p / .125f) * (1 - Ease((p - .125f) / .125f));
         float hit = drag ? 1 : Ease((p - .125f) / .125f) * Ease((.95f - p) / .4f);
         contact = hit;
         var aim = new Vector2(pose.AimX, pose.AimY);
         if (float.IsFinite(aim.LengthSquared()) && aim.LengthSquared() > .0001f && up + hit > 0)
         {
-            reach = new(aim, up, hit, side);
+            reach = new(aim, up, hit);
             if (pose.Speed > 0 && !pose.ReducedMotion)
             {
                 float weight = Ease(pose.Speed / 50);
@@ -332,22 +334,22 @@ public sealed partial class Skeleton
         }
         // A gallery or keyboard preview has no pointer. Retain its
         // authored forward swipe at any viewing angle.
-        Chest = Lerp(Chest, new(side * 4, 29, 25), hit);
-        Head = Lerp(Head, new(side * 5, 54, 34), hit) + UnitY * (3 * up);
-        Hip += new Vector3(-4 * side * hit, 3 * hit, 7 * hit);
+        Chest = Lerp(Chest, new(lead * 4, 29, 25), hit);
+        Head = Lerp(Head, new(lead * 5, 54, 34), hit) + UnitY * (3 * up);
+        Hip += new Vector3(-4 * lead * hit, 3 * hit, 7 * hit);
         pitch += .29f * hit;
-        tilt -= side * .19f * up;
+        tilt -= lead * .19f * up;
         for (int i = 0; i < 2; i++)
         {
             int s = Side(i);
-            if (side != 0 && side != s) continue;
-            Feet[i] = Lerp(Feet[i], new(s * 21, 37, 34), up);
-            Feet[i] = Lerp(Feet[i], new(s * (side == 0 ? 7 : 12), 11, 55), hit);
+            var wind = Lerp(Feet[i], new(s * 21, 37, 34), up);
+            var hitPoint = new Vector3(s * (7 + 5 * Abs(lead)), 11, 55);
+            Feet[i] = Lerp(Feet[i], Lerp(wind, hitPoint, hit), HandShare(i));
         }
         if (drag)
         {
-            Hip += UnitX * (3 * Sin(7 * time));
-            float weight = pose.ReducedMotion ? .16f : Ease(pose.Speed / 50);
+            Hip += UnitX * ((1 - Abs(lead)) * 3 * Sin(7 * time));
+            float weight = (1 - Abs(lead)) * (pose.ReducedMotion ? .16f : Ease(pose.Speed / 50));
             for (int i = 2; i < 4; i++)
                 Feet[i] += weight * Step(pose.Phase / MathF.Tau + (i - 2) * .5f, .5f, 8, Stride(Act.Drag));
         }

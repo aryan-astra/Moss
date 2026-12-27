@@ -82,6 +82,7 @@ internal sealed class PetRenderer : IDisposable
             {
                 Act.Left => rig.Feet[0],
                 Act.Right => rig.Feet[1],
+                Act.Both or Act.Drag => rig.GripContact(pose),
                 Act.Build or Act.Kick or Act.Wave => rig.Feet[pose.Direction < 0 ? 0 : 1],
                 _ => (rig.Feet[0] + rig.Feet[1]) * .5f
             };

@@ -132,7 +132,8 @@ public sealed partial class Skeleton
             // A low ripple passes under the mantle. The short curls paddle
             // in sequence without splaying out as the cursor accelerates.
             var step = Step((pose.Phase + angle) / MathF.Tau, .55f, 8, 18);
-            tip += weight * (step + UnitY * (6 - tip.Y));
+            float paddle = pose.Action == Act.Drag ? weight * (1 - Abs(lead)) : weight;
+            tip += paddle * (step + UnitY * (6 - tip.Y));
         }
         else if (pose.Action == Act.Dance)
             tip.Y += 10 * Max(0, Sin(4 * MathF.Tau * pose.Progress + angle));

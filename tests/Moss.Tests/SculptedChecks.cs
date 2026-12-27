@@ -26,9 +26,49 @@ internal static class SculptedChecks
             }
             if (!plain.AsSpan().SequenceEqual(Copy(art.Render(options, pose, .56f))))
                 throw new Exception($"Sculpted wardrobe persisted on {pet}");
+            if (!anime) CheckPickup(art, options);
             foreach (var action in new[] { Act.Left, Act.Right, Act.Both, Act.Drag })
             foreach (var direction in new[] { Vector2.UnitX, -Vector2.UnitX, -Vector2.UnitY })
                 CheckAim(art, options, action, direction);
+        }
+    }
+
+    static void CheckPickup(PetRenderer art, Preferences options)
+    {
+        var rig = new Skeleton();
+        foreach (int side in new[] { -1, 1 })
+        foreach (var aim in new[] { new Vector2(0, -30), new Vector2(23, 2), Vector2.Zero })
+        {
+            int first = side < 0 ? 0 : 1;
+            var strike = new Pose(first == 0 ? Act.Left : Act.Right, Time: .35f, Progress: .55f,
+                Heading: .52f, Speed: 90, Phase: .75f, AimX: aim.X, AimY: aim.Y);
+            rig.Solve(options.Pet, strike);
+            var leading = rig.Feet[first];
+            var resting = rig.Feet[1 - first];
+            foreach (var action in new[] { Act.Drag, Act.Both })
+            {
+                var pose = strike with { Action = action, SupportPaw = side };
+                rig.Solve(options.Pet, pose);
+                if (rig.Feet[first] != leading || rig.Feet[1 - first] != resting)
+                    throw new Exception($"Sculpted {options.Pet} snapped into {action} from {strike.Action}");
+                var prior = resting;
+                for (int i = 1; i <= 32; i++)
+                {
+                    var step = pose with { SupportPaw = side * (1 - i / 32f) };
+                    rig.Solve(options.Pet, step);
+                    var hand = rig.Feet[1 - first];
+                    if (Vector3.Distance(prior, hand) > 12)
+                        throw new Exception($"Sculpted {options.Pet} skipped the joining hand at frame {i}");
+                    prior = hand;
+                    if (i is not (8 or 26 or 32) || aim != new Vector2(0, -30)) continue;
+                    art.Render(options, step, .56f);
+                    var tip = Canvas3D.Project(rig.Feet[first]);
+                    var middle = Canvas3D.Project((rig.Feet[first] + hand) * .5f);
+                    if (i == 8 && art.Contact != tip || i == 32 && art.Contact != middle ||
+                        i == 26 && (art.Contact == tip || art.Contact == middle))
+                        throw new Exception($"Sculpted {options.Pet} lost the {action} contact during pickup");
+                }
+            }
         }
     }
 
