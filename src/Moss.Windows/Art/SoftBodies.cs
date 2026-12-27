@@ -87,10 +87,10 @@ internal sealed partial class Canvas3D
         {
             float angle = (side == -1 ? -.3f : .86f) + sway + side * .45f * (s.Y - 1);
             var blade = q * Tilt(angle);
-            float length = side == -1 ? 30 : 27;
+            float length = earScale * (side == -1 ? 30 : 27);
             Vector3 Leaf(float t, float y, float z) =>
                 joint + Transform(new Vector3(side * length * t, y, z), blade);
-            int green = side == -1 ? 0xb7cd43 : 0xa7c938;
+            int green = earInk >= 0 ? earInk : side == -1 ? 0xb7cd43 : 0xa7c938;
             Oval(Leaf(.5f, 0, 0), new(length * .48f, 7.1f, 3.8f), blade, green, Mark.Ear);
             Stroke(Leaf(.78f, 0, 0), Leaf(1.04f, .4f, 0), 3.05f, .75f, green);
             Stroke(joint, Leaf(.37f, 0, 3.7f), 1.45f, .84f, 0x708632);
@@ -132,7 +132,7 @@ internal sealed partial class Canvas3D
                 continue;
             }
             float x = side * eye + .55f * pose.Gaze;
-            float half = (bean ? 5.1f : 6.3f) * open * s.Y;
+            float half = eyeScale * (bean ? 5.1f : 6.3f) * open * s.Y;
             if (half < 1.2f)
             {
                 float arc = pose.Action is Act.Purr or Act.Groom or Act.Pat ? 1.65f : -1.35f;
@@ -143,7 +143,7 @@ internal sealed partial class Canvas3D
             }
             var origin = At(x, y);
             Vector3 Eye(float u, float v, float w) => origin + Transform(new Vector3(u, v, w), rot);
-            float wide = bean ? 3.65f : 4.75f;
+            float wide = eyeScale * (bean ? 3.65f : 4.75f);
             Oval(origin, new(wide, half, 2.5f), rot, ink);
             if (pose.Action == Act.Dizzy && pose.Progress is > .045f and < .77f && half > 2)
             {

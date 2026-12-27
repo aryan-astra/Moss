@@ -11,7 +11,7 @@ namespace Moss.Windows;
 // quadratic solution, so curved parts need neither meshes nor a GPU context.
 internal sealed partial class Canvas3D
 {
-    const float SinView = .375f;
+    const float SinView = Choreography.ModelDepth;
     static readonly float CosView = Sqrt(1 - SinView * SinView);
     static readonly Vector3 Right = UnitX;
     static readonly Vector3 Down = new(0, -CosView, SinView);
@@ -68,7 +68,7 @@ internal sealed partial class Canvas3D
         float rx = (x * radii).Length(), ry = (y * radii).Length();
         // Project the cranium before rasterization. Its radii already include
         // the soft bodies' squash, and the view axes account for head turns.
-        if (mark is Mark.Head or Mark.Hood)
+        if (mark is Mark.Head or Mark.PlainHead or Mark.Hood)
             HeadBounds = new(p.X - rx, p.Y - ry, 2 * rx, 2 * ry);
         int x0 = Math.Max(1, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 2, (int)((p.X + rx) * scale));
         int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 2, (int)((p.Y + ry) * scale));

@@ -18,7 +18,6 @@ internal sealed partial class Canvas3D
             Species.Mouse => new(23, 20, 21),
             Species.Hedgehog => new(22, 19, 20),
             Species.Finch => new(24, 22, 22),
-            Species.BlackCat => new(28, 25, 24),
             Species.Fox => new(30, 24, 25),
             _ => new(30, 26, 26)
         };
@@ -28,10 +27,10 @@ internal sealed partial class Canvas3D
             // A soft backward sweep rather than a rigid vertical crest.
             for (int i = -1; i <= 1; i++)
             {
-                float height = 26 + 4 * rig.Ear - 2 * Abs(i);
+                float height = 18 + earScale * (8 + 4 * rig.Ear - 2 * Abs(i));
                 var tuft = At(4 * i - 2, height, -5);
-                Stroke(At(4 * i, 17, 2), tuft, 5.6f, 2.7f, fur);
-                Stroke(tuft, At(5 * i - 5, height + 1, -11), 2.7f, .9f, fur);
+                Stroke(At(4 * i, 17, 2), tuft, 5.6f, 2.7f, earInk >= 0 ? earInk : fur);
+                Stroke(tuft, At(5 * i - 5, height + 1, -11), 2.7f, .9f, earInk >= 0 ? earInk : fur);
             }
         }
         if (pet is Species.Duck or Species.Bird)
@@ -39,8 +38,8 @@ internal sealed partial class Canvas3D
             float crown = radii.Y;
             for (int i = 0; i < 3; i++)
             {
-                var tip = At(5 * i - 6, crown + 7 - i * 2 + rig.Ear * 5, -10 - i * 3);
-                Stroke(At(i * 3 - 2, crown - 6, -3), tip, 5, 1.5f, i == 0 ? dark : fur);
+                var tip = At(5 * i - 6, crown + (7 - i * 2 + rig.Ear * 5) * earScale, -10 - i * 3);
+                Stroke(At(i * 3 - 2, crown - 6, -3), tip, 5, 1.5f, earInk >= 0 ? earInk : i == 0 ? dark : fur);
             }
         }
         if (pet == Species.Hedgehog) Quills(h, radii, q, true);
@@ -51,55 +50,35 @@ internal sealed partial class Canvas3D
             float twitch = s * rig.Ear;
             switch (pet)
             {
-                case Species.Fox or Species.BlackCat or Species.Cat:
-                    bool fox = pet == Species.Fox;
-                    float height = fox ? 44 : 39;
-                    var tip = At(s * (fox ? 22 : 21) + 5 * twitch, height - Abs(twitch) * 5, -1);
-                    var basePoint = At(16 * s, 16, 1);
-                    Stroke(basePoint, tip, 11.9f, 2.4f, fox ? dark : fur);
-                    int pink = pet == Species.BlackCat ? 0xd48291 : 0xf6877b;
+                case Species.Fox:
+                    float height = 16 + 26 * earScale;
+                    var tip = At(s * 22 + 5 * twitch, height - Abs(twitch) * 5, -1);
+                    Stroke(At(16 * s, 16, 1), tip, 11.9f, 3.4f, earInk >= 0 ? earInk : dark);
                     Stroke(At(s * 17, 20, 6), At(s * 21 + 4 * twitch, height - 5, 2),
-                        7, 1.3f, fox ? dye.Cream : pink);
-                    // Tiny tufts at the base of the ear and the back of each cheek.
-                    int tuft = fox ? fur : Blend(fur, pink, .32f);
-                    Stroke(At(s * 18, 19, 11), At(s * 14, 25 + 2 * twitch, 10), 2.6f, .6f, tuft);
-                    Stroke(At(s * 20, 19, 11), At(s * 18, 23 + 2 * twitch, 12), 2.4f, .5f, tuft);
+                        7, 1.3f, dye.Cream);
                     for (int j = 0; j < 2; j++)
-                    {
-                        float width = radii.X + (fox ? 4 : 1);
-                        Stroke(At(s * 19, -6 - 4 * j, 9), At(s * (width - j * 2), -3 - j * 8, 4),
-                            7, 1, fox ? dye.Cream : fur);
-                    }
+                        Stroke(At(s * 19, -6 - 4 * j, 9), At(s * (radii.X + 4 - j * 2), -3 - j * 8, 4),
+                            7, 1, dye.Cream);
                     break;
                 case Species.Mouse:
                     var shell = q * Quaternion.CreateFromYawPitchRoll(s * .44f, -.14f, -s * .45f + twitch);
                     var center = At(17 * s, 15, -3);
-                    Oval(center, new(12.5f, 14, 6), shell, fur, Mark.Ear);
-                    Oval(center + Transform(UnitZ * 2.4f, shell), new(9.4f, 11, 4.7f), shell, 0xe3847c);
-                    Oval(center + Transform(new Vector3(-1.5f * s, 0, 3.9f), shell), new(7, 9, 3.6f), shell, 0xffb39b);
+                    Oval(center, new Vector3(12.5f, 14, 6) * earScale, shell, fur, Mark.Ear);
+                    Oval(center + Transform(UnitZ * 2.4f, shell), new Vector3(9.4f, 11, 4.7f) * earScale, shell, earInk >= 0 ? earInk : 0xe3847c);
+                    Oval(center + Transform(new Vector3(-1.5f * s, 0, 3.9f), shell), new Vector3(7, 9, 3.6f) * earScale, shell, earInk >= 0 ? Blend(earInk, 0xffefce, .26f) : 0xffb39b);
                     break;
                 case Species.Hedgehog:
-                    Oval(At(s * 16, 12, 10), new(6, 6.5f, 4), q, dark);
-                    Oval(At(s * 16, 12, 12), new(4.2f, 4.6f, 3.2f), q, 0xc57862);
+                    Oval(At(s * 16, 12, 10), new Vector3(6, 6.5f, 4) * earScale, q, dark);
+                    Oval(At(s * 16, 12, 12), new Vector3(4.2f, 4.6f, 3.2f) * earScale, q, earInk >= 0 ? earInk : 0xc57862);
                     break;
                 case Species.Rabbit:
                     var lean = q * Tilt(-s * .17f + twitch);
-                    Oval(At(s * 14, 34, -3), new(8.7f, 23, 6.5f), lean, fur, Mark.Fur);
-                    Oval(At(s * 14, 35, .25f), new(5.3f, 18.5f, 4.6f), lean, Rose);
+                    Oval(At(s * 14, 13 + 21 * earScale, -3), new Vector3(8.7f, 23, 6.5f) * earScale, lean, fur, Mark.Fur);
+                    Oval(At(s * 14, 13 + 22 * earScale, .25f), new Vector3(5.3f, 18.5f, 4.6f) * earScale, lean, earInk >= 0 ? earInk : Rose);
                     break;
                 case Species.Bear or Species.Panda:
-                    Oval(At(s * 21, 19, -2), new(11, 11, 8), q, pet == Species.Panda ? dark : fur, Mark.Fur);
-                    Oval(At(s * 21, 19, 2), new(7, 7, 5), q, pet == Species.Panda ? 0x614553 : 0xd88966);
-                    break;
-                case Species.Dog:
-                    float swing = pose.ReducedMotion ? 0 : .1f * Sin(pose.Phase);
-                    var flap = q * Tilt(s * (.25f + swing) + twitch);
-                    Oval(At(s * 27, 1, 0), new(10.5f, 22, 12), flap, dark, Mark.Fur);
-                    Oval(At(s * (29 + swing * 10), -9, 1), new(10, 13, 12), flap, dark, Mark.Fur);
-                    float lift = 1.5f * (rig.Mouth + s * pose.Gaze - rig.Lid);
-                    var brow = q * Quaternion.CreateFromYawPitchRoll(.43f * s, -.4f, -.21f * s);
-                    Oval(At(s * 12, 10.5f + lift, 21.2f - .48f * lift),
-                        new(4.2f, 1.8f, 1.4f), brow, Blend(fur, dye.Cream, .72f));
+                    Oval(At(s * 21, 19, -2), new Vector3(11, 11, 8) * earScale, q, pet == Species.Panda ? dark : fur, Mark.Fur);
+                    Oval(At(s * 21, 19, 2), new Vector3(7, 7, 5) * earScale, q, earInk >= 0 ? earInk : pet == Species.Panda ? 0x614553 : 0xd88966);
                     break;
             }
             Eye(rig, pose, radii, s);
@@ -115,7 +94,7 @@ internal sealed partial class Canvas3D
             AnimeEye(rig, pose, rig.Head, radii, side);
             return;
         }
-        bool gold = pet == Species.BlackCat;
+        bool gold = pet == Species.BlackCat && breed == null;
         bool canary = pet == Species.Finch;
         float x = radii.X * (gold ? .425f : canary ? .44f : .4f);
         float y = Feline || pet == Species.Aviator ? -1 : .5f;
@@ -125,8 +104,8 @@ internal sealed partial class Canvas3D
         var origin = rig.Head + Transform(new Vector3(side * x, y, z), q);
         Vector3 At(float a, float b, float c) => origin + Transform(new Vector3(a, b, c), rot);
 
-        float ex = gold ? 7.4f : canary ? 5.1f : radii.X * .186f;
-        float ey = (1 - rig.Lid) * (gold ? 7.9f : ex * 1.13f);
+        float ex = eyeScale * (gold ? 7.4f : canary ? 5.1f : radii.X * .196f);
+        float ey = (1 - rig.Lid) * (gold ? 7.9f * eyeScale : ex * 1.13f);
         if (ey < 1.05f)
         {
             bool smile = pose.Action is Act.Purr or Act.Pat or Act.Groom or Act.Dance || pose.Listening && pose.Beat > .5f;
@@ -175,9 +154,8 @@ internal sealed partial class Canvas3D
     {
         var q = rig.HeadRotation;
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
-        bool snout = pet is Species.Bear or Species.Dog or Species.Fox or Species.Panda;
+        bool snout = pet is Species.Bear or Species.Fox or Species.Panda;
         bool small = pet is Species.Mouse or Species.Hedgehog;
-        bool black = pet == Species.BlackCat;
         float z = radii.Z;
         if (small)
         {
@@ -192,16 +170,16 @@ internal sealed partial class Canvas3D
             z += length - 4;
         }
 
-        int lip = black || ((dye.Cream >> 8) & 255) < 100 ? 0xf5bead : Nose;
+        int lip = ((dye.Cream >> 8) & 255) < 100 ? 0xf5bead : Nose;
         int nose = pet switch
         {
-            Species.BlackCat or Species.Mouse => 0xff9893,
-            Species.Cat or Species.Rabbit => 0xb45a51,
+            Species.Mouse => 0xff9893,
+            Species.Rabbit => 0xb45a51,
             _ => Nose
         };
         float size = snout ? 4.3f : pet == Species.Hedgehog ? 3.7f : 3;
         Oval(At(0, -5, z), new(size, size * .7f, small ? 2.8f : 2), q, nose);
-        if (Feline || pet == Species.Rabbit)
+        if (pet == Species.Rabbit)
             Stroke(At(0, -5, z), At(0, -7, z + .2f), 1.9f, .65f, nose);
         Oval(At(-1, -4, z + (small ? 2.4f : 1.6f)), new(.72f), q, 0xffebe2 | Shine);
         Stroke(At(0, -6, z), At(0, -8, z - .5f), .86f, .7f, lip);
@@ -223,8 +201,8 @@ internal sealed partial class Canvas3D
             }
         }
 
-        if (!Feline && pet != Species.Mouse) return;
-        int whisker = black || ((dye.Fur >> 8) & 255) < 90 ? 0xf7dac4 : 0x784439;
+        if (pet != Species.Mouse) return;
+        int whisker = ((dye.Fur >> 8) & 255) < 90 ? 0xf7dac4 : 0x784439;
         for (int s = -1; s <= 1; s += 2)
         {
             for (int j = 0; j < 2; j++)

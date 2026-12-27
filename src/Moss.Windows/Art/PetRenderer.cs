@@ -52,7 +52,7 @@ internal sealed class PetRenderer : IDisposable
             }
             body = barePaws!;
         }
-        int count = options.Sculpted && !options.Guest ? 0 : LiveArt.Record(body, pose, ref commands);
+        int count = options.Sculpted ? 0 : LiveArt.Record(body, pose, ref commands);
         LiveFrame = count > 0;
         if (LiveFrame)
         {
@@ -71,7 +71,7 @@ internal sealed class PetRenderer : IDisposable
         {
             // Keep the original 3D style available, including on Windows
             // installations where the system script engine is unavailable.
-            rig.Solve(options.Pet, pose);
+            rig.Solve(options.Pet, pose, options.Guest ? options.Breed : null);
             Head = Canvas3D.Project(rig.Head);
             canvas.Begin(size, inside);
             canvas.Paint(rig, body, pose);
@@ -126,15 +126,12 @@ internal sealed partial class Canvas3D
 
     public void Paint(Skeleton rig, Preferences options, Pose pose)
     {
-        pet = options.Pet;
-        anime = options.Anime;
+        PrepareModel(options);
         Dress(options);
         affection = rig.Blush;
         float airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
         shadowWeight = (1 - airborne) * (1 - airborne);
         shadowRise = airborne * (pose.Action == Act.Jump ? Choreography.JumpHeight : 28);
-        dye = Dyes(pet, options.Coat);
-        if (anime) dye = ComicPalette(pet, options.Coat, dye);
         if (shelter > 0)
         {
             // Sink the center of mass into the resting surface. This also
@@ -142,6 +139,12 @@ internal sealed partial class Canvas3D
             var seat = Lerp(rig.Chest, rig.Hip, .55f);
             seat.Y = 4;
             Shadow(seat, pet is Species.Mouse or Species.Finch ? 34 : 46, .38f * shelter);
+        }
+        switch (family)
+        {
+            case Family.Tidepool: Tidepool(rig, pose); return;
+            case Family.Visitor: Visitor(rig, pose); return;
+            case Family.Friend: Friend(rig, pose); return;
         }
         if (pet is Species.Bean or Species.Octopus)
         {
@@ -167,13 +170,17 @@ internal sealed partial class Canvas3D
         if (Wings) BirdBody(rig);
         else
         {
-            Tail(rig);
+            if (family == Family.Cat) CatTail(rig, pose);
+            else if (family == Family.Dog) DogTail(rig, pose);
+            else Tail(rig);
             Torso(rig);
             for (int i = 0; i < 4; i++) Paw(rig, pose, i);
-            if (outfit == Outfit.None && pet is Species.Dog or Species.BlackCat) Collar(rig);
+            if (outfit == Outfit.None && (pet == Species.Dog || Feline && !guest)) Collar(rig);
         }
         Neckwear(rig);
-        Face(rig, pose);
+        if (family == Family.Cat) CatFace(rig, pose);
+        else if (family == Family.Dog) DogFace(rig, pose);
+        else Face(rig, pose);
         if (anime) HairClip(rig);
     }
 
@@ -197,8 +204,7 @@ internal sealed partial class Canvas3D
             int band = (pet, i) switch
             {
                 (Species.Mouse, _) => Blend(0xca7f6d, 0xffaa95, u),
-                (Species.Cat, 4 or 5 or 8 or 9) => dye.Stripe,
-                (Species.Cat or Species.Dog or Species.Fox, >= 12) => dye.Cream,
+                (Species.Fox, >= 12) => dye.Cream,
                 _ => dye.Fur
             };
             // Nest the shared end caps to keep adjacent color bands from
@@ -210,9 +216,7 @@ internal sealed partial class Canvas3D
         float Radius(float u) => pet switch
         {
             Species.Fox => 5 + 9 * Sin(PI * u) - 3 * u,
-            Species.Dog => 7.9f - 3 * u,
             Species.Mouse => 3.2f - 1.8f * u,
-            Species.BlackCat => 5.6f - 2.4f * u,
             _ => 6 - 1.5f * u
         };
     }
@@ -227,7 +231,12 @@ internal sealed partial class Canvas3D
             Species.Bear or Species.Panda => (25, 22),
             Species.Mouse => (15, 15),
             Species.Hedgehog => (23, 22),
-            Species.BlackCat => (18, 18),
+            Species.BlackCat when breed is "tiger" or "lion" => (23, 21),
+            Species.BlackCat => guest ? (16, 17) : (18, 18),
+            Species.Cat when breed is "persian" or "shorthair" or "fold" => (24, 21),
+            Species.Cat when breed == "sphynx" => (17, 18),
+            Species.Dog when breed is "pug" or "spitz" or "retriever" => (23, 22),
+            Species.Dog when breed == "dachshund" => (17, 16),
             _ => (21, 20)
         };
         // A continuous coat follows the spine, including during a bow or curl.
@@ -274,8 +283,10 @@ internal sealed partial class Canvas3D
         };
         int sock = pet switch
         {
-            Species.Panda or Species.Fox => dye.Stripe,
-            Species.BlackCat => dye.Fur,
+            Species.Panda => dye.Stripe,
+            Species.Fox when breed != "wolf" => dye.Stripe,
+            Species.BlackCat when breed == null => dye.Fur,
+            Species.Cat when breed == "sphynx" => Blend(dye.Fur, 0xec9199, .45f),
             Species.Mouse => 0xef9e88,
             Species.Hedgehog => 0xa96444,
             _ => dye.Cream
@@ -285,6 +296,7 @@ internal sealed partial class Canvas3D
             Species.Bear or Species.Panda => 9.5f,
             Species.Mouse => 4.7f,
             Species.Hedgehog => 5.6f,
+            Species.BlackCat when breed != null => 8.1f,
             Species.BlackCat => 6.3f,
             _ => 7.4f
         };
@@ -347,12 +359,18 @@ internal sealed partial class Canvas3D
     void Collar(Skeleton rig)
     {
         var q = rig.BodyRotation;
-        var collar = Lerp(rig.Chest, rig.Head, .25f);
+        var collar = Lerp(rig.Chest, rig.Head, .27f);
         bool cat = pet == Species.BlackCat;
         float radius = cat ? 18 : 21;
         Oval(collar, new(radius, 4, radius), q, cat ? 0xbe4951 : 0x207d71);
         var tag = collar + Transform(new Vector3(0, -5, radius + 1), q);
         Oval(tag, new(4.3f, 4.5f, 2), q, 0xffbf43);
+        if (pet == Species.Cat)
+        {
+            var z = Transform(UnitZ, q);
+            Oval(tag + z * 2, new(1.1f, 1.1f, .7f), q, 0x8e5022);
+            Stroke(tag + z * 2, tag + Transform(new Vector3(0, -3.6f, 1.6f), q), .6f, .36f, 0x8e5022);
+        }
         if (cat)
             Oval(tag + Transform(new Vector3(1.5f, 1.3f, 1), q), new(3.1f, 3.4f, 1.4f), q, dye.Stripe);
     }

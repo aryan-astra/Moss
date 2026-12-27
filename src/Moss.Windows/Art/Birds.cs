@@ -20,7 +20,8 @@ internal sealed partial class Canvas3D
         var body = (rig.Chest + rig.Hip) * .5f;
         var q = rig.BodyRotation;
         Vector3 At(float x, float y, float z) => body + Transform(new Vector3(x, y, z), q);
-        int feather = pet == Species.Aviator ? dye.Fur : dye.Stripe;
+        int feather = pet == Species.Penguin && earInk >= 0 ? earInk :
+            pet == Species.Aviator ? dye.Fur : dye.Stripe;
         int feet = canary ? CanaryGold : Bill;
         float flight = rig.Flight;
 
@@ -39,7 +40,7 @@ internal sealed partial class Canvas3D
 
         for (int i = 0; i < 2; i++)
         {
-            Wing(rig, i, feather, canary ? 7.6f : 9);
+            Wing(rig, i, feather, canary ? 7.6f : pet == Species.Penguin ? 9 * earScale : 9);
             // An opposed rear toe helps a songbird grip the perch.
             var foot = rig.Feet[i + 2];
             var knee = rig.Knees[i + 2];
@@ -113,9 +114,10 @@ internal sealed partial class Canvas3D
         for (int s = -1; s <= 1; s += 2)
         {
             var lens = At(s * 11.8f, 15.7f, 19);
+            int leather = earInk >= 0 ? earInk : Leather;
             var plane = q * Quaternion.CreateFromYawPitchRoll(.41f * s, -.57f, 0);
             Vector3 Glass(float x, float y, float z) => lens + Transform(new Vector3(x, y, z), plane);
-            Oval(lens, new(10.8f, 10.6f, 4.3f), plane, Leather);
+            Oval(lens, new Vector3(10.8f, 10.6f, 4.3f) * (.55f + .45f * earScale), plane, leather);
             Oval(Glass(0, 0, 1.7f), new(9.7f, 9.7f, 4), plane, 0xf2bd59 | Enamel);
             Oval(Glass(0, 0, 3), new(8.3f, 8.3f, 3.5f), plane, Teal | Enamel);
             Oval(Glass(0, -.5f, 3.5f), new(6.8f, 6.8f, 3.7f), plane, 0x32b8b6 | Enamel);

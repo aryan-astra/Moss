@@ -6,7 +6,7 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    enum Mark { None, Head, Hood, Body, Haunch, Ear, Foot, Fur, Iris, Wrap }
+    enum Mark { None, Head, PlainHead, Hood, Body, PlainBody, Haunch, Ear, Foot, Fur, Iris, Wrap }
     readonly record struct Palette(int Fur, int Stripe, int Cream, int Iris);
 
     static Palette Dyes(Species pet, Coat coat)
@@ -53,9 +53,14 @@ internal sealed partial class Canvas3D
     int Pattern(Vector3 n, int color, Mark mark)
     {
         if (mark == Mark.Iris) return Iris(n) | Shine;
-        if (mark == Mark.Wrap || mark == Mark.Body && Shirt && (Wings ? n.Y : n.Z) > -.75f)
+        if (mark == Mark.Wrap || mark is Mark.Body or Mark.PlainBody && Shirt && (Wings ? n.Y : n.Z) > -.75f)
             return Fabric(n, mark == Mark.Wrap);
-        if (pet == Species.Finch) return color;
+        if (mark is Mark.PlainHead or Mark.PlainBody || pet == Species.Finch) return color;
+        if (mark is Mark.Head or Mark.Body or Mark.Haunch)
+        {
+            if (family == Family.Cat) return CatPattern(n, color, mark);
+            if (family == Family.Dog) return DogPattern(n, color, mark);
+        }
         float x = Abs(n.X), y = n.Y, z = n.Z;
         // Longer strands fan down from the brow and sweep along the back.
         // Sample them in object space so the grain moves with each joint.
@@ -72,22 +77,7 @@ internal sealed partial class Canvas3D
         float t = 0;
         if (mark == Mark.Head)
         {
-            if (pet == Species.Cat)
-            {
-                float band = Min(x - (.085f - .045f * z), Abs(x - .27f + .06f * z) - (.095f - .052f * z));
-                if (y > .27f + x * .47f + edge && band < edge && z > -.56f)
-                    color = dye.Stripe;
-                if (x > .67f && z > -.3f && z < .61f)
-                {
-                    float h = y - .32f * x + .42f;
-                    if (Min(Abs(h), Abs(h - .195f)) < .1f - .105f * z + edge) color = dye.Stripe;
-                }
-                // A pair of white cheeks, meeting just below the bridge.
-                t = (.14f - y - 1.22f * x + .44f * x * x + edge) * 25;
-                t = Max(t, (-y - .37f + .23f * z + .06f * Sin(8 * x) + edge) * 26);
-                if (z < 0) t *= Max(0, 1 + z * 5);
-            }
-            else if (pet == Species.Panda && z > 0)
+            if (pet == Species.Panda && z > 0)
             {
                 float a = x - .405f + .28f * y, b = y + .045f;
                 color = Blend(color, dye.Stripe, (1 - 12 * a * a - 8 * b * b + edge) * 7);
@@ -102,14 +92,6 @@ internal sealed partial class Canvas3D
                 t = (z - .32f + .3f * x - .18f * y + edge) * 20;
             else if (pet == Species.Penguin)
                 t = (z - .51f - .62f * y + .2f * Sin(x * 4) + edge) * 20;
-            else if (pet == Species.Dog)
-            {
-                float a = n.X - .61f + .14f * y, b = y - .17f;
-                float spot = (1 - a * a * 4.7f - b * b * 2.6f + edge) * 6;
-                if (z > 0) color = Blend(color, dye.Stripe, .64f * Math.Clamp(spot, 0, 1));
-                float blaze = .14f - x - .17f * y + Min(0, z);
-                t = Max(blaze, -.25f - y + .12f * z) * 18 + edge * 12;
-            }
             else if (pet == Species.Rabbit)
                 t = Max(-y - .41f + .23f * z, .16f - x + .18f * y - y * y - .28f * (1 - z)) * 17 + edge * 9;
             else if (pet is Species.Bird or Species.Bear)
@@ -117,23 +99,18 @@ internal sealed partial class Canvas3D
             if (pet is Species.Octopus)
             {
                 float r = (x - .68f) * (x - .68f) + (y - .42f) * (y - .42f);
-                if (r < .011f || (x - .49f) * (x - .49f) + (y - .58f) * (y - .58f) < .004f)
-                    color = Blend(color, dye.Cream, .8f);
+                if (r < .011f * earScale * earScale ||
+                    (x - .49f) * (x - .49f) + (y - .58f) * (y - .58f) < .004f * earScale * earScale)
+                    color = Blend(color, earInk >= 0 ? earInk : dye.Cream, .8f);
             }
             if (!anime && z > .2f && pet is not (Species.Panda or Species.Penguin))
             {
                 float blush = 1 - (x - .59f) * (x - .59f) * 34 - (y + .225f) * (y + .225f) * 90;
-                color = Blend(color, 0xfa8975, blush * (pet == Species.BlackCat ? .3f : .65f));
+                color = Blend(color, 0xfa8975, blush * .65f);
             }
         }
         else if (mark == Mark.Body)
         {
-            if (pet == Species.Cat && y > -.12f && Abs(z) < .89f)
-            {
-                float ring = Abs(z * 3.15f + .14f * x * x - .08f * y);
-                float tip = Abs(ring - Round(ring));
-                if (tip < .12f + y * .15f + edge && y + .02f > .18f * Sin(8 * z)) color = dye.Stripe;
-            }
             t = Wings
                 ? (z - .5f - .23f * y) * 18 : (-y - .38f + edge) * 24;
             if (pet == Species.Panda)
@@ -142,11 +119,9 @@ internal sealed partial class Canvas3D
                 color = Blend(color, dye.Stripe, (shoulder + edge) * 24);
                 t = (.49f - y - .8f * x) * Max(0, z) * 10;
             }
-            else if (pet is Species.Dog or Species.Fox)
+            else if (pet == Species.Fox)
                 t = Max(t, (z - .68f - .27f * y + edge) * 16);
-            else if (pet == Species.BlackCat)
-                t = Max(t, (z - .76f - .23f * y - .31f * x * x + edge) * 11);
-            else if (pet is Species.Bear or Species.Cat or Species.Rabbit)
+            else if (pet is Species.Bear or Species.Rabbit)
                 t = Max(t, (z - .78f - .26f * y - .29f * x * x + edge) * 14);
         }
         else if (mark == Mark.Haunch)

@@ -13,7 +13,7 @@ internal sealed partial class Canvas3D
     void AnimeEye(Skeleton rig, Pose pose, Vector3 center, Vector3 radius, int side)
     {
         bool aviator = pet == Species.Aviator;
-        bool soot = pet == Species.BlackCat;
+        bool soot = pet == Species.BlackCat && breed == null;
         bool moss = pet == Species.Bean;
         float x = radius.X * (soot ? .451f : .43f);
         float y = radius.Y * (aviator ? -.068f : moss ? .107f : Duck ? .06f : .032f);
@@ -23,8 +23,8 @@ internal sealed partial class Canvas3D
             side * (pet == Species.Fox ? .15f : .035f));
         Vector3 At(float u, float v, float w) => origin + Transform(new Vector3(u, v, w), rot);
 
-        float rx = radius.X * (soot ? .315f : moss || pet == Species.Octopus ? .252f : .286f);
-        float ry = radius.Y * (aviator ? .29f : pet == Species.Fox ? .322f : .376f);
+        float rx = eyeScale * radius.X * (soot ? .315f : moss || pet == Species.Octopus ? .252f : .286f);
+        float ry = eyeScale * radius.Y * (aviator ? .29f : pet == Species.Fox ? .322f : .376f);
         float open = Math.Clamp(1 - rig.Lid, 0, 1);
         float height = open * ry;
         int ink = (soot || pet == Species.Panda || (dye.Fur & 0xff00) < 0x4800 && pet != Species.Penguin)
@@ -78,7 +78,7 @@ internal sealed partial class Canvas3D
         float x = n.X - gazeOffset;
         float r2 = x * x + (y - .04f) * (y - .04f);
         if (r2 > .756f) return y > .06f ? 0xffe3ec : 0xfffaf5;
-        int jewel = pet == Species.Finch ? 0xc86e18 : dye.Iris;
+        int jewel = pet == Species.Finch && dye.Iris == 0x101016 ? 0xc86e18 : dye.Iris;
         int color = Blend(0x332049, jewel, .63f - .94f * y);
         // Dark upper lash shadow and a bright, faceted lower iris.
         if (y < -.4f && r2 < .61f) color = Blend(color, 0xfff7ac, .54f);
