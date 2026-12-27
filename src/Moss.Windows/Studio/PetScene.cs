@@ -20,7 +20,12 @@ internal sealed class PetScene : Control
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private double elapsed;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
+    private Form? host;
+    private bool minimized;
     private Bitmap? backdrop;
+    private int backdropMinute;
+    private readonly int stillMinute = (int)DateTime.Now.TimeOfDay.TotalMinutes;
+    private readonly long breezeStart = Stopwatch.GetTimestamp();
     private Preferences options = new();
     private float heading = InitialHeading;
     private Act action;
@@ -42,6 +47,7 @@ internal sealed class PetScene : Control
     internal event Action? Rub;
     internal RectangleF FaceBounds { get; private set; }
     internal float Heading => heading;
+    internal bool WorkPreview { get; private set; }
 
     public PetScene()
     {
@@ -50,8 +56,8 @@ internal sealed class PetScene : Control
         Cursor = Cursors.SizeWE;
         AccessibleRole = AccessibleRole.Graphic;
         AccessibleDescription = "Click or rub the head to pat. Wiggle quickly for Dizzy. " +
-            "Click the meadow with the left, right or middle button for one or both paws. Space lifts a paw. " +
-            "Drag the meadow or use left and right arrows to rotate. Home faces forward.";
+            "Click the meadow to lift the left paw, right-click for the right paw or middle-click for both. " +
+            "Drag the meadow to rotate. Use Space for a paw, Left or Right to rotate and Home to face forward.";
         timer.Tick += (_, _) => NextFrame();
     }
 
@@ -74,9 +80,10 @@ internal sealed class PetScene : Control
                 clock.Restart();
             }
             bool newLook = petChanged || options.Sculpted != value.Sculpted || options.Anime != value.Anime ||
-                options.EyeSize != value.EyeSize || options.EarSize != value.EarSize;
+                options.EyeSize != value.EyeSize || options.EarSize != value.EarSize ||
+                options.Outfit != value.Outfit || options.Mittens != value.Mittens;
             if (newLook) restBounds = RectangleF.Empty;
-            bool redraw = newLook || options.Coat != value.Coat ||
+            bool redraw = newLook || options.Coat != value.Coat || options.Thread != value.Thread ||
                 options.CoatColor != value.CoatColor || options.EyeColor != value.EyeColor ||
                 options.EarColor != value.EarColor ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
@@ -91,14 +98,19 @@ internal sealed class PetScene : Control
     public Act Action
     {
         get => action;
-        set
-        {
-            ResetTouch();
-            action = value;
-            elapsed = 0;
-            clock.Restart();
-            RefreshScene();
-        }
+        set => StartPreview(value, false);
+    }
+
+    internal void PreviewWork() => StartPreview(Act.Sit, true);
+
+    private void StartPreview(Act next, bool work)
+    {
+        ResetTouch();
+        WorkPreview = work;
+        action = next;
+        elapsed = 0;
+        clock.Restart();
+        RefreshScene();
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -118,14 +130,34 @@ internal sealed class PetScene : Control
         var pet = Roster.Current(options);
         string look = options.Sculpted && !options.Guest ? "Sculpted 3D" : "Live 2D";
         AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
-            $"{(options.Anime ? "Anime" : "Original")} style, {action} preview";
-        timer.Enabled = Visible && (!options.ReducedMotion || affection.Active || paw.HasValue);
+            $"{(options.Anime ? "Anime" : "Original")} style, {(WorkPreview ? "Work along" : action.ToString())} preview";
+        UpdateTimer();
         frame = null;
         stale = true;
         Invalidate();
     }
 
     private double PreviewTime => elapsed + clock.Elapsed.TotalSeconds * options.Tempo / 100;
+
+    // A short phrase, a sweep to the mouse, then a few final keys. Only
+    // the Studio playback clock drives the demo, even with Work along off.
+    internal static WorkFrame WorkDemo(double seconds, bool reducedMotion)
+    {
+        if (reducedMotion) return new(1);
+        float t = (float)(seconds % 7.2);
+        static float Ease(float x)
+        {
+            x = Math.Clamp(x, 0, 1);
+            return x * x * (3 - 2 * x);
+        }
+        float Tap(float at) => Ease(1 - MathF.Abs(t - at) / .135f);
+        float open = Ease(t / .85f) * Ease((6.95f - t) / .8f);
+        float left = Tap(1) + Tap(1.43f) + Tap(2.08f) + Tap(2.51f) + Tap(5.15f) + Tap(5.68f);
+        float right = Tap(1.21f) + Tap(1.87f) + Tap(2.32f) + Tap(5.42f) + Tap(5.92f);
+        float mouse = Ease((t - 2.85f) / .48f) * Ease((4.94f - t) / .48f);
+        float slide = mouse * MathF.Sin((t - 3.3f) * 4.6f);
+        return new(open, left, right, mouse, Tap(3.65f) + Tap(4.32f), slide);
+    }
 
     private Pose CurrentPose()
     {
@@ -135,6 +167,7 @@ internal sealed class PetScene : Control
         var pose = reaction is Pose live
             ? live with { Heading = heading, Progress = options.ReducedMotion ? .38f : live.Progress }
             : Choreography.Preview(preview, time, heading);
+        if (WorkPreview && pose.Action == Act.Sit) pose = pose with { Seated = 1 };
         if (paw.HasValue) pose = pose with { AimX = pawAim.X, AimY = pawAim.Y };
         if (!headphones) return pose;
         float beat = options.ReducedMotion ? 0 : MathF.Pow(.5f + .5f * MathF.Cos(time * MathF.Tau * 1.8f), 4);
@@ -146,14 +179,15 @@ internal sealed class PetScene : Control
     private static bool TouchEffects(Preferences settings, Pose pose) =>
         settings.Effects && pose.Action is Act.Pat or Act.Dizzy;
 
-    private static Bitmap Render(PetRenderer renderer, Preferences settings, Pose pose, float resolution) =>
-        renderer.Render(TouchEffects(settings, pose) ? settings with { Effects = false } : settings, pose, resolution);
+    private static Bitmap Render(PetRenderer renderer, Preferences settings, Pose pose, float resolution, bool work) =>
+        renderer.Render(TouchEffects(settings, pose) ? settings with { Effects = false } : settings, pose, resolution,
+            workFrame: work && pose.Action == Act.Sit ? WorkDemo(pose.Time, settings.ReducedMotion) : default);
 
     // Only one frame may be in flight. Each renderer owns its bitmap, so
     // the UI can keep painting the front frame without copying or locking it.
     private void NextFrame()
     {
-        if (FindForm()?.WindowState == FormWindowState.Minimized) return;
+        if (minimized) return;
         if (paw is Act strike && PreviewTime - pawStart >= Choreography.Duration(strike))
         {
             paw = null;
@@ -177,10 +211,11 @@ internal sealed class PetScene : Control
 
         var snapshot = options;
         var pose = CurrentPose();
+        bool work = WorkPreview;
         float resolution = Resolution;
         queued = pose;
         stale = false;
-        pending = Task.Run(() => Render(back, snapshot, pose, resolution));
+        pending = Task.Run(() => Render(back, snapshot, pose, resolution, work));
     }
 
     private float Resolution => options.Sculpted && !options.Guest
@@ -229,6 +264,31 @@ internal sealed class PetScene : Control
         return (165f / height) * (.84f + .16f * (options.Size - 36) / 124);
     }
 
+    // WinForms keeps its child controls Visible when the window is minimized.
+    // Stop the actual clock ticks and discard the pending pose on restore.
+    protected override void OnParentChanged(EventArgs e)
+    {
+        if (host != null) host.Resize -= HostResized;
+        base.OnParentChanged(e);
+        if (Disposing || IsDisposed) return;
+        host = FindForm();
+        if (host != null) host.Resize += HostResized;
+        minimized = host?.WindowState == FormWindowState.Minimized;
+        UpdateTimer();
+    }
+
+    private void HostResized(object? sender, EventArgs e)
+    {
+        bool next = host?.WindowState == FormWindowState.Minimized;
+        if (next == minimized) return;
+        minimized = next;
+        if (minimized) ResetTouch();
+        RefreshScene();
+    }
+
+    private void UpdateTimer() => timer.Enabled = host != null && !minimized && Visible &&
+        (!options.ReducedMotion || affection.Active || paw.HasValue);
+
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
@@ -263,7 +323,7 @@ internal sealed class PetScene : Control
         var previous = reaction?.Action;
         reaction = affection.TryStep(sample, FaceBounds, rest, options, Width / (float)SceneWidth, dt,
             out var next) && affection.Touching ? next.Pose : null;
-        timer.Enabled = Visible && (!options.ReducedMotion || affection.Active);
+        UpdateTimer();
         if (reaction?.Action != previous) RefreshScene();
         if (affection.Started && reaction is Pose pose)
         {
@@ -410,20 +470,33 @@ internal sealed class PetScene : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        if (backdrop?.Size != ClientSize)
+        if (Width == 0 || Height == 0) return;
+        // A still preview keeps the light from when Studio opened. Repainting
+        // a pet or switching styles must not advance its sky at a minute boundary.
+        int minute = HighContrast ? -1 : options.ReducedMotion ? stillMinute : (int)DateTime.Now.TimeOfDay.TotalMinutes;
+        if (backdrop?.Size != ClientSize || backdropMinute != minute)
         {
             ForgetBackdrop();
+            backdropMinute = minute;
             backdrop = new Bitmap(Width, Height);
             using var art = Graphics.FromImage(backdrop);
             Prepare(art, ClientSize, SceneWidth, SceneHeight);
-            Meadow.Draw(art);
             var pet = Roster.Current(options);
+            if (HighContrast) art.Clear(Linen);
+            else Meadow.Draw(art, pet, minute);
             float titleSize = pet.Name.Length > 12 ? 27 : pet.Name.Length > 10 ? 32 : 36;
             Label(art, pet.Name, new(0, 4, SceneWidth, 52), Pine, titleSize, Face.Title, StringAlignment.Center);
             string description = $"{pet.Kind}  ·  {pet.Trait}";
             Label(art, description, new(0, 52, SceneWidth, 22), Ink, 14.5f, Face.Strong, StringAlignment.Center);
         }
         g.DrawImageUnscaled(backdrop, 0, 0);
+        if (!HighContrast && !options.ReducedMotion)
+        {
+            var state = g.Save();
+            Prepare(g, ClientSize, SceneWidth, SceneHeight);
+            Meadow.Breeze(g, Stopwatch.GetElapsedTime(breezeStart).TotalSeconds);
+            g.Restore(state);
+        }
         float scale = Width / (float)SceneWidth;
         if (frame == null)
         {
@@ -434,7 +507,7 @@ internal sealed class PetScene : Control
                 restBounds = front.Bounds;
             }
             displayed = CurrentPose();
-            frame = Render(front, options, displayed, Resolution);
+            frame = Render(front, options, displayed, Resolution, WorkPreview);
         }
         int size = (int)MathF.Round(220 * scale * Magnification());
         // Apply the same world-space height as the desktop. Its shadow is
@@ -471,9 +544,9 @@ internal sealed class PetScene : Control
 
         Prepare(g, ClientSize, SceneWidth, SceneHeight);
         bool keyboard = Focused && ShowFocusCues;
-        if (keyboard) Round(g, new(36, 316, 252, 30), 10, Color.Transparent, Lime);
-        Label(g, keyboard ? "Space to paw  ·  Arrows to rotate" : "Click to paw  ·  Drag to rotate",
-            new(0, 318, SceneWidth, 26), Paper, 14, Face.Strong, StringAlignment.Center);
+        if (keyboard) FocusRing(g, new(24, 316, 276, 30), 10, Pine);
+        Label(g, keyboard ? "Space to paw  ·  Arrows to rotate" : "Click the meadow to paw  ·  Drag to rotate",
+            new(0, 318, SceneWidth, 26), Pine, 14, Face.Strong, StringAlignment.Center);
     }
 
     private void ForgetBackdrop()
@@ -486,6 +559,7 @@ internal sealed class PetScene : Control
     {
         if (disposing)
         {
+            if (host != null) host.Resize -= HostResized;
             timer.Dispose();
             pending?.GetAwaiter().GetResult();
             front.Dispose();

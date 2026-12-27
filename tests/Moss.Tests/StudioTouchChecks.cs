@@ -134,6 +134,54 @@ internal static class StudioTouchChecks
             "Space did not preview a paw without changing the selected action");
         picker.SelectAction(Act.Pat);
         Check(pose().Action == Act.Pat && sounds.Count == 0, "Muted studio did not switch silently");
+        CheckWorkDemo();
+    }
+
+    private static void CheckWorkDemo()
+    {
+        var played = new List<Act>();
+        var sounds = new List<Act>();
+        using var studio = new StudioForm(new() { WorkAlong = false, ReducedMotion = true },
+            _ => throw new Exception("Demo changed preferences"), played.Add, _ => throw new Exception(), sounds.Add)
+            { TopLevel = false, Visible = true };
+        var scene = studio.Controls.OfType<PetScene>().Single();
+        var picker = studio.Controls.OfType<ActionPicker>().Single();
+        var send = studio.Controls.OfType<StudioButton>().Single(b => b.Primary);
+
+        StudioKey.Press(picker, Keys.Up);
+        send.PerformClick();
+        Check(scene.WorkPreview && scene.Action == Act.Sit && picker.Text == "Work along" &&
+            !send.Enabled && send.Text == "Preview only" && played.Count == 0 && sounds.Count == 0,
+            "Work demo played a regular action or lost its preview-only state");
+        int desk = Pixels();
+        StudioKey.Press(picker, Keys.Down);
+        Check(!scene.WorkPreview && scene.Action == Act.Idle && send.Enabled && send.Text == "Play on desktop",
+            "Could not return to the desktop actions after Work along");
+        picker.SelectAction(Act.Sit);
+        send.PerformClick();
+        Check(played.SequenceEqual([Act.Sit]) && Pixels() != desk, "Work preview replaced the ordinary Sit action");
+        picker.SelectAction(Act.Dizzy);
+        StudioKey.Press(picker, Keys.Down);
+        Check(scene.WorkPreview && Pixels() == desk, "Cycling back to Work along lost the still keyboard");
+
+        var frames = Enumerable.Range(0, 721).Select(i => PetScene.WorkDemo(i / 100d, false)).ToArray();
+        Check(frames.First() == default && frames.Last() == default &&
+            frames.Any(f => f.Open == 1 && f.LeftTap > .95f) && frames.Any(f => f.RightTap > .95f) &&
+            frames.Any(f => f.Mouse == 1 && f.Click > .95f) && frames.Any(f => f.Slide < -.9f) &&
+            frames.Any(f => f.Slide > .9f), "Work demo missed a tap, mouse sweep, click or fold");
+        Check(Enumerable.Range(0, 73).All(i => PetScene.WorkDemo(i / 10d, true) == new WorkFrame(1)),
+            "Reduced motion did not keep the demo still");
+
+        int Pixels()
+        {
+            using var image = new Bitmap(scene.Width, scene.Height);
+            scene.DrawToBitmap(image, scene.ClientRectangle);
+            var hash = new HashCode();
+            for (int y = scene.Height * 2 / 3; y < scene.Height * 5 / 6; y += 3)
+            for (int x = scene.Width / 4; x < scene.Width * 3 / 4; x += 3)
+                hash.Add(image.GetPixel(x, y).ToArgb());
+            return hash.ToHashCode();
+        }
     }
 
     private static void Check(bool ok, string error)

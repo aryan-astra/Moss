@@ -15,7 +15,7 @@ internal sealed class ActivityButton : Button
         this.activity = activity;
         instruction = activity switch
         {
-            Activity.Yarn or Activity.Football => "Drag to toss",
+            Activity.Yarn or Activity.Football or Activity.VillainBall => "Drag to toss",
             Activity.Butterfly => "Hold to catch",
             Activity.Bubble => "Click to pop",
             _ => null
@@ -24,7 +24,8 @@ internal sealed class ActivityButton : Button
         h = height;
         Text = AccessibleName = title;
         AccessibleDescription = activity == Activity.Follow
-            ? "Return to following the pointer." : instruction ?? "Start on the desktop and minimize the studio.";
+            ? "Return to following the pointer." : instruction == null
+                ? "Start on the desktop and minimize the studio." : $"{Roster.Label(activity)}. {instruction}.";
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
     }
@@ -35,17 +36,22 @@ internal sealed class ActivityButton : Button
         g.Clear(Paper);
         Prepare(g, ClientSize, w, h);
         bool hot = Hover(this);
-        bool primary = activity == Activity.Follow;
-        Color fill = hot && Capture ? Mint : hot ? Color.FromArgb(233, 240, 209)
-            : primary ? Lime : Color.FromArgb(248, 244, 232);
-        Round(g, new(1.5f, 1.5f, w - 3, h - 3), 12, fill, hot ? Leaf : primary ? Mint : Line, hot ? 2 : 1);
-        if (Focused && ShowFocusCues)
-            Round(g, new(5, 5, w - 10, h - 10), 9, Color.Transparent, Pine, 1.5f);
+        bool corner = activity is Activity.TopLeft or Activity.TopRight or Activity.BottomLeft or Activity.BottomRight;
+        bool pressed = hot && Capture;
+        Color fill = pressed ? Mint : hot ? Sage : activity == Activity.Follow ? Marigold
+            : corner || instruction != null ? Paper : Linen;
+        float radius = corner ? 10 : 12;
+        var card = new RectangleF(1.5f, 1.5f, w - 3, h - 5);
+        if (!pressed && !HighContrast)
+            Round(g, new(card.X, card.Y + 2, card.Width, card.Height), radius, Line);
+        if (pressed) g.TranslateTransform(0, 2);
+        Round(g, card, radius, fill, hot ? Leaf : Line, hot ? 2 : 1);
+        if (Focused && ShowFocusCues) FocusRing(g, new(5, 5, w - 10, h - 12), radius - 3, Pine);
 
-        if (activity is Activity.TopLeft or Activity.TopRight or Activity.BottomLeft or Activity.BottomRight)
+        if (corner)
         {
-            Label(g, Text, new(23, 0, w - 31, h), Ink, 14, Face.Strong, StringAlignment.Center);
-            g.TranslateTransform(15, h / 2f);
+            Label(g, Text, new(22, 0, w - 28, h - 2), Ink, 14, Face.Strong, StringAlignment.Center);
+            g.TranslateTransform(15, h / 2f - 1);
             g.ScaleTransform(activity is Activity.TopLeft or Activity.BottomLeft ? -1 : 1,
                 activity is Activity.TopLeft or Activity.TopRight ? -1 : 1);
             using var arrow = new Pen(Leaf, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
@@ -56,26 +62,39 @@ internal sealed class ActivityButton : Button
 
         if (instruction != null)
         {
-            Label(g, Text, new(0, 34, w, 22), Ink, 15, Face.Strong, StringAlignment.Center);
-            Label(g, instruction, new(0, 54, w, 20), Muted, 13, Face.Body, StringAlignment.Center);
-            g.TranslateTransform(w / 2f - 15, 5);
-            g.ScaleTransform(.84f, .84f);
+            Label(g, Text, new(2, 46, w - 4, 22), Ink, 15, Face.Strong, StringAlignment.Center);
+            Label(g, instruction, new(2, 66, w - 4, 20), Muted, 13, Face.Body, StringAlignment.Center);
+            DrawToy(g);
+            return;
         }
-        else
-        {
-            Label(g, Text, new(0, h - 31, w, 26), Ink, 15, Face.Strong, StringAlignment.Center);
-            g.TranslateTransform(w / 2f - 18, 9);
-        }
+        Label(g, Text, new(0, h - 33, w, 26), Ink, 15, Face.Strong, StringAlignment.Center);
+        g.TranslateTransform(w / 2f - 18, 8);
         DrawSymbol(g);
+    }
+
+    // Use the desktop artist directly so the gallery shows the same toy.
+    private void DrawToy(Graphics g)
+    {
+        var state = g.Save();
+        g.TranslateTransform(w / 2f, 26);
+        float zoom = activity switch
+        {
+            Activity.Football => 1.3f,
+            Activity.Butterfly => .88f,
+            Activity.VillainBall => .9f,
+            _ => 1.05f
+        };
+        g.ScaleTransform(zoom, zoom);
+        PointF[]? thread = activity == Activity.Yarn ? [new(3, 9), new(17, 13), new(21, 8), new(25, 10)] : null;
+        ToyArt.Paint(g, new(activity, 0, 0, 1, 0, 0, 0, true, false, Strand: thread));
+        g.Restore(state);
     }
 
     private void DrawSymbol(Graphics g)
     {
-        using var ink = new SolidBrush(Pine);
         using var stroke = new Pen(Pine, 2) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
         using var moss = new SolidBrush(Color.FromArgb(161, 196, 111));
         using var gold = new SolidBrush(Color.FromArgb(253, 187, 86));
-        using var rose = new SolidBrush(Color.FromArgb(231, 126, 108));
         using var sky = new SolidBrush(Color.FromArgb(158, 214, 217));
         switch (activity)
         {
@@ -102,52 +121,6 @@ internal sealed class ActivityButton : Button
                 g.DrawLine(stroke, 4, 12, 32, 12);
                 g.DrawLine(stroke, 19, 13, 19, 29);
                 g.DrawLine(stroke, 1, 30, 35, 30);
-                break;
-            case Activity.Yarn:
-                g.DrawBezier(stroke, 15, 28, 33, 40, 26, 21, 36, 28);
-                g.FillEllipse(rose, 2, 4, 27, 27);
-                g.DrawEllipse(stroke, 2, 4, 27, 27);
-                stroke.Width = 1.5f;
-                g.DrawBezier(stroke, 4, 23, 8, 13, 15, 10, 23, 7);
-                g.DrawBezier(stroke, 7, 27, 10, 17, 17, 14, 27, 11);
-                g.DrawBezier(stroke, 12, 19, 14, 21, 18, 24, 20, 30);
-                g.DrawBezier(stroke, 16, 16, 20, 18, 23, 22, 24, 27);
-                break;
-            case Activity.Football:
-                g.FillEllipse(Brushes.White, 3, 3, 30, 30);
-                g.DrawEllipse(stroke, 3, 3, 30, 30);
-                g.FillPolygon(ink, new Point[] { new(18, 11), new(25, 16), new(22, 23), new(14, 23), new(11, 16) });
-                for (int i = 0; i < 5; i++)
-                {
-                    g.DrawLine(stroke, 18, 11, 18, 5);
-                    g.FillEllipse(ink, 14, 3, 8, 4);
-                    g.TranslateTransform(18, 18);
-                    g.RotateTransform(72);
-                    g.TranslateTransform(-18, -18);
-                }
-                break;
-            case Activity.Bubble:
-                g.FillEllipse(sky, 1, 9, 23, 23);
-                g.DrawEllipse(stroke, 1, 9, 23, 23);
-                g.FillEllipse(Brushes.MistyRose, 22, 2, 12, 12);
-                g.DrawEllipse(stroke, 22, 2, 12, 12);
-                using (var shine = new Pen(Color.White, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawArc(shine, 6, 14, 12, 12, 190, 65);
-                g.FillEllipse(Brushes.White, 25, 5, 3, 3);
-                break;
-            case Activity.Butterfly:
-                for (int i = 0; i < 2; i++)
-                {
-                    g.FillEllipse(rose, 6, 17, 12, 14);
-                    g.DrawEllipse(stroke, 6, 17, 12, 14);
-                    g.FillEllipse(gold, 1, 6, 16, 17);
-                    g.DrawEllipse(stroke, 1, 6, 16, 17);
-                    g.FillEllipse(Brushes.Ivory, 5, 10, 6, 6);
-                    g.DrawLine(stroke, 18, 14, 14, 5);
-                    g.TranslateTransform(36, 0);
-                    g.ScaleTransform(-1, 1);
-                }
-                g.FillEllipse(ink, 15, 12, 6, 17);
                 break;
             default:
                 Point[] house = [new(5, 16), new(18, 4), new(31, 16), new(31, 31), new(5, 31)];
