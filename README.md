@@ -14,11 +14,11 @@ Meet **Midnight**, a little black cat who follows your pointer. Click the grass 
 | --- | --- | --- |
 | [Windows](windows/README.md) · 10 (1809+) or 11, x64 | [Setup, standalone EXE or ZIP](https://github.com/aryan-astra/Moss/releases/latest) | Open the sprout in the tray and toss a ball of yarn. |
 | [Android](android/README.md) · 8+ | [Signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) | Tap the meadow to lead your pet, then try the floating pet. |
-| [macOS](macos/README.md) · 14+, Apple silicon and Intel | Universal ZIP · [Build on a Mac](macos/README.md#build) | Open the paw in the menu bar and pick a companion. |
-| [Linux](linux/README.md) · x86-64, glibc | Debian package or portable tarball · [Build on Linux](linux/README.md#build) | Press **Ctrl + M** to keep a small meadow nearby. |
+| [macOS](macos/README.md) · 14+, Apple silicon and Intel | [Universal ZIP](https://github.com/aryan-astra/Moss/releases/latest) · [Build on a Mac](macos/README.md#build) | Open the paw in the menu bar and pick a companion. |
+| [Linux](linux/README.md) · x86-64, glibc | [Debian package or portable tarball](https://github.com/aryan-astra/Moss/releases/latest) · [Build on Linux](linux/README.md#build) | Press **Ctrl + M** to keep a small meadow nearby. |
 | [Web](https://getmoss.pages.dev/) | [Play online](https://getmoss.pages.dev/) · [Embed a pet](#put-a-pet-on-your-website) | Pick a coat and copy your custom pet to a page. |
 
-The [v2.7.1 release](https://github.com/aryan-astra/Moss/releases/tag/v2.7.1) includes Windows and Android. The macOS and Linux packages start with the next version. Until then, use the build guides above.
+[Moss 2.7.1](https://github.com/aryan-astra/Moss/releases/tag/v2.7.1) includes Windows, Android and the first **macOS and Linux previews**. The previews were built from [118bc5e](https://github.com/aryan-astra/Moss/tree/118bc5e20d208625642f1c459bb9f783c2560a58) after the original tag. Check your download against [SHA256SUMS](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/SHA256SUMS).
 
 ## Meet the companions
 

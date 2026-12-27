@@ -2,7 +2,9 @@
 
 [★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine) · [Play online](https://getmoss.pages.dev/)
 
-A native menu bar app for macOS 14 or newer, on Apple silicon and Intel. Choose from 40 companions in Original or Anime. Your pet follows the pointer over your other apps, naps when you stop and plays with a ball of yarn. Look for the **macos-universal.zip** asset on the [releases page](https://github.com/aryan-astra/Moss/releases/latest). The first Mac packages follow v2.7.1. You can [build from source](#build) in the meantime.
+A native menu bar app for macOS 14 or newer, on Apple silicon and Intel. Choose from 40 companions in Original or Anime. Your pet follows the pointer over your other apps, naps when you stop and plays with a ball of yarn.
+
+Get the **macos-universal.zip** from the [latest release](https://github.com/aryan-astra/Moss/releases/latest) or [build from source](#build). The [2.7.1 preview ZIP](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-macos-universal.zip) and [its checksum](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-macos-universal.sha256) come from [118bc5e](https://github.com/aryan-astra/Moss/tree/118bc5e20d208625642f1c459bb9f783c2560a58), which added the Mac app after the v2.7.1 tag. The app has an ad-hoc signature and no Apple notarization. See [First launch](#first-launch) before opening it.
 
 ## Play on your Mac
 

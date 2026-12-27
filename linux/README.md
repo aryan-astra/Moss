@@ -4,7 +4,9 @@ Meet the 40 companions in a native GTK 3 window. Choose Original or Anime, edit 
 
 ## Install
 
-Look for **linux-x64** on the [release page](https://github.com/aryan-astra/Moss/releases/latest). The first Linux builds follow v2.7.1. You can [build from source](#build) in the meantime. The packages target x86-64 Linux with glibc. Both include the .NET runtime.
+Choose a **linux-x64** download from the [latest release](https://github.com/aryan-astra/Moss/releases/latest) or [build from source](#build). Both packages target x86-64 Linux with glibc and include the .NET runtime.
+
+The 2.7.1 preview is available as a [Debian package](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-linux-x64.deb) or [portable archive](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-linux-x64.tar.gz). Both downloads and [their checksums](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-linux-x64.sha256) come from [118bc5e](https://github.com/aryan-astra/Moss/tree/118bc5e20d208625642f1c459bb9f783c2560a58), which added the Linux app after the v2.7.1 tag.
 
 - **Debian or Ubuntu** — Download the `.deb` file. In its folder, run `sudo apt install ./Moss-<version>-linux-x64.deb`, replacing `<version>` with the release number. Launch **Moss** from your applications menu or run `moss`.
 - **Portable** — Unpack the `.tar.gz` in your home directory and run `./Moss` from the extracted folder. Install the native libraries below if needed.
