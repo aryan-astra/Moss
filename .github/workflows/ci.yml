@@ -68,8 +68,20 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0"
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Test, lint and assemble Android
+        shell: bash
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest :app:assembleRelease \
+                2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            if (( attempt == 3 )) || ! grep -Eq 'Could not (GET|HEAD).*Received status code (429|50[0234]) from server' "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            echo "Temporary dependency download failure. Retrying in $((30 * attempt)) seconds."
+            sleep "$((30 * attempt))"
+          done
       - name: Check the staged APK signature, version and release digest
         if: hashFiles('android/release.json') != ''
         shell: pwsh
