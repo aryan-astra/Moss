@@ -194,8 +194,10 @@ internal sealed class CompanionView : IDisposable
             if (distance > 1 && distance < 162)
             {
                 float u = pose.Progress;
+                // Start loading the hind legs before the elbow unfolds.
+                // Separating those peaks avoids a lurch at full extension.
                 float weight = pose.Action == Act.Drag ? Ease(u) :
-                    Ease((u - .08f) / .31f) * Ease((.96f - u) / .42f);
+                    Ease((u - .035f) / .389f) * Ease((.995f - u) / .45f);
                 weight *= Ease((162 - distance) / 52);
                 // The follower already shifts the shoulders five units.
                 var delta = new Vector2(110 - paw.X, 105 - paw.Y) + aim * Math.Max(0, 1 - 5 / distance);
