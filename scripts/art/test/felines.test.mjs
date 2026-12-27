@@ -59,6 +59,28 @@ test('a held click keeps the same grip, wrist and head on every heading', () => 
   }
 });
 
+test('a high grip stays on a painted pad as the second paw joins', () => {
+  for (const id of cats) for (let i = 0; i < 8; i++) {
+    const facing = i * Math.PI / 4;
+    const side = i % 2 ? -1 : 1;
+    for (let k = 0; k <= 8; k++) {
+      const pose = { action: 'drag', facing, side: 0, paw: 1, attack: 1, drag: k / 8,
+        supportPaw: side * (1 - k / 8), aimX: 0, aimY: -23 };
+      const { head, paw, feet } = frame(id, pose);
+      // The foot anchor is on the underside of the pad. Compare the
+      // cursor to its center, not to fur that happens to be behind it.
+      const sole = id === 'midnight' ? 2.65 : 2.46;
+      const gaps = feet.filter(f => f[2] < .01).map(([x, y]) => Math.hypot(x - paw[0], y - sole - paw[1]));
+      assert.ok(Math.min(...gaps) < 2.35, id);
+      if (k === 8) {
+        assert.equal(gaps.length, 2, id);
+        assert.ok(Math.max(...gaps) < 2.35, id);
+        assert.ok(paw[1] < head[1] - 7, id);
+      }
+    }
+  }
+});
+
 test('a reach bends within the foreleg span, through and above the origin', () => {
   for (const side of [-1, 1]) for (const rear of [0, .5, 1]) {
     const root = [side * 3, -12 - 10 * rear], nose = [0, -21 - 6 * rear];

@@ -452,7 +452,7 @@ function limb(c, p, coat, leg, x) {
   const shoulder = (fore ? 2.93 : 4.12) + thickness;
   const ankle = (fore ? 1.96 : 2.12) + thickness;
   const knee = curl * (fore ? -1.63 - 1.71 * flex : 1.67 + 1.45 * flex);
-  const wrist = curl * (fore ? -.69 - .88 * flex : -1.58 - .98 * flex);
+  const wrist = curl * (fore ? -.69 - .88 * flex - .85 * leg.around : -1.58 - .98 * flex);
   const radius = (fore ? 2.19 : 2.54) + thickness;
   const thigh = len * (fore ? .44 : .35);
   const shin = len * .73;
@@ -493,43 +493,77 @@ function paw(c, p, coat, leg, x) {
   c.restore();
 }
 
-// Both feline silhouettes catch from the same shoulder-local arc. The
-// follower steps the body under distant targets. A close grip stays low
-// against the bib, then travels around the cheek as the cat stands up.
-export function forepaw(p, root, nose, foot, s, wave, rear, cheekWidth = 15.44) {
+// Keep the midpoint reachable by both wrists. In coordinates along the
+// target ray, the two shoulder offsets are mirrored. The farther shoulder
+// sets the available length, including the spacing between the two pads.
+function gripPoint(hub, root, tx, ty, span, spacing) {
+  const dx = tx - hub[0], dy = ty - hub[1];
+  const sx = root[0] - hub[0] - spacing, sy = root[1] - hub[1];
+  const along = abs(dx * sx + dy * sy) / max(.001, hypot(dx, dy));
+  const across2 = sx * sx + sy * sy - along * along;
+  const range = sqrt(max(0, span * span - across2)) - along;
+  return limitReach(hub[0], hub[1], tx, ty, range);
+}
+
+// Both cats lift beside the cheek and then curl their wrists inward. For
+// an overhead catch, the pads meet just above the brow. The first paw
+// stays on target while the second one folds up from the chest.
+export function forepaw(p, root, nose, foot, s, wave, rear, hub = root) {
   const attack = max(p.attack || 0, p.drag || 0);
   const both = !p.side || p.drag;
   const join = both ? supportWeight(p, -s) : 0;
   const ax = p.aimX || 0, ay = p.aimY || 0;
+  const span = 12.72 + 3.61 * attack + 1.04 * rear;
   const salute = p.action === 'wave' || p.action === 'dance';
   const groom = p.action === 'groom';
   const arc = sin(13 * p.time + s);
-  let tx = root[0] + s * (salute ? 8.3 + 2.1 * arc : 3.9) + 2.6 * cos(p.facing);
-  let ty = root[1] + (salute ? -6.52 - 1.54 * cos(13 * p.time) : 2.76);
+  const high = unit((-ay - 4) / 14);
+  let tx = root[0] + s * (salute ? 8.3 + 2.1 * arc : 3.9 + 2.45 * high) + 2.6 * cos(p.facing);
+  let ty = root[1] + (salute ? -6.52 - 1.54 * cos(13 * p.time) : 2.76 - 9.6 * high);
   if (groom) {
     tx = nose[0] + s * 6.3;
     ty = nose[1] + 4.13;
   }
   if (attack) {
     const room = unit((15 - abs(ax - nose[0])) / 9);
-    const cheek = unit(rear * 1.34) * room;
-    const grip = ax + s * mix(1.36 * rear, 3.29, join);
-    const target = mix(grip, nose[0] + s * cheekWidth, cheek);
-    const low = max(ay - 18, mix(root[1] - 2.11, nose[1] + 8.92, room));
-    const height = mix(min(-2.51, low), nose[1] - 5.34, rear);
+    // Route a grip that rises through the face around one cheek. Both
+    // paws take the same detour, even when the target crosses x = 0.
+    const brow = mix(ax, nose[0] + .26 * (ax - nose[0]), high * room);
+    const clearance = unit((21 - abs(ax - nose[0])) / 16);
+    const center = mix(brow, nose[0] + 14.16, sin(PI * high) * clearance);
+    const low = max(ay - 18, mix(hub[1] - 2.11, nose[1] + 8.92, room));
+    const height = mix(min(-2.51, low), nose[1] - 10.72, high);
+    const spacing = s * 1.93;
+    const pair = gripPoint(hub, root, center, height, span, spacing);
     const progress = unit(attack / wave);
-    tx = mix(tx, target, progress) + s * 1.82 * sin(PI * progress);
-    ty = mix(ty, height, progress) - 1.61 * sin(PI * progress);
+    const curve = sin(PI * progress);
+    tx = mix(tx, mix(center + s * 1.31 * high, pair[0] + spacing, join), progress)
+      + s * (1.82 + 3.6 * high) * curve;
+    ty = mix(ty, mix(height, pair[1], join), progress) - 1.61 * curve;
   }
-  const end = limitReach(root[0], root[1], tx, ty, 12.72 + 3.61 * attack + 1.04 * rear);
+  const end = limitReach(root[0], root[1], tx, ty, span);
   foot[0] = mix(foot[0], end[0], wave);
   foot[1] = mix(foot[1], end[1], wave);
+  // A joining paw starts under the chin. Arc it outside the eye instead
+  // of interpolating straight through the face on its way to the grip.
+  if (high && wave < 1) {
+    const x = mix(foot[0], nose[0] + s * 13.86, sin(PI * wave) * high);
+    const tip = limitReach(root[0], root[1], x, foot[1], span);
+    foot[0] = tip[0];
+    foot[1] = tip[1];
+  }
 }
 
 export function catContact(p, left, right) {
   if (p.side) return p.side < 0 ? left : right;
   const a = supportWeight(p, -1), b = supportWeight(p, 1);
-  return [(left[0] * a + right[0] * b) / (a + b), (left[1] * a + right[1] * b) / (a + b)];
+  // During pickup the second hand can still be a foreleg away. Only
+  // transfer as much weight as the first pad can cover until they meet.
+  const first = a >= b ? left : right, next = a >= b ? right : left;
+  const gap = hypot(next[0] - first[0], next[1] - first[1]);
+  const t = min(a, b) / (a + b);
+  const amount = a === b ? t : min(t, 2.06 / max(.001, gap));
+  return [mix(first[0], next[0], amount), mix(first[1], next[1], amount)];
 }
 
 // The free foreleg folds against the chest once the haunches bear weight.
@@ -607,7 +641,7 @@ function skeleton(p, coat) {
   nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) + 3.85 * crouch - 3.32 * guard - .72 * wind - 4.45 * climb;
   // Rear up for an overhead catch. Pull the chin away and let the wrists
   // pass behind the head before they meet above the crown.
-  chest[1] -= overhead * (8.92 - min(0, leg));
+  chest[1] -= overhead * (10.14 - min(0, leg));
   hip[1] -= overhead * .84;
   nose[0] -= overhead * 3.91 * min(1, max(-1, (p.aimX || 0) / 11));
   nose[1] -= overhead * (3.22 - min(0, leg));
@@ -644,14 +678,14 @@ function skeleton(p, coat) {
       base[1] + (fore ? 2.3 : .96) - 1.08 * x * s];
     p.plant?.(fore, s, foot, step.lift);
     if (tuck) foldPaw(root, foot, s, tuck);
-    if (wave) forepaw(p, root, nose, foot, s, wave, overhead);
+    if (wave) forepaw(p, root, nose, foot, s, wave, overhead, [chest[0], chest[1] + 2.3]);
     const wall = climb ? wallStep(p, root, foot, s, fore) : 0;
     const bend = mix(x, min(1, max(-1, (foot[0] - root[0]) / 3)), wave);
     const outward = overhead * wave * unit((18 - abs(p.aimX || 0)) / 11);
     const extension = unit(hypot(foot[0] - root[0], foot[1] - root[1]) / 7);
     legs.push({
-      root, foot, fore, layer, raised,
-      curl: mix(bend, 2.09 * s, outward) * extension,
+      root, foot, fore, layer, raised, around: outward,
+      curl: mix(bend, 4.35 * s, outward) * extension,
       flex: unit(swing + .65 * jump + .75 * wind + .39 * wave + tuck + wall * climb),
       roll: .64 * x * step.roll * gait * (1 - wave) + wave * (.52 * bend + .19 * s) - x * 1.24 * climb,
       pad: max(wave * unit(1.16 + .86 * z), fore ? curl : 0, tumble),
@@ -714,6 +748,8 @@ export function drawFeline(c, p, eyes, pet) {
   }
 
   feet(2);
-  for (const leg of legs) if (leg.raised) paw(c, p, coat, leg, x);
+  // Paint the near wrist last where the tips overlap above the head.
+  const near = x > 0 ? 2 : 3;
+  for (const leg of [legs[5 - near], legs[near]]) if (leg.raised) paw(c, p, coat, leg, x);
   c.restore();
 }

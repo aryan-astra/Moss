@@ -79,7 +79,7 @@ export function drawCat(c, p, iris) {
   const hipX = -7.7 * length, chestX = 6.1 * length + .9 * push + 1.43 * climb;
   const hipZ = 12.97 - 5.42 * sit - 5.57 * gather + 2.63 * bow + .72 * push
     - .56 * walk * cos(2 * stride) + 1.27 * run * cos(stride) + spring + 1.01 * rear - 1.42 * climb;
-  const chestZ = 13.4 + 1.25 * sit + 9.56 * rear + 5.15 * climb - 5.65 * gather - 4.95 * bow
+  const chestZ = 13.4 + 1.25 * sit + 10.93 * rear + 5.15 * climb - 5.65 * gather - 4.95 * bow
     - 3.35 * low - 1.1 * push + .6 * breathe + .64 * walk * cos(2 * stride) - 1.41 * run * cos(stride) + spring;
   const headZ = 21.45 + 3.1 * sit + 2.84 * guard + 3.42 * rear + 5.32 * climb - 4.06 * low
     - 13.15 * gather - 8.55 * bow - 3.3 * run + .5 * walk * cos(2 * stride - .6) + breathe + .74 * spring;
@@ -162,7 +162,7 @@ export function drawCat(c, p, iris) {
     const toe = project(x, across, z, reach);
     p.plant?.(front, hand, toe, step.lift);
     if (folded) foldPaw(root, toe, hand, folded);
-    if (wave) forepaw(p, root, head, toe, hand, wave, rear, 13.24);
+    if (wave) forepaw(p, root, head, toe, hand, wave, rear, [chest[0], chest[1] + 1.42]);
     const wall = climb ? wallStep(p, root, toe, hand, front) : 0;
 
     // The foreleg hinges back and the haunch rolls forward over a second
@@ -172,12 +172,13 @@ export function drawCat(c, p, iris) {
     const stop = clamp((16.8 - span) / 7);
     const flex = (.29 + .71 * stop) * (1 + .42 * lift + .28 * wall);
     const raised = max(wave, folded, climb);
+    const arc = wave * rear * clamp((18 - abs(aimX)) / 11);
     const bend = mix((front ? -2.27 : 3.26) * forward + hand * .79 * abs(depth),
-      2.56 * hand - .08 * dx, raised) * flex + 2.14 * hand * wave * rear;
+      2.56 * hand - .08 * dx, raised) * flex + 10.28 * hand * arc;
     const tuckY = raised * (1.45 + 1.64 * stop);
     const elbow = [root[0] + dx * .41 + bend, root[1] + dy * .41 + tuckY];
     const ankle = [root[0] + dx * .81 + mix((front ? -.94 : -2.87) * forward * flex
-      - 1.04 * step.roll * move * forward, .42 * bend, raised),
+      - 1.04 * step.roll * move * forward, (.42 + .29 * arc) * bend, raised),
       root[1] + dy * .78 + .57 * tuckY - (front ? 0 : .84 * flex)];
     const roll = front && p.mittens ? Math.atan2(-dx, dy) :
       mix(.48 * step.roll * move * forward, .46 * Math.tanh(dx / 6) + hand * .19, wave) - 1.12 * forward * climb;
@@ -390,6 +391,7 @@ export function drawCat(c, p, iris) {
   for (const foot of legs) if (!foot.behind) limb(foot);
   if (p.outfit === 3) dressCat(c, p, hip, chest, depth, .32 + sit);
   if (depth >= -.44) face();
-  for (const foot of legs) if (foot.wave >= .01) palm(foot);
+  const near = forward > 0 ? 2 : 3;
+  for (const foot of [legs[5 - near], legs[near]]) if (foot.wave >= .01) palm(foot);
   c.restore();
 }
