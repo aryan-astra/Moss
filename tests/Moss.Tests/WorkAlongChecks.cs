@@ -41,8 +41,12 @@ internal static class WorkAlongChecks
             Check(Tick() && desk.Active && desk.Frame.Open == 0, "Two verified edits did not start travel");
             var prior = pet.Origin;
             float opened = 0;
+            // A moving caret crosses the proposed seat twice while the pet
+            // is on its way. Don’t reapply old progress to the new route.
             for (int i = 0; i < 2 * fps; i++)
             {
+                if (i == fps / 3) focus = focus with { Caret = new(-1602, 697, 2, 17) };
+                if (i == fps / 2) focus = focus with { Caret = Editor.Caret };
                 Check(Tick(), "Approach interrupted");
                 Check(Vector2.Distance(prior, pet.Origin) < 2400 * dt, "Jumped across the desktop");
                 Check(desk.Frame.Open >= opened, "Reversed the unfolding keyboard");

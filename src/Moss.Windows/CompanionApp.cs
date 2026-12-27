@@ -90,7 +90,7 @@ internal sealed class CompanionApp : ApplicationContext
         {
             if (menuSession == null || !MediaMonitor.Matches(media.Current, menuSession)) return;
             if (studio is { IsDisposed: false, Visible: true }) studio.WindowState = FormWindowState.Minimized;
-            listening.ShowFromTray();
+            listening.ShowFromTray(menuSession);
         });
         foreach (var action in Enum.GetValues<MediaAction>())
         {
@@ -119,7 +119,7 @@ internal sealed class CompanionApp : ApplicationContext
         {
             reactions.Reset();
             input.ResetWork();
-            if (desk.Active) Return();
+            if (desk.Active) Hide();
             if (!paused) sounds.Prepare();
             pause.Text = paused ? "Resume" : "Pause";
             anime.Checked = options.Anime;
@@ -196,6 +196,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Change(Preferences next)
     {
+        next = PersonalLooks.Update(options, next);
         bool petChanged = !Roster.Current(options).Matches(next);
         if (petChanged || options.Size != next.Size || options.ReducedMotion != next.ReducedMotion ||
             desk.Active && !next.WorkAlong)
@@ -225,6 +226,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Toggle()
     {
+        if (menu.Visible) menu.Close();
         paused = !paused;
         media.SetEnabled(options.Media && !paused);
         if (paused)
@@ -232,7 +234,7 @@ internal sealed class CompanionApp : ApplicationContext
             sounds.Stop();
             Hide(silence: false);
         }
-        else input.Read(); // discard mouse packets accumulated during pause
+        else input.Discard();
         UpdateTray();
         timer.Interval = paused ? 180 : 15;
     }
@@ -241,7 +243,7 @@ internal sealed class CompanionApp : ApplicationContext
     {
         if (paused) Toggle();
         ClearPlayer();
-        input.Read();
+        input.Discard();
         if (!input.Available || input.WorkArea.IsEmpty) return;
         CheckDisplay();
         if (outing.LeaveHome())
@@ -252,6 +254,9 @@ internal sealed class CompanionApp : ApplicationContext
             return;
         }
         Return();
+        // Treat travel through the menus as part of selecting an action.
+        // Only new movement after the demo starts should interrupt it.
+        if (ground.HasValue) follower.Resume(ground.Value, scale);
         follower.Play(action);
         timer.Interval = 15;
     }
@@ -261,7 +266,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (paused) Toggle();
         ClearPlayer();
         if (studio is { IsDisposed: false, Visible: true }) studio.WindowState = FormWindowState.Minimized;
-        var sample = input.Read(); // discard the click that launched the activity
+        var sample = input.Discard();
         if (!input.Available || input.WorkArea.IsEmpty) return;
         CheckDisplay();
         Begin(activity, sample.Position, false);
@@ -309,6 +314,11 @@ internal sealed class CompanionApp : ApplicationContext
     {
         afterExit = null;
         demoAfterExit = null;
+        if (desk.Active && (desk.Surface.Area != work || desk.Surface.Dpi != input.DpiScale))
+        {
+            ground = null;
+            view.Hide();
+        }
         if (outing.Active || toys.Active || follower.Playing || play.Active || desk.Active)
         {
             if (ground.HasValue) follower.Resume(ground.Value, scale);
@@ -336,6 +346,7 @@ internal sealed class CompanionApp : ApplicationContext
         view.Hide();
         cottage.Hide();
         follower.Reset();
+        lastFrame = default;
         previous = Act.Idle;
     }
 
@@ -362,7 +373,8 @@ internal sealed class CompanionApp : ApplicationContext
         if (paused) return;
 
         var sample = input.Read(options.WorkAlong && !menu.Visible &&
-            !toys.Active && !follower.Playing && (!outing.Active || automatic) && !listening.Holding);
+            !toys.Active && !follower.Playing && (!outing.Active || automatic) && !listening.Holding,
+            options.HideFullscreen);
         var state = media.Current;
         SetVolume(state.Playing);
         bool overStudio = studio is { Visible: true, IsDisposed: false, ContainsFocus: true, WindowState: not FormWindowState.Minimized }
@@ -386,6 +398,19 @@ internal sealed class CompanionApp : ApplicationContext
             lastMotion = now;
         }
         if (!desk.Active) CheckDisplay();
+        if (!input.Available)
+        {
+            // While the cursor is hidden an initial edit can prime the
+            // desk, but should never draw the ordinary pointer follower.
+            if (!desk.Active && !hidden) Hide(keepProbe: true);
+            if (!Work(sample, dt, now, out var working))
+            {
+                if (!hidden) Hide(keepProbe: true);
+                timer.Interval = 30;
+                return;
+            }
+            lastFrame = working;
+        }
         hidden = false;
         sample = play.Read(sample);
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
@@ -411,7 +436,8 @@ internal sealed class CompanionApp : ApplicationContext
             idle.Reset();
         }
         worldTime += dt * options.Tempo * .01f;
-        if (!listening.Holding || ground == null) lastFrame = Advance(sample, dt, now);
+        if (input.Available && (!listening.Holding || ground == null || desk.Active))
+            lastFrame = Advance(sample, dt, now);
         var next = lastFrame;
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
@@ -567,14 +593,15 @@ internal sealed class CompanionApp : ApplicationContext
         {
             var anchor = edit.Anchor;
             editorDisplay.Update(new(anchor.Left + anchor.Width / 2, anchor.Top + anchor.Height / 2),
-                Environment.TickCount64);
+                Environment.TickCount64, options.HideFullscreen);
             writingArea = options.HideFullscreen && editorDisplay.Fullscreen ? default :
                 new(PointerDisplay.Client(edit.Foreground), editorDisplay.WorkArea, editorDisplay.DpiScale);
             editorWindow = edit.Foreground;
             nextEditorCheck = now + .18;
         }
         var prior = desk.Active ? desk.Surface : default;
-        var start = ground.HasValue ? lastFrame : new FollowerFrame(sample.Position, new Pose(), 0);
+        var start = ground.HasValue && !hidden ? lastFrame :
+            new FollowerFrame(ground ?? sample.Position, new Pose(), 0);
         if (desk.TryStep(edit, writingArea, sample, options, start, now, dt, out next))
         {
             if (prior == default)

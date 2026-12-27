@@ -105,7 +105,7 @@ internal sealed class WorkAlong
             return true;
         }
         var personality = Personality.For(options);
-        if (!Active)
+        if (!Active || goal.Value != end)
         {
             start = previous.Origin;
             if (!surface.Area.Contains((int)start.X, (int)start.Y))
