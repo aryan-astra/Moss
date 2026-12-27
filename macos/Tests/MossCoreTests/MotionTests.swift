@@ -62,6 +62,55 @@ struct MotionTests {
         }
     }
 
+    @Test func chaseMatchesTheOriginal() throws {
+        let cases = T.objects(try T.load("chase")["cases"])
+        #expect(cases.count >= 4)
+        for item in cases {
+            let start = T.numbers(item["start"])
+            try #require(start.count == 2)
+            let width = T.number(item["width"]), height = T.number(item["height"])
+            let dt = T.number(item["dt"]), steps = Int(T.number(item["stepsPerFrame"]))
+            var body = Body(x: start[0], y: start[1]), motion = Motion(), state = MotionState()
+            state.size = T.number(item["size"])
+            state.speed = T.number(item["speed"])
+            var frame = 0, points = T.objects(item["points"])[...]
+            var target = (x: body.x, y: body.y), stop = target
+            let rows = T.rows(item)
+            #expect(!rows.isEmpty)
+            for row in rows {
+                while frame < Int(T.number(row["frame"])) {
+                    frame += 1
+                    if let point = points.first, Int(T.number(point["frame"])) == frame {
+                        points.removeFirst()
+                        target = (T.number(point["x"]), T.number(point["y"]))
+                        // The element anchors the gap once per pointer event.
+                        let dx = target.x - body.x, dy = target.y - body.y
+                        let gap = min(1, state.size * 0.5 / max(1, hypot(dx, dy)))
+                        stop = (target.x - dx * gap, target.y - dy * gap)
+                        state.age = 0
+                        if let side = point["swat"] as? Double { motion.swat(side: side) }
+                    }
+                    for _ in 0..<steps {
+                        let distance = body.pursue(
+                            stopX: stop.x, stopY: stop.y, size: state.size, width: width, height: height,
+                            dt: dt * state.speed, attacking: motion.attacking)
+                        state.age = distance == 0 ? state.age + dt : 0
+                        state.distance = distance
+                        state.vx = body.vx * state.speed
+                        state.vy = body.vy * state.speed
+                        state.dx = target.x - body.x
+                        state.dy = target.y - body.y
+                        motion.step(dt: dt, state: state)
+                    }
+                }
+                let values = ["frame": Double(frame), "x": body.x, "y": body.y,
+                              "vx": body.vx, "vy": body.vy, "age": state.age]
+                guard matches(motion.pose, row, "\(item["name"] ?? "") frame \(frame)", values: values) else { return }
+            }
+            #expect(points.isEmpty)
+        }
+    }
+
     @Test func strokesMatchTheOriginal() throws {
         let cases = T.objects(try T.load("stroke")["cases"])
         #expect(cases.count > 10)
@@ -114,8 +163,10 @@ struct MotionTests {
         }
     }
 
-    private func matches(_ pose: PetPose, _ row: T.Object, _ label: String) -> Bool {
-        var got: [String: Double] = [:]
+    private func matches(
+        _ pose: PetPose, _ row: T.Object, _ label: String, values: [String: Double] = [:]
+    ) -> Bool {
+        var got = values
         for child in Mirror(reflecting: pose).children { got[child.label ?? ""] = child.value as? Double }
         for (key, value) in row where !["step", "attacking"].contains(key) {
             if key == "action" {

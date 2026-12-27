@@ -27,11 +27,19 @@ public struct PetLook: Codable, Equatable, Hashable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        // The shared look format also accepts sizes supplied as text.
+        func size(_ key: CodingKeys) -> Double {
+            if let number: Double = values.lenient(key) { return number }
+            guard let text: String = values.lenient(key),
+                  let number = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  number.isFinite else { return 1 }
+            return number
+        }
         coatColor = values.lenient(.coatColor)
         eyeColor = values.lenient(.eyeColor)
         earColor = values.lenient(.earColor)
-        eyeSize = values.lenient(.eyeSize) ?? 1
-        earSize = values.lenient(.earSize) ?? 1
+        eyeSize = size(.eyeSize)
+        earSize = size(.earSize)
     }
 
     public func validated() -> PetLook {
@@ -42,7 +50,8 @@ public struct PetLook: Codable, Equatable, Hashable, Sendable {
     }
 
     private static func color(_ value: String?) -> String? {
-        guard let value = value?.lowercased(), value.utf8.count == 7, value.hasPrefix("#"),
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              value.utf8.count == 7, value.hasPrefix("#"),
               value.utf8.dropFirst().allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { return nil }
         return value

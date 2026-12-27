@@ -25,6 +25,22 @@ struct SettingsTests {
         #expect(valid.validated() == valid)
     }
 
+    @Test func looksMatchTheSharedNormalization() throws {
+        let cases = Traces.objects(try Traces.load("look")["cases"])
+        #expect(cases.count >= 11)
+        for (index, item) in cases.enumerated() {
+            let input = try #require(item["input"])
+            let data = try JSONSerialization.data(withJSONObject: ["look": input])
+            let actual = try JSONDecoder().decode(PetSettings.self, from: data).look
+            let output = try #require(item["output"] as? Traces.Object)
+            let expected = PetLook(
+                coatColor: output["coatColor"] as? String, eyeColor: output["eyeColor"] as? String,
+                earColor: output["earColor"] as? String, eyeSize: try #require(output["eyeSize"] as? Double),
+                earSize: try #require(output["earSize"] as? Double))
+            #expect(actual == expected, "look case \(index)")
+        }
+    }
+
     @Test func damagedFieldsDoNotLoseTheRest() throws {
         let json = #"{"pet":"frog","size":"big","variant":"3d","yarn":true,"look":{"eyeSize":5,"coatColor":7}}"#
         let settings = try JSONDecoder().decode(PetSettings.self, from: Data(json.utf8))
