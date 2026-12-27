@@ -84,6 +84,16 @@ import -window "$studio" "$shots/narrow.png"
 xdotool windowsize "$studio" 940 670
 sleep .4
 
+# Switch to the small, interactive meadow and back to the original size.
+xdotool windowfocus "$studio" key ctrl+m
+sleep .5
+import -window "$studio" "$shots/mini.png"
+[[ $(identify -format '%w' "$shots/mini.png") -lt 500 ]]
+xdotool key space Right Home ctrl+1
+sleep .5
+[[ $(xdotool getwindowgeometry --shell "$studio" | sed -n 's/^WIDTH=//p') == 940 ]]
+echo 'Mini view and Studio size restoration passed.'
+
 location() { xdotool getwindowgeometry --shell "$overlay" | sed -n "s/^$1=//p"; }
 before=$(location Y)
 xdotool mousemove 1260 640
@@ -100,7 +110,16 @@ grep -q 'ButtonPress event' "$HOME/events"
 grep -q 'ButtonRelease event' "$HOME/events"
 echo 'Desktop pet moved and clicks reached the underlying window.'
 
-# A second launch must return promptly and must not create another Studio.
+# Closing to the desktop keeps the pet running. Relaunch reopens Studio.
+xdotool windowfocus "$studio" key ctrl+w
+sleep .3
+if xdotool search --onlyvisible --name 'Moss.*Companion Studio' >/dev/null; then
+    echo 'Studio stayed visible after closing to the desktop' >&2
+    exit 1
+fi
+kill -0 "$moss"
+timeout 8 "$portable"
+studio=$(window 'Moss.*Companion Studio')
 timeout 8 "$portable"
 [[ $(xdotool search --onlyvisible --name 'Moss.*Companion Studio' | wc -l) == 1 ]]
 xdotool windowfocus "$studio" key ctrl+q
