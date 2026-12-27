@@ -24,6 +24,11 @@ internal static class Program
             MotionQa.Export(qaFolder);
             return;
         }
+        if (args is ["--render-bench"])
+        {
+            RenderBench.Run();
+            return;
+        }
         if (args is ["--live-gallery", var liveFolder])
         {
             LiveGallery.Export(liveFolder);
@@ -72,6 +77,7 @@ internal static class Program
         AnimeChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
+        PersonalLookChecks.Run();
         UpdateChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
         RasterChecks();
@@ -89,6 +95,7 @@ internal static class Program
             StudioTouchChecks.Run();
             StyleControlChecks.Run();
             StudioLookChecks.Run();
+            PersonalLookChecks.Studio();
             StudioAccessibilityChecks.Run();
             Console.WriteLine("Native layered windows, toy overlays and scaling passed");
         }
