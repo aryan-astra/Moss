@@ -105,6 +105,7 @@ function revealSelection() {
   if(r.left<shelf.left || r.right>shelf.right)list.scrollLeft+=r.left-shelf.left-6;
   if(r.top<shelf.top || r.bottom>shelf.bottom)list.scrollTop+=r.top-shelf.top-5;
 }
+matchMedia('(max-width:820px)').addEventListener('change',()=>requestAnimationFrame(revealSelection));
 function presetCards() {
   $('presets').replaceChildren();
   for(const [name,fields] of Object.entries(designs)) {
@@ -172,15 +173,33 @@ dots('toyBg',backdrops,k=>{toyBg=k; update();});
 for(const [id,values] of [['coat',catalog.coats],['outfit',catalog.outfits],['family',group]]) {
   for(const name of values) $(id).add(new Option(name,name));
 }
-for(const [key,name,color] of [['coatColor','Fur','#da8545'],['eyeColor','Eyes','#268b82'],['earColor','Ears','#f4ada8']]) {
-  const row = document.createElement('div'), input=document.createElement('input'), label=document.createElement('span');
+for(const [key,name] of [['coatColor','Coat'],['eyeColor','Eyes'],['earColor','Ears']]) {
+  const row = document.createElement('div'), input=document.createElement('input'), label=document.createElement('label');
   row.className='row';
-  input.type='color'; input.id=key; input.dataset.default=color;
-  input.setAttribute('aria-label',name+' color');
+  input.type='color'; input.id=key;
+  label.htmlFor=key;
   label.textContent=name;
   row.append(label,input);
   button(row,'Default',()=>setLook(key,''));
   $('colors').append(row);
+}
+const accents={
+  moss:['Leaves','Leaf','#b5dc4c'], bao:['Lettuce','Lettuce','#95c84b'],
+  possum:['Ears','Ear','#f5a5ab'], otter:['Ears','Ear','#ef987c'],
+  inky:['Arms','Arm','#9465ba'], axolotl:['Gills','Gill','#ff7798'],
+  lark:['Crest','Crest'], ayush:['Crest','Crest'], ducky:['Crest','Crest'],
+  waffle:['Crest','Crest'], puck:['Mask','Mask','#fff4dc'], skipper:['Goggles','Goggle','#834425'],
+  vesper:['Antennae','Antenna','#ffdf83'], quire:['Crest','Crest','#ff7566'],
+  frog:['Brow','Brow'], hermit:['Stalks','Stalk']
+};
+function colorDefaults(style) {
+  // Start the picker on the underlying pigment. Highlights and markings
+  // remain part of the artwork until the user actually chooses a dye.
+  const base=pet.id!=='ayush' && catalog.tints?.[style.coat] || (style.anime ? pet.anime : pet.natural);
+  const [part,size,accent]=accents[pet.id] || ['Ears','Ear','#f4ada8'];
+  $('earColor').previousSibling.textContent=part;
+  $('earLabel').textContent=size+' size';
+  return {...base,earColor:accent || style.coatColor || base?.coatColor};
 }
 const fields = ['coat','outfit','mittens','eyeSize','earSize','anime','outline','softness','coatColor','eyeColor','earColor'];
 for(const k of fields) {
@@ -312,12 +331,17 @@ function update(rebuild=false) {
   for(const b of $('presets').children) press(b,b.dataset.preset===style.preset);
   for(const b of $('thread').children) press(b,b.title===style.thread);
   for(const b of $(toy?'toyBg':'backdrop').children) press(b,b.title===bg);
+  const tones=colorDefaults(style);
   for(const k of fields) {
     const field=$(k);
     if(field.type==='checkbox') field.checked=style[k];
-    else field.value=style[k] || field.dataset.default || 0;
+    else if(field.type==='color') {
+      field.value=style[k] || tones[k] || '#808080';
+      field.nextSibling.disabled=!style[k];
+      field.nextSibling.textContent=style[k]?'Reset':'Auto';
+      field.nextSibling.setAttribute('aria-label','Reset '+field.previousSibling.textContent.toLowerCase()+' color');
+    } else field.value=style[k] || 0;
     if(field.type==='range') field.title=field.value+'%';
-    if(field.type==='color') field.nextSibling.disabled=!style[k];
   }
   moves();
   invalidate();

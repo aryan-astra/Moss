@@ -21,12 +21,21 @@ using var full = new PetRenderer();
 using var small = new PetRenderer();
 using var png = new MemoryStream();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+var picker = new Canvas3D();
+object Tones(Preferences options)
+{
+    var (fur, iris) = picker.BaseTones(options);
+    return new { coatColor = $"#{fur:x6}", eyeColor = $"#{iris:x6}" };
+}
 var roster = JsonSerializer.SerializeToUtf8Bytes(new
 {
     pets = Roster.Companions.Select(c => new {
         c.Id, c.Name, c.Kind, c.Trait, group = c.Group.ToString(),
+        natural = Tones(c.Select(new())), anime = Tones(c.Select(new() { Anime = true })),
         flies = Personality.For(c.Select(new())).Travel == TravelMode.Fly
     }),
+    tints = Enum.GetValues<Coat>().Where(coat => coat != Coat.Natural)
+        .ToDictionary(coat => coat.ToString(), coat => Tones(new() { Coat = coat })),
     poses = Enum.GetValues<Act>().ToDictionary(a => a.ToString(), a => Choreography.Duration(a)),
     outfits = Enum.GetNames<Outfit>(), threads = Enum.GetNames<ThreadColor>(), coats = Enum.GetNames<Coat>()
 }, json);

@@ -29,6 +29,19 @@ test('Both renderers accept the full roster and keep the same wave time', async 
   }
 });
 
+test('Color pickers start from pet pigments and coat presets', () => {
+  for (const pet of catalog.pets) {
+    for (const tones of [pet.natural,pet.anime]) {
+      assert.match(tones.coatColor,/^#[a-f0-9]{6}$/);
+      assert.match(tones.eyeColor,/^#[a-f0-9]{6}$/);
+    }
+  }
+  const moss=catalog.pets.find(p=>p.id==='moss');
+  assert.equal(moss.anime.coatColor,'#99d164');
+  assert.notDeepEqual(moss.anime,moss.natural);
+  assert.deepEqual(Object.keys(catalog.tints),catalog.coats.filter(c=>c!=='Natural'));
+});
+
 test('Focused typing poses match separate hands and expire without leaving state', async () => {
   for(const sculpted of [false,true]) {
     const url=base+'frame?pet=moss&size=220&action=Type&time=2.38&sculpted='+sculpted;

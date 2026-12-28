@@ -19,6 +19,14 @@ internal sealed partial class Canvas3D
         int.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb)
             ? rgb : -1;
 
+    // Use the same pigment selection for the editor and the model. Reading
+    // these colors never starts a render or allocates the depth buffers.
+    internal (int Fur, int Iris) BaseTones(Preferences options)
+    {
+        PrepareModel(options);
+        return (dye.Fur, dye.Iris);
+    }
+
     void PrepareModel(Preferences options)
     {
         pet = options.Pet;
