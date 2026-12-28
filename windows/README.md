@@ -2,7 +2,7 @@
 
 [Stable downloads](https://github.com/aryan-astra/Moss/releases/latest) · [Published gallery](https://github.com/aryan-astra/Moss#meet-the-companions) · [Play online](https://getmoss.pages.dev/)
 
-This source preview adds four original visitors to the Windows roster. Look for Quire the paper crane under **Birds**, Vesper the star moth and Nib the harvest mouse under **Small**, and Tamar the coati under **Wild**. The linked galleries show the last published release.
+This source preview includes 47 pets. Look for Quire the paper crane under **Birds**, Vesper the garden moth, Nib the harvest mouse and Bao the sesame bun under **Small**, and Tamar the coati, Possum and Otter under **Wild**. The linked galleries show the last published release.
 
 ## Start on Windows
 
@@ -20,7 +20,7 @@ Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% 
 
 **Try a high reach.** Press above your companion and hold still for a moment. Once the first paw lifts, move across the preview to guide both paws. Release to let your pet settle. Drag straight away to rotate the view instead. On the desktop, hold and move the pointer to pull your companion along.
 
-**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 44 pets, in the preview and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
+**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 47 pets, in the preview and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
 [Watch Inky climb, Waffle lean into a pat and Moss see stars](https://github.com/aryan-astra/Moss/blob/main/assets/reactions.gif)
 
@@ -28,13 +28,13 @@ Use the six swatches above the pet to compare its edges against different colors
 
 ## Try the Anime style
 
-Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 44 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
+Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 47 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
 
 [Watch five Anime reactions](https://github.com/aryan-astra/Moss/blob/main/assets/spring.gif)
 
 [See all 40 anime portraits](https://github.com/aryan-astra/Moss/blob/main/assets/residents-live-anime.png). To preview them on a fresh launch, run `Moss.exe --studio --anime`. This starts in Anime without saving a change until you adjust a setting.
 
-The 16 original residents also have a **Settings → Sculpted 3D** option. [See the sculpted companions](https://github.com/aryan-astra/Moss/blob/main/assets/residents.png) and [their Anime style](https://github.com/aryan-astra/Moss/blob/main/assets/anime.png). The other pets always use Live 2D. Switching back to a sculpted resident restores your choice.
+In **Companions**, choose **Live 2D** or **Sculpted 3D** for any pet. Use **Colors, outfits and home** to edit the selected pet. Press **F1** for gesture and keyboard help.
 
 ## Play on the desktop
 
@@ -76,7 +76,7 @@ Start a song or video in a Windows player or browser. Your companion puts on hea
 
 ## Work along
 
-Choose **Work along** in the action menu to see the keyboard fold open. Click the preview, then press letters or Space to try the miniature QWERTY layout. This direct demonstration only responds to keys delivered to the focused preview. Click another control to resume the demo loop.
+Choose **Try keyboard** in the studio, then press letters, number keys, Shift or Space to play the miniature split keyboard. Each paw follows the matching physical key position. Only the focused preview handles these keys. Press Escape to return to your previous action.
 
 On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
 
@@ -123,10 +123,12 @@ Run the lab from the repository root in PowerShell on Windows with the .NET SDK 
 ```
 
 - Select a pet, then try **Wave** or **Stand**. Drag to rotate. In **Stand**, drag to guide the paws and use **Turn** for the camera. **Compare** draws the same moment in both styles.
+- Filter by **New pets** to try Possum, Otter and Bao. Use **Expand stage** to hide the side panels, **Center** to reset a reach, and Escape to bring the panels back.
+- Choose **Type** and **Try keyboard** to press the matching keys on the split keyboard. The preview reacts only while that control has focus. Escape stops it. The preview stores no typing history.
 - Drag the timeline to pause on a frame. **Save frame** exports a transparent PNG. **Toys** previews the desktop artwork on its own. These are silent poses and props. Live pointer following, sound and collisions run in the desktop app.
 - **Save look** keeps a variation for that pet. **Shortlist** and **Set aside** filter the library. The browser keeps this work locally. **Save designs** exports your choices to JSON for review. The installed app and desktop settings stay unchanged.
 - For edits to `scripts/art/artists`, install the pinned compiler once with `npm ci --prefix scripts/art --ignore-scripts`. On save the lab compiles the drawings in memory and tries them across the roster. Fix any reported error and save again. When ready, run `npm --prefix scripts/art run sync` to refresh the embedded artwork.
-- HTML, CSS and browser scripts refresh on save. Start with `./scripts/DesignLab.ps1 -Watch` for C# hot reload as well. Some native changes restart the lab. To check a running lab, use `node --test scripts/design-lab/check.mjs` from a second terminal.
+- HTML, CSS and browser scripts refresh on save. Start with `./scripts/DesignLab.ps1 -Watch` for C# hot reload as well. Some native changes restart the lab. Use `-Review` for an independent preview on port 53218. To check the main lab, use `node --test scripts/design-lab/check.mjs` from a second terminal.
 
 ## Build and test
 

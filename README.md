@@ -128,7 +128,11 @@ Android keeps its own version and signing identity. CI builds the Android source
 
 ### Artwork and previews
 
-This checkout contains a [Windows preview](windows/README.md) with 44 companions. The downloads and the other platform galleries above describe the published release. Edit the [desktop drawings](scripts/art/artists) here, then regenerate the [embedded bundle](src/Moss.Windows/Art/Live). Windows and Linux share [motion and audio](src/Moss.Core). Android and the [web component](https://github.com/aryan-astra/moss-npm-package) still use the published npm artwork.
+The source preview has 47 companions on [Windows](windows/README.md), [macOS](macos/README.md), [Linux](linux/README.md), and [Android](android/README.md). Try waving with Possum, rolling with Otter, or watching Bao bounce. The downloads and galleries above describe the published release.
+
+On Windows, run `./scripts/DesignLab.ps1` to open the local character studio. Choose **New pets** in the library, switch to **Compare**, and drag the scene to turn a pet. **Stand** lets you guide the paws. Choose **Type → Try keyboard** to play along. Escape stops the keyboard preview. The lab reads edits to [the artists](scripts/art/artists) without installing or packaging Moss.
+
+Windows, macOS and Linux load the [embedded drawings](src/Moss.Windows/Art/Live). Windows and Linux also share [movement and audio](src/Moss.Core). Android stages the same artists with the [browser component](scripts/art/browser) from this checkout. See [artwork development](scripts/art/README.md) for the package comparison check.
 
 <details>
 <summary><strong>Regenerate artwork, portraits and README animations</strong></summary>

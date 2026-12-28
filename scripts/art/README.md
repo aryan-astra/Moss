@@ -4,6 +4,8 @@ The desktop artwork lives in [artists](artists). The first local snapshot came f
 
 ## How a gesture reaches the screen
 
+For a wave or a tap without a pointer target, use `localHand` from [reach.js](artists/reach.js) to project the paw from its shoulder as the body turns. Use `clearFace` to guide the wrist past the cheek. A dragged target already has screen coordinates. Keep it there while the body leans into the grip.
+
 1. [Follower](../../src/Moss.Core/Follower.cs) tracks pursuit, gait and the press that started a catch. A long press can add the second paw without starting a fresh strike. The pointer only pins the window during a moving grip or a toy impact.
 2. [LiveArtists](../../src/Moss.Core/LiveFrame.cs) writes a compact pose to the shared numeric buffer. [desktop.js](../../src/Moss.Windows/Art/Live/desktop.js) converts heading, depth, timing and clothing into the artist's coordinate system. The artist draws around the feet. At scale 1 the origin is (110, 145) and a drawing unit spans 2.36 pixels.
 3. Start with [reach.js](artists/reach.js). Use `rise(p)` to transfer weight to the hind feet. Move the torso and shoulder first. Apply `limitReach` from the final shoulder, then draw the elbow, forearm and tip. Inky has a larger range, and a bird can bend its wing at the elbow while maintaining contact at the tip.
@@ -18,6 +20,10 @@ Give the visitor a stable lowercase ID in [companions.js](artists/companions.js)
 Keep individual drawing modules deterministic. The recorder supports a small set of vector operations. Avoid browser APIs and per-pet animation timers. Studio seeks directly to poses and can draw between two desktop frames.
 
 ## Verification
+
+For an interactive comparison, launch `./scripts/DesignLab.ps1` at the repository root. Changes to drawing modules reload in the same tab. Add `-Watch` when working on C# code. The optional `-Review` switch uses a separate loopback port and a Debug build so you can keep the regular preview open. Use **Compare** to see one timestamp in both renderers, **Expand stage** for a closer inspection, and **Stand → Center** to reset a drag.
+
+The Android build uses [browser](browser) and the modules in [artists](artists) while a new npm version is being developed. Run `npm --prefix scripts/art run check:package` to compare both sets with the adjacent `moss-npm-package` checkout. You can also run `node scripts/art/verify-package.mjs path/to/package` on an unpacked npm tarball. Both checks are read-only.
 
 Run from the checkout root on Windows with the pinned .NET SDK.
 
