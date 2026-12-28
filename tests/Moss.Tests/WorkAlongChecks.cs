@@ -11,6 +11,7 @@ internal static class WorkAlongChecks
 
     public static void Run()
     {
+        ContactTiming();
         foreach (int fps in new[] { 30, 60, 144 })
         {
             var desk = new WorkAlong();
@@ -82,6 +83,10 @@ internal static class WorkAlongChecks
             Check(!Tick(), "Reset retained edit history");
             focus = focus with { Serial = 2 };
             Check(Tick() && desk.Frame == new WorkFrame(1) && pet.Pose.ReducedMotion, "Reduced motion ignored");
+            var seat = pet.Origin;
+            options = options with { ReducedMotion = false };
+            Check(Tick() && pet.Origin == seat && desk.Frame == new WorkFrame(1),
+                "Returning from reduced motion replayed the trip to the desk");
             for (int i = 0; i < fps * 5; i++) Tick();
             Check(!desk.Active, "A stale pulse held the desk open indefinitely");
             desk.Reset();
@@ -99,6 +104,29 @@ internal static class WorkAlongChecks
                 Check(!Tick(), "Moved to an inaccessible client area");
             }
         }
+    }
+
+    static void ContactTiming()
+    {
+        var taps = new WorkTaps();
+        taps.Press(new(true, 16), 10);
+        Check(taps.Frame(10) is { LeftCap: 16, LeftTap: > 0, RightCap: 0 }, "Delayed key response");
+        taps.Press(new(false, 7), 10.04);
+        Check(taps.Frame(10.08) is { LeftCap: 16, RightCap: 7, LeftTap: > .5f, RightTap: > .8f },
+            "The second paw cut off the first");
+        taps.Press(new(true, 4), 10.10);
+        Check(taps.Frame(10.15) is { LeftCap: 4, RightCap: 7, LeftTap: > .95f },
+            "A same-hand strike queued the old contact");
+        Check(taps.Frame(10.22) is { LeftCap: 4, RightCap: 0, RightTap: 0 }, "Expired contact remained");
+        Check(taps.Frame(11) == new WorkFrame(1), "A stalled frame preserved a key");
+        taps.Press(new(true, WorkKey.Space), 12);
+        Check(taps.Frame(12.05) is { LeftCap: 25, RightCap: 25, LeftTap: > .95f, RightTap: > .95f },
+            "Split space bar did not move together");
+        taps.Reset();
+        Check(taps.Frame(12.08) == new WorkFrame(1), "Focus reset leaked a contact");
+        taps.Press(new(true, 26), 12.1);
+        taps.Press(new(false, -1), 12.1);
+        Check(taps.Frame(12.15) == new WorkFrame(1), "An unknown cap moved a paw");
     }
 
     static void Check(bool passed, string failure)

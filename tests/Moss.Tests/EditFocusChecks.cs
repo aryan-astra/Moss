@@ -7,8 +7,20 @@ public static class EditFocusChecks
     {
         Metadata();
         Pulses();
+        Polling();
         Callback();
         StalledProvider();
+    }
+
+    static void Polling()
+    {
+        Require(!EditMonitor.ShouldPoll(false, false, 1000, 0, 0), "unprompted discovery");
+        Require(EditMonitor.ShouldPoll(false, true, 1000, 1000, 0), "first input did not start discovery");
+        Require(!EditMonitor.ShouldPoll(false, true, 1359, 1359, 1000), "rapid unconfirmed queries");
+        Require(!EditMonitor.ShouldPoll(true, true, 1039, 1039, 1000), "unbounded activity queries");
+        Require(EditMonitor.ShouldPoll(true, false, 1040, 1010, 1000), "delayed notification after input");
+        Require(!EditMonitor.ShouldPoll(true, false, 1250, 1100, 1200), "fast polling continued after activity");
+        Require(EditMonitor.ShouldPoll(true, false, 1300, 1100, 1200), "idle focus no longer revalidated");
     }
 
     static void Metadata()

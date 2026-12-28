@@ -34,12 +34,16 @@ internal readonly record struct WorkSurface(Rectangle Client, Rectangle Area, fl
 
 internal sealed class WorkAlong
 {
+    // Other applications contribute timing only. Vary the reach across
+    // all four rows using a fixed animation independent of what was typed.
+    static readonly int[] Pattern = [14, 8, 16, 20, 9, 13, 3, 10, 15, 7, 21, 17, WorkKey.Space];
+    readonly WorkTaps taps = new();
     nint window;
     long epoch, serial;
     double lastEdit = double.NegativeInfinity;
     float approach, duration, phase, opening, time;
-    float leftAge, rightAge, mouseAge, clickAge, slide;
-    int leftCap, rightCap, stroke;
+    float mouseAge, clickAge, slide;
+    int stroke;
     bool leftNext, closing;
     Vector2 start, end, lastPointer;
     public bool Active { get; private set; }
@@ -52,6 +56,7 @@ internal sealed class WorkAlong
         epoch = serial = 0;
         lastEdit = double.NegativeInfinity;
         Active = closing = false;
+        taps.Reset();
         Frame = default;
         Surface = default;
         start = end = lastPointer = default;
@@ -100,6 +105,7 @@ internal sealed class WorkAlong
             // On blur, stop all input animation immediately. Only the
             // mechanical fold continues at the old position.
             closing = true;
+            taps.Reset();
             opening = Max(0, opening - dt / .28f);
             Frame = new(opening);
             next = Seated(0, dt, false);
@@ -117,9 +123,9 @@ internal sealed class WorkAlong
             time = previous.Pose.Time;
             lastPointer = input.Position;
             slide = 0;
-            leftCap = rightCap = 0;
-            stroke = Roster.ArtIndex(options) % 8;
-            leftAge = rightAge = mouseAge = clickAge = 1;
+            taps.Reset();
+            stroke = Roster.ArtIndex(options) % Pattern.Length;
+            mouseAge = clickAge = 1;
             leftNext = true;
             Active = true;
             duration = Math.Clamp(Vector2.Distance(start, goal.Value) / (1170 * personality.Speed * surface.Dpi), .24f, 1.4f);
@@ -130,6 +136,8 @@ internal sealed class WorkAlong
         lastPointer = input.Position;
         if (options.ReducedMotion)
         {
+            taps.Reset();
+            approach = 1;
             opening = 1;
             Frame = new(1);
             next = Seated(0, 0, true);
@@ -143,25 +151,16 @@ internal sealed class WorkAlong
         }
 
         opening = Min(1, opening + dt / .42f);
-        leftAge += dt;
-        rightAge += dt;
         mouseAge += dt;
         clickAge += dt;
         if (opening > .84f)
         {
             if (pulse)
             {
-                // This is a little animated pattern, independent of the
-                // user's letters. An edit notification carries no text.
-                int cap = (stroke++ % 8) switch
-                {
-                    0 => 7, 1 => 3, 2 => 9, 3 => 12,
-                    4 => 2, 5 => 8, 6 => 11, _ => 6
-                };
-                if (leftNext) (leftAge, leftCap) = (0, cap);
-                else (rightAge, rightCap) = (0, cap);
+                taps.Press(new(leftNext, Pattern[stroke]), now);
+                stroke = (stroke + 1) % Pattern.Length;
                 leftNext = !leftNext;
-                mouseAge = Max(mouseAge, .23f);
+                mouseAge = Max(mouseAge, .38f);
             }
             bool click = (input.Pressed & Buttons.Left) != 0;
             if (click || delta.LengthSquared() > surface.Dpi * surface.Dpi)
@@ -174,12 +173,9 @@ internal sealed class WorkAlong
         slide *= Exp(-dt * 7);
         if (Abs(slide) < .01f) slide = 0;
         float mouse = Ease((.38f - mouseAge) / .25f);
-        Frame = new(opening, Tap(leftAge), Tap(rightAge), mouse, Ease(1 - clickAge / .16f), slide,
-            leftAge < .17f ? leftCap : 0, rightAge < .17f ? rightCap : 0);
+        Frame = taps.Frame(now, opening, mouse, Ease(1 - clickAge / .16f), slide);
         next = Seated(mouse * .68f + .23f * (Frame.RightTap - Frame.LeftTap), dt, false);
         return true;
-
-        static float Tap(float age) => Ease(age / .046f) * Ease((.17f - age) / .12f);
     }
 
     FollowerFrame Arrive(Personality personality, float scale, float dt)

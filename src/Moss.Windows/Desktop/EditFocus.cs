@@ -64,7 +64,7 @@ internal sealed class EditMonitor : IDisposable
     readonly EditActivity activity = new();
     readonly Func<IEditProbe> create;
     EditWindow target;
-    long until, nextPoll;
+    long lastInput, lastPoll;
     long generation, sampledAt;
     bool pending, started, closed;
     EditReport latest;
@@ -73,7 +73,7 @@ internal sealed class EditMonitor : IDisposable
 
     public EditFocus Read(long now, bool pulse, bool interrupted)
     {
-        if ((!pulse || interrupted) && now >= until)
+        if ((!pulse || interrupted) && (lastInput == 0 || now - lastInput >= 5000))
         {
             Reset();
             return default;
@@ -86,12 +86,13 @@ internal sealed class EditMonitor : IDisposable
     {
         if (target != window) Reset();
         if (window == default || (target == default && (!pulse || interrupted))) return default;
-        if (pulse && !interrupted) until = now + 5000;
+        bool input = pulse && !interrupted;
+        if (input) lastInput = now;
         lock (gate)
         {
             if (closed) return default;
             target = window;
-            if (now >= nextPoll && (pulse || latest.Token != 0))
+            if (ShouldPoll(latest.Token != 0, input, now, lastInput, lastPoll))
             {
                 if (!started)
                 {
@@ -102,10 +103,19 @@ internal sealed class EditMonitor : IDisposable
                 }
                 pending = true;
                 Monitor.Pulse(gate);
-                nextPoll = now + (latest.Token == 0 ? 360 : 100);
+                lastPoll = now;
             }
             return activity.Update(now, pulse, interrupted, window, caret, latest, sampledAt);
         }
+    }
+
+    // React to a burst in a confirmed editor without increasing idle or
+    // discovery polling. Each change still requires a fresh UIA validation.
+    internal static bool ShouldPoll(bool confirmed, bool input, long now, long lastInput, long lastPoll)
+    {
+        if (!confirmed && !input) return false;
+        int interval = !confirmed ? 360 : now - lastInput < 150 ? 40 : 100;
+        return lastPoll == 0 || now - lastPoll >= interval;
     }
 
     public void Reset()
@@ -116,7 +126,7 @@ internal sealed class EditMonitor : IDisposable
             generation++;
             target = default;
             latest = default;
-            nextPoll = until = 0;
+            lastPoll = lastInput = 0;
             pending = true;
             Monitor.Pulse(gate);
         }
@@ -152,7 +162,6 @@ internal sealed class EditMonitor : IDisposable
                 if (closed || request != generation) continue;
                 sampledAt = before;
                 latest = report;
-                if (report.Token != 0) nextPoll = Math.Min(nextPoll, before + 100);
             }
         }
     }

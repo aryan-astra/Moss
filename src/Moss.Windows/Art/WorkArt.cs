@@ -1,6 +1,5 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Globalization;
 using Moss.Core;
 using static System.MathF;
 
@@ -13,11 +12,14 @@ internal readonly record struct WorkFrame(float Open, float LeftTap = 0, float R
 
 // A pocket-sized clamshell. The hinge, key travel and wrists share the
 // same model coordinates for the Live and Sculpted cameras.
-internal sealed class WorkArt : IDisposable
+internal sealed partial class WorkArt : IDisposable
 {
     const int Ink = 0x25243b, Pine = 0x18575c, Jade = 0x43c6b5, Mint = 0x9df1cc,
         Gold = 0xffbb49, Ivory = 0xfff4da, Rose = 0xff7769;
-    const float Hinge = 105, Back = 135;
+    const float Hinge = 104, Back = 134, Width = 40, Flare = .075f, Travel = .92f;
+    Font? legend;
+    readonly StringFormat centered = new(StringFormat.GenericTypographic)
+        { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
     readonly SolidBrush brush = new(Color.Black);
     readonly Pen pen = new(Color.Black) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
     readonly GraphicsPath path = new();
@@ -47,7 +49,7 @@ internal sealed class WorkArt : IDisposable
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.Half;
             g.ScaleTransform(image.Width / 220f, image.Width / 220f);
-            Paint(g, options, work, live);
+            Paint(g, options, work, live, frame.Width >= 500);
         }
         if (image != frame)
         {
@@ -59,7 +61,7 @@ internal sealed class WorkArt : IDisposable
 
         // A constant envelope keeps the desktop clamp steady during a tap
         // or a sweep of the mouse, including at the bottom right corner.
-        return RectangleF.FromLTRB(64, 105, 171, 166);
+        return RectangleF.FromLTRB(58, 105, 174, 168);
     }
 
     static float Ease(float value)
@@ -68,280 +70,187 @@ internal sealed class WorkArt : IDisposable
         return u * u * (3 - 2 * u);
     }
 
-    void Paint(Graphics g, Preferences options, WorkFrame work, bool live)
+
+    // The hinge carries a pair of six-column leaves. Key positions count
+    // outwards from the spine, even on the left. The last key is the thumb bar.
+    static PointF Key(int side, int cap)
+    {
+        if (cap == 25) return new(11.15f, 23);
+        int row = (cap - 1) / 6, column = (cap - 1) % 6;
+        float stagger = side * (row - 1.5f) * .34f;
+        return new(5.1f + 5.95f * column + stagger, 3.85f + 4.75f * row);
+    }
+
+    internal static PointF CapCenter(int side, int cap)
+    {
+        var key = Key(side, cap);
+        return new(Hinge + side * (key.X + Flare * (key.Y - 13)), Back + key.Y);
+    }
+
+    void Paint(Graphics g, Preferences p, WorkFrame work, bool live, bool legends)
     {
         float open = Math.Clamp(work.Open, 0, 1);
         float grow = Ease(open / .28f);
         if (grow < .01f) return;
         float unfold = Ease((open - .19f) / .66f);
-        float hinge = Hinge + 17 * (1 - unfold);
+        float hinge = Hinge + 19 * (1 - unfold);
         float mouse = Ease((open - .56f) / .34f);
         float reach = Math.Clamp(work.Mouse, 0, 1);
         float click = Math.Clamp(work.Click, 0, 1);
-        float mx = 153 + 2 * Math.Clamp(work.Slide, -1, 1) - 3 * reach;
+        float mx = 159 + 2.5f * Math.Clamp(work.Slide, -1, 1) - 1.5f * reach;
         float left = Math.Clamp(work.LeftTap, 0, 1), right = Math.Clamp(work.RightTap, 0, 1) * (1 - reach);
-        var hand = Hands(options, live);
-        int home = hand.Span > 16 ? 9 : 7;
-        int leftCap = work.LeftCap is >= 1 and <= 15 ? work.LeftCap : home;
-        int rightCap = work.RightCap is >= 1 and <= 15 ? work.RightCap : home;
+        var hand = Hands(p, live);
+        int leftCap = work.LeftCap is >= 1 and <= 25 ? work.LeftCap : 14;
+        int rightCap = work.RightCap is >= 1 and <= 25 ? work.RightCap : 15;
 
         var start = g.Save();
-        g.TranslateTransform(110, 144);
+        g.TranslateTransform(110, 145);
         g.ScaleTransform(grow, grow);
-        g.TranslateTransform(-110, -144);
-        Shadow(g, 107, 158, 22 + 18 * unfold, 5, 44);
-        if (mouse > .01f) Mouse(g, mx, mouse, click, options.Outline);
-        Half(g, hinge, -1, 0, true, options.Outline, leftCap, left);
-        // Rotation about the brass spine foreshortens the leaf to a line.
-        // Do not pass a singular transform to GDI+ at the midpoint.
-        float a = PI * (1 - unfold);
-        float across = Cos(a), rise = -.61f * Sin(a);
+        g.TranslateTransform(-110, -145);
+        Shadow(g, 105, 161, 24 + 20 * unfold, 5.7f, 35);
+        Shadow(g, 105, 162, 20 + 21 * unfold, 3.9f, 50);
+        if (mouse > .01f) Mouse(g, mx, mouse, click, p.Outline, live);
+        Half(g, hinge, -1, 0, -1, p.Outline, live, legends, leftCap, left);
+        // Avoid a singular GDI+ transform as the cover passes edge-on.
+        float angle = PI * (1 - unfold), across = Cos(angle), rise = -.61f * Sin(angle);
         if (Abs(across) > .04f)
-            Half(g, hinge, across, rise, across > 0, options.Outline, rightCap, right);
-        Box(g, Ink, hinge - 1.45f, Back, 2.9f, 23, 1);
+            Half(g, hinge, across, rise, 1, p.Outline, live, legends, rightCap, right);
+        Box(g, live ? Ink : 0x604236, hinge - 1.3f, Back + .6f, 2.6f, 27.3f, 1);
         for (int i = 0; i < 3; i++)
-            Box(g, Gold, hinge - 1, Back + 1.4f + 7.6f * i, 2, 4.9f, .7f);
+        {
+            float y = Back + 1.7f + i * 9.2f;
+            Shell(g, Gold, 0xb86b36, hinge - 1.1f, y, 2.2f, 6.4f, .7f);
+            Line(g, 0xffe8a1, .56f, hinge - .5f, y + .7f, hinge - .5f, y + 4.7f);
+        }
         g.Restore(start);
 
-        float ready = Ease((open - .64f) / .34f);
-        if (ready <= .01f) return;
-        Hand(g, hand, -1, ready, home, leftCap, left, 0, 0, 0, options);
-        Hand(g, hand, 1, ready, home, rightCap, right, reach, mx, click, options);
+        float ready = Ease((open - .66f) / .31f);
+        if (ready <= .02f) return;
+        Hand(g, hand, -1, ready, leftCap, left, right, 0, 0, 0, p, live);
+        Hand(g, hand, 1, ready, rightCap, right, left, reach, mx, click, p, live);
     }
 
-    void Half(Graphics g, float hinge, float width, float rise, bool face, bool outline, int cap, float tap)
+    void Half(Graphics g, float hinge, float width, float rise, int side, bool outline,
+        bool live, bool legends, int cap, float tap)
     {
         var save = g.Save();
-        using var projection = new Matrix(width, rise, 0, 1, hinge, Back);
+        using var projection = new Matrix(width, rise, width * Flare, 1, hinge - 13 * width * Flare, Back);
         g.MultiplyTransform(projection);
-        if (outline) Box(g, 0xfffcf4, -1, -2.1f, 37.5f, 28.3f, 6);
-        Box(g, Ink, 0, 0, 34.5f, 24, 4.2f);
-        Box(g, Pine, .8f, 1.8f, 32, 20.6f, 3.1f);
-        Box(g, Jade, .6f, 1.4f, 32.2f, 18.5f, 3.3f);
-        Line(g, Mint, 1, 3, 2, 29, 2);
-        if (face)
+        if (outline) Box(g, 0xfffcf4, -1.1f, -2, Width + 3.25f, 33.8f, 6.1f);
+        int edge = live ? Ink : 0x144046;
+        Box(g, edge, 0, 0, Width, 29.8f, 4);
+        Shell(g, Pine, live ? 0x1a6768 : 0x12505a, .25f, 1.8f, Width - 1.2f, 26.9f, 3.7f);
+        Shell(g, live ? 0x71dac0 : 0xaeebcb, live ? 0x36bba8 : 0x238581, .3f, .86f, Width - 1.35f, 26, 3.45f);
+        Line(g, 0xe2ffda, .67f, 3, 1.28f, 34.9f, 1.28f);
+        if (side < 0 || width > 0)
         {
-            Box(g, 0x224552, 1.5f, 2.3f, 30.1f, 16.4f, 2);
-            for (int row = 0; row < 3; row++)
-            for (int col = 0; col < 5; col++)
+            Box(g, live ? 0x244858 : 0x12383d, 1.67f, 1.67f, 35.96f, 24, 2.2f);
+            for (int index = 1; index <= 25; index++)
+                Keycap(g, side, index, index == cap ? tap : 0, live, legends);
+            // Two wide modifier keys and a tiny paired status light.
+            for (int i = 0; i < 2; i++)
             {
-                bool space = row == 2 && col == 0;
-                bool strike = 1 + row * 5 + col == cap;
-                float pressure = strike ? Ease((tap - .62f) / .38f) : 0;
-                float x = 2.4f + 5.87f * col, y = 3 + 5.15f * row;
-                const float w = 4.83f;
-                int color = pressure > .5f ? 0xfffa95 : space || strike && tap > .2f ? Gold :
-                    col == 4 && row == 0 ? Rose : row == 2 ? Mint : Ivory;
-                Box(g, space || strike && tap > .2f ? 0xc26639 : 0x77a6a4, x, y + .9f, w, 3.6f, 1);
-                Box(g, color, x, y + pressure, w, 3.45f, 1);
+                float x = 21.1f + 6.38f * i;
+                Box(g, 0x2f8989, x, 21.9f, 5.55f, 3.25f, 1);
+                Box(g, Mint, x, 21.18f, 5.55f, 3.13f, 1);
+            }
+            Line(g, tap > .5f ? 0xffffcd : Gold, 1.22f, 34.9f, 22, 35.6f, 22);
+            Line(g, Jade, 1.22f, 34.9f, 24, 35.6f, 24);
+            // Carry the active column's light onto the bevel. At desktop
+            // scale the toe can hide almost all of the key itself.
+            if (tap > .4f)
+            {
+                float x = Key(side, cap).X;
+                Line(g, Mix(Pine, 0xffda6c, Ease((tap - .4f) / .4f)), 1.16f, x - 1.5f, 27.7f, x + 1.5f, 27.7f);
             }
         }
         else
         {
-            // Two little enamel leaves are visible only on the closed lid.
-            Line(g, Pine, 1.7f, 17, 14, 17, 9);
-            Line(g, Pine, 5, 16, 10, 12, 7);
-            Line(g, Pine, 5, 18, 10, 22, 7);
-            Line(g, Mint, 2.8f, 16, 9, 12, 6);
-            Line(g, Gold, 2.8f, 18, 9, 22, 6);
+            Line(g, Pine, 1.5f, 19, 19, 19, 13);
+            Line(g, Pine, 6, 18, 15, 13, 12);
+            Line(g, Pine, 6, 20, 14, 25, 10);
+            Line(g, Mint, 4, 18, 14, 13, 11);
+            Line(g, Gold, 4, 20, 13, 25, 9);
         }
         g.Restore(save);
     }
 
-    void Mouse(Graphics g, float x, float size, float pressure, bool outline)
+    void Keycap(Graphics g, int side, int cap, float tap, bool live, bool legends)
+    {
+        var key = Key(side, cap);
+        float pressure = Pressure(tap);
+        bool bar = cap == 25, outer = cap % 6 == 0, accent = outer && (cap == 6 || side > 0 && cap == 18);
+        float w = bar ? 17.74f : 5.12f;
+        float x = key.X - w / 2, y = key.Y - 1.66f;
+        int top = bar ? Gold : accent ? Rose : outer ? Mint : cap <= 6 ? 0xbbeedf : Ivory;
+        int baseColor = bar || accent ? 0xaa5238 : outer ? 0x328385 : 0x82a6a6;
+        if (tap > .15f)
+        {
+            float glow = Ease((tap - .15f) / .45f);
+            top = Mix(top, 0xffd740, glow);
+            baseColor = Mix(baseColor, 0xf58f36, glow);
+            Box(g, Mix(0x345260, 0xffbc31, glow), x - .55f, y - .3f, w + 1.1f, 4.93f, 1.2f);
+        }
+        Box(g, baseColor, x, y + Travel, w, 3.33f, 1);
+        y += pressure * Travel;
+        if (live) Box(g, top, x, y, w, 3.33f, 1);
+        else Shell(g, Mix(top, 0xfffaed, .27f), Mix(top, 0x5c6a75, .18f), x, y, w, 3.33f, 1);
+        if (pressure > .01f)
+            Line(g, 0xfffaac, .65f, x + .46f, y + 2.85f, x + w - .46f, y + 2.85f);
+        else if (bar || cap == 14)
+            Line(g, bar ? 0xffea9e : 0xb39975, .4f, x + w * .35f, y + 2.66f, x + w * .65f, y + 2.66f);
+        if (!legends || bar) return;
+        // Reverse the local reflection so the left legends read normally.
+        const string left = "54321×TREWQ⇥GFDSA⇪BVCXZ↑";
+        const string right = "67890←YUIOP[HJKL;↵NM,./↑";
+        legend ??= new("Segoe UI", 3.3f, FontStyle.Bold, GraphicsUnit.Pixel);
+        var state = g.Save();
+        g.TranslateTransform(key.X, y + 1.56f);
+        g.ScaleTransform(side, 1);
+        brush.Color = ColorOf(accent ? 0x743d3e : 0x2d5353);
+        g.DrawString((side < 0 ? left : right)[cap - 1].ToString(), legend, brush, 0, 0, centered);
+        g.Restore(state);
+    }
+
+    void Mouse(Graphics g, float x, float size, float pressure, bool outline, bool live)
     {
         var save = g.Save();
         g.TranslateTransform(x, 149);
         g.ScaleTransform(size, size);
-        Shadow(g, 1, 9, 11, 4, 54);
-        if (outline) Box(g, 0xfffcf4, -10.9f, -13.7f, 21.8f, 26.6f, 10);
-        Box(g, Ink, -8.8f, -11.5f, 17.6f, 22.5f, 8.4f);
-        Box(g, Pine, -6.9f, -9.8f, 13.8f, 19.1f, 6.8f);
-        Box(g, Jade, -6.9f, -9.8f + pressure, 13.8f, 16.5f - pressure, 6.8f);
-        Line(g, Mint, 1.4f, -5.3f, -2, -5, 1.2f);
-        Line(g, Ink, 1.3f, 0, -10, 0, -1);
-        Box(g, Pine, -2.3f, -6.5f, 4.6f, 7.7f, 2.2f);
-        Box(g, pressure > .4f ? Ivory : Gold, -1.4f, -5.4f + pressure, 2.8f, 5, 1.4f);
+        Shadow(g, 1, 10.9f, 11.2f, 4, 45);
+        Shadow(g, 0, 11.6f, 8.9f, 2.6f, 54);
+        if (outline) Box(g, 0xfffcf4, -11.2f, -14.45f, 22.4f, 28.9f, 10.85f);
+        Box(g, live ? Ink : 0x143b44, -9.15f, -12.45f, 18.3f, 24.9f, 9);
+        Shell(g, Pine, 0x186775, -8, -11, 16, 22.1f, 8);
+        Shell(g, live ? 0x67dfc0 : 0xbdf4d4, live ? Jade : 0x249687, -8, -11.3f, 16, 20.1f, 7.9f);
+        if (pressure > .01f)
+            Box(g, Mix(Jade, Mint, pressure), -7.2f, -10 + pressure, 6.5f, 8.7f - pressure, 3);
+        SetPen(Pine, .86f);
+        g.DrawBezier(pen, -7.8f, -1, -4, 1, 4, 1, 7.8f, -1);
+        Line(g, Pine, .96f, 0, -11, 0, -1);
+        Box(g, 0x224051, -2, -8.9f, 4, 7.9f, 2);
+        Shell(g, pressure > .4f ? Ivory : 0xffdc75, Gold, -1.25f, -8 + pressure, 2.5f, 5.6f, 1.25f);
+        Line(g, Ivory, .56f, -.65f, -6.6f + pressure, .65f, -6.6f + pressure);
+        SetPen(0xc4f6d8, .9f);
+        g.DrawBezier(pen, -5.95f, 1.5f, -5.7f, 4, -4, 5.5f, -2.8f, 6);
+        Line(g, Pine, 1.6f, -.3f, 5.15f, -1.75f, 4.25f);
+        Line(g, Pine, 1.6f, .3f, 5.15f, 1.85f, 3.45f);
         g.Restore(save);
     }
 
-    enum Shape { Paw, Wing, Flipper, Curl, Pincer, Web }
-    readonly record struct HandStyle(int Color, float Span = 10, float Height = 129, float Radius = 7,
-        Shape Shape = Shape.Paw, int Arm = -1);
+    static float Pressure(float tap) => Ease((tap - .7f) / .3f);
 
-    // The seated artists have different wrist heights and separations.
-    // Attach to the end of the existing limb, covering its resting tip
-    // behind the back rail. White socks and bare toes retain their pigment.
-    static HandStyle Hands(Preferences p, bool live)
+    static int Mix(int a, int b, float t)
     {
-        int Dye(int natural)
-        {
-            if (live && p.CoatColor is { Length: 7 } hex &&
-                int.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, null, out int rgb)) return rgb;
-            return p.Coat switch
-            {
-                Coat.Midnight => 0x39354f, Coat.Ginger => 0xe98439, Coat.Snow => 0xf5ede5,
-                Coat.Cocoa => 0x986047, Coat.Mist => 0x94afbc, _ => natural
-            };
-        }
-        if (live && p.Guest)
-        {
-            switch (p.Breed)
-            {
-                // Quire's paper wings stay spread for balance while its
-                // golden toes work the keys. Vesper uses the two forelegs.
-                case "quire": return new(0xffbf44, 9, 132, 5.5f, Shape.Web);
-                case "vesper": return new(0xffbf44, 6, 120, 4.8f, Shape.Flipper, 0x27485e);
-                case "nib": return new(0xffb7b0, 7, 124, 5.4f, Arm: Dye(0x829fc4));
-                case "tamar": return new(0x64322c, Arm: Dye(0xd98b43));
-                case "tiger": return new(0xfff6db, Arm: Dye(0xff913b));
-                case "lion": return new(0xffd989, 10, 129, 8, Arm: Dye(0xf6b44f));
-                case "persian": return new(0xffffff, Arm: Dye(0xfff8ec));
-                case "sphynx": return new(Dye(0xf8b8b0));
-                case "shorthair": return new(Dye(0x9eb2d5));
-                case "bengal": return new(0xffdd93, Arm: Dye(0xedac57));
-                case "fold": return new(0xfff2cf, Arm: Dye(0xdec0a0));
-                case "ragdoll": return new(0xfffbf2, Arm: Dye(0xf6e3cc));
-                case "munchkin": return new(0xfffbeb, Arm: Dye(0x414361));
-                case "bobtail": return new(0xfffbef, Arm: Dye(0xfffbef));
-                case "spitz" or "terrier": return new(Ivory, Arm: Dye(0xfffaf2));
-                case "collie": return new(Ivory, Arm: Dye(0x404356));
-                case "pug": return new(Dye(0xe7bc85));
-                case "retriever": return new(Dye(0xefb448));
-                case "dachshund": return new(0xf49d57, Arm: Dye(0x603930));
-                case "wolf": return new(Ivory, Arm: Dye(0x78859e));
-                case "capybara": return new(0x81462f, 12, Arm: Dye(0xcf9058));
-                case "hermit": return new(Dye(0xf66b49), 29, 126, 8, Shape.Pincer);
-                case "frog": return new(0xffb54a, 15, 132, 7, Shape.Web, Dye(0x72c779));
-                case "axolotl": return new(Dye(0xffbac6), 13, 132, 6, Shape.Web);
-                case "hamster": return new(0xf9a4a0, 8, 115, 5.6f);
-            }
-        }
-        return p.Pet switch
-        {
-            Species.Cat => new(Ivory, Arm: Dye(p.Anime ? 0xffab64 : 0xffa957)),
-            Species.Dog => new(Ivory, Arm: Dye(p.Anime ? 0xf7b263 : 0xdf9b58)),
-            Species.Bean => new(0xffe6b5, 15, 134, 8.3f, Arm: Dye(0xa5bd4c)),
-            Species.Octopus => new(Dye(0xb681d9), 10, 129, 7.5f, Shape.Curl),
-            Species.Bird => new(Dye(0x438db9), 21, 120, 7, Shape.Wing),
-            Species.Finch => new(Dye(0xffd11c), 20, 121, 7, Shape.Wing),
-            Species.Aviator => new(Dye(0xfffdf4), 22, 122, 7.5f, Shape.Wing),
-            Species.Penguin => new(Dye(0x304066), 22, 122, 7.6f, Shape.Flipper),
-            Species.Duck => new(Dye(0xffda58), 22, 122, 7.5f, Shape.Wing),
-            Species.Bear => new(0xffda98, 11, 129, 8.7f, Arm: Dye(0xc5804e)),
-            Species.Panda => new(0x373044, 10, live ? 126 : 130, 8.5f),
-            Species.Rabbit => new(0xffeee9, 11),
-            Species.BlackCat => new(Dye(p.Guest ? 0x07070c : p.Anime ? 0x403a61 : 0x302f46)),
-            Species.Fox => new(0x542e32, Arm: Dye(p.Anime ? 0xff8538 : 0xed7937)),
-            Species.Mouse => new(0xf8a48e, 12, live ? 121 : 129, 5.6f),
-            Species.Hedgehog => new(0xc87953, 11, live ? 121 : 129, 6.2f),
-            _ => new(Ivory)
-        };
+        int Channel(int shift) => (int)(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t);
+        return Channel(16) << 16 | Channel(8) << 8 | Channel(0);
     }
 
-    void Hand(Graphics g, HandStyle h, int side, float ready, int home, int cap, float tap,
-        float mouse, float mx, float click, Preferences p)
+    void Shell(Graphics g, int top, int bottom, float x, float y, float w, float h, float radius)
     {
-        float r = h.Radius;
-        float sx = 110 + side * h.Span, sy = h.Height;
-        // Swing sideways before depressing the key, then lift before
-        // returning to the home row. At rest all taps share one pose.
-        float move = Ease(tap / .77f);
-        float column = (home - 1) % 5 + move * ((cap - 1) % 5 - (home - 1) % 5);
-        float key = Hinge + side * (4.815f + 5.87f * column);
-        float x = key + (mx - 5 - key) * mouse;
-        float depth = 5.15f * ((cap - 1) / 5 - 1);
-        float y = 137 - .6f * r + (8 + depth) * tap + mouse * (4 + 2 * click) - 5 * Sin(PI * mouse);
-        x = sx + (x - sx) * ready;
-        y = sy + (y - sy) * ready;
-        r *= ready;
-
-        Shadow(g, x, 143, r, 2.9f, 36 + (int)(38 * tap));
-        // Taper the seated forearm into the moving pad. Leave the contour
-        // open where it joins the coat instead of drawing a second elbow.
-        float length = Sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy));
-        if (length > .5f * r)
-        {
-            var arm = g.Save();
-            g.TranslateTransform(sx, sy);
-            g.RotateTransform(-Atan2(x - sx, y - sy) * 180 / PI);
-            float bend = side * Min(length * .3f, 4);
-            float width = .75f * r;
-            brush.Color = ColorOf(h.Arm < 0 ? h.Color : h.Arm);
-            if (p.Breed is "vesper" or "nib" or "hamster")
-            {
-                // Their folded paws rest high, against the chest. Turn
-                // those tips into the elbow as the forearms swing down.
-                g.FillEllipse(brush, -r, -r, 2 * r, 2 * r);
-            }
-            path.Reset();
-            path.AddBezier(-width, 0, -width, length * .35f, bend - width, length * .58f, -r * .52f, length);
-            path.AddLine(-r * .52f, length, r * .52f, length);
-            path.AddBezier(r * .52f, length, bend + width, length * .58f, width, length * .35f, width, 0);
-            g.FillPath(brush, path);
-            SetPen(Ink, 2 * ready);
-            g.DrawPath(pen, path);
-            g.Restore(arm);
-        }
-        var save = g.Save();
-        g.TranslateTransform(x, y);
-        float squash = .12f * Max(tap, mouse * click);
-        g.ScaleTransform(side * r / 7 * (1 + squash), r / 7 * (1 - squash));
-        g.RotateTransform(-14 * mouse);
-        if (p.Mittens)
-        {
-            int wool = p.Thread switch
-            {
-                ThreadColor.Berry => 0xde4a68, ThreadColor.Honey => 0xee912a,
-                ThreadColor.Sky => 0x488eda, ThreadColor.Plum => 0x9861bf, _ => 0x278772
-            };
-            path.Reset();
-            path.AddBezier(-5, -5, -8, -2, -8, 7, 0, 7);
-            path.AddBezier(0, 7, 6, 7, 9, 2, 5, -5);
-            path.CloseFigure();
-            brush.Color = ColorOf(wool);
-            g.FillPath(brush, path);
-            SetPen(Ink, 1.8f);
-            g.DrawPath(pen, path);
-            Line(g, Ink, 6, -4.3f, -5, 4.3f, -5);
-            Line(g, Ivory, 3, -4.3f, -5, 4.3f, -5);
-            SetPen(Ivory, 1.1f);
-            g.DrawBezier(pen, -3, 2, -2, 3, 2, 3, 3, 2);
-        }
-        else
-        {
-            path.Reset();
-            path.AddBezier(-7, 0, -6, -8, 5, -9, 7, 0);
-            switch (h.Shape)
-            {
-                case Shape.Wing:
-                case Shape.Web:
-                    path.AddBezier(7, 0, 10, 7, 6, 8, 3, 4);
-                    path.AddBezier(3, 4, 4, 10, -2, 10, -2, 5);
-                    path.AddBezier(-2, 5, -5, 9, -9, 6, -7, 0);
-                    break;
-                case Shape.Pincer:
-                    path.AddBezier(7, 0, 8, 7, 3, 8, 2, 8);
-                    path.AddLine(2, 8, 0, 2);
-                    path.AddLine(0, 2, -3, 7);
-                    path.AddBezier(-3, 7, -6, 6, -8, 4, -7, 0);
-                    break;
-                default:
-                    path.AddBezier(7, 0, 8, 9, -8, 9, -7, 0);
-                    break;
-            }
-            brush.Color = ColorOf(h.Color);
-            g.FillPath(brush, path);
-            SetPen(Ink, 2);
-            g.DrawPath(pen, path);
-            if (h.Shape == Shape.Paw)
-                for (int j = -1; j <= 1; j += 2)
-                    Line(g, Ink, 1, j * 2, 5.9f, j * 1.6f, 3);
-            if (h.Shape == Shape.Curl)
-                Line(g, 0xffc4e0, 4, -1, 3, 1, 3);
-            Line(g, 0xfff6e4, 1.15f, 2.3f, -2.8f, 3.5f, -1.7f);
-        }
-        g.Restore(save);
+        using var shade = new LinearGradientBrush(new PointF(x, y - .1f), new PointF(x, y + h + .1f),
+            ColorOf(top), ColorOf(bottom));
+        g.FillRoundedRectangle(shade, new RectangleF(x, y, w, h), new SizeF(radius, radius));
     }
 
     static Color ColorOf(int rgb) => Color.FromArgb(rgb | unchecked((int)0xff000000));
@@ -372,6 +281,8 @@ internal sealed class WorkArt : IDisposable
 
     public void Dispose()
     {
+        legend?.Dispose();
+        centered.Dispose();
         brush.Dispose();
         pen.Dispose();
         path.Dispose();
