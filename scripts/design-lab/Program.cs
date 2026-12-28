@@ -10,7 +10,9 @@ using Moss.Windows;
 
 // The desktop renderer lends one mutable bitmap at a time. A single render
 // queue keeps all graphics on one thread and bounds CPU during scrubbing.
-const string address = "http://127.0.0.1:53217/";
+// Keep a second loopback port for side-by-side builds without interrupting the active studio.
+var host = args.Contains("--review") ? "127.0.0.1:53218" : "127.0.0.1:53217";
+var address = $"http://{host}/";
 using var server = new HttpListener();
 server.Prefixes.Add(address);
 server.Start();
@@ -43,7 +45,7 @@ while (true)
         "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
     try
     {
-        if (request.HttpMethod != "GET" || request.UserHostName != "127.0.0.1:53217" ||
+        if (request.HttpMethod != "GET" || request.UserHostName != host ||
             (request.Url?.AbsolutePath != "/" && request.Headers["Sec-Fetch-Site"] is "cross-site" or "same-site"))
         {
             response.StatusCode = 403;
