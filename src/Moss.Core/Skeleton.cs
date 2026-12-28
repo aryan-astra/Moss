@@ -208,7 +208,7 @@ public sealed partial class Skeleton
         }
         BodyRotation = Quaternion.CreateFromYawPitchRoll(pose.Heading, 0, roll);
         if (reach != default) Brace(pet, pose);
-        ResolveLimbs(pet);
+        ResolveLimbs(pet, pose);
         HeadRotation = BodyRotation * Quaternion.CreateFromYawPitchRoll(yaw, pitch, tilt);
         float support = Orient();
         if (pet == Species.Octopus) Tentacles(pose, time, support);
@@ -426,11 +426,12 @@ public sealed partial class Skeleton
         curl = fold;
     }
 
-    void ResolveLimbs(Species pet)
+    void ResolveLimbs(Species pet, in Pose pose)
     {
         for (int i = 0; i < 4; i++)
             Roots[i] = i < 2 ? Chest + new Vector3(Side(i) * (wings ? 16 : 12), -2, 2)
                 : Hip + new Vector3(Side(i) * 12, -2, 0);
+        if (pose.Action == Act.Wave) WaveArm(pet, pose);
         if (reach != default) ReachHands(pet);
         for (int i = 0; i < 4; i++)
         {

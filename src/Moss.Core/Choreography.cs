@@ -46,6 +46,30 @@ public static class Choreography
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 
+    /// <summary>Sample a companion's authored movement at any point in the preview loop.</summary>
+    public static Pose Preview(Preferences options, Act action, float seconds, float heading)
+    {
+        var pose = Preview(action, seconds, heading);
+        if (action is not (Act.Run or Act.Bound)) return pose;
+        var pet = Personality.For(options);
+        // Match the follower's horizontal takeoff threshold and lift rates.
+        // Use the clip's own speed so seeking never depends on a prior frame.
+        if (pet.Travel != TravelMode.Fly || pose.Speed <= 211 * pet.Speed) return pose;
+        if (options.ReducedMotion) return pose with { ReducedMotion = true, Speed = 0 };
+
+        float duration = Duration(action);
+        float lift = Ease(pose.Progress * duration * 5.4f) * Ease((1 - pose.Progress) * duration * 4.2f);
+        // Fit whole wingbeats to the loop so the last downstroke joins the next takeoff.
+        float beats = MathF.Round(duration * 4.4f * pet.Speed);
+        return pose with
+        {
+            Travel = lift > 0 ? TravelMode.Fly : TravelMode.Ground,
+            Lift = lift,
+            Speed = pose.Speed * lift,
+            Phase = (pose.Progress * beats % 1) * MathF.Tau
+        };
+    }
+
     public static Pose Preview(Act action, float seconds, float heading)
     {
         float t = MathF.Max(0, seconds);

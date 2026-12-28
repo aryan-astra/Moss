@@ -140,11 +140,18 @@ public sealed partial class Skeleton
                 Ear += .16f * sniff;
                 break;
             case Act.Wave:
-                Sit(1, breath);
-                float wave = strength * Sin(3 * MathF.Tau * p);
-                Feet[paw] = Lerp(Feet[paw], new(side * (31 + 8 * wave), 49 + 5 * wave, 21), hold);
-                Head -= side * 5 * hold * UnitX;
-                tilt += side * .21f * hold;
+                Sit(pose.Seated >= 0 ? pose.Seated : 1, breath);
+                // Transfer weight before the paw leaves the floor. The chin
+                // follows the shoulder up and settles after the paw lands.
+                float dip = pose.ReducedMotion ? 0 : Pulse(p, 0, .085f, .19f) + .48f * Pulse(p, .86f, .94f, 1);
+                float lean = Ease(p / .21f) * Ease((1 - p) / .15f);
+                float nod = pose.ReducedMotion ? 0 : Pulse(p, .12f, .27f, .48f);
+                Chest += new Vector3(-side * 1.35f * lean, 1.25f * lean - 2 * dip, 0);
+                Head += new Vector3(-side * 8 * lean, 2 * lean + 1.6f * nod - 3 * dip, -lean);
+                tilt += side * (.16f * lean + .055f * nod - .06f * dip);
+                pitch += .12f * dip - .09f * nod;
+                Ear += .13f * (nod - dip);
+                Mouth = .29f * lean + .19f * nod;
                 break;
             case Act.Yawn:
                 Rest(Act.Lie, 1, breath);
@@ -222,6 +229,49 @@ public sealed partial class Skeleton
                         Feet[i] += new Vector3(Side(i) * 15, 8, -6) * impact;
                 break;
         }
+    }
+
+    // Work from the final seated shoulders, after the breed's proportions
+    // and the spacing of a cat's planted paws have been applied.
+    void WaveArm(Species pet, in Pose pose)
+    {
+        float p = pose.Progress;
+        float lift = Ease((p - .07f) / .17f) * Ease((.94f - p) / .16f);
+        if (lift == 0) return;
+        int paw = pose.Direction < 0 ? 0 : 1;
+        int side = Side(paw);
+        // Three shortening sweeps, decelerating into the last one. In
+        // reduced motion the pet raises its paw once and holds it still.
+        float t = Math.Clamp((p - .24f) / .54f, 0, 1);
+        float beat = 3 * MathF.Tau * t * (1 + .14f * (1 - t));
+        float sweep = pose.ReducedMotion ? 0 : Cos(beat) * (1 - .36f * Ease(t));
+        if (pet is Species.Bean or Species.Octopus)
+        {
+            // The cuff and the tentacle emerge from under the face.
+            // Curl out around the cheek before turning the pad upright.
+            Vector3 raised = pet switch
+            {
+                Species.Bean => new(side * (38 - 4 * sweep), 1 + 5 * sweep, 30),
+                _ when shortTentacles => new(side * (34 - 3 * sweep), -3 + 6 * sweep, 20),
+                _ => new(side * (37 - 5 * sweep), 4 + 7 * sweep, 26)
+            };
+            Feet[paw] = Lerp(Feet[paw], Head + raised, lift)
+                + Sin(PI * lift) * (shortTentacles ? new Vector3(side * 4, 0, 1) : new Vector3(side * 7, 0, 4));
+            return;
+        }
+
+        // Swing in a shoulder-centred arc. A straight interpolation would
+        // pull the paw through the chest halfway up and stretch it at the top.
+        var start = Feet[paw] - Roots[paw];
+        float from = Atan2(start.Y, side * start.X);
+        float to = wings ? .48f + .37f * sweep : .52f + .26f * sweep;
+        float radius = pet switch { Species.Mouse => 21, Species.Hedgehog => 24, _ => 27.5f };
+        float depth = 10 + (pose.ReducedMotion ? 0 : 2 * Sin(beat));
+        var (up, across) = SinCos(from + (to - from) * lift);
+        float rest = Sqrt(start.X * start.X + start.Y * start.Y);
+        float span = rest + (radius - rest) * lift;
+        Feet[paw] = Roots[paw] + new Vector3(side * span * across, span * up, start.Z + (depth - start.Z) * lift);
+        Feet[paw].Y = Max(6, Feet[paw].Y);
     }
 
     void Crouch(float amount)

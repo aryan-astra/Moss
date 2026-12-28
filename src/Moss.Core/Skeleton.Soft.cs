@@ -80,17 +80,17 @@ public sealed partial class Skeleton
                     tip.Y -= weight * 4 * Sin(pose.Phase - .4f);
                 else if (pose.Action == Act.Pat && i < 2)
                     tip = Lerp(tip, Head + new Vector3(side * 19, -9, 32), Blush);
-                else if (pose.Action is Act.Wave or Act.Groom)
+                else if (pose.Action == Act.Groom)
                 {
                     float hold = Ease(pose.Progress * 5) * Ease((1 - pose.Progress) * 5);
                     if (side == (pose.Direction < 0 ? -1 : 1))
                     {
-                        Vector3 raised = pose.Action == Act.Wave ? new(side * 39, 12, 37) : new(side * 14, 5, 41);
+                        Vector3 raised = new(side * 14, 5, 41);
                         raised += new Vector3(hand.X - side * 23, hand.Y - 44, 0) * .7f;
                         tip = Lerp(tip, Head + raised, hold);
                     }
                 }
-                else if (pose.Action is not (Act.Sit or Act.Lie or Act.Yawn or Act.Sleep or Act.Wake or Act.Stretch))
+                else if (pose.Action is not (Act.Sit or Act.Wave or Act.Lie or Act.Yawn or Act.Sleep or Act.Wake or Act.Stretch))
                     tip += delta * new Vector3(.8f, .68f, .6f);
             }
             else

@@ -95,19 +95,32 @@ public sealed partial class Skeleton
         }
         else
         {
-            // Compress on the wind-up, then stand over the planted hocks.
-            // Keep the chin forward of the shoulder line through the turn.
+            // Compress on the wind-up. Keep the chin forward of the
+            // shoulder line through the turn.
             float wind = reach.Lift * high;
-            Hip += load * (.23f * lean + UnitY * (high * (small ? 7 : 2) - 3 * low)) - 3 * wind * UnitY;
+            bool feline = pet is Species.Cat or Species.BlackCat;
+            float rise = small ? 7 : 2;
+            var shoulders = .72f * lean + UnitY * (small ? 46 : 48);
+            float headHeight = small ? 63 : 67;
+            if (feline)
+            {
+                // Settle onto the haunches, leaving room to step while moving.
+                // Lean over the planted forepaw until it joins the grip.
+                float step = pose.ReducedMotion ? 0 : Ease(pose.Speed / 50);
+                rise = 19 + 4 * step - Hip.Y;
+                shoulders = .4f * lean + new Vector3(-2 * lead, 40 - 4 * Abs(lead), 5);
+                headHeight = 58;
+            }
+            Hip += load * (.23f * lean + UnitY * (high * rise - 3 * low)) - 3 * wind * UnitY;
             Chest += load * (lean - 5 * low * UnitY);
-            Chest = Lerp(Chest, .72f * lean + UnitY * (small ? 46 : 48), load * high) - 4 * wind * UnitY;
+            Chest = Lerp(Chest, shoulders, load * high) - 4 * wind * UnitY;
             Head += load * (.17f * lean - 7 * low * UnitY -
                 (wings ? 3 : 9) * Ease(Abs(across) * 1.35f) * UnitZ);
             float away = across + lead * Cos(pose.Heading);
-            Head = Lerp(Head, new Vector3(0, small ? 63 : 67, 4)
+            Head = Lerp(Head, new Vector3(0, headHeight, 4)
                 + Transform(new Vector3(-3 * away, 0, 21), inv), load * high)
                 - wind * Transform(new Vector3(3 * away, 2, 0), inv);
-            if (lead != 0)
+            if (!feline && lead != 0)
             {
                 int other = lead < 0 ? 1 : 0;
                 Feet[other] = Lerp(Feet[other], Chest + new Vector3(Side(other) * 15, -16, 12), load * high * Abs(lead));
