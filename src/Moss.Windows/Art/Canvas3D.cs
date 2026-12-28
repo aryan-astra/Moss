@@ -39,7 +39,7 @@ internal sealed partial class Canvas3D
         shelter = float.IsFinite(inside) ? Math.Clamp(inside, 0, 1) : 0;
         // Resolve whiskers and glints at desktop size through 200% DPI.
         // Larger previews already have enough pixels to downsample in the UI.
-        samples = size <= 264 ? 2 : 1;
+        samples = size <= 286 ? 2 : 1;
         width = size * samples;
         scale = width / 220f;
         int n = width * width;
@@ -178,6 +178,61 @@ internal sealed partial class Canvas3D
         }
     }
 
+    // Round only the inner corners where two tapered parts meet. Compute
+    // coverage before extending the skin, so the fill cannot spread each
+    // time the same pose is rendered at a different resolution.
+    void JoinSkin()
+    {
+        int radius = Math.Max(2, (int)(3.6f * scale + .5f));
+        int span = 2 * radius + 1;
+        int startX = Math.Max(radius + 1, left), endX = Math.Min(width - radius - 2, right);
+        int startY = Math.Max(radius + 1, top), endY = Math.Min(width - radius - 2, bottom);
+        if (startX > endX || startY > endY) return;
+        if (distance.Length < width * width) distance = new float[width * width];
+        for (int y = startY - radius; y <= endY + radius; y++)
+        {
+            int i = y * width + startX, count = 0;
+            for (int k = -radius; k < radius; k++)
+                if (depth[i + k] != Far) count++;
+            for (int x = startX; x <= endX; x++, i++)
+            {
+                if (depth[i + radius] != Far) count++;
+                distance[i] = count;
+                if (depth[i - radius] != Far) count--;
+            }
+        }
+        int threshold = (int)(span * span * .475f);
+        for (int x = startX; x <= endX; x++)
+        {
+            int i = startY * width + x;
+            float count = 0;
+            for (int j = -radius; j < radius; j++) count += distance[i + j * width];
+            for (int y = startY; y <= endY; y++, i += width)
+            {
+                count += distance[i + radius * width];
+                if (count > threshold && depth[i] == Far)
+                {
+                    // Copy the nearest visible surface, leaving the eye,
+                    // enamel details and the headset mask untouched.
+                    for (int k = 1; k <= radius; k++)
+                    {
+                        int j = depth[i - k] > depth[i + k] ? i - k : i + k;
+                        if (depth[i - k * width] > depth[j]) j = i - k * width;
+                        if (depth[i + k * width] > depth[j]) j = i + k * width;
+                        if (depth[j] == Far) continue;
+                        if ((paint[j] & (Shine | HeadsetPart | Enamel)) == 0)
+                        {
+                            depth[i] = depth[j];
+                            paint[i] = paint[j];
+                        }
+                        break;
+                    }
+                }
+                count -= distance[i - radius * width];
+            }
+        }
+    }
+
     // Two-pass chamfer field unites overlapping parts into a single sticker.
     void Silhouette(int padding)
     {
@@ -226,21 +281,46 @@ internal sealed partial class Canvas3D
         return (a + b) * .5f;
     }
 
+    // A broad normal through adjoining coat surfaces softens a shoulder
+    // or cheek. At a true occlusion, such as a tail behind an ear, keep
+    // the one-sided derivative from the visible part of the coat.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    float SoftSlope(float local, float back, float front, float extent)
+    {
+        if (Abs(back) > 14 || Abs(front) > 14) return local;
+        float blend = .84f * Math.Clamp(1 - Abs(front - back) / 28, 0, 1);
+        return local + blend * ((front + back) * extent - local);
+    }
+
     int Light(int i, float d)
     {
         int c = paint[i] & ~HeadsetPart;
         if ((c & Shine) != 0) return c & 0xffffff;
         float dx = Slope(i, 1, d) * scale, dy = Slope(i, width, d) * scale;
+        float occlusion = 0;
+        bool smooth = !anime && (c & Enamel) == 0;
+        if (smooth)
+        {
+            int r = Math.Max(1, (int)(4.6f * scale + .5f)), up = r * width;
+            if (i > up + r && i < width * width - up - r)
+            {
+                float l = d - depth[i - r], h = depth[i + r] - d;
+                float t = d - depth[i - up], b = depth[i + up] - d;
+                float extent = .5f * scale / r;
+                dx = SoftSlope(dx, l, h, extent);
+                dy = SoftSlope(dy, t, b, extent);
+                occlusion = Min(.068f, (Max(0, -t - 4) + .6f * Max(0, -l - 5) + .25f * Max(0, h - 5)
+                    + .2f * Max(0, b - 5)) * .003f);
+            }
+        }
         float nz = 1 / Sqrt(1 + dx * dx + dy * dy);
         float light = (.37f * dx + .64f * dy + .68f) * nz;
         if (anime) return CelShade(i, d, c, light, nz);
         float rim = 1 - nz;
-        float value = .81f + .25f * light;
+        float value = .864f + .156f * light - occlusion;
         float edge = rim * rim;
-        // A broad warm key on fur, a smaller wet highlight on skin.
-        // The blue fill keeps the near leg readable against dark coats.
-        float sheen = Max(0, (light - .72f) * 3.57f);
-        float specular = edge * 20 + 7 * sheen;
+        float sheen = Max(0, (light - .76f) * 4.16f);
+        float specular = edge * 7 + 5 * sheen;
         if ((c & Enamel) != 0)
         {
             value = .9f + light * .1f;
@@ -249,18 +329,7 @@ internal sealed partial class Canvas3D
         else
         {
             if (pet == Species.Octopus) specular += 17 * sheen * sheen * sheen;
-            if ((c & 0xff00) < 0x4200) specular += 10 * rim + 4 * nz;
-            // Nearby surfaces deepen the shadow at a joint. Take a wider
-            // sample toward the key light for a soft falloff under the chin.
-            int t = Math.Max(1, (int)(2 * scale));
-            int up = t * width;
-            if (i > up * 2 + t && i < width * width - up)
-            {
-                float occlusion = Max(0, depth[i - up] - d - 2) + Max(0, depth[i - t] - d - 2)
-                    + Max(0, depth[i + t] - d - 2) + Max(0, depth[i + up] - d - 2);
-                float overhead = Max(0, depth[i - 2 * up - t] - d - 5);
-                value -= Min(.16f, occlusion * .009f) + Min(.08f, overhead * .004f);
-            }
+            if ((c & 0xff00) < 0x4200) specular *= .58f;
             if (shelter > 0)
             {
                 // The front lip shades more of the lower body than the face.
@@ -280,7 +349,7 @@ internal sealed partial class Canvas3D
         }
         return Rgb((int)(((c >> 16) & 255) * value + specular),
                    (int)(((c >> 8) & 255) * value + specular * .91f),
-                   (int)((c & 255) * (.89f * value + .11f) + specular * .88f + edge * 7));
+                   (int)((c & 255) * (.89f * value + .11f) + specular * .88f + edge * 2));
     }
 
     uint Pixel(int i, bool outline)
@@ -311,6 +380,7 @@ internal sealed partial class Canvas3D
     public unsafe void Finish(Bitmap target, bool outline)
     {
         if (shelter == 1) outline = false;
+        if (!anime) JoinSkin();
         if (outline || shelter > 0) Silhouette((int)(7 * scale + 2));
         target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb, bitmapData);
         try
