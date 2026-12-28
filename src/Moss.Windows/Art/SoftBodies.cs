@@ -20,23 +20,7 @@ internal sealed partial class Canvas3D
             var radii = new Vector3(27, 22, 21) * s;
             Oval(face, radii, q, dye.Cream, Mark.Foot);
             SoftFace(rig, pose, face, radii);
-            for (int i = 0; i < 2; i++)
-            {
-                var hand = rig.Feet[i];
-                Shadow(hand, 18, .11f);
-                var cuff = h + Transform(new Vector3(i == 0 ? -17 : 17, -16, 14) * s, rig.BodyRotation);
-                float reach = rig.HandReach(i);
-                if (reach > 0)
-                {
-                    cuff = Lerp(cuff, rig.Roots[i], reach);
-                    var joint = Lerp(Lerp(cuff, hand, .5f), rig.Knees[i], reach);
-                    Stroke(cuff, joint, 9, 8, dye.Fur);
-                    Stroke(joint, hand, 8, 6, dye.Fur);
-                }
-                else Stroke(cuff, hand, 8.8f, 7.7f, dye.Fur);
-                if (mittens) Mitten(cuff, hand, 9.2f);
-                else Oval(hand, new(8.4f, 8.8f, 8.7f), rig.BodyRotation, dye.Cream, Mark.Foot);
-            }
+            for (int i = 0; i < 2; i++) BeanArm(rig, pose, i);
         }
         else
         {
@@ -47,39 +31,68 @@ internal sealed partial class Canvas3D
         }
     }
 
+    void BeanArm(Skeleton rig, Pose pose, int i)
+    {
+        var hand = rig.Feet[i];
+        Shadow(hand, 18, .11f);
+        int side = i == 0 ? -1 : 1;
+        var shoulder = rig.Head + Transform(new Vector3(side * 18, -15, 14) * rig.Squash, rig.BodyRotation);
+        float reach = rig.HandReach(i);
+        var arm = hand - shoulder;
+        float lift = Math.Clamp((arm.Y - 7) / 22, 0, 1);
+        shoulder = Lerp(shoulder, rig.Roots[i], Max(reach, lift));
+        // For a straight tap the two wrists meet under the chin. Let the
+        // elbows open to the sides instead of passing over the cheeks.
+        float tap = Choreography.Ease((Dot(arm, Transform(UnitZ, rig.BodyRotation)) - 16) / 14);
+        var bend = Transform(new Vector3(side * 7, -5, 2), rig.BodyRotation);
+        var elbow = Lerp(Lerp(shoulder, hand, .5f) + bend * Max(lift, tap), rig.Knees[i], reach);
+
+        // Overlap three soft lobes across the elbow. Each carries the
+        // hood's local grain, with a gentle taper into the cream palm.
+        var upper = Lerp(shoulder, elbow, .74f);
+        var wrist = Lerp(elbow, hand, .32f);
+        Tuft(shoulder, upper, 9.2f, dye.Fur);
+        Tuft(upper, wrist, 8.2f, dye.Fur);
+        Tuft(wrist, hand, 7.15f, Blend(dye.Fur, dye.Cream, .16f));
+        if (mittens) Mitten(wrist, hand, 9.2f);
+        else PawTip(rig, pose, i, wrist, 8.4f, dye.Cream);
+
+        void Tuft(Vector3 a, Vector3 b, float radius, int color)
+        {
+            var axis = b - a;
+            float length = axis.Length();
+            if (length < .01f) return;
+            Oval((a + b) * .5f, new(radius, .5f * length + .84f * radius, radius),
+                CuffRotation(axis / length), color, Mark.Ear);
+        }
+    }
+
     void Hood(Skeleton rig, Pose pose)
     {
         var q = rig.HeadRotation;
         var s = rig.Squash;
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z) * s, q);
         int moss = dye.Fur;
-        Oval(rig.Head, new Vector3(36, 30, 29) * s, q, moss, Mark.Hood);
+        Oval(rig.Head, new Vector3(37, 31, 30) * s, q, moss, Mark.Hood);
 
-        // Stagger the tufts around the hood in local space so the scalloped
-        // fringe, crown and back all roll and squash with the same surface.
-        for (int row = -1; row <= 1; row++)
+        // Bury the tufts in the hood so only a shallow scallop breaks the
+        // silhouette. The back stays a single curved surface as Moss turns.
+        for (int i = 0; i < 12; i++)
         {
-            int count = row == 0 ? 18 : 15;
-            for (int i = 0; i < count; i++)
-            {
-                float a = MathF.Tau * (i + .44f * row) / count;
-                float radius = 8.7f + 1.25f * Sin(i * 9 + row);
-                float x = (row == 0 ? 30 : 24) * Cos(a);
-                float y = (row == 0 ? 24 : 20) * Sin(a);
-                float z = 16 * row + 1.7f * Cos(7 * a);
-                int shade = Blend(moss, dye.Stripe, .18f - .23f * Sin(a) + .09f * Sin(i * 4));
-                shade = Blend(shade, 0xffe362, .22f * Sin(a));
-                Oval(At(x, y, z), new Vector3(radius, radius * .96f, radius) * s, q, shade, Mark.Ear);
-            }
+            float a = MathF.Tau * i / 12 + .065f * Sin(i * 7);
+            var (y, x) = SinCos(a);
+            int shade = Blend(moss, dye.Stripe, .06f - .16f * y);
+            shade = Blend(shade, 0xffe362, .12f * y);
+            Oval(At(26 * x, 21 * y, 3 * Cos(i * 4)), new Vector3(13, 11.7f, 12) * s, q, shade, Mark.Ear);
         }
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 5; i++)
         {
-            float a = i * MathF.Tau / 7;
-            Oval(At(13 * Cos(a), 11 * Sin(a), -23), new Vector3(9, 9, 8) * s, q,
-                Blend(moss, dye.Stripe, .18f - .19f * Sin(a)), Mark.Ear);
+            float a = .45f + .56f * i;
+            Oval(At(23 * Cos(a), 19 * Sin(a), 14), new Vector3(11.5f, 9.6f, 10.8f) * s, q,
+                Blend(moss, 0xffe362, .16f * Sin(a)), Mark.Ear);
         }
 
-        float sway = pose.ReducedMotion ? 0 :
+        float sway = pose.ReducedMotion ? 0 : pose.Action == Act.Sleep ? .038f * Sin(1.55f * pose.Time - .48f) :
             .09f * Sin(3 * pose.Time) + .1f * Sin(pose.Phase) + rig.Ear - .3f * pose.Turn;
         var joint = At(-7 * sway, 38, 1);
         Stroke(At(1, 26, 0), joint, 2.1f, 1.5f, 0x697d2c);

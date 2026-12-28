@@ -11,12 +11,14 @@ internal sealed partial class Canvas3D
     Outfit outfit;
     bool mittens;
     int wool, rib, trim;
+    Vector3 sleeveAcross;
     bool Shirt => outfit is Outfit.Sweater or Outfit.Tee;
 
-    void Dress(Preferences options)
+    void Dress(Preferences options, Skeleton rig)
     {
         outfit = options.Outfit;
         mittens = options.Mittens;
+        sleeveAcross = Transform(Wings ? UnitY : UnitX, rig.BodyRotation);
         // Share the base, ribbing and embroidery colors with wardrobe.js.
         (wool, rib, trim) = options.Thread switch
         {
@@ -32,32 +34,90 @@ internal sealed partial class Canvas3D
         trim |= Solid;
     }
 
-    // The garment follows the same moving axes as the coat. Repeat a
-    // diamond around the barrel and narrow the stitches toward the hem.
+    // Use the actual torso axes, including when the spine is nearly upright.
+    // The rows dip at the chest and lift slightly across the shoulders.
     int Fabric(Vector3 n, bool wrap)
     {
         bool upright = wrap || Wings;
-        float v = upright ? n.Y : n.Z;
-        float u = Atan2(n.X, upright ? n.Z : -n.Y) / MathF.Tau;
-        if (outfit == Outfit.Tee)
+        float front = upright ? n.Z : -n.Y;
+        float v = (upright ? n.Y : n.Z) + .046f * front;
+        float u = Atan2(n.X, front) / MathF.Tau;
+        if (outfit == Outfit.Tee) return Jersey(u, v);
+
+        // Fourteen diamonds around the barrel. Two loops per repeat join
+        // the pattern to the ribbing. Use the distance to the nearest loop
+        // rather than a screen-space grain which would crawl during turns.
+        float repeat = u * 14, row = Abs(v);
+        float stitch = Abs(2 * repeat - Round(2 * repeat));
+        if (row > .57f)
         {
-            // Sew the heart across the first stripe. Two rounded lobes
-            // meet at the notch above the point.
-            float x = Abs((u - .063f) * 25), y = (v + .12f) * 5.5f;
-            if (x < 1 && y > 1.25f * x - 1 &&
-                (y <= .25f || (x - .5f) * (x - .5f) + (y - .25f) * (y - .25f) < .25f))
-                return trim;
-            if (Abs(v + .43f) < .09f || Abs(v + .15f) < .09f) return Linen;
-            return v > .67f ? rib : wool;
+            int yarn = Ribbing(2 * repeat, row);
+            return Blend(yarn, rib, 1 - Abs(row - .59f) * 32);
         }
-        float angle = u * 14;
-        if (Abs(v) > .61f)
-            return Blend(rib, wool, .3f + .25f * Cos(3 * MathF.Tau * angle));
-        if (Abs(Abs(v) - .42f) < .045f) return Linen;
-        float column = Round(angle);
-        float diamond = Abs(angle - column) * 2.4f + Abs(v) * 3.5f;
-        if (diamond < 1) return diamond < .5f && ((int)column & 1) == 0 ? trim : Linen;
-        return Blend(wool, rib, .06f + .055f * Cos(4 * MathF.Tau * angle));
+        if (row > .34f)
+        {
+            float loop = Abs(row - .49f - (v > 0 ? .14f : -.14f) * (stitch - .25f));
+            int yarn = Blend(wool, Linen, Max(0, .34f - loop * 8));
+            return Blend(yarn, Linen, (.049f - Abs(row - .39f)) * 26);
+        }
+        float column = Round(repeat);
+        float diamond = Abs(repeat - column) * 2.42f + row * 3.57f;
+        float thread = v * 9 - stitch * .74f;
+        int cloth = Blend(wool, rib, .34f * Abs(thread - Round(thread)));
+        // Soften the edges by about one sample at desktop size.
+        float sharpness = Min(11, 3.6f * scale);
+        int detail = Blend(cloth, Linen, .5f + (1 - diamond) * sharpness);
+        return ((int)column & 1) == 0 ? Blend(detail, trim, .5f + (.51f - diamond) * sharpness) : detail;
+    }
+
+    int Ribbing(float repeat, float row)
+    {
+        float ridge = 2 * Abs(repeat - Round(repeat));
+        // Fade the ridges where they converge at a pole.
+        float relief = Math.Clamp((.96f - row) * 5, 0, 1);
+        int yarn = Blend(rib, wool, .54f + (.46f - ridge * ridge) * relief);
+        return Blend(yarn, Linen, .12f * relief * (1 - ridge));
+    }
+
+    // A folded edge casts a shallow shadow against the sleeve. Keep the
+    // cream cotton trim smoother than the ribbed collar and knitted cuffs.
+    int Binding(Vector3 n, int color)
+    {
+        float fold = Abs(n.Y);
+        if (color == Linen)
+            return Blend(Linen, rib, Max(0, .33f - Abs(fold - .42f) * 1.9f));
+        float loops = color == rib ? 28 : 14;
+        int yarn = Ribbing(loops * Atan2(n.X, n.Z) / MathF.Tau, fold);
+        return Blend(yarn, rib, Max(0, fold - .42f));
+    }
+
+    int Jersey(float u, float v)
+    {
+        // A crew neck, diagonal raglan seams and a turned-up hem. The
+        // seams meet in pairs at the underarms on both sides of the body.
+        if (v > .64f) return Blend(rib, Linen, (v - .64f) * 20);
+        if (v < -.59f) return Blend(rib, wool, .81f - Max(0, .75f - Abs(v + .63f) * 23));
+        float stripe = Min(Abs(v + .43f), Abs(v + .13f));
+        int cloth = Blend(wool, Linen, .5f + (.085f - stripe) * Min(55, 20 * scale));
+        float side = Abs(Abs(u) - .25f);
+        if (v > -.05f)
+        {
+            float seam = side - .036f - .22f * v;
+            cloth = Blend(cloth, rib, .68f - 40 * Abs(seam + .006f));
+            cloth = Blend(cloth, Linen, .38f - 29 * Abs(seam - .008f));
+        }
+        // A shallow tuck narrows toward the centre, under the lower stripe.
+        if (v < -.24f && side < .16f)
+        {
+            float fold = v + .54f - side;
+            cloth = Blend(cloth, rib, (.35f - 8 * Abs(fold)) * (1 - 6.25f * side));
+        }
+        // The heart is sewn to the stripe, a little to one side of centre.
+        float x = Abs((u - .063f) * 25), y = (v + .12f) * 5.5f;
+        if (x > 1.2f || y is < -1.2f or > .95f) return cloth;
+        float edge = y > .25f ? .25f - (x - .5f) * (x - .5f) - (y - .25f) * (y - .25f)
+            : Min(1 - x, y + 1 - 1.25f * x);
+        return Blend(Blend(cloth, rib, .94f + edge * 5), trim, .5f + edge * 6);
     }
 
     void Neckwear(Skeleton rig)
@@ -84,11 +144,13 @@ internal sealed partial class Canvas3D
         float height = soft ? -17 : Wings ? -2 : -4;
         if (Shirt)
         {
-            Oval(At(0, height, 0), new(breadth, 3, front), q, outfit == Outfit.Tee ? Linen : rib);
+            float roll = outfit == Outfit.Tee ? 2.6f : 3.65f;
+            Oval(At(0, height, 0), new Vector3(breadth, roll, front) * s, q,
+                outfit == Outfit.Tee ? Linen : rib, Mark.Binding);
             return;
         }
         var loop = At(0, height, 0);
-        Oval(loop, new Vector3(breadth + 2, 6, front + 2) * s, q, wool);
+        Oval(loop, new Vector3(breadth + 2, 6, front + 2) * s, q, rib, Mark.Binding);
         Oval(At(0, height - 2, 0), new Vector3(breadth + 2.5f, 1.2f, front + 2.5f) * s, q, Linen);
         var knot = At(breadth * .62f, height - 2, front * .81f);
         var end = At(breadth + 4, height - (soft ? 9 : 16), front * .6f);
@@ -110,16 +172,32 @@ internal sealed partial class Canvas3D
         return Quaternion.Normalize(new Quaternion(Cross(UnitY, axis), 1 + axis.Y));
     }
 
+    // A plain disk has no preferred twist. For textured cuffs project the
+    // shoulder line onto the cuff so the ribs turn with the arm instead of
+    // changing sides when a raised paw passes through the horizontal.
+    Quaternion SleeveRotation(Vector3 axis)
+    {
+        var across = sleeveAcross - axis * Dot(sleeveAcross, axis);
+        if (across.LengthSquared() < .0001f) return CuffRotation(axis);
+        across = Normalize(across);
+        var front = Cross(across, axis);
+        return Quaternion.CreateFromRotationMatrix(new Matrix4x4(
+            across.X, across.Y, across.Z, 0, axis.X, axis.Y, axis.Z, 0,
+            front.X, front.Y, front.Z, 0, 0, 0, 0, 1));
+    }
+
     void Sleeve(Vector3 root, Vector3 elbow, float radius)
     {
-        float length = outfit == Outfit.Sweater ? .93f : .52f;
-        var cuff = Lerp(root, elbow, length);
-        Stroke(root, cuff, radius + 2.2f, radius + .7f, wool);
+        bool knit = outfit == Outfit.Sweater;
+        var cuff = Lerp(root, elbow, knit ? .93f : .52f);
+        Stroke(root, cuff, radius + 2.2f, radius + (knit ? 1.05f : .7f), wool);
         var axis = elbow - root;
         if (axis.LengthSquared() < .01f) return;
         axis = Normalize(axis);
-        Oval(cuff + axis * (.17f * radius), new(radius + 1.8f, 3.4f, radius + 1.8f), CuffRotation(axis),
-            outfit == Outfit.Tee ? Linen : rib);
+        var rotation = SleeveRotation(axis);
+        float breadth = radius + 1.85f, roll = knit ? 3.95f : 2.65f;
+        Oval(cuff + axis * (.17f * radius), new(breadth, roll, breadth), rotation,
+            knit ? wool : Linen, Mark.Binding);
     }
 
     void Mitten(Vector3 wrist, Vector3 tip, float radius)
@@ -132,6 +210,6 @@ internal sealed partial class Canvas3D
         // wrist turns upright. Keep even a folded cuff on its own forearm.
         var cuff = tip - axis * Min(.77f * radius, .8f * length);
         Oval(tip - axis * (.12f * radius), new(radius, .91f * radius, radius), q, wool);
-        Oval(cuff, new(radius, .41f * radius, radius), q, Linen);
+        Oval(cuff, new(radius, .41f * radius, radius), q, Linen, Mark.Binding);
     }
 }

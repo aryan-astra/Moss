@@ -92,9 +92,14 @@ internal static class Program
         ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
+        PoseReliefChecks.Run();
+        WoodlandChecks.Run();
+        ShadowChecks.Run();
+        SculptedPawChecks.Run();
         FlightPreviewChecks.Run();
         StanceChecks.Run();
         WaveChecks.Run();
+        AccentChecks.Run();
         SilhouetteChecks.Run();
         JellyChecks.Run();
         // Retain the sculpted renderer’s projection, palette and material checks.

@@ -13,7 +13,8 @@ internal static class Accents
     static readonly Color Mint = Color.FromArgb(110, 222, 184);
     static readonly Color Sky = Color.FromArgb(131, 211, 248);
 
-    public static void Draw(Graphics g, Preferences options, Pose pose, PointF head, PointF paw, RectangleF bounds)
+    public static void Draw(Graphics g, Preferences options, Pose pose, PointF head, PointF paw, RectangleF bounds,
+        RectangleF headBounds = default)
     {
         if (!options.Effects) return;
         bool still = options.ReducedMotion || pose.ReducedMotion;
@@ -23,11 +24,14 @@ internal static class Accents
         switch (pose.Action)
         {
             case Act.Left or Act.Right or Act.Both:
-                // Send a short tick away from the cheek at contact. Held
-                // hands stay closed at OpenPawsAt and must not freeze a ray.
+                // In profile even a forward strike can land on the far side of the face.
+                // Send the fan outwards from the projected contact, clear of both cheeks.
                 bool aimed = pose.AimX != 0 || pose.AimY != 0;
-                float angle = aimed ? Atan2(paw.X - head.X, paw.Y - head.Y) : pose.Heading;
-                Impact(g, paw, angle, pose.Action == Act.Both, p, aimed);
+                float dx = paw.X - head.X, dy = paw.Y - head.Y;
+                float angle = Atan2(dx, dy);
+                float rx = .5f * headBounds.Width * Sin(angle), ry = .5f * headBounds.Height * Cos(angle);
+                float inset = Sqrt(rx * rx + ry * ry) - Sqrt(dx * dx + dy * dy);
+                Impact(g, paw, angle, pose.Action == Act.Both, p, aimed, inset, PawVisibility(pose, inset));
                 break;
             case Act.Run or Act.Bound when options.Anime && !still:
                 Streaks(g, bounds, pose.Heading, pose.Phase);
@@ -56,9 +60,9 @@ internal static class Accents
                 Stars(g, Math.Clamp(head.X, 64, 156), Max(27, bounds.Top - 13), p, pose.Direction, options.Anime);
                 break;
             case Act.Sleep:
-                float x = Min(179, head.X + 23);
-                Sleep(g, x, top + 9 + 2 * Sin(2 * t), .72f);
-                Sleep(g, x + 18, Max(14, top - 6 + 3 * Sin(2 * t - .9f)), 1);
+                float x = Min(179, head.X + Math.Clamp(.4f * headBounds.Width, 21, 30));
+                Sleep(g, x, top + 3 + 1.5f * Sin(2 * t), .72f);
+                Sleep(g, x + 16, Max(14, top - 10 + 2 * Sin(2 * t - .9f)), 1);
                 break;
             case Act.Busy:
                 for (int i = -1; i <= 1; i++)
@@ -100,8 +104,15 @@ internal static class Accents
                 Spark(g, head.X - 26, head.Y - 26, .5f * Pulse(p * 1.3f - .3f), -.2f);
                 break;
             case Act.Wave:
-                float side = pose.Direction * Cos(pose.Heading) < 0 ? -1 : 1;
-                Breeze(g, paw.X + side * 14, paw.Y - 9 - 3 * Sin(6 * PI * p), side, Pulse(p), false);
+                // A wave can clear the cheek or lift above the whole head in profile.
+                float side = paw.X < head.X ? -1 : 1;
+                float offset = Abs(paw.X - head.X);
+                float cheek = Min(.5f * headBounds.Width - offset, paw.Y - headBounds.Top);
+                float waveX = paw.X + side * Max(12, cheek + 6);
+                float waveY = paw.Y - 6 - 2 * Sin(6 * PI * p);
+                float size = Pulse(p) * PawVisibility(pose, cheek) * Min(1, offset / 10);
+                float room = Min(side < 0 ? waveX : 220 - waveX, waveY);
+                Breeze(g, waveX, waveY, side, Min(size, (room - 4) / 16), false);
                 break;
             case Act.Sniff:
                 float nose = Sin(pose.Heading) < 0 ? -1 : 1;
@@ -396,19 +407,39 @@ internal static class Accents
         Sticker(g, path, color);
     }
 
-    static void Impact(Graphics g, PointF paw, float heading, bool both, float p, bool aimed = false)
+    // A near paw can wave in front of the cheek. A far paw disappears as
+    // soon as it slips inside the silhouette. Ease between the two on a turn.
+    static float PawVisibility(Pose pose, float inset)
+    {
+        float side = pose.Action switch
+        {
+            Act.Left => -1,
+            Act.Right => 1,
+            Act.Wave => pose.Direction,
+            _ => 0
+        };
+        float depth = Max(side * Sin(pose.Heading), -Cos(pose.Heading));
+        float far = Math.Clamp(2 * depth, 0, 1);
+        return Math.Clamp((15 - 11 * far - inset) / 7, 0, 1);
+    }
+
+    static void Impact(Graphics g, PointF paw, float heading, bool both, float p, bool aimed = false,
+        float inset = 0, float visibility = 1)
     {
         float size = aimed ? .8f * Pulse((p - .23f) / (Choreography.OpenPawsAt - .23f))
             : Pulse((p - .13f) * 1.25f);
+        size *= visibility;
         if (size < .15f) return;
+        float spread = both ? .91f : .76f;
+        // The two outside rays travel only cos(spread) as far away from the head.
+        float r = Max((both ? 14 : 10) + p * 10, (inset + 4) / Cos(spread));
         using var rays = new GraphicsPath();
         for (int i = -1; i <= 1; i++)
         {
-            float a = heading + i * (both ? .91f : .76f);
-            float r = (both ? 14 : 10) + p * 10;
+            float a = heading + i * spread;
             float end = r + (i == 0 ? 10 : 7) * size;
             float x = paw.X + end * Sin(a), y = paw.Y + end * Cos(a);
-            if (aimed && (x is < 4 or > 216 || y is < 4 or > 216)) continue;
+            if (x is < 4 or > 216 || y is < 4 or > 216) continue;
             rays.StartFigure();
             rays.AddLine(paw.X + r * Sin(a), paw.Y + r * Cos(a), x, y);
         }

@@ -63,7 +63,7 @@ internal sealed class PetRenderer : IDisposable
             HeadBounds = vectors.HeadBounds;
             Bounds = vectors.Bounds;
             Headphones = pose.Listening
-                ? (phones ??= new()).Draw(frame, Head, HeadBounds, pose, mask)
+                ? (phones ??= new()).Draw(frame, Head, HeadBounds, pose, mask, vectors.HeadTurn)
                 : RectangleF.Empty;
             if (!Headphones.IsEmpty) Bounds = RectangleF.Union(Bounds, Headphones);
         }
@@ -98,7 +98,7 @@ internal sealed class PetRenderer : IDisposable
             using var g = Graphics.FromImage(frame);
             g.ScaleTransform(size / 220f, size / 220f);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Accents.Draw(g, options, pose, Head, Contact, Bounds);
+            Accents.Draw(g, options, pose, Head, Contact, Bounds, HeadBounds);
         }
         ReactionArt.Draw(frame, options, pose, reaction, Head, Bounds);
         if (workFrame.Open > 0)
@@ -128,11 +128,9 @@ internal sealed partial class Canvas3D
     public void Paint(Skeleton rig, Preferences options, Pose pose)
     {
         PrepareModel(options);
-        Dress(options);
+        Dress(options, rig);
         affection = rig.Blush;
-        float airborne = pose.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
-        shadowWeight = (1 - airborne) * (1 - airborne);
-        shadowRise = airborne * (pose.Action == Act.Jump ? Choreography.JumpHeight : 28);
+        ground.SetMotion(pose, options.ReducedMotion);
         if (shelter > 0)
         {
             // Sink the center of mass into the resting surface. This also
@@ -282,9 +280,7 @@ internal sealed partial class Canvas3D
     void Paw(Skeleton rig, Pose pose, int i)
     {
         var root = rig.Roots[i];
-        var knee = rig.Knees[i];
-        var foot = rig.Feet[i];
-        var q = rig.BodyRotation;
+        var tip = rig.Feet[i];
         bool fore = i < 2;
         int leg = pet switch
         {
@@ -296,9 +292,10 @@ internal sealed partial class Canvas3D
         {
             Species.Panda => dye.Stripe,
             Species.Fox when breed != "wolf" => dye.Stripe,
-            Species.BlackCat when breed == null => dye.Fur,
-            Species.Cat when breed == "sphynx" => Blend(dye.Fur, 0xec9199, .45f),
-            Species.Mouse => 0xef9e88,
+            Species.BlackCat when catKind is CatKind.Soot or CatKind.Midnight => dye.Fur,
+            Species.Cat when catKind is CatKind.Sphynx or CatKind.Bengal or CatKind.Fold => dye.Fur,
+            Species.Cat when catKind == CatKind.Ragdoll => dye.Stripe,
+            Species.Mouse => breed == "possum" ? 0xffb7b0 : 0xef9e88,
             Species.Hedgehog => 0xa96444,
             _ => dye.Cream
         };
@@ -311,117 +308,116 @@ internal sealed partial class Canvas3D
             Species.BlackCat => 6.3f,
             _ => 7.4f
         };
-        if (!anime)
-        {
-            RoundedPaw(rig, i, !Feline ? width : Min(7.75f, width), leg, sock);
-            return;
-        }
-        float stroke = rig.HandReach(i);
-        float socket = width + (fore ? 1.25f : 3.7f);
-        Stroke(root, knee, socket, width, leg);
-        if (fore && Shirt) Sleeve(root, knee, width);
-        if (!fore)
-        {
-            // Carry the haunch down the thigh, leaving a slimmer hock
-            // between the hindquarter and its supporting paw.
-            var thigh = Lerp(root, knee, .36f);
-            Oval(thigh, new(socket + 1.1f, socket + 2.4f, socket + 1.1f), q, leg, Mark.Fur);
-        }
-        Stroke(knee, foot, width - .04f, width * .78f, pet == Species.Fox ? sock : leg);
-        if (fore && mittens)
-        {
-            Mitten(knee, foot, width + 1.8f);
-            return;
-        }
-        // Rotate the toes up the wall or toward the viewer on a raised paw.
-        // In either case the contact point stays on the wrist.
-        if (pose.Travel == TravelMode.Climb)
-            q *= Quaternion.CreateFromAxisAngle(UnitX, -1.41f * pose.Lift);
-        else if (stroke > 0)
-        {
-            float bearing = Math.Clamp((foot.X - knee.X) / 16, -1, 1);
-            float up = Math.Clamp((foot.Y - 8) / 28, 0, 1);
-            var palm = Quaternion.CreateFromAxisAngle(Toward, -bearing * 1.19f)
-                * Quaternion.CreateFromAxisAngle(UnitX, -1.83f);
-            q = Quaternion.Slerp(q, palm, up * stroke);
-        }
-        else if (fore && pose.Action is Act.Wave or Act.Groom or Act.Both or Act.Left or Act.Right)
-        {
-            float lift = Math.Clamp((foot.Y - 15) / 26, 0, 1);
-            q *= Quaternion.CreateFromAxisAngle(UnitX, -1.3f * lift);
-        }
-        bool rabbit = pet == Species.Rabbit;
-        float length = rabbit && !fore ? 14 : width + 2.2f;
-        var toes = foot + Transform(new Vector3(0, 0, 2 - 2 * stroke), q);
-        float height = Min(6.2f, width);
-        Oval(toes, new(width + 1, height, length), q, sock, Mark.Foot);
-        bool small = pet is Species.Mouse or Species.Hedgehog;
-        bool pads = !rabbit && !small && Dot(Transform(-UnitY, q), Toward) > -.16f;
-        float tip = small ? 2.5f : Min(4.5f, .54f * width);
-        int pad = pet is Species.Fox or Species.Panda ? 0xa96a5f : 0xf58e8c;
-        if (pads)
-            Oval(toes + Transform(new Vector3(0, -height + .45f, -.6f), q),
-                new(width * .59f, 1.2f, 3.55f), q, pad);
-        for (int j = -1; j <= 1; j++)
-        {
-            var toe = toes + Transform(new Vector3(j * width * .59f, -1 - stroke * 1.4f,
-                length - 2.3f - Abs(j) - stroke), q);
-            Oval(toe, new(width * .41f, tip + .3f, tip), q, sock);
-            if (pads)
-                Oval(toe - Transform(UnitY * tip, q), new(width * .22f, .85f, tip * .47f), q, pad);
-        }
-    }
-
-    // A single taper follows the bend. Its end cap is the fingertip the
-    // input code tracks. No independent pads can flip toward the camera.
-    void RoundedPaw(Skeleton rig, int index, float width, int coat, int sock)
-    {
-        bool fore = index < 2;
-        var root = rig.Roots[index];
-        var joint = rig.Knees[index];
-        var tip = rig.Feet[index];
-        float reach = rig.HandReach(index);
+        // Round the bend without pulling an extended elbow back through
+        // the chest. The hock and wrist are slimmer than the foot itself.
+        float reach = rig.HandReach(i);
         var straight = (root + tip) * .5f;
-        var bow = (joint - straight) * (fore ? .63f + .25f * reach : .68f);
-        if (Feline) bow *= 1 - .84f * rig.Seat;
-        var mid = straight + bow;
-        var upper = Lerp(root, straight, .5f) + .75f * bow;
-        var lower = Lerp(straight, tip, .5f) + .75f * bow;
-        float shoulder = width * (fore ? 1.42f : 1.72f);
-        float cuff = width * (.92f - reach * .11f);
-        float end = Min(6.4f, width * .86f) + .45f * reach;
-        if (Feline)
+        float bend = fore ? .64f + .36f * reach : .68f;
+        if (Feline) bend *= 1 - .84f * rig.Seat * (1 - reach);
+        var bow = (rig.Knees[i] - straight) * bend;
+        var joint = straight + bow;
+        var upper = Lerp(root, joint, .5f) + .15f * bow;
+        var wrist = Lerp(joint, tip, .6f) + .12f * bow;
+        float shoulder = width * (fore ? 1.27f : 1.69f);
+        float elbow = width * (.92f - .08f * reach);
+        float cuff = width * (.69f - .05f * reach);
+        float muscle = width * (fore ? 1.07f : 1.35f);
+        Stroke(root, upper, shoulder, muscle, leg);
+        Stroke(upper, joint, muscle, elbow, leg);
+        if (fore && Shirt) Sleeve(root, joint, width);
+        else
         {
-            if (ShortCoat || catKind is CatKind.Sphynx or CatKind.Bengal or CatKind.Fold)
-                sock = coat;
-            else if (catKind != CatKind.Munchkin) sock = Blend(coat, sock, .56f);
+            var axis = joint - root;
+            if (axis.LengthSquared() > .01f)
+                Oval(upper, new(muscle * 1.06f, axis.Length() * .52f + width * .6f, muscle * 1.06f),
+                    CuffRotation(Normalize(axis)), leg, PawSurface);
         }
-        Stroke(root, upper, shoulder, width * (fore ? 1.23f : 1.43f), coat);
-        Stroke(upper, mid, width * (fore ? 1.23f : 1.43f), width * 1.05f, coat);
-        if (fore && Shirt) Sleeve(root, mid, width);
-        Stroke(mid, lower, width * 1.05f, cuff, pet == Species.Fox ? sock : coat);
-        Stroke(lower, tip, cuff, end, sock);
-        if (fore && mittens) Mitten(mid, tip, width + 1.2f);
-        else if (fore && Feline && reach > 0)
+        int fur = pet == Species.Fox && breed != "wolf" ? sock : leg;
+        Stroke(joint, wrist, elbow, cuff, fur);
+        Stroke(wrist, tip, cuff, cuff * .88f, fur);
+        if (Feline && catKind is CatKind.Tabby or CatKind.Tiger or CatKind.Fold)
         {
-            // Turn the pad toward the viewer during a high catch. The
-            // reaching hand stays centered on the rig's contact point.
-            float open = Choreography.Ease((tip.Y - rig.Head.Y + 5) / 18) * reach;
-            if (open > .03f)
+            // Short arcs of the flank stripes wrap around the outside of
+            // each forearm. Their orientation follows the moving bone.
+            var axis = wrist - joint;
+            float length = axis.Length();
+            if (length > 1)
             {
-                float r = end * open;
-                var pad = tip + Toward * (end - .5f * open);
-                int pink = (pet == Species.BlackCat ? 0xc47f8b : 0xf38b96) | Solid;
-                Oval(pad + Down * (.13f * r), new Vector3(.48f, .36f, .27f) * r, Quaternion.Identity, pink);
-                for (int toe = -1; toe <= 1; toe++)
-                {
-                    var center = pad + (Right * (.51f * toe) - Down * (.55f - .16f * Abs(toe))) * r;
-                    Oval(center - Toward * (.1f * r), new(.18f * r), Quaternion.Identity, pink);
-                }
+                axis /= length;
+                var side = Transform(i % 2 == 0 ? -UnitX : UnitX, rig.BodyRotation);
+                var outwards = side - Dot(side, axis) * axis;
+                var stripe = Lerp(joint, wrist, .38f) + .85f * outwards;
+                float radius = elbow + (cuff - elbow) * .38f;
+                Oval(stripe, new(radius, Min(2.1f, length * .21f), radius), CuffRotation(axis),
+                    dye.Stripe);
             }
         }
-        else if (!fore && pet == Species.Rabbit)
-            Oval(tip + Transform(UnitZ * 4, rig.BodyRotation), new(width, 5.7f, 11), rig.BodyRotation, sock);
+        if (fore && mittens) Mitten(joint, tip, width + 1.5f);
+        else PawTip(rig, pose, i, wrist, width * (fore ? 1.05f : 1.09f), sock);
+    }
+
+    // CatPattern and DogPattern shade a smooth coat. The other species
+    // carry the same fine grain on their feet as on their bodies.
+    Mark PawSurface => family is Family.Cat or Family.Dog ? Mark.None : Mark.Foot;
+
+    // Local +Z points through the toes and -Y is the palm. The heel, toes
+    // and pads turn as one around the contact point used by the pointer.
+    void PawTip(Skeleton rig, Pose pose, int index, Vector3 wrist, float radius, int sock)
+    {
+        var tip = rig.Feet[index];
+        var q = rig.BodyRotation;
+        float lift = rig.HandReach(index);
+        if (pose.Action is Act.Wave or Act.Groom && index == (pose.Direction < 0 ? 0 : 1))
+        {
+            // Moss rests its hands above the floor. Wait for this one to
+            // leave the cheek before rolling it over into a wave.
+            lift = pet == Species.Bean ? Choreography.Ease((tip.Y - rig.Head.Y + 14) / 13) : 1;
+        }
+        float open = lift * Choreography.Ease((tip.Y - 9) / 21);
+        if (pose.Travel == TravelMode.Climb)
+            q *= Quaternion.CreateFromAxisAngle(UnitX, -1.41f * pose.Lift);
+        else if (open > 0)
+        {
+            // A partial inward turn exposes the near palm in profile.
+            // In a rear view the pads disappear behind the paw itself.
+            float turn = -.43f * Transform(UnitZ, q).X;
+            var arm = Transform(tip - wrist, Quaternion.Conjugate(q));
+            float curl = .74f * Atan2(arm.X, Max(5, arm.Y));
+            q *= Quaternion.CreateFromYawPitchRoll(turn * open, -1.91f * open, 0)
+                * Quaternion.CreateFromAxisAngle(UnitY, curl * open);
+        }
+
+        bool rabbit = pet == Species.Rabbit;
+        bool bean = pet == Species.Bean;
+        float length = rabbit && index >= 2 ? 11.8f : radius * .98f;
+        float thick = bean ? .85f * radius : Min(6, radius * .72f);
+        var center = tip + Transform(UnitZ * (1 - open) * (rabbit && index >= 2 ? 3.5f : 1.3f), q);
+        Vector3 At(float x, float y, float z) => center + Transform(new Vector3(x * radius, y * thick, z * length), q);
+        Oval(center, new(radius, thick, length), q, sock, PawSurface);
+
+        bool pads = !rabbit && Dot(Transform(-UnitY, q), Toward) > -.18f;
+        int pad = (pet switch
+        {
+            Species.BlackCat => 0xe591a3,
+            Species.Fox or Species.Panda or Species.Bear => 0xb56b69,
+            Species.Bean => 0xe99755,
+            Species.Dog => 0xe88080,
+            _ => 0xf4808c
+        }) | Solid;
+        if (pads)
+        {
+            Oval(At(0, -.95f, -.11f), new(radius * .38f, thick * .24f, radius * .34f), q, pad);
+            for (int side = -1; side <= 1; side += 2)
+                Oval(At(side * .235f, -.9f, -.28f), new(radius * .26f, thick * .22f, radius * .23f), q, pad);
+        }
+        for (int toe = -1; toe <= 1; toe++)
+        {
+            var digit = At(.59f * toe, -.19f, .81f - .15f * Abs(toe));
+            Oval(digit, new(radius * .37f, thick * .66f, radius * .45f), q, sock, PawSurface);
+            if (pads)
+                Oval(digit - Transform(UnitY * (.64f * thick), q),
+                    new(radius * .185f, thick * .17f, radius * .215f), q, pad);
+        }
     }
 
     void Collar(Skeleton rig)
