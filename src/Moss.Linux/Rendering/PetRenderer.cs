@@ -8,8 +8,8 @@ internal sealed partial class PetRenderer : LiveFrame, IDisposable
 {
     const int Argb32 = 0, Clear = 0, Over = 2, Round = 1;
     readonly LiveArt art = new();
-    nint surface, canvas;
-    int size;
+    nint surface, spare, canvas;
+    int size, spareSize;
 
     internal void Draw(nint cr, Preferences preferences, Pose pose, double centerX, double centerY, double scale)
     {
@@ -64,6 +64,14 @@ internal sealed partial class PetRenderer : LiveFrame, IDisposable
     void Resize(int requested)
     {
         if (requested == size) return;
+        // The Studio and the X11 overlay alternate on one GTK thread. Keep
+        // their two working sizes so neither allocates a new image every tick.
+        if (requested == spareSize)
+        {
+            (surface, spare) = (spare, surface);
+            (size, spareSize) = (spareSize, size);
+            return;
+        }
         var next = cairo_image_surface_create(Argb32, requested, requested);
         try
         {
@@ -77,7 +85,9 @@ internal sealed partial class PetRenderer : LiveFrame, IDisposable
             cairo_surface_destroy(next);
             throw;
         }
-        if (surface != 0) cairo_surface_destroy(surface);
+        if (spare != 0) cairo_surface_destroy(spare);
+        spare = surface;
+        spareSize = size;
         surface = next;
         size = requested;
     }
@@ -195,8 +205,9 @@ internal sealed partial class PetRenderer : LiveFrame, IDisposable
     public void Dispose()
     {
         if (surface != 0) cairo_surface_destroy(surface);
-        surface = 0;
-        size = 0;
+        if (spare != 0) cairo_surface_destroy(spare);
+        surface = spare = 0;
+        size = spareSize = 0;
         art.Dispose();
     }
 }

@@ -117,7 +117,7 @@ internal sealed class Session : IDisposable
         sounds.Volume = current.Pet.Sound ? current.Pet.Volume : 0;
         desktopAvailable = DesktopPet.Available;
         pet = new DesktopPet(renderer, current.Pet, Sound);
-        studio = new StudioWindow(renderer, current.Pet, desktopAvailable, Changed, Play, SetDesktop, quit);
+        studio = new StudioWindow(renderer, current.Pet, desktopAvailable, Changed, Play, Sound, SetDesktop, quit);
         Native.gtk_application_add_window(app, studio.Handle);
         var logo = Path.Combine(AppContext.BaseDirectory, "moss.png");
         if (File.Exists(logo)) Native.gtk_window_set_icon_from_file(studio.Handle, logo, 0);

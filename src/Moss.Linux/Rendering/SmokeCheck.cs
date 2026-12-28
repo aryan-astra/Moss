@@ -14,19 +14,30 @@ internal sealed partial class PetRenderer
         try
         {
             Check(cairo_status(cr));
-            if (Roster.Companions.Count != 40) throw new InvalidDataException("Incomplete pet catalog.");
+            if (Roster.Companions.Count != 47) throw new InvalidDataException("Incomplete pet catalog.");
+            var resting = new uint[extent * extent];
             foreach (var pet in Roster.Companions)
+            foreach (bool anime in new[] { false, true })
             {
-                var options = pet.Select(new Preferences());
-                Verify(options, new Pose(Act.Idle, Time: .75f));
-                Verify(options with { Anime = true }, new Pose(Act.Wave, Time: .3f, Progress: .4f));
+                // Freeze incidental movement and disable particles so a puff
+                // or a blink alone cannot pass for a wave or a targeted paw.
+                var options = pet.Select(new Preferences { Anime = anime, Effects = false });
+                var pose = new Pose(Act.Idle, Time: .75f, Progress: .4f, Heading: .48f);
+                Verify(options, pose).CopyTo(resting);
+                foreach (var act in new[] { Act.Wave, Act.Left, Act.Right, Act.Both })
+                {
+                    var gesture = pose with { Action = act, AimX = act == Act.Left ? -16 : 16, AimY = 6 };
+                    if (Verify(options, gesture).SequenceEqual(resting))
+                        throw new InvalidDataException($"Unchanged {act} frame for {pet.Id} (anime: {anime}).");
+                }
+                Verify(options, Choreography.Preview(options, Act.Run, .65f, 1.1f));
             }
             foreach (var action in Enum.GetValues<Act>())
                 Verify(Settings.Default.Pet with { CoatColor = "#306C53", EarSize = 1.15f },
                     new Pose(action, Time: .5f, Progress: .45f, Heading: 1.5593563f, Listening: action == Act.Idle));
-            Console.WriteLine("Verified 40 companions in both styles and all preview actions.");
+            Console.WriteLine($"Verified {Roster.Companions.Count} companions in both styles and all preview actions.");
 
-            void Verify(Preferences value, Pose pose)
+            ReadOnlySpan<uint> Verify(Preferences value, Pose pose)
             {
                 cairo_set_operator(cr, Clear);
                 cairo_paint(cr);
@@ -37,6 +48,7 @@ internal sealed partial class PetRenderer
                 foreach (uint pixel in pixels) if (pixel >> 24 > 32) visible++;
                 if (visible is < 100 or >= extent * extent || !Bounds.Contains(Head) || HeadBounds.IsEmpty || Contact.IsEmpty)
                     throw new InvalidDataException($"Invalid {pose.Action} frame for {Roster.Current(value).Id}.");
+                return pixels;
             }
         }
         finally

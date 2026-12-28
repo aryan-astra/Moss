@@ -1,6 +1,6 @@
 # Moss on Linux
 
-Meet the 40 companions in a native GTK 3 window. Choose Original or Anime, edit the colors and proportions, and try 31 actions. On a composited X11 desktop, your pet can also follow your pointer between monitors.
+Moss greets you the first time you open Studio. Choose from 47 companions, including Quire, Vesper, Nib, Tamar, Possum, Otter and Bao. Studio remembers your selection. Try 31 actions in Original or Anime style and edit the colors and proportions. On a composited X11 desktop, your pet can also follow your pointer between monitors.
 
 ## Install
 
@@ -15,7 +15,11 @@ To check a download, place the matching `.sha256` file beside the package and ru
 
 ## Play
 
-Pick a pet in **Companions**. Click its head in the meadow to pat it. Rub back and forth for a reaction, drag to turn it, or select an action and press **Replay**. **Looks** changes the coat, eyes and ears. **Settings** controls size, pointer distance, speed, volume and reduced motion.
+Pick a pet in **Companions**. Press **Wave** for a greeting, or select an action and press **Replay**. Try **Run** to see Quire and Vesper take flight.
+
+Click the pet's head in the meadow to pat it, or rub back and forth for a reaction. Click the grass with the left, right or middle button to swat with the left paw, right paw or both. Hold still briefly, then move the pointer to guide the reach. Drag right away with the left button to turn the pet instead.
+
+**Looks** changes the coat, eyes and ears. **Settings** controls size, pointer distance, speed, volume and reduced motion. With reduced motion on, you can still tap and turn the pet, and held clicks skip the moving reach.
 
 Use **Mini view** for a small interactive meadow. Resize it or move it by its title bar. Moss asks to stay above other windows in this mode. Your window manager decides whether to honor that request. Click **Back to Studio** to restore the controls.
 

@@ -9,14 +9,14 @@ internal sealed partial class StudioWindow
     private const float InitialHeading = .48f;
     private readonly Meadow backdrop = new();
     private readonly Affection affection = new();
+    private readonly MeadowPaws paws = new();
     private RectangleF head;
     private Pose? reaction;
     private Act action;
-    private Act? paw;
     private double? lastTick;
-    private double elapsed, pawStart;
+    private double elapsed;
     private float heading = InitialHeading, scale;
-    private Vector2 pointer, torso, aim;
+    private Vector2 pointer, torso, pressPoint;
     private uint button;
     private bool rotating, pressing;
 
@@ -60,10 +60,15 @@ internal sealed partial class StudioWindow
         float delta = (float)Math.Clamp(seconds - (lastTick ?? seconds), 0, .25);
         lastTick = seconds;
         elapsed += delta * preferences.Tempo * .01;
-        if (paw is Act strike && elapsed - pawStart >= Choreography.Duration(strike))
+        if (paws.Action.HasValue || button != 0 && !pressing && !rotating && scale > 0)
         {
-            paw = null;
-            N.gtk_widget_queue_draw(meadow);
+            var before = paws.Action;
+            paws.Step(preferences, delta, button, button == 0 ? default : Aim(pointer));
+            if (before != paws.Action)
+            {
+                if (paws.Holding) sound(MeadowPaws.Strike(button));
+                N.gtk_widget_queue_draw(meadow);
+            }
         }
         if (affection.Active) Touch(delta);
         if (!preferences.ReducedMotion) N.gtk_widget_queue_draw(meadow);
@@ -75,7 +80,7 @@ internal sealed partial class StudioWindow
         N.gtk_widget_set_can_focus(meadow, 1);
         N.gtk_widget_add_events(meadow, (1 << 2) | (1 << 8) | (1 << 9) | (1 << 13));
         N.gtk_widget_set_tooltip_text(meadow, "Click or rub the head to pat. Click the grass or press Space to swat.\n" +
-            "Drag or use the arrow keys to turn. Home faces forward.");
+            "Hold still to reach, or drag right away to turn. Arrow keys turn and Home faces forward.");
         Event(meadow, "draw", DrawMeadow);
         Event(meadow, "button-press-event", Press);
         Event(meadow, "button-release-event", Release);
@@ -97,19 +102,18 @@ internal sealed partial class StudioWindow
         if (w < 1 || h < 1) return true;
         backdrop.Paint(cr, w, h, N.gtk_widget_get_scale_factor(meadow), N.gtk_widget_has_focus(meadow) != 0);
 
-        var current = paw ?? action;
-        float time = preferences.ReducedMotion ? Choreography.Duration(current) * .38f :
-            (float)(elapsed - (paw == null ? 0 : pawStart));
-        var pose = reaction ?? Choreography.Preview(current, time, heading);
+        float time = preferences.ReducedMotion ? Choreography.Duration(action) * .38f : (float)elapsed;
+        var pose = reaction ?? paws.Sample(preferences, heading) ?? Choreography.Preview(preferences, action, time, heading);
         if (preferences.ReducedMotion) pose = pose with { Progress = .38f, ReducedMotion = true, Lift = 0 };
-        if (paw.HasValue) pose = pose with { AimX = aim.X, AimY = aim.Y };
 
         // Fit once per action, never to a moving limb. The floor in the Live
         // canvas is 35 units below its center. Keep the hit zone from this draw
         // since thumbnails and the desktop share our renderer.
-        float room = action is Act.Jump or Act.Speak ? 225 : 195;
+        bool flying = action is Act.Run or Act.Bound && Personality.For(preferences).Travel == TravelMode.Fly;
+        float room = flying || action is Act.Jump or Act.Speak ? 225 : 195;
         scale = Math.Min(w / 180f, h / room) * (.88f + .12f * (preferences.Size - 36) / 124);
-        float x = w / 2f, y = h * .755f - (35 + pose.Lift * Choreography.JumpHeight) * scale;
+        float rise = pose.Action == Act.Jump ? Choreography.JumpHeight : 28;
+        float x = w / 2f, y = h * .755f - (35 + pose.Lift * rise) * scale;
         renderer.Draw(cr, preferences, pose, x, y, scale);
         var face = renderer.HeadBounds;
         head = new(x + (face.X - 110) * scale, y + (face.Y - 110) * scale, face.Width * scale, face.Height * scale);
@@ -121,7 +125,7 @@ internal sealed partial class StudioWindow
     {
         affection.Reset();
         reaction = null;
-        paw = null;
+        paws.Reset();
         button = 0;
         pressing = rotating = false;
     }
@@ -133,6 +137,7 @@ internal sealed partial class StudioWindow
         var previous = reaction?.Action;
         reaction = affection.TryStep(sample, head, rest, preferences, scale, dt, out var frame) && affection.Touching
             ? frame.Pose with { Heading = heading } : null;
+        if (affection.Started && reaction is Pose gesture) sound(gesture.Action);
         if (previous != reaction?.Action) N.gtk_widget_queue_draw(meadow);
     }
 
@@ -147,7 +152,7 @@ internal sealed partial class StudioWindow
         if (button != 0 || N.gdk_event_get_button(e, out uint b) == 0 || b is < 1 or > 3) return false;
         N.gtk_widget_grab_focus(meadow);
         ResetTouch();
-        pointer = Position(e);
+        pressPoint = pointer = Position(e);
         button = b;
         pressing = b == 1 && Affection.Contains(head, pointer);
         if (pressing) Touch(0, down: true);
@@ -161,12 +166,17 @@ internal sealed partial class StudioWindow
         if (button == 0 || pressing)
         {
             pointer = point;
-            if (!paw.HasValue) Touch(0);
+            if (!paws.Action.HasValue) Touch(0);
         }
-        else if (button == 1 && (rotating || Vector2.Distance(point, pointer) > 4))
+        else
         {
-            rotating = true;
-            Turn(heading + (point.X - pointer.X) * MathF.Tau / N.gtk_widget_get_allocated_width(meadow));
+            // Once the paws have caught the pointer its drag steers the reach.
+            if (!paws.Holding && (rotating || Vector2.Distance(point, pressPoint) > 4))
+            {
+                rotating = true;
+                if (button == 1)
+                    Turn(heading + (point.X - pointer.X) * MathF.Tau / N.gtk_widget_get_allocated_width(meadow));
+            }
             pointer = point;
         }
         return true;
@@ -182,20 +192,22 @@ internal sealed partial class StudioWindow
             pressing = false;
             Touch(0);
         }
-        else if (!rotating && Vector2.Distance(point, pointer) <= 4 && scale > 0)
+        else if (paws.Holding) paws.Release();
+        else if (!rotating && Vector2.Distance(point, pressPoint) <= 4 && scale > 0)
         {
-            Paw(b switch { 1 => Act.Left, 3 => Act.Right, _ => Act.Both }, (point - torso) / (2.36f * scale));
+            Paw(MeadowPaws.Strike(b), Aim(point));
         }
         rotating = false;
         return true;
     }
 
+    private Vector2 Aim(Vector2 point) => (point - torso) / (2.36f * scale);
+
     private void Paw(Act strike, Vector2 target)
     {
         ResetTouch();
-        paw = strike;
-        pawStart = elapsed - .04;
-        aim = target;
+        paws.Tap(strike, target);
+        sound(strike);
         N.gtk_widget_queue_draw(meadow);
     }
 

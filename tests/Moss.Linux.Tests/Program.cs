@@ -12,6 +12,13 @@ try
     string file = Path.Combine(folder.FullName, "profile", "settings.json");
     var store = new SettingsStore(file);
     Check(store.Load() == Settings.Default && !File.Exists(file), "Reading should not create a profile.");
+    Check(Roster.Current(store.Load().Pet).Id == "moss", "A fresh profile should start with Moss.");
+    var ids = Roster.Companions.Select(pet => pet.Id).ToArray();
+    Check(ids.Length == 47 && ids.Skip(40).SequenceEqual(["quire", "vesper", "nib", "tamar", "possum", "otter", "bao"]),
+        "Linux roster is missing a companion or visitor order changed.");
+    var tiles = Roster.Groups.SelectMany(group => group).Select(pet => pet.Id).ToArray();
+    Check(tiles.Length == ids.Length && tiles.Distinct().Count() == ids.Length && tiles.ToHashSet().SetEquals(ids),
+        "The Studio picker must show every companion once.");
     foreach (var pet in Roster.Companions)
     {
         var p = pet.Select(Settings.Default.Pet) with { Anime = true, EarColor = "#70C09f", Sound = false };
@@ -35,18 +42,54 @@ try
     Check(store.Load() == Settings.Default, "Oversized settings were accepted.");
     File.WriteAllText(file, """{"Pet":null,"Desktop":false}""");
     Check(store.Load() == new Settings(Settings.Default.Pet, false), "Null pet recovery failed.");
+    File.WriteAllText(file, """{"Pet":{"Volume":23},"Desktop":false}""");
+    var partial = store.Load();
+    Check(Roster.Current(partial.Pet).Id == "moss" && partial.Pet.Volume == 23 && !partial.Desktop,
+        "Missing pet identity should use Moss and keep saved preferences.");
+    File.WriteAllText(file, """{"Pet":{"Pet":0},"Desktop":false}""");
+    Check(store.Load().Pet.Pet == Species.Cat, "An explicit first gallery choice was lost.");
     var dirty = new Preferences
     {
         Pet = (Species)300, Breed = "unknown", Coat = (Coat)42, Volume = 110, Size = -1, Speed = 999,
         EyeSize = float.NaN, EarSize = 5, CoatColor = "#FAiL00", EyeColor = "red", EarColor = "#000000"
     };
     var clean = new Settings(dirty, true).Validate().Pet;
-    Check(Roster.Current(clean).Id == "midnight" && clean.Coat == Coat.Natural && clean.Volume == 100 &&
+    Check(Roster.Current(clean).Id == "moss" && clean.Coat == Coat.Natural && clean.Volume == 100 &&
         clean.Size == 36 && clean.Speed == 200 && clean.EyeSize == 1 && clean.EarSize == 1.25f &&
         clean.CoatColor == null && clean.EyeColor == null && clean.EarColor == "#000000", "Invalid settings survived.");
     Console.WriteLine("All companion voices, settings round trips and recovery checks passed.");
 }
 finally { folder.Delete(true); }
+
+Check(MeadowPaws.Strike(1) == Act.Left && MeadowPaws.Strike(2) == Act.Both && MeadowPaws.Strike(3) == Act.Right,
+    "Studio mouse buttons mapped to the wrong paws.");
+foreach (var pet in Roster.Companions)
+{
+    var p = pet.Select(Settings.Default.Pet);
+    var paws = new MeadowPaws();
+    paws.Tap(Act.Left, new(-5, 8));
+    Check(paws.Sample(p, 0) is { Action: Act.Left, AimX: -5, AimY: 8 }, $"Tap lost its target for {pet.Name}.");
+    paws.Step(p, .6f, 0, default);
+    Check(paws.Action == null, $"Tap did not finish for {pet.Name}.");
+    paws.Step(p, .1f, 3, new(100, 0));
+    Check(!paws.Holding && paws.Action == null, "A quick tap started a hold.");
+    paws.Step(p, .13f, 3, new(100, 0));
+    var pose = paws.Sample(p, 0);
+    float span = pet.Id == "inky" ? 40 : 23;
+    Check(paws.Holding && pose is { Action: Act.Both, SupportPaw: 1 } && Math.Abs(pose.Value.AimX - span) < .001f,
+        $"Wrong lead paw or reach for {pet.Name}.");
+    for (int i = 0; i < 45; i++) paws.Step(p, .016f, 3, new(-9, 4));
+    Check(paws.Sample(p, 0) is { SupportPaw: 0, AimX: < -8, AimY: > 3, Progress: > .54f and < .56f },
+        $"Held reach restarted or failed to track the pointer for {pet.Name}.");
+    paws.Release();
+    paws.Step(p, .15f, 0, default);
+    Check(paws.Sample(p, 0) is { Progress: > .55f }, $"No release for {pet.Name}.");
+    paws.Step(p, .15f, 0, default);
+    Check(!paws.Holding && paws.Action == null, $"Paws stayed raised for {pet.Name}.");
+    paws.Step(p with { ReducedMotion = true }, .25f, 1, new(10, 0));
+    Check(!paws.Holding && paws.Action == null, "Reduced motion started a moving hold.");
+}
+Console.WriteLine($"Meadow swipe and hold checks passed for {Roster.Companions.Count} companions.");
 
 if (args is ["--audio"])
 {

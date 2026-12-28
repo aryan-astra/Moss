@@ -6,7 +6,7 @@ internal sealed partial class StudioWindow : IDisposable
 {
     private readonly PetRenderer renderer;
     private readonly Action<Preferences> changed;
-    private readonly Action<Act> play;
+    private readonly Action<Act> play, sound;
     private readonly Action quit;
     private readonly nint layout, pages, groups, desktop, close, status, meadow, name, description, tricks;
     private readonly nint title, controls, panel, back;
@@ -21,12 +21,13 @@ internal sealed partial class StudioWindow : IDisposable
     internal bool Visible => !disposed && N.gtk_widget_get_mapped(Handle) != 0;
 
     internal StudioWindow(PetRenderer renderer, Preferences initial, bool desktopAvailable,
-        Action<Preferences> changed, Action<Act> play, Action<bool> setDesktop, Action quit)
+        Action<Preferences> changed, Action<Act> play, Action<Act> sound, Action<bool> setDesktop, Action quit)
     {
         this.renderer = renderer;
         this.desktopAvailable = desktopAvailable;
         this.changed = changed;
         this.play = play;
+        this.sound = sound;
         this.quit = quit;
         preferences = initial;
 
@@ -56,13 +57,14 @@ internal sealed partial class StudioWindow : IDisposable
         AttachMeadow();
 
         controls = Pack(preview, Box(vertical: true, spacing: 12, padding: 18));
-        Pack(controls, Label("Click to paw   ·   Drag to turn", "hint", centered: true));
+        Pack(controls, Label("Tap to paw   ·   Hold to reach   ·   Drag to turn", "hint", centered: true));
         var actions = Pack(controls, Box(vertical: false, spacing: 8));
         tricks = Pack(actions, Combo("Preview action", Enum.GetValues<Act>().Select(ActionName)), expand: true);
         N.gtk_combo_box_set_active(tricks, (int)Act.Idle);
         Signal(tricks, "changed", () => Preview((Act)N.gtk_combo_box_get_active(tricks)));
         Pack(actions, Button("Replay", () => Preview(action), "primary"));
         var gestures = Pack(controls, Box(vertical: false, spacing: 8));
+        Pack(gestures, Button("Wave", () => Preview(Act.Wave)), expand: true);
         Pack(gestures, Button("Pat", () => Preview(Act.Pat)), expand: true);
         Pack(gestures, Button("Dizzy", () => Preview(Act.Dizzy)), expand: true);
         Pack(controls, Label("Rub the head or wiggle over the cheeks.", "hint", centered: true));

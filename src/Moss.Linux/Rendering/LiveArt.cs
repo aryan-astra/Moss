@@ -55,7 +55,8 @@ internal sealed class LiveArt : IDisposable
     internal ReadOnlySpan<double> Record(Preferences options, Pose pose)
     {
         ObjectDisposedException.ThrowIf(context == 0, this);
-        artists.WritePose(Storage(), options, pose);
+        // FinishPixels draws one outline around the whole silhouette.
+        artists.WritePose(Storage(), options, pose, singleOutline: true);
         int count;
         var result = Checked(jsc_value_function_callv(render, 0, 0));
         try { count = jsc_value_to_int32(result); }

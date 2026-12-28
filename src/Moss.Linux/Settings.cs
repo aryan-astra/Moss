@@ -6,8 +6,8 @@ namespace Moss.Linux;
 
 internal sealed record Settings(Preferences Pet, bool Desktop)
 {
-    internal static Settings Default => new(Roster.Companions.Single(p => p.Id == "midnight")
-        .Select(new Preferences { Explore = false, Media = false, Size = 76 }), true);
+    internal static Settings Default { get; } = new(new Preferences
+        { Pet = Species.Bean, Explore = false, Media = false, Size = 76 }, true);
 
     public Settings Validate()
     {
@@ -48,7 +48,15 @@ internal sealed class SettingsStore(string path)
             if (!File.Exists(path)) return Settings.Default;
             using var source = File.OpenRead(path);
             if (source.Length > 65536) throw new InvalidDataException("Settings file too large.");
-            return JsonSerializer.Deserialize(source, SettingsJson.Default.Settings)?.Validate() ?? Settings.Default;
+            using var document = JsonDocument.Parse(source);
+            var saved = document.RootElement.Deserialize(SettingsJson.Default.Settings);
+            if (saved == null) return Settings.Default;
+            // Zero is a real saved cat. Only a missing species inherits the
+            // Linux first-run pet, keeping the rest of a partial profile.
+            if (saved.Pet != null && document.RootElement.TryGetProperty(nameof(Settings.Pet), out var pet) &&
+                !pet.TryGetProperty(nameof(Preferences.Pet), out _))
+                saved = saved with { Pet = Roster.Current(Settings.Default.Pet).Select(saved.Pet) };
+            return saved.Validate();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
