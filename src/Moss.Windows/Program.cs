@@ -4,6 +4,7 @@ using Velopack;
 
 [assembly: InternalsVisibleTo("Moss.Tests")]
 [assembly: InternalsVisibleTo("Moss.Readme")]
+[assembly: InternalsVisibleTo("Moss.DesignLab")]
 
 namespace Moss.Windows;
 

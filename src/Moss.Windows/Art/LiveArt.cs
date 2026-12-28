@@ -4,7 +4,7 @@ using Moss.Core;
 
 namespace Moss.Windows;
 
-// Run only the drawing functions bundled into this assembly. No DOM, files,
+// The shipped app runs embedded drawing functions only. No DOM, files,
 // downloads or native callbacks are exposed to the script. The entire pose
 // and path list cross the engine boundary in one reusable ArrayBuffer.
 internal sealed class LiveArt
@@ -16,6 +16,21 @@ internal sealed class LiveArt
     internal static string? Failure { get; private set; }
     nint runtime, context, render, receiver, storage;
     readonly LiveArtists artists;
+
+    static LiveArt() => AppDomain.CurrentDomain.ProcessExit += (_, _) => { lock (Gate) shared?.Release(); };
+
+    // Only Moss.DesignLab supplies trusted local sources in its own process.
+    // Construct before replacing the current runtime so compile errors are harmless.
+    internal static void SetDesignPreview(string?[]? scripts)
+    {
+        lock (Gate)
+        {
+            var next = scripts == null ? null : new LiveArt(scripts);
+            shared?.Release();
+            shared = next;
+            Failure = null;
+        }
+    }
 
     internal static unsafe int Record(Preferences options, Pose pose, ref double[] copy)
     {
@@ -56,7 +71,15 @@ internal sealed class LiveArt
         }
     }
 
-    LiveArt()
+    static string Embedded(string name)
+    {
+        using var source = new StreamReader(Assembly.GetExecutingAssembly()
+            .GetManifestResourceStream("Live." + name + ".js")
+            ?? throw new InvalidOperationException("Missing artwork: " + name));
+        return source.ReadToEnd();
+    }
+
+    LiveArt(string?[]? preview = null)
     {
         Check(JsCreateRuntime(0, 0, out runtime));
         try
@@ -70,12 +93,7 @@ internal sealed class LiveArt
                 // the typed array and function for the lifetime of the runtime.
                 var scripts = new[] { "commands", "companions", "desktop" };
                 for (int i = 0; i < scripts.Length; i++)
-                {
-                    using var source = new StreamReader(Assembly.GetExecutingAssembly()
-                        .GetManifestResourceStream("Live." + scripts[i] + ".js")
-                        ?? throw new InvalidOperationException("Missing artwork: " + scripts[i]));
-                    Check(JsRunScript(source.ReadToEnd(), i, scripts[i] + ".js", out _));
-                }
+                    Check(JsRunScript(preview?[i] ?? Embedded(scripts[i]), i, scripts[i] + ".js", out _));
                 Check(JsRunScript("mossFrame", 3, "frame.js", out render));
                 Check(JsRunScript("mossBuffer.buffer", 4, "buffer.js", out var buffer));
                 // Match stable IDs once. A web gallery reorder must never
@@ -88,7 +106,6 @@ internal sealed class LiveArt
                 Check(JsGetGlobalObject(out receiver));
             }
             finally { Check(JsSetCurrentContext(0)); }
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => { lock (Gate) Release(); };
         }
         catch
         {

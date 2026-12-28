@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moss · Character studio</title>
+<link rel="icon" href="/frame?pet=moss&size=92">
+<link rel="stylesheet" href="/lab.css">
+<script type="module" src="/lab.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/frame?pet=moss&size=144" alt=""><b>Moss</b><span>Character studio</span></div>
+  <div class="toolbar">
+    <button id="sheet" title="Save a local file with all looks and shortlist">Save designs</button>
+    <button id="export" class="primary"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save frame</button>
+  </div>
+</header>
+<main>
+  <aside id="library">
+    <div class="tabs" aria-label="Library"><button id="pets">Pets</button><button id="toys">Toys</button></div>
+    <div id="filters">
+      <input id="search" type="search" placeholder="Find a pet" aria-label="Find a pet">
+      <select id="family" aria-label="Filter characters"><option value="">All pets</option><option value="Keep">Shortlist</option><option value="Later">Set aside</option></select>
+    </div>
+    <div id="list" aria-label="Characters"></div>
+  </aside>
+  <section class="workspace" aria-label="Motion preview">
+    <div id="stage">
+      <div class="scene-heading">
+        <div><h1 id="title">Moss</h1><p id="trait"></p></div>
+        <div class="view" id="modes"><button data-mode="2D">2D</button><button data-mode="3D">3D</button><button data-mode="Both">Compare</button></div>
+      </div>
+      <div id="screen">
+        <canvas width="520" height="520" id="one" aria-label="Current character"></canvas>
+        <canvas width="520" height="520" id="two" hidden aria-label="Sculpted version"></canvas>
+      </div>
+      <div class="turn" id="rotation">
+        <svg viewBox="0 0 24 24"><path d="M4 10C-3 16 18 21 21 14S5 6 3 12m0-5v5h5"/></svg>
+        <label for="angle">Turn</label><input id="angle" type="range" min="-180" max="180" value="15"><button id="front" title="Face forward">15°</button>
+      </div>
+      <div id="splitlabels" hidden><span>Illustrated</span><span>Sculpted</span></div>
+      <p id="error" role="status" hidden></p>
+    </div>
+    <div class="playback">
+      <button id="play" class="primary" aria-label="Pause" title="Play or pause (Space)"></button>
+      <input id="timeline" type="range" min="0" max="1000" value="0" aria-label="Animation position">
+      <output id="time">0.00 s</output>
+      <select id="speed" aria-label="Playback speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+    </div>
+    <div id="moves" class="chips"></div>
+    <label class="row" id="aim" hidden>Reach<input type="range" id="reach" min="-42" max="42" value="0"><small>Drag on the pet to guide its paws</small></label>
+  </section>
+  <aside id="inspector">
+    <div id="petOptions">
+      <div class="tabs"><button id="looks">Looks</button><button id="details">Details</button></div>
+      <section id="palette">
+        <div class="presets" id="presets"></div>
+        <div class="rule"></div>
+        <label class="row">Outfit<select id="outfit"></select></label>
+        <div class="row">Thread<div id="thread" class="dots"></div></div>
+        <label class="row">Mittens<input type="checkbox" id="mittens"></label>
+      </section>
+      <section id="features" hidden>
+        <label class="row">Coat<select id="coat"></select></label>
+        <div id="colors"></div>
+        <label class="row">Eye size<input type="range" id="eyeSize" min="75" max="125" value="100"></label>
+        <label class="row">Ear size<input type="range" id="earSize" min="75" max="125" value="100"></label>
+        <label class="row">Anime<input type="checkbox" id="anime"></label>
+        <label class="row">Outer rim<input type="checkbox" id="outline"></label>
+      </section>
+      <label id="soft" class="row" hidden>Softness<input type="range" id="softness" min="0" max="100" value="55"></label>
+      <label class="row">Headphones<input type="checkbox" id="music"></label>
+      <div class="rule"></div>
+      <div class="row">Backdrop<div class="dots" id="backdrop"></div></div>
+      <div class="review"><button id="keep">♡ Shortlist</button><button id="later">Set aside</button></div>
+      <div class="buttons"><button id="pin">Save look</button><button id="reset">Reset look</button></div>
+      <div id="savedLooks"></div>
+    </div>
+    <section id="toyOptions" hidden>
+      <h2>Play study</h2>
+      <p id="toyTip"></p>
+      <label class="row"><span id="heldText">Held</span><input type="checkbox" id="held"></label>
+      <div class="row">Backdrop<div class="dots" id="toyBg"></div></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

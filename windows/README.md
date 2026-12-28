@@ -114,6 +114,20 @@ Moss draws the pet and its home in nonactivating Windows layers and adapts to ea
 
 Preferences live in `%LOCALAPPDATA%\Moss\companion.json` with a backup alongside it. The previous desktop world, notebook and reminders remain in the legacy version. Moss 2 leaves those files alone. To uninstall, exit from the tray and choose Moss in Windows **Installed apps**. For a portable copy, delete the standalone executable or extracted folder. Keep the rest of the data folder if you have older notes.
 
+## Character design without packaging
+
+Run the lab from the repository root in PowerShell on Windows with the .NET SDK in `global.json`. It uses the same Windows drawing code as the companion and listens on [this computer](http://127.0.0.1:53217/) only. Use **Ctrl+C** in the terminal to stop it.
+
+```powershell
+./scripts/DesignLab.ps1
+```
+
+- Select a pet, then try **Wave** or **Stand**. Drag to rotate. In **Stand**, drag to guide the paws and use **Turn** for the camera. **Compare** draws the same moment in both styles.
+- Drag the timeline to pause on a frame. **Save frame** exports a transparent PNG. **Toys** previews the desktop artwork on its own. These are silent poses and props. Live pointer following, sound and collisions run in the desktop app.
+- **Save look** keeps a variation for that pet. **Shortlist** and **Set aside** filter the library. The browser keeps this work locally. **Save designs** exports your choices to JSON for review. The installed app and desktop settings stay unchanged.
+- For edits to `scripts/art/artists`, install the pinned compiler once with `npm ci --prefix scripts/art --ignore-scripts`. On save the lab compiles the drawings in memory and tries them across the roster. Fix any reported error and save again. When ready, run `npm --prefix scripts/art run sync` to refresh the embedded artwork.
+- HTML, CSS and browser scripts refresh on save. Start with `./scripts/DesignLab.ps1 -Watch` for C# hot reload as well. Some native changes restart the lab. To check a running lab, use `node --test scripts/design-lab/check.mjs` from a second terminal.
+
 ## Build and test
 
 Use PowerShell on Windows x64 with the .NET 10 SDK specified in [global.json](https://github.com/aryan-astra/Moss/blob/main/global.json). Run these commands from the root of the source checkout.
