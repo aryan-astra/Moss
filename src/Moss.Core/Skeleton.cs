@@ -146,7 +146,11 @@ public sealed partial class Skeleton
             case Act.Speak:
                 Mouth = Ease(p / .22f) * Ease((1 - p) / .55f);
                 pitch -= .25f * Mouth;
-                Head += UnitY * (4 * Mouth);
+                // The chin follows the small breath into a greeting. Keep
+                // the feet planted while the weight moves over the wrists.
+                float greet = pose.ReducedMotion ? 0 : Ease(p / .32f) * Ease((1 - p) / .45f);
+                Chest += new Vector3(0, 1, 3) * greet;
+                Head += UnitY * (4 * Mouth) + UnitZ * (4 * greet);
                 Ear += .14f * Sin(MathF.Tau * p);
                 break;
             case Act.Dance:

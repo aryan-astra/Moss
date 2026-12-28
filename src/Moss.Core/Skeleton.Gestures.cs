@@ -245,16 +245,16 @@ public sealed partial class Skeleton
         float t = Math.Clamp((p - .24f) / .54f, 0, 1);
         float beat = 3 * MathF.Tau * t * (1 + .14f * (1 - t));
         float sweep = pose.ReducedMotion ? 0 : Cos(beat) * (1 - .36f * Ease(t));
-        if (pet is Species.Bean or Species.Octopus)
+        if (pet == Species.Bean)
         {
-            // The cuff and the tentacle emerge from under the face.
+            WaveBean(paw, sweep, lift);
+            return;
+        }
+        if (pet == Species.Octopus)
+        {
             // Curl out around the cheek before turning the pad upright.
-            Vector3 raised = pet switch
-            {
-                Species.Bean => new(side * (38 - 4 * sweep), 1 + 5 * sweep, 30),
-                _ when shortTentacles => new(side * (34 - 3 * sweep), -3 + 6 * sweep, 20),
-                _ => new(side * (37 - 5 * sweep), 4 + 7 * sweep, 26)
-            };
+            Vector3 raised = shortTentacles ? new(side * (34 - 3 * sweep), -3 + 6 * sweep, 20)
+                : new(side * (37 - 5 * sweep), 4 + 7 * sweep, 26);
             Feet[paw] = Lerp(Feet[paw], Head + raised, lift)
                 + Sin(PI * lift) * (shortTentacles ? new Vector3(side * 4, 0, 1) : new Vector3(side * 7, 0, 4));
             return;
@@ -266,7 +266,9 @@ public sealed partial class Skeleton
         float from = Atan2(start.Y, side * start.X);
         float to = wings ? .48f + .37f * sweep : .52f + .26f * sweep;
         float radius = pet switch { Species.Mouse => 21, Species.Hedgehog => 24, _ => 27.5f };
-        float depth = 10 + (pose.ReducedMotion ? 0 : 2 * Sin(beat));
+        // Open the upper arm a little as the wrist tips in. These axes
+        // belong to the shoulder and rotate with it, even in profile.
+        float depth = 10 + (pose.ReducedMotion ? 0 : 2 * Sin(beat) + 1.5f * sweep);
         var (up, across) = SinCos(from + (to - from) * lift);
         float rest = Sqrt(start.X * start.X + start.Y * start.Y);
         float span = rest + (radius - rest) * lift;

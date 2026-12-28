@@ -15,6 +15,18 @@ public sealed partial class Skeleton
         float weight = pose.ReducedMotion ? .15f : pose.TravelWeight >= 0 ? pose.TravelWeight : Ease(pose.Speed / 50);
         Vector3 lean = Head - new Vector3(0, 61, 22);
         float stretch = 1 + .014f * breath + Math.Clamp(.009f * lean.Y, -.23f, .09f);
+        float rest = sprout && pose.Action is Act.Lie or Act.Sleep or Act.Wake ? curl : 0;
+        if (rest > 0)
+        {
+            // The hood settles straight down on its lower edge. The neck
+            // turn that lets a four-legged pet curl up would bury this face.
+            float inhale = Sin(1.55f * time);
+            stretch += rest * (.875f + .026f * inhale - stretch);
+            lean = Lerp(lean, new Vector3(0, 0, 4), rest);
+            yaw *= 1 - rest;
+            pitch += rest * (-.245f - .016f * inhale - .25f * Mouth - pitch);
+            tilt += rest * (.065f + .012f * inhale - tilt);
+        }
         float air = 0;
         if (sprout && moving)
         {
@@ -76,7 +88,13 @@ public sealed partial class Skeleton
             if (sprout)
             {
                 tip = Head + Squash * (i < 2 ? new Vector3(side * 15.5f, -16, 28) : new Vector3(side * 10, -19, -8));
-                if (moving)
+                if (rest > 0 && i < 2)
+                {
+                    // Keep both palms on the ground while the cheeks rise.
+                    var tucked = new Vector3(17 * side, 7.2f, Head.Z + 27);
+                    tip = Lerp(tip, tucked, rest);
+                }
+                else if (moving)
                     tip.Y -= weight * 4 * Sin(pose.Phase - .4f);
                 else if (pose.Action == Act.Pat && i < 2)
                     tip = Lerp(tip, Head + new Vector3(side * 19, -9, 32), Blush);
@@ -111,6 +129,17 @@ public sealed partial class Skeleton
         if (!sprout)
             for (int i = 4; i < 8; i++)
                 Tips[i] = ArmTip(i, pose, time, weight) + air * UnitY;
+    }
+
+    void WaveBean(int paw, float sweep, float lift)
+    {
+        // Unfold around the cheek, then rock the paw from the wrist.
+        // A shallow depth keeps the raised palm visible in three-quarter view.
+        int side = Side(paw);
+        var raised = new Vector3(side * (49 - 6 * sweep), 25 + 5 * sweep, 12);
+        Feet[paw] = Lerp(Feet[paw], Head + raised, lift)
+            + Sin(PI * lift) * new Vector3(side * 8, -3, 5);
+        Roots[paw] = Lerp(Roots[paw], Head + new Vector3(side * 27, -4, 12), lift);
     }
 
     // Convert the paw-first array order to a walk around the mantle.
