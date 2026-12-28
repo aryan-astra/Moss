@@ -12,8 +12,8 @@ enum BundleSmokeTest {
 
     static func run() throws {
         let pets = PetCatalog.all
-        guard pets.count == 40, Set(pets.map(\.id)).count == pets.count else {
-            throw Failure(description: "Expected 40 unique companions")
+        guard pets.count == 47, Set(pets.map(\.id)).count == pets.count else {
+            throw Failure(description: "Expected 47 unique companions")
         }
         let renderer = PetRenderer(engine: try ArtEngine.load())
         let bounds = CGRect(x: 0, y: 0, width: 500, height: 500)

@@ -153,7 +153,8 @@ private struct PetCell: View {
             if let next = await thumbnails.image(key) { image = next }
         }
         .accessibilityLabel(pet.label)
-        .accessibilityValue(group)
+        .accessibilityValue(pet.kind == pet.label ? group : "\(pet.kind), \(group)")
+        .help(pet.kind == pet.label ? pet.label : "\(pet.label) · \(pet.kind)")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .id(pet.id)
     }

@@ -8,8 +8,8 @@ struct PetGridTests {
     }
 
     @Test func showsEveryPetOnce() {
-        #expect(ids("") == PetCatalog.all.map(\.id))
-        #expect(PetGrid(search: "  ", columns: 3).count == 40)
+        #expect(ids("").sorted() == PetCatalog.all.map(\.id).sorted())
+        #expect(PetGrid(search: "  ", columns: 3).count == 47)
     }
 
     @Test func searchesNamesIdsAndGroups() {
@@ -17,6 +17,14 @@ struct PetGridTests {
         #expect(ids("golden") == ["retriever", "hamster"])
         #expect(ids("birds") == PetCatalog.groups[2].pets.map(\.id))
         #expect(ids("fold cat") == ["fold"])
+        #expect(ids("crane birds") == ["quire"])
+        #expect(ids("garden moth") == ["vesper"])
+        #expect(ids("mouse") == ["pipkin", "nib"])
+        #expect(ids("harvest") == ["nib"])
+        #expect(ids("coati") == ["tamar"])
+        #expect(ids("wild otter") == ["otter"])
+        #expect(ids("wild possum") == ["possum"])
+        #expect(ids("bun sesame") == ["bao"])
         #expect(ids("zebra").isEmpty)
     }
 
@@ -31,14 +39,15 @@ struct PetGridTests {
         #expect(grid.move(.left, from: "pip") == "fold")
         #expect(grid.move(.left, from: "midnight") == nil)
         #expect(grid.move(.up, from: "snorlax") == nil)
-        #expect(grid.move(.down, from: "hamster") == nil)
+        #expect(grid.move(.down, from: "hamster") == "bao")
+        #expect(grid.move(.down, from: "bao") == nil)
     }
 
     @Test func arrowsReachEveryPet() {
         let grid = PetGrid(search: "", columns: 3)
         var seen = ["midnight"]
         while let next = grid.move(.right, from: seen.last!) { seen.append(next) }
-        #expect(seen == PetCatalog.all.map(\.id))
+        #expect(seen == ids(""))
     }
 
     @Test func startsAtTheFirstMatchWhenTheChosenPetIsFilteredOut() {

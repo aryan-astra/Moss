@@ -16,10 +16,10 @@ struct PetGrid: Equatable {
     init(search: String, columns: Int) {
         let words = search.split(whereSeparator: \.isWhitespace)
         groups = PetCatalog.groups.compactMap { group in
-            // Every word has to match the name, the id or the group, in any order.
+            // A name, species and group can be combined in any order.
             let pets = group.pets.filter { pet in
                 words.allSatisfy { word in
-                    [pet.label, pet.id, group.title].contains { $0.localizedStandardContains(word) }
+                    [pet.label, pet.kind, pet.id, group.title].contains { $0.localizedStandardContains(word) }
                 }
             }
             return pets.isEmpty ? nil : Group(id: group.id, title: group.title, pets: pets)

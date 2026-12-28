@@ -38,6 +38,17 @@ struct LookEditor: View {
                         .disabled(current == nil)
                 }
             }
+            Section("Wardrobe") {
+                Picker("Outfit", selection: $store.settings.look.outfit) {
+                    Text("None").tag(Outfit.none)
+                    Text("Sweater").tag(Outfit.sweater)
+                    Text("Striped tee").tag(Outfit.tee)
+                    Text("Scarf").tag(Outfit.scarf)
+                }
+                Toggle("Mittens", isOn: $store.settings.look.mittens)
+                threadColors
+                    .disabled(store.settings.look.outfit == .none && !store.settings.look.mittens)
+            }
             Section {
                 PercentSlider(title: "Eye size", value: $store.settings.look.eyeSize)
                 PercentSlider(title: "Ear size", value: $store.settings.look.earSize)
@@ -59,22 +70,49 @@ struct LookEditor: View {
         .formStyle(.grouped)
     }
 
+    private var threadColors: some View {
+        HStack {
+            ForEach(Self.threads, id: \.color) { item in
+                Button { store.settings.look.thread = item.color } label: {
+                    swatch(item.hex, selected: store.settings.look.thread == item.color)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .help(item.name)
+                .accessibilityLabel(item.name)
+                .accessibilityAddTraits(store.settings.look.thread == item.color ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Thread color")
+    }
+
+    // The wool colour from each of the shared wardrobe palettes.
+    static let threads: [(color: ThreadColor, name: String, hex: String)] = [
+        (.pine, "Pine", "#278772"), (.berry, "Berry", "#de4a68"), (.honey, "Honey", "#ee912a"),
+        (.sky, "Sky", "#488eda"), (.plum, "Plum", "#9861bf"),
+    ]
+
+    private func swatch(_ hex: String, selected: Bool) -> some View {
+        Circle()
+            .fill(HexColor.color(hex))
+            .strokeBorder(.primary.opacity(0.25), lineWidth: 1)
+            .frame(width: 24, height: 24)
+            .overlay {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(HexColor.isDark(hex) ? .white : .black)
+                }
+            }
+            .contentShape(Circle())
+    }
+
     private func swatches(_ current: String?) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 8) {
             ForEach(HexColor.palette, id: \.hex) { item in
                 Button { set(item.hex) } label: {
-                    Circle()
-                        .fill(HexColor.color(item.hex))
-                        .strokeBorder(.primary.opacity(0.25), lineWidth: 1)
-                        .frame(width: 24, height: 24)
-                        .overlay {
-                            if item.hex == current {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(HexColor.isDark(item.hex) ? .white : .black)
-                            }
-                        }
-                        .contentShape(Circle())
+                    swatch(item.hex, selected: item.hex == current)
                 }
                 .buttonStyle(.plain)
                 .help(item.name)

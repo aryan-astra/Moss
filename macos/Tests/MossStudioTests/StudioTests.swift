@@ -8,6 +8,10 @@ import Testing
 @MainActor
 struct StudioTests {
     @Test func colorsSurviveTheTripThroughSwiftUI() {
+        #expect(LookEditor.threads.map(\.color) == ThreadColor.allCases)
+        for item in LookEditor.threads {
+            #expect(HexColor.hex(HexColor.color(item.hex).resolve(in: EnvironmentValues())) == item.hex)
+        }
         for item in HexColor.palette {
             #expect(HexColor.hex(HexColor.color(item.hex).resolve(in: EnvironmentValues())) == item.hex)
             #expect(PetLook(coatColor: item.hex).validated().coatColor == item.hex)
