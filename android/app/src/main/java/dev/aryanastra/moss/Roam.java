@@ -78,9 +78,13 @@ final class Roam {
 
     void release(long now) {
         held = false;
-        stop();
         // Let a deliberate placement stick, including time for a short nap.
-        nextWalk = now + 18000;
+        restUntil(now + 18000);
+    }
+
+    void restUntil(long until) {
+        stop();
+        nextWalk = Math.max(nextWalk, until);
     }
 
     void advance(long now) {

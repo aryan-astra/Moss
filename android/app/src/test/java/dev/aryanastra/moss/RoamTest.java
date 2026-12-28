@@ -82,6 +82,26 @@ public class RoamTest {
         }
     }
 
+    @Test public void shakeKeepsPawsPlantedAndHonorsManualParking() {
+        Roam pet = journey();
+        pet.advance(2900);
+        assertTrue(pet.walking());
+        double x = pet.x(), y = pet.y();
+        pet.restUntil(5400);
+        pet.advance(5399);
+        assertFalse(pet.walking());
+        assertEquals(x, pet.x(), 0);
+        assertEquals(y, pet.y(), 0);
+        assertEquals(0, Math.hypot(pet.vx(), pet.vy()), 0);
+        pet.advance(5400);
+        assertTrue(pet.walking());
+        pet.hold(5500);
+        pet.release(5600);
+        pet.restUntil(8000);
+        pet.advance(8100);
+        assertFalse(pet.walking());
+    }
+
     private static void assertBounded(Roam pet, int width, int height) {
         assertTrue(pet.x() >= 0 && pet.x() <= width);
         assertTrue(pet.y() >= 0 && pet.y() <= height);

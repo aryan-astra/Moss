@@ -21,7 +21,6 @@ import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.Region;
-import android.hardware.SensorManager;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
@@ -35,7 +34,6 @@ import android.view.Choreographer;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
@@ -87,15 +85,16 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             service.settings = PetSettings.read(service);
             service.options = service.settings.json();
             service.fit();
-            service.watchTurns();
+            service.watchReactions();
         }
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Roam route = new Roam(new Random());
-    private final TurnGesture gesture = new TurnGesture();
-    private OrientationEventListener orientation;
-    private int deviceTurn;
+    private PetMotion motion;
+    private PetAudio audio;
+    private int deviceTurn, shake, wave;
+    private long reactionUntil;
     private final Choreographer clock = Choreographer.getInstance();
     private final Choreographer.FrameCallback frame = this::draw;
     private final Runnable resize = this::fit;
@@ -115,7 +114,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         @Override public void onChange(boolean selfChange) {
             if (!attached) return;
             syncMotion(SystemClock.uptimeMillis());
-            watchTurns();
+            watchReactions();
             wake();
         }
     };
@@ -179,6 +178,8 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             ? createDisplayContext(display).createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null) : this;
         windows = host.getSystemService(WindowManager.class);
         overlay = new FrameLayout(host);
+        motion = new PetMotion(this, this::react);
+        audio = new PetAudio(this, music -> wake());
         web = PetWebView.create(host);
         web.setBackgroundColor(Color.TRANSPARENT);
         web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -336,28 +337,25 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             }
             wake();
         }
-        watchTurns();
+        watchReactions();
     }
 
-    private void watchTurns() {
-        // Use Android's slow orientation rate only while the pet is visible.
-        // A single signed turn reaches the painter, never raw motion data.
-        if (!active || !attached || paused || reduced || !settings.reactToTurns) {
-            if (orientation != null) orientation.disable();
-            orientation = null;
-            gesture.sample(OrientationEventListener.ORIENTATION_UNKNOWN);
-        } else if (orientation == null) {
-            orientation = new OrientationEventListener(this, SensorManager.SENSOR_DELAY_NORMAL) {
-                @Override public void onOrientationChanged(int degrees) {
-                    if (orientation != this || paused || !attached) return;
-                    int direction = gesture.sample(degrees);
-                    if (direction == 0 || handle.down) return;
-                    deviceTurn = (Math.abs(deviceTurn) + 1) * direction;
-                    wake();
-                }
-            };
-            if (orientation.canDetectOrientation()) orientation.enable();
+    private void watchReactions() {
+        boolean visible = active && attached && !paused;
+        motion.setActive(visible && !reduced, settings);
+        audio.setActive(visible, settings);
+    }
+
+    private void react(int turn, int force) {
+        if (!attached || paused || reduced || handle.down) return;
+        if (force != 0) {
+            shake = (Math.abs(shake) + 1) * force;
+            reactionUntil = SystemClock.uptimeMillis() + (force < 0 ? 2500 : 600);
+            route.restUntil(reactionUntil);
+        } else {
+            deviceTurn = (Math.abs(deviceTurn) + 1) * turn;
         }
+        wake();
     }
 
     private void wake() {
@@ -388,9 +386,13 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         long idle = now - lastMotion;
         // In reduced motion the last pose is static. Input, configuration
         // changes and screen events wake us without an idle polling loop.
-        if (sent && active && reduced && idle > 1300) return;
+        if (sent && active && reduced && !handle.dragging) {
+            if (idle < 1300) clock.postFrameCallbackDelayed(frame, 1300 - idle);
+            return;
+        }
         if (!active) clock.postFrameCallbackDelayed(frame, 50);
-        else if (idle < 1300) clock.postFrameCallback(frame);
+        else if (idle < 1300 || now < reactionUntil) clock.postFrameCallback(frame);
+        else if (audio.music()) clock.postFrameCallbackDelayed(frame, 33);
         else clock.postFrameCallbackDelayed(frame, idle > 17000 ? 490 : 90);
     }
 
@@ -401,6 +403,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             + ",{x:" + x + ",y:" + y + ",vx:" + route.vx() + ",vy:" + route.vy()
             + ",time:" + now * .001 + ",rotation:" + rotation + ",dragging:" + handle.dragging
             + ",deviceTurn:" + deviceTurn + ",tap:" + tap + ",paused:" + paused
+            + ",shake:" + shake + ",wave:" + wave + ",music:" + audio.music()
             + ",reducedMotion:" + reduced + "})),true)";
         submitting = true;
         web.evaluateJavascript(js, result -> {
@@ -427,7 +430,8 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             sendFrame(SystemClock.uptimeMillis());
         }
         active = false;
-        watchTurns();
+        if (motion != null) motion.close();
+        if (audio != null) audio.close();
         clock.removeFrameCallback(frame);
         main.removeCallbacksAndMessages(null);
         if (listening) {
@@ -453,6 +457,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     /** Raw coordinates remain stable as the window follows the finger. */
     private final class Handle extends View {
         private final int slop;
+        private long previousTap;
         private float downX, downY;
         private double left, top;
         private boolean down, dragging, opened;
@@ -463,7 +468,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         Handle(Context context) {
             super(context);
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
-            setContentDescription("Moss pet. Tap to pet, drag to move, hold to open studio.");
+            setContentDescription("Moss pet. Tap to pet, double tap to wave, drag to move, hold to open studio.");
             setClickable(true);
             setOnLongClickListener(v -> {
                 startActivity(studio());
@@ -484,7 +489,17 @@ public final class PetService extends Service implements DisplayManager.DisplayL
 
         @Override public boolean performClick() {
             super.performClick();
-            ++tap;
+            long now = SystemClock.uptimeMillis();
+            if (!reduced && previousTap != 0 && now - previousTap <= ViewConfiguration.getDoubleTapTimeout()) {
+                ++wave;
+                previousTap = 0;
+                reactionUntil = now + 1450;
+                audio.play(settings.pet, "wave");
+            } else {
+                ++tap;
+                previousTap = now;
+                audio.play(settings.pet, "pat");
+            }
             wake();
             return true;
         }
@@ -513,7 +528,11 @@ public final class PetService extends Service implements DisplayManager.DisplayL
                         main.removeCallbacks(longPress);
                         route.dragTo(left + dx / density, top + dy / density, now);
                         position(false);
-                        if (starting && !submitting) sendFrame(now);
+                        if (starting) {
+                            previousTap = 0;
+                            audio.play(settings.pet, "both");
+                            if (!submitting) sendFrame(now);
+                        }
                     }
                     if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                         if (!dragging && !opened) performClick();
