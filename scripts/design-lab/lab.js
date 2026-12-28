@@ -306,6 +306,7 @@ function update(rebuild=false) {
   $('stage').style.setProperty('--stageink', bg==='Ink'?'#fffcf0':'#283d35');
   $('title').textContent=toy?toys.find(t=>t[0]===toy)[1]:pet.name;
   $('trait').textContent=toy?'Toy study':pet.trait;
+  if(spin && (toy || pet!==spin.pet || action!==spin.action)) setSpin(false);
   $('rotation').hidden=!!toy || action==='Type';
   keyboard.hidden=!!toy || action!=='Type';
   if(keyboard.hidden)listen(false);
@@ -322,8 +323,7 @@ function update(rebuild=false) {
   $('soft').hidden=mode==='2D';
   $('music').disabled=action==='Type';
   $('music').checked=music && action!=='Type';
-  $('angle').value=angle;
-  $('front').textContent=angle+'°';
+  if(!spin) showAngle(angle);
   for(const id of ['pets','toys','looks','details','keep','later']) {
     press($(id),{pets:!toy,toys:!!toy,looks:!detail,details:detail,keep:votes[pet.id]==='Keep',later:votes[pet.id]==='Later'}[id]);
   }
@@ -363,10 +363,33 @@ for(const [id,value] of [['keep','Keep'],['later','Later']]) $(id).onclick=()=>{
   list();update();
 };
 for(const b of $('modes').children) b.onclick=()=>{mode=b.dataset.mode;update(true);};
+// A turn is a temporary camera move. Keep the saved angle and the pose
+// clock independent so a paused paw can be inspected from every side.
+let spin=null;
+const wrap=n=>Math.round(Math.abs(n)<=180 ? n : ((n+540)%360+360)%360-180);
+function showAngle(view) {
+  $('angle').value=view;
+  $('front').textContent=view+'°';
+}
+function setSpin(on) {
+  spin=on?{pet,action,degrees:0}:null;
+  const b=$('spin');
+  press(b,on);
+  b.title=on?'Stop here or press Esc to return':'Turn once at playback speed';
+  b.setAttribute('aria-label',on?'Stop at this angle':'Turn 360°');
+  b.querySelector('span').textContent=on?'Stop':'360°';
+  if(!on) showAngle(angle);
+  invalidate();
+}
+$('spin').onclick=()=>{
+  if(!spin) return setSpin(true);
+  turn($('angle').valueAsNumber);
+  save();
+};
 function turn(n) {
-  angle=Math.round(Math.abs(n)<=180 ? n : ((n+540)%360+360)%360-180);
-  $('angle').value=angle;
-  $('front').textContent=angle+'°';
+  if(spin) setSpin(false);
+  angle=wrap(n);
+  showAngle(angle);
   invalidate();
 }
 $('angle').oninput=()=>turn($('angle').valueAsNumber);
@@ -398,6 +421,7 @@ function expandStage(expand) {
 $('expand').onclick=()=>expandStage(!document.body.classList.contains('expanded'));
 $('screen').onpointerdown=e=>{
   if(toy || action==='Type')return;
+  if(spin)turn($('angle').valueAsNumber);
   $('screen').setPointerCapture(e.pointerId);
   if(action==='Stand') {
     playback(false);
@@ -432,15 +456,16 @@ function playback(value) {
 $('play').onclick=()=>playback(!play);
 $('timeline').oninput=()=>{playback(false);aimY=undefined;progress=Math.min(.9999,$('timeline').valueAsNumber/1000);invalidate();};
 document.onkeydown=e=>{
+  if(e.code==='Escape' && spin) return setSpin(false);
   if(e.target===document.body && e.code==='Space'){e.preventDefault();playback(!play);}
   if(e.code==='Escape' && document.body.classList.contains('expanded')) {
     expandStage(false);
     $('expand').focus({preventScroll:true});
   }
 };
-function urls(t,size) {
+function urls(t,size,view) {
   if(toy)return [frame({toy,time:t,size,held:$('held').checked,popped:toy==='Bubble' && $('held').checked})];
-  const common={...look(),pet:pet.id,time:t,size,action,angle,reach,music};
+  const common={...look(),pet:pet.id,time:t,size,action,angle:view,reach,music};
   if(aimY!==undefined)common.aimY=aimY;
   return (mode==='Both'?[false,true]:[mode==='3D']).map(sculpted=>frame({...common,sculpted}));
 }
@@ -463,9 +488,16 @@ $('export').onclick=()=>{
 let busy=false, last=0;
 async function tick(now) {
   requestAnimationFrame(tick);
-  const animate=listening ? pads.some(Boolean) : play;
-  if(busy || (!changed&&!animate) || (!changed&&now-last<32))return;
-  if(play && !changed && !listening) progress=(progress+Math.min(.12,(now-last)/1000)*Number($('speed').value)/duration())%1;
+  const moving=listening ? pads.some(Boolean) : play;
+  if(busy || (!changed && !moving && !spin) || (!changed && now-last<32)) return;
+  const elapsed=changed ? 0 : Math.min(.12,(now-last)/1000)*Number($('speed').value);
+  if(play && !listening) progress=(progress+elapsed/duration())%1;
+  if(spin) {
+    spin.degrees+=elapsed*45;
+    if(spin.degrees>=360) setSpin(false);
+  }
+  const view=spin ? wrap(angle+spin.degrees) : angle;
+  const animate=moving || !!spin;
   last=now;busy=true;changed=false;
   const request=generation, t=progress*duration();
   const images=[];
@@ -474,7 +506,7 @@ async function tick(now) {
     const compare=mode==='Both' && !toy;
     const size=animate ? (large||!compare||listening?520:388) : (large?1000:compare?640:880);
     const headers=listening ? {'X-Moss-Paws':pawPose(now)} : {};
-    for(const url of urls(t.toFixed(4),size)) {
+    for(const url of urls(t.toFixed(4),size,view)) {
       const r=await fetch(url,{headers});
       if(!r.ok)throw new Error('Frame unavailable');
       images.push(await createImageBitmap(await r.blob()));
@@ -486,7 +518,10 @@ async function tick(now) {
       const ctx=c.getContext('2d');
       ctx.clearRect(0,0,size,size);ctx.drawImage(image,0,0);
     });
-    if(request===generation)$('timeline').value=Math.round(t/duration()*1000);
+    if(request===generation) {
+      if(spin) showAngle(view);
+      $('timeline').value=Math.round(t/duration()*1000);
+    }
     $('time').textContent=t.toFixed(2)+' s';
     notice(serverError);
   } catch {

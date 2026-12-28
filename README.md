@@ -130,7 +130,9 @@ Android keeps its own version and signing identity. CI builds the Android source
 
 The source preview has 47 companions on [Windows](windows/README.md), [macOS](macos/README.md), [Linux](linux/README.md), and [Android](android/README.md). Try waving with Possum, rolling with Otter, or watching Bao bounce. The downloads and galleries above describe the published release.
 
-On Windows, run `./scripts/DesignLab.ps1` to open the local character studio. Choose **New pets** in the library, switch to **Compare**, and drag the scene to turn a pet. **Stand** lets you guide the paws. Choose **Type → Try keyboard** to play along. Escape stops the keyboard preview. The lab reads edits to [the artists](scripts/art/artists) without installing or packaging Moss.
+On Windows, run `./scripts/DesignLab.ps1` to open the local character studio. Choose **New pets** in the library, switch to **Compare**, and drag the scene to turn a pet. Pause on a pose and choose **360°** to inspect one full turn. **Stop** keeps the current angle. Escape returns to the starting angle.
+
+**Stand** lets you guide the paws. Choose **Type → Try keyboard** to play along. Escape stops the keyboard preview. The lab reads edits to [the artists](scripts/art/artists) without installing or packaging Moss.
 
 Windows, macOS and Linux load the [embedded drawings](src/Moss.Windows/Art/Live). Windows and Linux also share [movement and audio](src/Moss.Core). Android stages the same artists with the [browser component](scripts/art/browser) from this checkout. See [artwork development](scripts/art/README.md) for the package comparison check.
 

@@ -36,8 +36,10 @@
         <canvas width="520" height="520" id="two" hidden aria-label="Sculpted version"></canvas>
       </div>
       <div class="turn" id="rotation">
-        <svg viewBox="0 0 24 24"><path d="M4 10C-3 16 18 21 21 14S5 6 3 12m0-5v5h5"/></svg>
-        <label for="angle">Turn</label><input id="angle" type="range" min="-180" max="180" value="15"><button id="front" title="Face forward">15°</button>
+        <button id="spin" type="button" title="Turn once at playback speed" aria-label="Turn 360°" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12c0-2.5 4-4.5 9-4.5s9 2 9 4.5-4 4.5-9 4.5c-3.5 0-6.4-1-8-2.5M3 8v5h5"/></svg><span>360°</span>
+        </button>
+        <input id="angle" aria-label="Turn" type="range" min="-180" max="180" value="15"><button id="front" title="Face forward">15°</button>
       </div>
       <button type="button" id="keyboard" aria-pressed="false" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg>
