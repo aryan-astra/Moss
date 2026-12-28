@@ -1,6 +1,9 @@
 import { luma, tint } from './look.js';
 import { pawStep } from './gait.js';
-import { catContact, dressCat, foldPaw, forearm, forepaw, liftArm, reachPose, shoulder, standForReach, wallStep } from './felines.js';
+import {
+  catContact, dressCat, foldPaw, forearm, forepaw, leanForReach, liftArm, protectFace, raisedLeg,
+  reachPose, shoulder, standForReach, wallStep, wristRoll,
+} from './felines.js';
 import { rise, supportWeight } from './reach.js';
 import { mitten, sleeve } from './wardrobe.js';
 
@@ -94,10 +97,10 @@ export function drawCat(c, p, iris) {
   const hip = project(hipX, -sway, hipZ);
   hip[0] -= 4.5 * curl + 3.5 * sleep;
   const chest = project(chestX, sway, chestZ);
-  chest[0] += 2.74 * lean;
   const head = project(10.62 * length - 3.24 * guard + 3 * bow + 1.5 * push + 1.7 * run,
     1.2 * sway + .6 * p.gazeX, headZ);
-  head[0] += 3.1 * curl + 1.1 * sleep + 1.46 * lean - rear * 3.2 * Math.tanh(aimX / 10) - 1.83 * forward * climb;
+  head[0] += 3.1 * curl + 1.1 * sleep - 1.83 * forward * climb;
+  leanForReach(p, chest, head, lean, rear);
   head[1] -= 3.6 * curl + .61 * paw + 1.84 * run * depth - 1.28 * rear * depth * depth;
 
   c.save();
@@ -189,24 +192,41 @@ export function drawCat(c, p, iris) {
     const [knee, wrist] = front ? forearm(root, toe, p.facing, hand, raised, flex, around, edge)
       : [(3.16 * forward + hand * .79 * depth) * flex,
         -2.54 * forward * flex - 1.04 * step.roll * move * forward];
-    const elbow = joint(front ? .5 - .16 * around : .39, knee);
+    const thigh = front ? .5 : .39;
+    const elbow = joint(thigh, knee);
     const ankle = joint(.78, wrist);
-    const roll = front && p.mittens ? Math.atan2(-dx, dy) :
+    let roll = front && p.mittens ? Math.atan2(-dx, dy) :
       mix(.48 * step.roll * move * forward, .46 * Math.tanh(dx / 6) + hand * depth * .19, wave) - 1.12 * forward * climb;
+    if (wave > .1 || folded > .1) roll = wristRoll(dx, dy, wrist, roll, wave, p.mittens);
     const behind = (front ? depth : -depth) + 1.36 * flank * forward < 0 || (front && depth < -.44);
-    return { front, hand, wave, root, elbow, ankle, toe, lift, roll, folded, behind };
+    const clear = hypot((toe[0] - head[0]) / 9.41, (toe[1] - head[1]) / 6.58);
+    const present = wave >= .01 && clear >= 1;
+    return { front, hand, wave, root, elbow, ankle, toe, lift, roll, folded, behind,
+      knee, wrist, thigh: thigh * span, present, foreground: present && !behind && wave > .15 };
   }
 
-  function limb({ front, hand, wave, root, elbow, ankle, toe, lift, roll, folded, behind }) {
+  function limb({ front, hand, wave, root, elbow, ankle, toe, lift, roll, folded, behind, knee, wrist, thigh }) {
     c.fillStyle = behind ? far : fur;
-    const radii = front ? [4.05, 3.41, 2.44, 2.25] : [5.02, 4.01, 2.56, 2.22];
-    contour(c, [root, elbow, ankle, toe], radii);
-    oval(c, root, radii[0]);
+    const raised = max(wave, folded);
+    const dx = toe[0] - root[0], dy = toe[1] - root[1], span = hypot(dx, dy);
+    if (raised > .1) {
+      c.save();
+      c.translate(...root);
+      c.rotate(Math.atan2(-dx, dy));
+      const scale = behind ? .88 : 1;
+      raisedLeg(c, span, knee, wrist, thigh, 3.18 * scale, 1.96 * scale,
+        dark ? '#9183a9' : '#302b4a', .62 * raised);
+      c.restore();
+    } else {
+      const radii = front ? [4.05, 3.41, 2.44, 2.25] : [5.02, 4.01, 2.56, 2.22];
+      contour(c, [root, elbow, ankle, toe], radii);
+      oval(c, root, radii[0]);
+    }
     const pad = 2.21 + .44 * wave;
     oval(c, toe, 2.82 + .14 * wave, pad, roll);
     // A tapered crease keeps an arm legible against the matching chest.
     const contrast = max(wave, folded, sit * max(0, depth), move * max(0, depth) * .44);
-    if (!c.singleOutline && front && !behind && contrast > .02) {
+    if (!c.singleOutline && front && !behind && raised <= .1 && contrast > .02) {
       c.save();
       c.globalAlpha = (coatColor ? .54 : .28) * contrast;
       c.fillStyle = dark ? '#d9d4f2' : '#302b4a';
@@ -218,21 +238,18 @@ export function drawCat(c, p, iris) {
     const weight = clamp(1 - 1.6 * lift - wave - jump - gather - folded - climb);
     c.anchor?.('foot', toe[0], toe[1] + pad, weight);
     if (front && p.outfit) {
-      const dx = toe[0] - root[0], dy = toe[1] - root[1], span = hypot(dx, dy);
-      const bend = ((elbow[0] - root[0]) * dy - (elbow[1] - root[1]) * dx) / max(.01, span);
       c.save();
       c.translate(...root);
       c.rotate(Math.atan2(-dx, dy));
-      sleeve(c, p, 0, 0, 3.78, span, bend, behind);
+      sleeve(c, p, 0, 0, 3.78, span, knee, behind);
       c.restore();
     }
     if (front && p.mittens && wave < .01) mitten(c, p, ...toe, 2.74, roll);
     c.fillStyle = fur;
   }
 
-  // The forearm passes behind the chin. Only the paw crosses the face,
-  // so a swipe on the opposite side won't obscure both eyes.
-  function palm({ toe, wave, roll }) {
+  // The pad turns toward the viewer during a wave or catch.
+  function palm({ root, toe, wave, roll }) {
     if (p.mittens) {
       mitten(c, p, ...toe, 2.74 + .22 * wave, roll);
       return;
@@ -242,13 +259,11 @@ export function drawCat(c, p, iris) {
     c.rotate(roll);
     c.globalAlpha = wave;
     oval(c, [0, 0], 2.87, 2.65);
-    if (!c.singleOutline) {
-      c.lineWidth = .5;
-      c.strokeStyle = iris ? '#9183a9' : '#665c70';
-      c.stroke();
-    }
+    c.lineWidth = .5;
+    c.strokeStyle = dark ? '#9183a9' : '#665c70';
+    c.stroke();
     if (depth > .01) {
-      c.globalAlpha = wave * clamp(depth * 1.56);
+      c.globalAlpha = wave * clamp(depth * 1.56) * (1 - clamp((toe[1] - root[1] - 5) / 7));
       c.fillStyle = iris ? '#f78bab' : gold;
       oval(c, [0, .62], 1.23, .9);
       for (const i of [-1, 0, 1])
@@ -406,13 +421,18 @@ export function drawCat(c, p, iris) {
   if (depth < -.44) face();
   body();
   if (p.outfit && p.outfit !== 3) dressCat(c, p, hip, chest, depth, .32 + sit);
-  for (const foot of legs) if (!foot.behind) limb(foot);
+  for (const foot of legs) if (!foot.behind && !foot.foreground) limb(foot);
   if (p.outfit === 3) dressCat(c, p, hip, chest, depth, .32 + sit);
   if (depth >= -.44) face();
   const near = forward > 0 ? 2 : 3;
   for (const foot of [legs[5 - near], legs[near]]) {
-    const clear = hypot((foot.toe[0] - head[0]) / 9.41, (foot.toe[1] - head[1]) / 6.58);
-    if (foot.wave >= .01 && clear >= 1) palm(foot);
+    if (foot.foreground) {
+      c.save();
+      protectFace(c, head, 8.51, 6.96);
+      limb(foot);
+      c.restore();
+    }
+    if (foot.present) palm(foot);
   }
   c.restore();
 }
