@@ -327,18 +327,19 @@ internal sealed partial class ToyArt : IDisposable
                 Positions = [0, .19f, .43f, .63f, .86f, 1]
             }
         };
-        using var edge = Line(Color.FromArgb(214, Color.White), 3.9f);
-        using var rim = Line(Color.FromArgb(205, 47, 94, 141), 1.72f);
+        using var edge = Line(Color.FromArgb(148, 244, 253, 255), 1.9f);
+        using var rim = Line(Color.FromArgb(147, 67, 133, 162), .67f);
         using var ray = Line(Color.White, 1);
         g.DrawEllipse(edge, ball);
         g.FillEllipse(glass, ball);
         g.FillEllipse(film, ball);
         g.DrawEllipse(rim, ball);
-        ray.Color = Color.FromArgb(211, 241, 255, 255);
+        ray.Color = Color.FromArgb(164, 241, 255, 255);
+        ray.Width = .52f;
         g.DrawEllipse(ray, -13.86f, -13.86f, 27.72f, 27.72f);
 
         ray.Color = Color.FromArgb(252, 255, 240, 151);
-        ray.Width = 1.95f;
+        ray.Width = 1.18f;
         g.DrawArc(ray, -12.5f, -12.5f, 25, 25, 39 + 9 * flow, 51);
         ray.Width = 1.2f;
         ray.Color = Color.FromArgb(232, 255, 156, 218);
@@ -357,7 +358,18 @@ internal sealed partial class ToyArt : IDisposable
         g.FillPath(Brushes.White, reflection);
         g.FillEllipse(Brushes.White, -3.3f, -12.6f, 2.7f, 2.3f);
         g.FillEllipse(Brushes.White, -11.9f, -1.8f, 1.5f, 1.5f);
-        if (pose.Effects) Spark(g, 10 - drift, -10, 3.4f + .65f * Sin(t * 5), Color.White);
+        if (pose.Effects)
+        {
+            // A glint travels over the film and briefly catches the light.
+            // Keep the center transparent even on a dark desktop.
+            float shine = .5f + .5f * Sin(t * 4.3f);
+            ray.Color = Color.FromArgb((int)(80 + 165 * shine), Color.White);
+            ray.Width = .55f + .45f * shine;
+            g.DrawArc(ray, -14.5f, -14.5f, 29, 29, -58 + flow * 7, 13 + 9 * shine);
+            float a = (-45 + flow * 7) * PI / 180;
+            float x = 14.4f * Cos(a), y = 14.4f * Sin(a), r = .14f + 1.1f * shine * shine;
+            g.FillEllipse(Brushes.White, x - r, y - r, 2 * r, 2 * r);
+        }
     }
 
     static void Spark(Graphics g, float x, float y, float r, Color color)
