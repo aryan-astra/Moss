@@ -37,7 +37,6 @@ final class PetWebView {
         settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setBlockNetworkLoads(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setJavaScriptEnabled(true);
         view.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
@@ -75,11 +74,14 @@ final class PetWebView {
         headers.put("Cache-Control", "no-store");
         headers.put("X-Content-Type-Options", "nosniff");
         headers.put("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                + "object-src 'none'; frame-src 'none'; frame-ancestors 'none'; connect-src 'none'; "
+                + "media-src 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; connect-src 'none'; "
                 + "worker-src 'none'; base-uri 'none'; form-action 'none'");
         try {
+            // Use the native sound bridge instead of HTML media so a short
+            // reaction never asks another app to surrender audio focus.
+            String asset = "/pet/art/sound.js".equals(path) ? "studio/sound.js" : path.substring(1);
             return new WebResourceResponse(mime, mime.startsWith("text/") ? "UTF-8" : null,
-                    200, "OK", headers, context.getAssets().open(path.substring(1)));
+                    200, "OK", headers, context.getAssets().open(asset));
         } catch (IOException missing) {
             return missing();
         }
