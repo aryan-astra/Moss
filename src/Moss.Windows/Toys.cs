@@ -277,7 +277,8 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
                 {
                     hover = .44f;
                     windup = 0;
-                    if (delta != default) idle = 0;
+                    // A stationary aim keeps a selected bubble in play.
+                    if (!autoDismiss || delta != default) idle = 0;
                 }
             }
             if (Kind is Activity.Yarn or Activity.Football or Activity.VillainBall && touches && !close && along < 1 &&

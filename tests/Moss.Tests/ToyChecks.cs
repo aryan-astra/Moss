@@ -82,8 +82,9 @@ public static class ToyChecks
         var point = new Point((int)toy.Position.X, (int)toy.Position.Y);
         var touch = new Vector2(point.X, point.Y);
         Tick(new(touch));
+        for (int i = 0; i < 106; ++i) Tick(new(touch), .25f);
         if (!toy.HitTest(point) || !toy.CanGrab || cues.Contains(SoundCue.Pop))
-            throw new Exception("Aiming at a bubble popped it before the click");
+            throw new Exception("Bubble expired or popped before the aimed click");
         toy.Press(point);
         var result = Tick(click with { Position = touch });
         if (result.Pressed != Buttons.None || result.Held != Buttons.None ||
@@ -141,7 +142,7 @@ public static class ToyChecks
         for (int i = 0; i < 120; ++i)
             Tick(toy.Position + new Vector2(i % 2 == 0 ? -160 : 160, 0));
         var aim = toy.Position;
-        for (int i = 0; i < 90; ++i) Tick(aim);
+        for (int i = 0; i < 530; ++i) Tick(aim);
         if (!toy.CanGrab || pops != 0 || pounces != 0 || toy.Position != aim)
             throw new Exception("A bubble popped or slipped away while the player aimed");
         for (int i = 0; i < 160 && toy.Active; ++i) Tick(new(start.X + 350, start.Y));
