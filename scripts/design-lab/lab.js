@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const catalog = await fetch('/roster').then(r => r.json());
+const newcomers = new Set(['possum','otter','bao']);
 const toys = [
   ['Butterfly','Flutter','Compare the gliding wings with the folded, resting pose.'],
   ['Bubble','Bubbles','Play through the drift, then switch to a slow close-up of the film breaking.'],
@@ -30,7 +31,7 @@ let pet = catalog.pets.find(p=>p.id === saved.pet) || catalog.pets.find(p=>p.id=
 let mode = saved.mode || '2D', action = saved.action in poses ? saved.action : 'Wave';
 let toy = null, detail = false, angle = saved.angle ?? 15, music = false, reach = 0, aimY;
 let play = !matchMedia('(prefers-reduced-motion: reduce)').matches, progress = .36;
-let generation = 0, changed = true, version, ui, serverError = '';
+let generation = 0, changed = true, version, instance, ui, serverError = '';
 const look = () => looks[pet.id] ||= { ...defaults };
 const press = (e,on) => e.setAttribute('aria-pressed',String(on));
 function invalidate() { changed = true; generation++; }
@@ -83,7 +84,7 @@ function list() {
   }
   const q = $('search').value.toLowerCase().trim(), f = $('family').value;
   for(const p of catalog.pets) {
-    if(f && f!==p.group && votes[p.id]!==f) continue;
+    if(f==='New' ? !newcomers.has(p.id) : f && f!==p.group && votes[p.id]!==f) continue;
     if(![p.name,p.kind,p.trait].join(' ').toLowerCase().includes(q)) continue;
     item(p.name,p.kind,{pet:p.id},p===pet,()=>{
       pet = p;
@@ -96,6 +97,13 @@ function list() {
     empty.textContent = f === 'Keep' ? 'Shortlist a pet to see it here.' : 'No matches yet.';
     list.append(empty);
   }
+}
+function revealSelection() {
+  const list=$('list'), item=list.querySelector('[aria-pressed=true]');
+  if(!item)return;
+  const r=item.getBoundingClientRect(), shelf=list.getBoundingClientRect();
+  if(r.left<shelf.left || r.right>shelf.right)list.scrollLeft+=r.left-shelf.left-6;
+  if(r.top<shelf.top || r.bottom>shelf.bottom)list.scrollTop+=r.top-shelf.top-5;
 }
 function presetCards() {
   $('presets').replaceChildren();
@@ -231,7 +239,7 @@ window.addEventListener('blur',()=>listen(false));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)listen(false);});
 keyboard.onkeydown=e=>{
   if(!listening || e.metaKey || e.ctrlKey || e.altKey || e.isComposing)return;
-  if(e.code==='Escape') { listen(false);return; }
+  if(e.code==='Escape') { e.stopPropagation();listen(false);return; }
   const pad=padIndex.get(e.code), space=e.code==='Space';
   if(!pad && !space)return;
   e.preventDefault();
@@ -281,6 +289,7 @@ function update(rebuild=false) {
   if(keyboard.hidden)listen(false);
   $('screen').classList.toggle('typing',!keyboard.hidden);
   $('aim').hidden=!!toy || action!=='Stand';
+  $('center').disabled=reach===0 && aimY===undefined;
   $('screen').classList.toggle('aiming',!$('aim').hidden);
   $('two').hidden=$('splitlabels').hidden=!compare;
   $('petOptions').hidden=$('modes').hidden=$('filters').hidden=!!toy;
@@ -336,7 +345,30 @@ function turn(n) {
 $('angle').oninput=()=>turn($('angle').valueAsNumber);
 $('angle').onchange=save;
 $('front').onclick=()=>{turn(0);save();};
-$('reach').oninput=()=>{reach=$('reach').valueAsNumber;invalidate();};
+$('reach').oninput=()=>{
+  reach=$('reach').valueAsNumber;
+  $('center').disabled=reach===0 && aimY===undefined;
+  invalidate();
+};
+$('center').onclick=()=>{
+  aimY=undefined;
+  $('reach').value=reach=0;
+  $('center').disabled=true;
+  invalidate();
+};
+function expandStage(expand) {
+  document.body.classList.toggle('expanded',expand);
+  press($('expand'),expand);
+  const title=expand?'Restore panels (Esc)':'Expand stage';
+  $('expand').title=title;
+  $('expand').setAttribute('aria-label',title);
+  $('expand').querySelector('path').setAttribute('d',expand
+    ?'M4 9h5V4m5 0v5h5M9 20v-5H4m16 0h-5v5'
+    :'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5');
+  if(!expand)revealSelection();
+  invalidate();
+}
+$('expand').onclick=()=>expandStage(!document.body.classList.contains('expanded'));
 $('screen').onpointerdown=e=>{
   if(toy || action==='Type')return;
   $('screen').setPointerCapture(e.pointerId);
@@ -350,6 +382,7 @@ $('screen').onpointerdown=e=>{
       reach=Math.max(-42,Math.min(42,Math.round(dx/2.36)));
       aimY=Math.max(-52,Math.min(34,Math.round((dy+5)/2.36)));
       $('reach').value=reach;
+      $('center').disabled=false;
       invalidate();
     };
     $('screen').onpointermove=guide;
@@ -364,6 +397,7 @@ const duration=()=>toy?4:poses[action];
 function playback(value) {
   play=value;
   if(play) aimY=undefined;
+  $('center').disabled=reach===0 && aimY===undefined;
   invalidate();
   $('play').innerHTML=play?'<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>':'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8Z"/></svg>';
   $('play').setAttribute('aria-label',play?'Pause':'Play');
@@ -372,6 +406,10 @@ $('play').onclick=()=>playback(!play);
 $('timeline').oninput=()=>{playback(false);aimY=undefined;progress=Math.min(.9999,$('timeline').valueAsNumber/1000);invalidate();};
 document.onkeydown=e=>{
   if(e.target===document.body && e.code==='Space'){e.preventDefault();playback(!play);}
+  if(e.code==='Escape' && document.body.classList.contains('expanded')) {
+    expandStage(false);
+    $('expand').focus({preventScroll:true});
+  }
 };
 function urls(t,size) {
   if(toy)return [frame({toy,time:t,size,held:$('held').checked,popped:toy==='Bubble' && $('held').checked})];
@@ -405,7 +443,9 @@ async function tick(now) {
   const request=generation, t=progress*duration();
   const images=[];
   try {
-    const size=mode==='Both' && !toy ? (play||listening?388:640) : (play||listening?520:880);
+    const large=document.body.classList.contains('expanded');
+    const compare=mode==='Both' && !toy;
+    const size=animate ? (large||!compare||listening?520:388) : (large?1000:compare?640:880);
     const headers=listening ? {'X-Moss-Paws':pawPose(now)} : {};
     for(const url of urls(t.toFixed(4),size)) {
       const r=await fetch(url,{headers});
@@ -431,11 +471,16 @@ async function poll() {
   try {
     const r=await fetch('/revision');
     const next=await r.json();
-    if(ui && next.ui!==ui) {
-      sessionStorage.setItem('moss-reload',JSON.stringify({progress,play,detail,toy,reach,aimY,music}));
+    if(ui && (next.ui!==ui || next.instance!==instance)) {
+      // C# changes can replace the roster and animation durations as well as the pictures.
+      try {
+        sessionStorage.setItem('moss-reload',JSON.stringify({progress,play,detail,toy,reach,aimY,music,
+          family:$('family').value,search:$('search').value,expanded:document.body.classList.contains('expanded')}));
+      } catch { /* A renderer restart can still refresh a private tab. */ }
       return location.reload();
     }
     ui=next.ui;
+    instance=next.instance;
     const stamp=next.instance+'/'+next.version;
     if(version!==undefined && version!==stamp) {
       list();update(true);
@@ -450,10 +495,14 @@ try {
   const state=sessionStorage.getItem('moss-reload');
   if(state) {
     sessionStorage.removeItem('moss-reload');
-    ({progress,play,detail,toy,reach,aimY,music}=JSON.parse(state));
+    const resume=JSON.parse(state);
+    ({progress,play,detail,toy,reach,aimY,music}=resume);
+    $('family').value=resume.family||'';
+    $('search').value=resume.search||'';
+    if(resume.expanded)expandStage(true);
     $('reach').value=reach;
   }
 } catch { /* Previews also work with storage disabled. */ }
-list();update(true);playback(play);
+list();update(true);playback(play);revealSelection();
 requestAnimationFrame(tick);
 poll();

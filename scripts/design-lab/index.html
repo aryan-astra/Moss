@@ -20,8 +20,8 @@
   <aside id="library">
     <div class="tabs" aria-label="Library"><button id="pets">Pets</button><button id="toys">Toys</button></div>
     <div id="filters">
-      <input id="search" type="search" placeholder="Find a pet" aria-label="Find a pet">
-      <select id="family" aria-label="Filter characters"><option value="">All pets</option><option value="Keep">Shortlist</option><option value="Later">Set aside</option></select>
+      <input id="search" type="search" placeholder="Search" aria-label="Find a pet">
+      <select id="family" aria-label="Filter characters"><option value="">All pets</option><option value="New">New pets</option><option value="Keep">Shortlist</option><option value="Later">Set aside</option></select>
     </div>
     <div id="list" aria-label="Characters"></div>
   </aside>
@@ -43,6 +43,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg>
         <span>Try keyboard</span>
       </button>
+      <button type="button" id="expand" aria-label="Expand stage" title="Expand stage" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+      </button>
       <div id="splitlabels" hidden><span>Illustrated</span><span>Sculpted</span></div>
       <p id="error" role="status" hidden></p>
     </div>
@@ -53,7 +56,7 @@
       <select id="speed" aria-label="Playback speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
     </div>
     <div id="moves" class="chips"></div>
-    <label class="row" id="aim" hidden>Reach<input type="range" id="reach" min="-42" max="42" value="0"><small>Drag on the pet to guide its paws</small></label>
+    <div class="row" id="aim" hidden><label for="reach">Reach</label><input type="range" id="reach" min="-42" max="42" value="0"><button id="center" title="Return to the center of the lift">Center</button><small>Drag on the pet to guide its paws</small></div>
   </section>
   <aside id="inspector">
     <div id="petOptions">
