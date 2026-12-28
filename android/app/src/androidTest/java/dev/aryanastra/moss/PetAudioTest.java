@@ -25,17 +25,14 @@ import static org.junit.Assume.assumeTrue;
 public class PetAudioTest {
     /** Opt in with -Pandroid.testInstrumentationRunnerArguments.mossSilentMedia=true.
      * Use silence on an idle test device without requesting focus or changing volume. */
-    @Test public void headphonesFollowMediaStartAndStop() throws Exception {
+    static AudioTrack silentMedia() {
         assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("mossSilentMedia")));
         var device = InstrumentationRegistry.getInstrumentation();
         var context = device.getTargetContext();
         var manager = context.getSystemService(AudioManager.class);
         assumeTrue(manager != null && manager.getMode() == AudioManager.MODE_NORMAL
                 && !manager.isMusicActive() && manager.getActivePlaybackConfigurations().isEmpty());
-        var changes = new ArrayBlockingQueue<Boolean>(4);
-        var pet = new PetAudio(context, changes::offer);
-        var settings = new PetSettings(new JSONObject().put("reactToMusic", true).put("sound", false));
-        short[] silence = new short[6 * 16000];
+        short[] silence = new short[16000];
         var track = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -44,9 +41,24 @@ public class PetAudioTest {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(silence.length * 2).build();
         try {
+            assertEquals(silence.length, track.write(silence, 0, silence.length));
+            assertEquals(AudioTrack.SUCCESS, track.setLoopPoints(0, silence.length, -1));
+            return track;
+        } catch (Throwable failure) {
+            track.release();
+            throw failure;
+        }
+    }
+
+    @Test public void headphonesFollowMediaStartAndStop() throws Exception {
+        var device = InstrumentationRegistry.getInstrumentation();
+        var changes = new ArrayBlockingQueue<Boolean>(4);
+        var pet = new PetAudio(device.getTargetContext(), changes::offer);
+        var settings = new PetSettings(new JSONObject().put("reactToMusic", true).put("sound", false));
+        var track = silentMedia();
+        try {
             device.runOnMainSync(() -> pet.setActive(true, settings));
             assertFalse(pet.music());
-            assertEquals(silence.length, track.write(silence, 0, silence.length));
             track.play();
             assertEquals(Boolean.TRUE, changes.poll(4, TimeUnit.SECONDS));
             track.stop();

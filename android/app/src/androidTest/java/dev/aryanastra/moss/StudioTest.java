@@ -77,6 +77,42 @@ public class StudioTest {
         assertFalse(invalid.mittens);
     }
 
+    @Test public void meadowTracksPlaybackAcrossPauseAndResume() throws Exception {
+        String before = PetSettings.read(context).json();
+        var track = PetAudioTest.silentMedia();
+        try {
+            PetSettings.save(context, new JSONObject(before).put("reactToMusic", true)
+                    .put("sound", false).toString());
+            var intent = new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            var activity = (MainActivity)device.startActivitySync(intent);
+            try {
+                var reference = new AtomicReference<WebView>();
+                device.runOnMainSync(() -> reference.set(findWebView(activity.findViewById(android.R.id.content))));
+                var web = reference.get();
+                assertNotNull(web);
+                await(web, "!!customElements.get('moss-pet') && !document.getElementById('arrival')");
+                String wearing = "document.querySelector('moss-pet').music";
+                assertEquals("false", evaluate(web, wearing));
+                track.play();
+                await(web, wearing);
+                evaluate(web, "document.getElementById('motion').click()");
+                await(web, "!" + wearing);
+                evaluate(web, "document.getElementById('motion').click()");
+                await(web, wearing);
+                assertEquals(android.media.AudioTrack.PLAYSTATE_PLAYING, track.getPlayState());
+                track.stop();
+                await(web, "!" + wearing);
+            } finally {
+                device.runOnMainSync(activity::finish);
+                device.waitForIdleSync();
+            }
+        } finally {
+            track.release();
+            PetSettings.save(context, before);
+        }
+    }
+
     @Test public void notificationOpensUpdatesAndAppearanceRoundTripsThroughWebView() throws Exception {
         String before = PetSettings.read(context).json();
         var intent = new Intent(context, MainActivity.class).setAction(AppUpdates.OPEN_UPDATES)
@@ -105,8 +141,11 @@ public class StudioTest {
             evaluate(web, "document.querySelector('[data-group=visitors]').click()");
             assertEquals("\"quire,vesper,nib,tamar,possum,otter,bao\"", evaluate(web,
                     "Array.from(document.querySelectorAll('#roster button:not([hidden])'),b=>b.dataset.pet).join(',')"));
-            evaluate(web, "const search=document.querySelector('#query'); search.value='paper crane';"
+            evaluate(web, "const search=document.querySelector('#query'); search.value='burger';"
                     + "search.dispatchEvent(new Event('input'))");
+            assertEquals("\"bao\"", evaluate(web, "document.querySelector('#roster button:not([hidden])').dataset.pet"));
+            evaluate(web, "document.querySelector('#query').value='paper crane';"
+                    + "document.querySelector('#query').dispatchEvent(new Event('input'))");
             assertEquals("1", evaluate(web, "document.querySelectorAll('#roster button:not([hidden])').length"));
             evaluate(web, "document.querySelector('#roster button:not([hidden])').click();"
                     + "document.querySelector('[data-open=settings]').click();"

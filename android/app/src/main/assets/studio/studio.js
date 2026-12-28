@@ -20,7 +20,7 @@ const preferences = {
 };
 const visitors = {
   quire:'Paper crane', vesper:'Garden moth', nib:'Harvest mouse', tamar:'Coati',
-  possum:'Possum', otter:'Otter', bao:'Sesame burger bun',
+  possum:'Opossum', otter:'River otter', bao:'Sesame bun',
 };
 const groups = {...petGroups, visitors:Object.keys(visitors)};
 const species = {
@@ -276,7 +276,7 @@ for (const area of [quick, roster]) {
     if (area === roster) {
       button.textContent = petLabels[id];
       const category = Object.keys(petGroups).find(key => petGroups[key].includes(id));
-      button.dataset.search = [id,petLabels[id],species[id],category].join(' ').toLowerCase();
+      button.dataset.search = [id,petLabels[id],species[id],category,id === 'bao' ? 'burger' : ''].join(' ').toLowerCase();
       if (kind && kind !== petLabels[id]) {
         const description = document.createElement('small');
         description.textContent = kind;
@@ -591,6 +591,7 @@ function showPanel(id) {
     one('#' + button.dataset.panel).hidden = !active;
   }
   settings.classList.toggle('app-panel', id === 'about');
+  settings.classList.toggle('play-panel', id === 'behavior');
   one('.sample').hidden = id === 'about';
   if (id !== 'about') {
     portrait(one('.sample'));

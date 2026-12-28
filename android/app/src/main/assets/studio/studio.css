@@ -99,11 +99,12 @@ dialog h2{font-size:1.7rem}
 .search input::placeholder{color:#536259}
 .search:focus-within{outline:3px solid #074b99}
 .filters{flex:none;padding:4px 0 11px;gap:1px}
-.filters button{flex:1 auto;min-width:40px;font-size:.835rem;padding:0 5px;border-radius:21px;scroll-snap-align:start}
+.filters button{flex:1 auto;min-width:40px;font-size:.835rem;padding:0 5px;border-radius:21px;scroll-snap-align:start;transition:transform .12s}
 .filters button[aria-pressed=true],.styles button[aria-pressed=true]{color:white;background:var(--forest)}
 #roster{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;grid-auto-rows:max-content;gap:7px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #roster button,.poses button{padding:85% 3px 11px;overflow-wrap:anywhere}
 #roster small{font-size:.74rem;margin-top:3px;text-wrap:balance}
+#roster button{padding-bottom:8px}
 #roster canvas,.poses canvas{top:0;transform:translate(-50%,-14%)}
 #empty{text-align:center;padding-top:16px}
 #clear,.cancel{color:var(--forest);text-decoration:underline}
@@ -193,6 +194,13 @@ button.available::after{content:"";position:absolute;top:0;right:0;width:11px;he
 @media(min-height:510px){
   .sample{position:sticky;top:0;z-index:2;box-shadow:0 0 0 6px var(--paper)}
   #settings-body{scroll-padding-top:164px}
+}
+@media(orientation:portrait){
+  .play-panel #portrait{width:min(30%,96px)}
+  .play-panel #preview-name{font-size:1.1rem;margin-bottom:4px}
+  .play-panel #settings-body{scroll-padding-top:116px}
+  .play-panel .switch{min-height:50px;padding:9px 0}
+  .play-panel #behavior{padding-top:0}
 }
 @media(min-width:600px) and (orientation:landscape) and (max-height:520px){
   #settings{width:min(100%,790px);padding:9px 16px 0}
