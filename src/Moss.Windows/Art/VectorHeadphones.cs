@@ -14,7 +14,8 @@ internal sealed class VectorHeadphones : IDisposable
     readonly SolidBrush brush = new(Color.Black);
     readonly Pen pen = new(Color.Black) { StartCap = LineCap.Round, EndCap = LineCap.Round };
 
-    public RectangleF Draw(Bitmap frame, PointF head, RectangleF headBounds, Pose pose, HeadsetMask mask)
+    public RectangleF Draw(Bitmap frame, PointF head, RectangleF headBounds, Pose pose, HeadsetMask mask,
+        float? headTurn = null)
     {
         int size = frame.Width;
         if (layer?.Width != size)
@@ -34,7 +35,7 @@ internal sealed class VectorHeadphones : IDisposable
                 g.RotateTransform((pose.Direction < 0 ? -180 : 180) * (1 - Cos(PI * pose.Progress)));
 
             // Draw the near cup on the left and reflect for a left-facing pet.
-            float turn = Sin(pose.Heading);
+            float turn = headTurn ?? Sin(pose.Heading);
             float beat = pose.ReducedMotion || !float.IsFinite(pose.Beat) ? 0 : Math.Clamp(pose.Beat, 0, 1);
             g.ScaleTransform(headBounds.Width / (turn < 0 ? -48 : 48), headBounds.Height / 42);
             Paint(g, Abs(turn), beat, scale * headBounds.Width / 48);
@@ -52,7 +53,7 @@ internal sealed class VectorHeadphones : IDisposable
         // As the head turns, the far cushion disappears behind the cheek,
         // then the far end of the band slips out of sight behind the crown.
         float near = 26 - 17 * turn * turn;
-        float far = Max(0, 1 - 1.85f * turn);
+        float far = Max(0, 1 - 1.8f * turn);
         float sweep = 68 * Math.Clamp((1 - turn) * 2.25f, 0, 1);
         // Near a profile view the far arc can collapse to a single GDI+
         // point and DrawArc fails. The round cap covers the last quarter pixel.
@@ -73,15 +74,19 @@ internal sealed class VectorHeadphones : IDisposable
         Arc(0x218e88, 3.2f, -22.25f);
         Arc(0x8cebd6, 1.15f, -23);
 
-        void Cup(float x, float width, float side)
+        void Cup(float x, float width, float side, float visible = 1)
         {
-            Stroke(ink, 4.3f);
-            g.DrawLine(pen, x - side * 1.5f, -8.5f, x, -4);
-            Stroke(gold, 2.2f);
-            g.DrawLine(pen, x - side * 1.5f, -8.5f, x, -4);
-
+            // Retract the far cup into its hinge. Squeezing only the width
+            // leaves a full-height clickable sliver across the cheek.
             var state = g.Save();
-            g.TranslateTransform(x, 1.8f);
+            g.TranslateTransform(x - side * 1.5f, -8.5f);
+            g.ScaleTransform(visible, visible);
+            Stroke(ink, 4.3f);
+            g.DrawLine(pen, 0, 0, side * 1.5f, 4.5f);
+            Stroke(gold, 2.2f);
+            g.DrawLine(pen, 0, 0, side * 1.5f, 4.5f);
+
+            g.TranslateTransform(side * 1.5f, 10.3f);
             g.RotateTransform(7 * side);
             g.ScaleTransform(side * width, 1);
 
@@ -111,7 +116,7 @@ internal sealed class VectorHeadphones : IDisposable
             g.Restore(state);
         }
 
-        if (far > .03f) Cup(26, .62f * far, 1);
+        if (far > .07f) Cup(26, .62f, 1, far);
         Cup(-near, .62f + .38f * turn, -1);
     }
 

@@ -28,6 +28,7 @@ internal sealed partial class Canvas3D
     readonly BitmapData bitmapData = new();
     int left, top, right, bottom;
     int shadowLeft, shadowTop, shadowRight, shadowBottom;
+    Vector3 headRadii;
     public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, (right + 1) / scale, (bottom + 1) / scale);
     public RectangleF HeadBounds { get; private set; }
     public static PointF Project(Vector3 p) => new(110 + p.X, 145 + Dot(p, Down));
@@ -58,6 +59,8 @@ internal sealed partial class Canvas3D
         }
         Array.Fill(depth, Far, 0, n);
         Array.Clear(shade, 0, n);
+        ground = default;
+        shadowRadius = 0;
         left = top = shadowLeft = shadowTop = width;
         right = bottom = shadowRight = shadowBottom = 0;
     }
@@ -80,7 +83,10 @@ internal sealed partial class Canvas3D
         // Project the cranium before rasterization. Its radii already include
         // the soft bodies' squash, and the view axes account for head turns.
         if (mark is Mark.Head or Mark.PlainHead or Mark.Hood)
+        {
+            headRadii = radii;
             HeadBounds = new(p.X - rx, p.Y - ry, 2 * rx, 2 * ry);
+        }
         int x0 = Math.Max(1, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 2, (int)((p.X + rx) * scale));
         int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 2, (int)((p.Y + ry) * scale));
         float bias = Dot(center, Toward);
@@ -169,31 +175,36 @@ internal sealed partial class Canvas3D
         }
     }
 
-    float shadowWeight, shadowRise;
+    GroundShadow ground;
+    float shadowRadius;
     void Shadow(Vector3 center, float radius, float opacity)
     {
-        opacity *= shadowWeight;
-        if (opacity < .001f) return;
-        var p = Project(new(center.X + center.Y * .095f, 0, center.Z - center.Y * .1f));
-        // Keep the penumbra on the ground through takeoff. On long leaps
-        // it disperses before the pet leaves the landing surface behind.
-        p.Y += shadowRise;
-        float rx = radius + Abs(center.Y) * .27f, ry = rx * .43f;
-        int x0 = Math.Max(0, (int)((p.X - rx) * scale)), x1 = Math.Min(width - 1, (int)((p.X + rx) * scale));
-        int y0 = Math.Max(0, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 1, (int)((p.Y + ry) * scale));
-        float density = opacity / (1 + Math.Max(0, center.Y - 7) * .035f);
-        shadowLeft = Math.Min(shadowLeft, x0);
-        shadowTop = Math.Min(shadowTop, y0);
-        shadowRight = Math.Max(shadowRight, x1);
-        shadowBottom = Math.Max(shadowBottom, y1);
-        for (int y = y0; y <= y1; y++)
+        // The torso sets the width. Only low parts can shift the contact
+        // point, so raising a paw or leaning the head cannot cast a second spot.
+        shadowRadius = Max(shadowRadius, radius);
+        float pressure = 2 * opacity * Math.Clamp((22 - center.Y) / 16, 0, 1);
+        if (pressure > 0) ground.Plant(Project(new(center.X, 0, center.Z)), pressure);
+    }
+
+    void DrawShadow()
+    {
+        if (shadowRadius == 0) return;
+        float radius = Math.Clamp(shadowRadius + 10, 36, 47);
+        var (cx, cy, rx, ry, density) = ground.Ellipse(scale, radius, shelter);
+        if (density < .001f) return;
+        shadowLeft = Math.Max(0, (int)(cx - rx));
+        shadowTop = Math.Max(0, (int)(cy - ry));
+        shadowRight = Math.Min(width - 1, (int)(cx + rx));
+        shadowBottom = Math.Min(width - 1, (int)(cy + ry));
+        for (int y = shadowTop; y <= shadowBottom; y++)
         {
-            float dy = ((y + .5f) / scale - p.Y) / ry;
-            for (int x = x0; x <= x1; x++)
+            float dy = (y + .5f - cy) / ry;
+            float height = 1 - dy * dy;
+            for (int x = shadowLeft; x <= shadowRight; x++)
             {
-                float dx = ((x + .5f) / scale - p.X) / rx;
-                float t = Math.Max(0, 1 - dx * dx - dy * dy);
-                shade[y * width + x] += density * t * t * t;
+                float dx = (x + .5f - cx) / rx;
+                float t = Math.Max(0, height - dx * dx);
+                shade[y * width + x] = density * t * t;
             }
         }
     }
@@ -394,7 +405,7 @@ internal sealed partial class Canvas3D
             uint lit = (uint)Light(i, d, color, amount);
             return amount > 0 ? Transmit(lit) : 0xff000000u | lit;
         }
-        float opacity = Math.Min(.42f + .21f * shelter, shade[i]);
+        float opacity = shade[i];
         float paper = 0;
         if (outline)
         {
@@ -418,6 +429,7 @@ internal sealed partial class Canvas3D
     public unsafe void Finish(Bitmap target, bool outline)
     {
         if (shelter == 1) outline = false;
+        DrawShadow();
         if (!anime) JoinSkin();
         if (outline || shelter > 0) Silhouette((int)(7 * scale + 2));
         target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb, bitmapData);

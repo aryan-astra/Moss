@@ -70,18 +70,57 @@ public sealed class LiveArtists
     }
 }
 
+// The two cameras project feet differently. Average their planted positions
+// with the root on the floor, then draw one horizontal ellipse in screen space.
+internal struct GroundShadow
+{
+    float dx, dy, load, rise, weight, contact;
+
+    public void SetMotion(in Pose pose, bool reducedMotion = false)
+    {
+        // Release the feet at takeoff. The window follows the jump, while
+        // the fading shadow stays on the landing surface.
+        bool still = pose.ReducedMotion || reducedMotion;
+        float lift = still ? 0 : Math.Clamp(pose.Lift, 0, 1);
+        rise = (pose.Action == Act.Jump ? Choreography.JumpHeight : 28) * lift;
+        weight = (1 - lift) * (1 - lift);
+        // During a stride the root travels continuously but the supporting
+        // paw switches sides. Ease onto the root to avoid a sideways jump.
+        float travel = still ? 0 : pose.TravelWeight >= 0
+            ? Math.Clamp(pose.TravelWeight, 0, 1) : Choreography.Ease(pose.Speed / 70);
+        contact = Math.Max(0, 1 - rise / 7) * (1 - travel);
+    }
+
+    public void Plant(PointF sole, float pressure)
+    {
+        dx += (sole.X - 110) * pressure;
+        dy += (sole.Y - 145) * pressure;
+        load += pressure;
+    }
+
+    public readonly (float X, float Y, float Rx, float Ry, float Opacity) Ellipse(
+        float scale, float radius, float shelter, float inset = 0)
+    {
+        float blend = contact / (1 + load);
+        float x = 110 + dx * blend;
+        float y = 147 + inset + rise + Math.Clamp((dy - inset * load) * blend, -4, 4);
+        float rx = radius * scale;
+        return (x * scale, y * scale, rx, .225f * rx, (.22f + .18f * shelter) * weight);
+    }
+}
+
 // Both rasterizers paint into square, tightly packed premultiplied ARGB
 // images. Geometry exposed to the follower stays in 220-unit model space.
 public abstract class LiveFrame
 {
-    readonly (PointF Sole, float Pressure)[] feet = new (PointF, float)[4];
-    int footCount;
+    GroundShadow ground;
     Pigments? breed;
     float[] distance = [];
 
     public RectangleF Bounds { get; private set; }
     public RectangleF HeadBounds { get; private set; }
     public PointF Head { get; private set; }
+    public float? HeadTurn { get; private set; }
     public PointF Contact { get; private set; }
 
     protected abstract double PathWidth { get; }
@@ -99,7 +138,8 @@ public abstract class LiveFrame
         });
         Head = Contact = PointF.Empty;
         HeadBounds = RectangleF.Empty;
-        footCount = 0;
+        HeadTurn = null;
+        ground = default;
         breed = options.Coat == Coat.Natural ? null : BreedPigments(options.Breed, options.Anime);
         return inset;
     }
@@ -114,8 +154,9 @@ public abstract class LiveFrame
             HeadBounds = new(Head.X - r, Head.Y - .87f * r, 2 * r, 1.74f * r);
         }
         if (kind == 2) Contact = anchor;
-        if (kind == 3 && footCount < feet.Length && float.IsFinite(r))
-            feet[footCount++] = (anchor, Math.Clamp(r, 0, 1));
+        if (kind == 3 && float.IsFinite(r))
+            ground.Plant(anchor, Math.Clamp(r, 0, 1));
+        if (kind == 4 && r is >= -1 and <= 1) HeadTurn = r;
     }
 
     void FitAnchors(Pose pose)
@@ -188,6 +229,9 @@ public abstract class LiveFrame
         "vesper" => new(0x57c6af, 0x267b83, 0x27485e, 0xabf1c6),
         "nib" => new(0x829fc4, 0x506991, 0x38486c, 0xc9dfeb),
         "tamar" => new(0xd98b43, 0xad532d, 0x64322c, 0xffc77a),
+        "possum" => new(0x99a6bb, 0x657089, 0x343047, 0xdde8f0),
+        "otter" => new(0xb66b42, 0x84412d, 0x583036, 0xedac6e),
+        "bao" => new(0xf4a449, 0xbd5c2f, 0x844027, 0xffdc88),
         _ => null
     };
 
@@ -302,33 +346,11 @@ public abstract class LiveFrame
 
         float rim = options.Outline ? 1 - shelter : 0;
         float edgeShade = rimShadow * rim + .28f * shelter;
-        float lift = pose.ReducedMotion || options.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
-        float weight = (.38f + .16f * shelter) * (1 - lift) * (1 - lift);
+        ground.SetMotion(pose, options.ReducedMotion);
+        float radius = options.Pet is Species.Mouse or Species.Finch ? 36 : 44;
+        var (cx, cy, rx, ry, weight) = ground.Ellipse(scale, radius, shelter, inset);
         if (weight == 0 && rim == 0 && shelter == 0) return;
-
-        // Keep the fading shadow on the ground as the window rises.
-        float rise = (pose.Action == Act.Jump ? Choreography.JumpHeight : 28) * lift;
-        float cx = 110 * scale, cy = (147 + inset + rise) * scale;
-        float rx = (options.Pet is Species.Mouse or Species.Finch ? 36 : 44) * scale;
-        float ry = .255f * rx;
-        // Rotate an elliptical pool of shade on the same floor as the
-        // legs. Compression happens after rotation in the rig's camera.
-        float forward = 1, depth = 0, across = 1;
-        if (footCount > 0)
-        {
-            (forward, depth) = MathF.SinCos(pose.Heading);
-            if (pose.StrideDistance > 0)
-            {
-                depth /= .62f;
-                float length = MathF.Sqrt(forward * forward + depth * depth);
-                forward /= length;
-                depth /= length;
-            }
-            ry = .62f * rx;
-            across = 2.2f;
-            weight *= .67f;
-        }
-        int pad = (int)MathF.Ceiling((footCount > 0 ? 14 : 7) * scale) + 1;
+        int pad = (int)MathF.Ceiling(7 * scale) + 1;
         var area = Rectangle.Inflate(body, pad, pad);
         if (weight > 0)
             area = Rectangle.Union(area, Rectangle.FromLTRB((int)(cx - rx), (int)(cy - ry),
@@ -336,12 +358,10 @@ public abstract class LiveFrame
         area.Intersect(new Rectangle(0, 0, size, size));
         if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
 
-        float pressure = weight * Math.Max(0, 1 - rise / 7);
-        Span<float> contacts = footCount > 0 && pressure > 0 ? stackalloc float[size] : [];
         for (int y = area.Top; y < area.Bottom; y++)
         {
-            bool contactRow = !contacts.IsEmpty && ContactShadows(contacts, scale, y, pressure, rise);
             float dy = (y + .5f - cy) / ry;
+            float height = 1 - dy * dy;
             float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
             float light = 1 - shelter * (.045f + .12f * low);
             int index = y * size + area.Left;
@@ -356,11 +376,8 @@ public abstract class LiveFrame
                 if (pixel >= 0xff000000) continue;
 
                 float dx = (x + .5f - cx) / rx;
-                float along = dx * forward + dy * depth;
-                float lateral = (dy * forward - dx * depth) * across;
-                float t = Math.Max(0, 1 - along * along - lateral * lateral);
+                float t = Math.Max(0, height - dx * dx);
                 float shadow = weight * t * t, paper = 0;
-                if (contactRow) shadow += (1 - shadow) * contacts[x];
                 if (rim > 0 || shelter > 0)
                 {
                     float delta = distance[d] - 2.4f * scale;
@@ -379,37 +396,6 @@ public abstract class LiveFrame
                     (uint)(.965f * white + .153f * dark + .5f);
             }
         }
-    }
-
-    // Each sole casts a small, denser shadow only while it bears weight.
-    // Overlapping paws share one patch. Keep these out of the sticker mask,
-    // bounds and gesture targets, and reuse one scanline for all four feet.
-    bool ContactShadows(Span<float> row, float scale, int y, float weight, float rise)
-    {
-        bool painted = false;
-        float radius = 13 * scale;
-        for (int i = 0; i < footCount; i++)
-        {
-            var (sole, pressure) = feet[i];
-            float dy = (y + .5f - (sole.Y + 1 + rise) * scale) / (6 * scale);
-            float height = 1 - dy * dy;
-            if (height <= 0 || pressure <= 0) continue;
-            if (!painted)
-            {
-                row.Clear();
-                painted = true;
-            }
-            float cx = sole.X * scale;
-            int start = Math.Max(0, (int)(cx - radius));
-            int end = Math.Min(row.Length, (int)(cx + radius) + 1);
-            for (int x = start; x < end; x++)
-            {
-                float dx = (x + .5f - cx) / radius;
-                float t = Math.Max(0, height - dx * dx);
-                row[x] = Math.Max(row[x], pressure * weight * 1.35f * t * t);
-            }
-        }
-        return painted;
     }
 
     // Two-pass chamfer distance from the union of all painted parts. Seed

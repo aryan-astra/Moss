@@ -9,6 +9,8 @@ public static class HeadphoneChecks
         CheckVectorProfile();
         CheckScaleChanges();
         using var renderer = new PetRenderer();
+        CheckCatchTurn(renderer);
+        CheckCatFit(renderer);
         foreach (var pet in Enum.GetValues<Species>())
         {
             var options = new Preferences { Sculpted = true, Pet = pet, Effects = false };
@@ -48,6 +50,51 @@ public static class HeadphoneChecks
             throw new Exception("Headphone meters moved with reduced motion enabled");
     }
 
+    static void CheckCatchTurn(PetRenderer renderer)
+    {
+        // During an overhead catch the dog and bear look toward the viewer
+        // even in profile. The next cat frame must use its own heading.
+        var catchPose = new Pose(Act.Drag, Progress: 1, Heading: PI / 2,
+            Listening: true, AimX: 14, AimY: -42);
+        foreach (var pet in new[] { Species.Dog, Species.Bear, Species.Cat })
+        {
+            renderer.Render(new() { Pet = pet, Sculpted = false, Effects = false }, catchPose, 1);
+            bool bothCups = renderer.Headphones.Width > renderer.HeadBounds.Width;
+            if (!renderer.LiveFrame || renderer.Headset == null || bothCups != (pet != Species.Cat))
+                throw new Exception($"Illustrated headset did not follow the face of {pet} during a catch");
+        }
+    }
+
+    static void CheckCatFit(PetRenderer renderer)
+    {
+        // The same cat has a smaller skull in the soft style. Neither
+        // headset should float above the crown or cover the turned face.
+        foreach (bool anime in new[] { false, true })
+        foreach (int angle in new[] { 0, 180, 29, -34 })
+        {
+            var options = new Preferences { Pet = Species.Cat, Sculpted = true, Anime = anime, Effects = false };
+            var pose = angle is 0 or 180 ? new Pose(ReducedMotion: true)
+                : new Pose(Act.Drag, Progress: 1, AimX: CopySign(14, angle), AimY: -42);
+            renderer.Render(options, pose with { Heading = angle * PI / 180, Listening = true }, 2);
+            var band = Pixels(renderer.Headphones, 2);
+            var head = Pixels(renderer.HeadBounds, 2);
+            if (renderer.Headset is not { } mask || band.Width > head.Width * 1.5f)
+                throw new Exception($"Incorrect cat headset width at {angle} degrees (anime={anime})");
+            int x = head.Left + head.Width / 2, y = head.Top + head.Height / 2;
+            for (int dx = -head.Width / 6; dx <= head.Width / 6; dx++)
+                if (mask.HitTest(band, new(x + dx, y)))
+                    throw new Exception($"Headphones covered the cat's face at {angle} degrees");
+            if (angle == 180)
+            {
+                // The back view exposes any daylight under the headband.
+                int rim = head.Top;
+                while (rim >= band.Top && !mask.HitTest(band, new(x, rim))) rim--;
+                if (head.Top - rim > 2)
+                    throw new Exception("Cat headband lifted away from the crown");
+            }
+        }
+    }
+
     static void CheckVectorProfile()
     {
         using var phones = new VectorHeadphones();
@@ -58,12 +105,22 @@ public static class HeadphoneChecks
             // Pass through both profiles, including a shrinking far arc that
             // previously triggered a native GDI+ error between exact poses.
             foreach (int direction in new[] { -1, 1 })
+            {
                 for (int i = -8; i <= 8; i++)
                 {
                     var pose = new Pose(Heading: direction * (PI / 2 + .01f * i), Listening: true);
                     var area = phones.Draw(frame, new(110, 90), new(86, 69, 48, 42), pose, mask);
                     if (area.IsEmpty) throw new Exception("Headphones disappeared while turning sideways");
                 }
+                // At a three-quarter turn the far cheek is already clear.
+                var turn = new Pose(Heading: direction * 29 * PI / 180, Listening: true);
+                var band = phones.Draw(frame, new(110, 90), new(86, 69, 48, 42), turn, mask);
+                var target = Pixels(band, size / 220f);
+                for (int y = (int)Ceiling(90 * size / 220f); y < target.Bottom; y++)
+                    for (int x = size / 2; x >= target.Left && x < target.Right; x += direction)
+                        if (mask.HitTest(target, new(x, y)))
+                            throw new Exception("The far cup left a clickable sliver on the cheek");
+            }
         }
     }
 

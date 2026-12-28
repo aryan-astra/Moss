@@ -16,26 +16,43 @@ internal sealed partial class Canvas3D
         right = bottom = 0;
         layer = HeadsetPart;
 
-        // The band sweeps forward of upright ears, behind the aviator's
-        // goggles, and around the hood on the two deformable bodies.
-        (float span, float crown, float sweep) = pet switch
+        float span, crown, sweep, size;
+        bool fitted = family is Family.Cat or Family.Dog;
+        if (fitted)
         {
-            Species.Bean => (39, 33, 11),
-            Species.Octopus => (32, 31, 5),
-            Species.Dog => (37, 28, 6),
-            Species.Mouse => (24, 21, 11),
-            Species.Hedgehog => (24, 23, 8),
-            Species.Finch => (24, 24, 4),
-            Species.Cat => (30, 26, 14),
-            Species.BlackCat => (28, 25, 14),
-            Species.Fox => (30, 25, 14),
-            Species.Rabbit or Species.Bear or Species.Panda => (30, 27, 11),
-            Species.Aviator => (30, 29, -2),
-            _ => (30, 28, 4)
-        };
-        float size = Math.Clamp(span / 30, .81f, 1.07f);
-        span *= rig.Squash.X;
-        crown *= rig.Squash.Y;
+            // Fit the unprojected skull. Its size varies by breed and style
+            // but the cups must stay put as a cheek turns away from view.
+            bool dropEars = family == Family.Dog && hound is Hound.Pip or Hound.Dachshund or Hound.Retriever;
+            span = headRadii.X + (dropEars ? 5 * earScale : 0);
+            // The lion's pads sit on the mane drawn by CatRuff.
+            if (family == Family.Cat && catKind == CatKind.Lion) span = 34;
+            size = Math.Clamp(headRadii.Y / 30, .68f, .94f);
+            // Cross the crown in front of pointed ears. At that depth the
+            // top of the skull is lower than the apex of the ellipsoid.
+            float forward = dropEars ? .24f : .48f;
+            sweep = headRadii.Z * forward;
+            crown = headRadii.Y * Sqrt(1 - forward * forward) + 3 * size;
+        }
+        else
+        {
+            (span, crown, sweep) = pet switch
+            {
+                Species.Bean => (39, 33, 11),
+                Species.Octopus => (32, 31, 5),
+                Species.Mouse => (24, 21, 11),
+                Species.Hedgehog => (24, 23, 8),
+                Species.Finch => (24, 24, 4),
+                Species.Fox => (30, 25, 14),
+                Species.Rabbit or Species.Bear or Species.Panda => (30, 27, 11),
+                Species.Aviator => (30, 29, -2),
+                _ => (30, 28, 4)
+            };
+            size = Math.Clamp(span / 30, .81f, 1.07f);
+            span *= rig.Squash.X;
+            crown *= rig.Squash.Y;
+        }
+        float padY = fitted ? 2.5f : 1, padZ = fitted ? -1 : 3;
+        var cupSize = new Vector3(fitted ? .76f * size : size, size, size);
         float beat = pose.ReducedMotion || !float.IsFinite(pose.Beat) ? 0 : Math.Clamp(pose.Beat, 0, 1);
         const int cushion = 0x302c41;
         const int shell = 0x269b90;
@@ -45,9 +62,9 @@ internal sealed partial class Canvas3D
         for (int side = -1; side <= 1; side += 2)
         {
             Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(side * x, y, z), q);
-            var pad = At(span, 1, 3);
+            var pad = At(span, padY, padZ);
             var tilt = q * Quaternion.CreateFromYawPitchRoll(-side * .18f, 0, .045f * side);
-            Vector3 Cup(float x, float y, float z) => pad + Transform(new Vector3(side * x, y, z) * size, tilt);
+            Vector3 Cup(float x, float y, float z) => pad + Transform(new Vector3(side * x, y, z) * cupSize, tilt);
 
             // Follow an elliptical crown down to the telescoping brass hinge.
             Vector3 prior = default, lining = default;
@@ -55,9 +72,9 @@ internal sealed partial class Canvas3D
             {
                 float a = i * .16f;
                 float u = Sin(a), v = Cos(a);
-                float x = (span + 4.4f * size) * u;
-                float y = 1 + (crown - 1) * v;
-                float z = 3 + (sweep - 3) * v;
+                float x = (span + 4.4f * cupSize.X) * u;
+                float y = padY + (crown - padY) * v;
+                float z = padZ + (sweep - padZ) * v;
                 var arc = At(x, y, z);
                 var outer = At(x + 1.65f * u, y + 1.65f * v, z);
                 if (i > 0)
@@ -72,12 +89,12 @@ internal sealed partial class Canvas3D
 
             // The fabric rolls around the baffle, leaving a soft dark seam
             // between the two cushions and a narrow brass lip on the shell.
-            Oval(pad, new Vector3(5.7f, 13.4f, 12.8f) * size, tilt, cushion);
-            Oval(Cup(4, 0, 0), new Vector3(4.4f, 12.2f, 11.5f) * size, tilt, 0x181d31);
-            Oval(Cup(7, 0, 0), new Vector3(5.4f, 13, 12.4f) * size, tilt, shell);
-            Oval(Cup(10, 0, 0), new Vector3(3.2f, 11.8f, 11.1f) * size, tilt, brass | Enamel);
-            Oval(Cup(12, 0, 0), new Vector3(3, 10.4f, 9.8f) * size, tilt, 0x53d3b8);
-            Oval(Cup(14, 0, 0), new Vector3(1.7f, 7.6f, 7.4f) * size, tilt, 0x183744 | Enamel);
+            Oval(pad, new Vector3(5.7f, 13.4f, 12.8f) * cupSize, tilt, cushion);
+            Oval(Cup(4, 0, 0), new Vector3(4.4f, 12.2f, 11.5f) * cupSize, tilt, 0x181d31);
+            Oval(Cup(7, 0, 0), new Vector3(5.4f, 13, 12.4f) * cupSize, tilt, shell);
+            Oval(Cup(10, 0, 0), new Vector3(3.2f, 11.8f, 11.1f) * cupSize, tilt, brass | Enamel);
+            Oval(Cup(12, 0, 0), new Vector3(3, 10.4f, 9.8f) * cupSize, tilt, 0x53d3b8);
+            Oval(Cup(14, 0, 0), new Vector3(1.7f, 7.6f, 7.4f) * cupSize, tilt, 0x183744 | Enamel);
             Stroke(Cup(7, 7.6f, 9.8f), Cup(7, 4.2f, 11.5f), .85f * size, .53f * size, 0xb8ffe7 | Shine);
             Oval(Cup(7, -3.8f, 11.75f), new Vector3(1.2f, 1.2f, .74f) * size, tilt, light);
 
