@@ -24,6 +24,10 @@ internal sealed partial class Canvas3D
             pet == Species.Aviator ? dye.Fur : dye.Stripe;
         int feet = canary ? CanaryGold : Bill;
         float flight = rig.Flight;
+        // Lift clear of the perch before folding the toes back. On descent
+        // the feet open again while the wings are still spread.
+        float tuck = flight * flight;
+        var toes = q * Quaternion.CreateFromAxisAngle(UnitX, 2.8f * tuck);
 
         Oval(body, canary ? new(20, 21, 20) : new(24, 27, Duck ? 25 : 21), q, dye.Fur, Mark.Body);
         Stroke(rig.Chest, rig.Head, canary ? 13 : 17, canary ? 12 : 16, dye.Fur);
@@ -42,12 +46,11 @@ internal sealed partial class Canvas3D
         {
             Wing(rig, i, feather, canary ? 7.6f : pet == Species.Penguin ? 9 * earScale : 9);
             // An opposed rear toe helps a songbird grip the perch.
-            var foot = rig.Feet[i + 2];
+            var foot = Lerp(rig.Feet[i + 2], rig.Roots[i + 2], .55f * tuck);
             var knee = rig.Knees[i + 2];
             Stroke(rig.Roots[i + 2], knee, singer ? 5 : 7, singer ? 3 : 5, dye.Fur);
             Stroke(knee, foot, singer ? 2.3f : 4.5f, singer ? 2 : 4, feet);
             var ankle = foot + Transform(new Vector3(0, -1, 2), q);
-            var toes = q * Quaternion.CreateFromAxisAngle(UnitX, flight * 1.85f);
             Oval(ankle, singer ? new(4.3f, 3.5f, 5.4f) : new(8, 5, 11), toes, feet);
             if (singer)
                 Stroke(ankle, ankle + Transform(new Vector3(0, -2, -7), toes), 2, 1.4f, feet);
@@ -76,7 +79,11 @@ internal sealed partial class Canvas3D
         float span = Abs(Dot(tip - root, Transform(UnitX, q)));
         float reach = rig.HandReach(side);
         float open = Math.Clamp((span - 10) / 21, 0, 1);
-        var sweep = Transform(new Vector3(0, 3.4f - 5 * open, -4.4f - 1.3f * open), q);
+        // As the elbow leads the recovery stroke, let the trailing edge
+        // lag behind it. Use the rig's bend so the feathers follow each beat.
+        var bend = elbow - Lerp(root, tip, .5f);
+        var sweep = Transform(new Vector3(0, 3.4f - 5 * open + 2 * rig.Flight,
+            -4.4f - 1.3f * open - rig.Flight), q) - .34f * rig.Flight * bend;
         sweep = Lerp(sweep, .13f * (elbow - tip) - UnitZ * 2, reach);
         for (int j = 1; j <= 4; j++)
         {
