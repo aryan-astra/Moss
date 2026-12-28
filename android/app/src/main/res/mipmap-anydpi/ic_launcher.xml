@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/meadow" />
-    <foreground android:drawable="@drawable/midnight" />
-    <monochrome android:drawable="@drawable/ic_paw" />
+    <!-- The 256 px PNG is the largest image from the Windows app.ico. -->
+    <foreground>
+        <inset android:inset="24%" android:drawable="@drawable/moss" />
+    </foreground>
+    <monochrome android:drawable="@drawable/moss_mono" />
 </adaptive-icon>
