@@ -12,6 +12,7 @@ public static class RigChecks
         CheckGait(rig);
         CheckContact(rig);
         CheckAimedReach(rig);
+        CheckRaisedPaws(rig);
         CheckExpressions(rig);
         CheckTails(rig);
         CheckSprout(rig);
@@ -156,6 +157,37 @@ public static class RigChecks
                         Check(rig.Tips[j] == rig.Feet[j], "Inky's suction cups lost the grip");
                 }
             }
+        }
+    }
+
+    static void CheckRaisedPaws(Skeleton rig)
+    {
+        foreach (var action in new[] { Act.Left, Act.Right, Act.Drag })
+        foreach (int aim in new[] { -42, 0, 42 })
+        for (int step = 0; step < 24; step++)
+        {
+            rig.Solve(Species.Cat, new(action, Progress: .43f, Heading: step * MathF.Tau / 24,
+                AimX: aim, AimY: -42));
+            for (int i = 0; i < 2; i++)
+            {
+                if (rig.HandReach(i) == 0) continue;
+                var shoulder = rig.Roots[i];
+                var elbow = rig.Knees[i];
+                var paw = rig.Feet[i];
+                Check(shoulder.Y <= rig.Chest.Y && Distance(shoulder, rig.Chest) < 17,
+                    "raised shoulder left the chest");
+                Check(Clear(shoulder, elbow) && Clear(elbow, paw),
+                    $"raised arm crossed the skull during {action} at {step * 15} degrees, aim {aim}");
+                if (step == 0)
+                    Check(ProjectedHeight(paw - rig.Head) > 16, "frontal catch covered the eyes");
+            }
+        }
+
+        bool Clear(Vector3 a, Vector3 b)
+        {
+            var bone = b - a;
+            float t = Math.Clamp(Dot(rig.Head - a, bone) / bone.LengthSquared(), 0, 1);
+            return Distance(rig.Head, a + t * bone) > 21;
         }
     }
 
@@ -436,8 +468,10 @@ public static class RigChecks
         var paw = rig.Feet[0];
         rig.Solve(Species.Cat, pulse with { Beat = 1 });
         Check(rig.Head.Y < head.Y - 3 && rig.Ear > ear && rig.Feet[0] == paw, "grounded listening nod");
+        rig.Solve(Species.Cat, pulse with { ReducedMotion = true });
+        var quiet = rig.Head;
         rig.Solve(Species.Cat, pulse with { Beat = 1, ReducedMotion = true });
-        Check(rig.Head == new Vector3(0, 61, 22) && rig.Ear == 0, "reduced listening motion");
+        Check(rig.Head == quiet && rig.Ear == 0 && rig.Feet[0] == paw, "reduced listening motion");
     }
 
     static void CheckPetting(Skeleton rig)

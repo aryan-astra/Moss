@@ -33,6 +33,7 @@ public sealed partial class Skeleton
     public float Mouth { get; private set; }
     public float Ear { get; private set; }
     public float Flight { get; private set; }
+    internal float Seat { get; private set; }
     public float Blush { get; private set; }
 
     float yaw, pitch, tilt, roll, curl, wingBend, contact, wall;
@@ -61,6 +62,7 @@ public sealed partial class Skeleton
         {
             Species.Panda or Species.Bear => -5,
             Species.Rabbit => -3,
+            Species.Cat or Species.BlackCat => -5,
             Species.Fox => 2,
             _ => 0
         };
@@ -76,7 +78,7 @@ public sealed partial class Skeleton
         yaw = .45f * pose.Gaze;
         pitch = -.22f + .026f * breath;
         tilt = -.12f * pose.Gaze + .045f * Sin(1.6f * time);
-        roll = curl = wingBend = contact = wall = lead = Flight = 0;
+        roll = curl = wingBend = contact = wall = lead = Flight = Seat = 0;
         reach = default;
         Squash = One;
         Lid = Math.Clamp(pose.Blink, 0, 1);
@@ -88,8 +90,12 @@ public sealed partial class Skeleton
         {
             case Act.Idle:
                 if (!pose.ReducedMotion) Idle(pet, time);
-                if (pose.TravelWeight > .01f && !wings && pet is not (Species.Bean or Species.Octopus or Species.Rabbit))
-                    StrideCycle(pet, pose);
+                if (pose.TravelWeight > .01f && !pose.ReducedMotion)
+                {
+                    if (wings) Waddle(pet, pose);
+                    else if (pet == Species.Rabbit) Hop(pose);
+                    else if (pet is not (Species.Bean or Species.Octopus)) StrideCycle(pet, pose);
+                }
                 break;
             case Act.Walk or Act.Run or Act.Bound:
                 if (pose.Travel is TravelMode.Climb or TravelMode.Scramble or TravelMode.Grip)
@@ -101,7 +107,7 @@ public sealed partial class Skeleton
                 else if (pet is not (Species.Bean or Species.Octopus)) StrideCycle(pet, pose);
                 break;
             case Act.Sit:
-                Sit(Ease(p / .12f), breath);
+                Sit(pose.Seated >= 0 ? pose.Seated : Ease(p / .12f), breath);
                 break;
             case Act.Lie or Act.Sleep or Act.Wake or Act.Stretch:
                 Rest(pose.Action, p, breath);
@@ -155,6 +161,21 @@ public sealed partial class Skeleton
                 break;
         }
 
+        // Unfold from the current seat when the cursor starts moving.
+        // A grip can interrupt the rise without teleporting the shoulders.
+        if (pose.Seated > 0 && pose.Action is Act.Idle or Act.Left or Act.Right or Act.Both
+            or Act.Drag or Act.Walk or Act.Run or Act.Bound)
+            Sit(pose.Seated, breath);
+        if (Seat > 0 && pet is Species.Cat or Species.BlackCat)
+        {
+            Hip += new Vector3(0, -3, -2) * Seat;
+            Chest += new Vector3(0, -2, 1) * Seat;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i < 2 ? 7.1f : 13.4f;
+                Feet[i].X += Seat * (Side(i) * x - Feet[i].X);
+            }
+        }
         if (pose.Lift > 0 && pose.Action == Act.Jump) Tuck(pet, pose);
         if (pose.Beat > 0 && !pose.ReducedMotion && pose.Action is Act.Idle or Act.Sit or Act.Busy
             or Act.Dance or Act.Walk or Act.Run or Act.Bound)
@@ -279,6 +300,7 @@ public sealed partial class Skeleton
 
     void Sit(float amount, float breath)
     {
+        Seat = amount;
         Hip = Lerp(Hip, new(0, 21, -10), amount);
         Chest = Lerp(Chest, new(0, 35 + breath, 4), amount);
         Head = Lerp(Head, new(0, 62 + breath, 8), amount);
@@ -532,7 +554,15 @@ public sealed partial class Skeleton
             float lag = turn + (trail - turn) * Ease(1.38f * u);
             angle += (.20f + 1.33f * u) * lag + .24f * tip * flick;
             lift += .17f * tip * flick - (still ? 0 : .15f * pose.Push * u);
-            angle += wrap * (-1.4f - 3.26f * u + .12f * sway * u + .25f * flick * tip - angle);
+            // At a sit, the tail rests beside the haunch. Tuck the tip
+            // around the front feet only while the body curls up to sleep.
+            float restingAngle = -1.4f - 3.26f * u;
+            if (pet is Species.Cat or Species.BlackCat)
+            {
+                float beside = .07f + 1.78f * Ease(u / .88f) + .26f * tip;
+                restingAngle = beside + (restingAngle + MathF.Tau - beside) * rest;
+            }
+            angle += wrap * (restingAngle + .12f * sway * u + .25f * flick * tip - angle);
             lift += wrap * (-.62f * (1 - Ease(u * 1.8f)) + (.07f * sway * (1 - rest) + .22f * flick) * tip - lift);
             if (wall > 0)
             {

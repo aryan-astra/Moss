@@ -29,22 +29,36 @@ public sealed partial class Skeleton
     }
     internal Vector2 Focus => reach.Aim * ((reach.Hold + .5f * reach.Lift) / 23);
 
-    // A frontal catch wraps around the cheeks. In profile the natural
-    // elbow already clears the head, so release the lateral bend.
+    float HighReach(Species pet) => pet is Species.Bean or Species.Octopus
+        ? Ease((-reach.Aim.Y - 4) / 14) : Ease((-reach.Aim.Y - 2) / 12);
+
     Vector3 ElbowBend(Species pet, int i, Vector3 bend, float distanceSquared)
     {
         if (pet == Species.Octopus) return bend;
-        float high = Ease((-reach.Aim.Y - 4) / 14);
-        float front = Abs(Transform(UnitX, BodyRotation).X);
-        float arch = reach.Hold * HandShare(i) * high * front * (1 - Ease(Abs(reach.Aim.X) / 18));
-        (float width, float length) = pet switch
+        float arch = reach.Hold * HandShare(i) * HighReach(pet);
+        var lateral = Transform(UnitX, BodyRotation);
+        if (pet == Species.Bean)
         {
-            Species.Bean => (21, 56),
-            Species.Mouse or Species.Hedgehog => (13, 44),
-            Species.Finch => (13, 48),
-            _ => (17, 51)
+            float flare = Abs(lateral.X) * (1 - Ease(Abs(reach.Aim.X) / 18));
+            bend += arch * flare * new Vector3(Side(i) * 21, -3, 6);
+        }
+        else if (arch > 0)
+        {
+            // Keep the elbow low and outside the cheek. As the shoulder
+            // turns toward the camera, fold the forearm behind the face.
+            float flare = Abs(lateral.X) * (14 - 10 * Abs(reach.Aim.X) / 23);
+            float depth = 7 * lateral.X - 6 - 6 * lateral.Z * lateral.Z;
+            var folded = new Vector3(Side(i) * flare, -8, 0)
+                + Transform(UnitZ * depth, Quaternion.Conjugate(BodyRotation));
+            bend = Lerp(bend, folded, arch);
+        }
+        float length = pet switch
+        {
+            Species.Bean => 56,
+            Species.Mouse or Species.Hedgehog => 44,
+            Species.Finch => 48,
+            _ => 51
         };
-        bend += arch * new Vector3(Side(i) * width, -3, 6);
         // Limit the length through the elbow as well as the direct
         // shoulder-to-pad distance. At full extension the bend vanishes.
         float limit = .25f * Max(0, length * length - distanceSquared);
@@ -62,7 +76,7 @@ public sealed partial class Skeleton
         aim /= Max(1, aim.Length() / range);
         reach = reach with { Aim = aim };
         float load = reach.Hold + .25f * reach.Lift;
-        float high = Ease((-aim.Y - 4) / 14);
+        float high = HighReach(pet);
         float low = Ease((aim.Y - 4) / 16);
         float across = aim.X / range;
         bool small = pet is Species.Mouse or Species.Hedgehog;
@@ -81,15 +95,18 @@ public sealed partial class Skeleton
         }
         else
         {
-            // Roll weight from the hindquarters through the sternum.
-            // A free hand tucks against the chest as the other reaches.
-            Hip += load * (.23f * lean + UnitY * (high * (small ? 7 : 2) - 3 * low));
+            // Compress on the wind-up, then stand over the planted hocks.
+            // Keep the chin forward of the shoulder line through the turn.
+            float wind = reach.Lift * high;
+            Hip += load * (.23f * lean + UnitY * (high * (small ? 7 : 2) - 3 * low)) - 3 * wind * UnitY;
             Chest += load * (lean - 5 * low * UnitY);
-            Chest = Lerp(Chest, lean + new Vector3(0, small ? 51 : 57, 4), load * high);
+            Chest = Lerp(Chest, .72f * lean + UnitY * (small ? 46 : 48), load * high) - 4 * wind * UnitY;
             Head += load * (.17f * lean - 7 * low * UnitY -
                 (wings ? 3 : 9) * Ease(Abs(across) * 1.35f) * UnitZ);
-            Head = Lerp(Head, .22f * lean + new Vector3(0, small ? 58 : 67, 3)
-                + Transform(UnitZ * 14, inv), load * high);
+            float away = across + lead * Cos(pose.Heading);
+            Head = Lerp(Head, new Vector3(0, small ? 63 : 67, 4)
+                + Transform(new Vector3(-3 * away, 0, 21), inv), load * high)
+                - wind * Transform(new Vector3(3 * away, 2, 0), inv);
             if (lead != 0)
             {
                 int other = lead < 0 ? 1 : 0;
@@ -104,7 +121,8 @@ public sealed partial class Skeleton
 
     void ReachHands(Species pet)
     {
-        float high = Ease((-reach.Aim.Y - 4) / 14);
+        float high = HighReach(pet);
+        float brace = pet is Species.Bean or Species.Octopus ? 0 : high;
         bool small = pet is Species.Mouse or Species.Hedgehog;
         float span = pet switch
         {
@@ -121,7 +139,7 @@ public sealed partial class Skeleton
             {
                 Species.Bean => Head + new Vector3(Side(i) * 20, -10 + high * 15, 16) * Squash,
                 Species.Octopus => Head + new Vector3(Side(i) * (8 + 13 * high), -15 + high * 11, 14) * Squash,
-                _ => Chest + new Vector3(Side(i) * (small ? 11 : wings ? 18 : 14) * (1 + .17f * high), 2 + high * 7, 6)
+                _ => Chest + new Vector3(Side(i) * (small ? 11 : wings ? 18 : 14), 2 - 5 * high, 6 * (1 - high))
             };
             Roots[i] = Lerp(Roots[i], raised, HandReach(i));
         }
@@ -134,7 +152,7 @@ public sealed partial class Skeleton
             _ => wings ? 4.8f : 7.3f
         };
         var lateral = Transform(UnitX, BodyRotation);
-        var offset = (1 - Abs(lead)) * spacing * (lateral - .57f * lateral.Z * UnitY);
+        var offset = (1 - Abs(lead)) * spacing * (lateral - lateral.Z * (.57f * UnitY + .35f * brace * UnitZ));
         Vector3 Shoulder(int i) => Transform(Roots[i], BodyRotation) - Side(i) * offset;
         var root = Lerp(Shoulder(0), Shoulder(1), .5f * (1 + lead));
 
@@ -144,6 +162,15 @@ public sealed partial class Skeleton
         float x = reach.Aim.X * 2.36f;
         float y = (40 - reach.Aim.Y * 2.36f + .375f * depth) / .9270248f;
         var target = new Vector3(x, Max(7 + Abs(offset.Y), y), depth);
+        if (brace > 0)
+        {
+            // Meet above the crown on the far side of the skull. Keep
+            // the leading pad in place as the second paw closes the gap.
+            float across = reach.Aim.X / 23;
+            var crown = new Vector3(31 * across + spacing * lead * lateral.X,
+                (small ? 76 : 80) - 11 * across * across, -10);
+            target = Lerp(target, crown, brace);
+        }
         for (int i = 0; i < 2; i++)
         {
             if (HandReach(i) == 0) continue;
@@ -161,10 +188,12 @@ public sealed partial class Skeleton
         for (int i = 0; i < 2; i++)
         {
             if (HandReach(i) == 0) continue;
-            var wind = Roots[i] + new Vector3(Side(i) * 13, 4, 17);
+            var wind = Roots[i] + new Vector3(Side(i) * (13 - 5 * brace), 4 - 3 * brace, 17 - 11 * brace);
             var hand = Transform(target + Side(i) * offset, inv);
             var stroke = Lerp(Lerp(Feet[i], wind, reach.Lift), hand, reach.Hold);
             Feet[i] = Lerp(Feet[i], stroke, HandShare(i));
+            float t = reach.Hold * HandShare(i);
+            Feet[i] += 4 * t * (1 - t) * brace * (Side(i) * 7 * UnitX - Transform(9 * UnitZ, inv));
         }
     }
 }
