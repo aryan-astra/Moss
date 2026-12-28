@@ -4,6 +4,15 @@ public enum Variant: String, Codable, CaseIterable, Sendable {
     case original, anime
 }
 
+/// These numbers are also the garment and thread selectors in the shared artists.
+public enum Outfit: Int, Codable, CaseIterable, Sendable {
+    case none = 0, sweater = 1, tee = 2, scarf = 3
+}
+
+public enum ThreadColor: Int, Codable, CaseIterable, Sendable {
+    case pine = 0, berry = 1, honey = 2, sky = 3, plum = 4
+}
+
 /// Colours are #rrggbb, or nil for the pet's own. Sizes are multipliers.
 public struct PetLook: Codable, Equatable, Hashable, Sendable {
     public static let sizes = 0.75...1.25
@@ -13,16 +22,23 @@ public struct PetLook: Codable, Equatable, Hashable, Sendable {
     public var earColor: String?
     public var eyeSize = 1.0
     public var earSize = 1.0
+    public var outfit = Outfit.none
+    public var mittens = false
+    public var thread = ThreadColor.pine
 
     public init(
         coatColor: String? = nil, eyeColor: String? = nil, earColor: String? = nil,
-        eyeSize: Double = 1, earSize: Double = 1
+        eyeSize: Double = 1, earSize: Double = 1,
+        outfit: Outfit = .none, mittens: Bool = false, thread: ThreadColor = .pine
     ) {
         self.coatColor = coatColor
         self.eyeColor = eyeColor
         self.earColor = earColor
         self.eyeSize = eyeSize
         self.earSize = earSize
+        self.outfit = outfit
+        self.mittens = mittens
+        self.thread = thread
     }
 
     public init(from decoder: any Decoder) throws {
@@ -40,13 +56,17 @@ public struct PetLook: Codable, Equatable, Hashable, Sendable {
         earColor = values.lenient(.earColor)
         eyeSize = size(.eyeSize)
         earSize = size(.earSize)
+        outfit = values.lenient(.outfit) ?? outfit
+        mittens = values.lenient(.mittens) ?? mittens
+        thread = values.lenient(.thread) ?? thread
     }
 
     public func validated() -> PetLook {
         PetLook(
             coatColor: Self.color(coatColor), eyeColor: Self.color(eyeColor), earColor: Self.color(earColor),
             eyeSize: eyeSize.clamped(to: Self.sizes, fallback: 1),
-            earSize: earSize.clamped(to: Self.sizes, fallback: 1))
+            earSize: earSize.clamped(to: Self.sizes, fallback: 1),
+            outfit: outfit, mittens: mittens, thread: thread)
     }
 
     private static func color(_ value: String?) -> String? {
@@ -64,7 +84,7 @@ public struct PetSettings: Codable, Equatable, Sendable {
 
     public var visible = true
     public var paused = false
-    public var pet = "midnight"
+    public var pet = PetCatalog.defaultPet
     public var variant = Variant.original
     public var look = PetLook()
     public var size = 80.0
@@ -95,7 +115,7 @@ public struct PetSettings: Codable, Equatable, Sendable {
 
     public func validated() -> PetSettings {
         var result = self
-        if PetCatalog.info(pet) == nil { result.pet = "midnight" }
+        if PetCatalog.info(pet) == nil { result.pet = PetCatalog.defaultPet }
         result.look = look.validated()
         result.size = size.clamped(to: Self.sizes, fallback: 80)
         result.speed = speed.clamped(to: Self.speeds, fallback: 1)

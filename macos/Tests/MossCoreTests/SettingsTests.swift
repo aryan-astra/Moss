@@ -4,8 +4,9 @@ import Testing
 
 struct SettingsTests {
     @Test func catalogMatchesTheSharedRoster() {
-        #expect(PetCatalog.all.count == 40)
-        #expect(Set(PetCatalog.all.map(\.id)).count == 40)
+        #expect(PetCatalog.all.count == 47)
+        #expect(Set(PetCatalog.all.map(\.id)).count == 47)
+        #expect(PetCatalog.all.suffix(7).map(\.id) == ["quire", "vesper", "nib", "tamar", "possum", "otter", "bao"])
         #expect(PetCatalog.info("hermit")?.label == "Hermit Crab")
         #expect(PetCatalog.info("midnight")?.label == "Midnight")
         #expect(PetCatalog.info("dragon") == nil)
@@ -18,7 +19,7 @@ struct SettingsTests {
         settings.speed = .nan
         settings.look = PetLook(coatColor: "#AbCdEf", eyeColor: "red", earColor: "#12345g", eyeSize: 9, earSize: -1)
         let valid = settings.validated()
-        #expect(valid.pet == "midnight")
+        #expect(valid.pet == "moss")
         #expect(valid.size == 160)
         #expect(valid.speed == 1)
         #expect(valid.look == PetLook(coatColor: "#abcdef", eyeSize: 1.25, earSize: 0.75))
@@ -50,6 +51,25 @@ struct SettingsTests {
         #expect(settings.yarn)
         #expect(settings.look == PetLook(eyeSize: 1.25))
     }
+
+    @Test func wardrobeSurvivesSavingAndOlderLooksStillLoad() throws {
+        let decoder = JSONDecoder()
+        let legacy = ##"{"pet":"midnight","look":{"eyeColor":"#132456","earSize":0.9}}"##
+        let saved = try decoder.decode(PetSettings.self, from: Data(legacy.utf8))
+        #expect(saved.pet == "midnight")
+        #expect(saved.look == PetLook(eyeColor: "#132456", earSize: 0.9))
+        let invalid = #"{"pet":"bao","look":{"outfit":99,"mittens":true,"thread":-1}}"#
+        let repaired = try decoder.decode(PetSettings.self, from: Data(invalid.utf8))
+        #expect(repaired.pet == "bao")
+        #expect(repaired.look == PetLook(mittens: true))
+        for pet in PetCatalog.all.suffix(7) {
+            var settings = saved
+            settings.pet = pet.id
+            settings.look = PetLook(outfit: .sweater, mittens: true, thread: .berry)
+            let data = try JSONEncoder().encode(settings)
+            #expect(try decoder.decode(PetSettings.self, from: data) == settings)
+        }
+    }
 }
 
 /// Keeps values in memory. A real suite leaves an empty file in Preferences.
@@ -71,12 +91,14 @@ struct SettingsStoreTests {
     @Test func roundTrip() {
         let store = SettingsStore(defaults: defaults)
         #expect(store.isFirstRun)
-        store.settings.pet = "wolf"
+        #expect(store.settings.pet == "moss")
+        store.settings.pet = "midnight"
         store.settings.size = 5
         #expect(store.settings.size == 48)
         store.save()
         let next = SettingsStore(defaults: defaults)
         #expect(!next.isFirstRun)
+        #expect(next.settings.pet == "midnight")
         #expect(next.settings == store.settings)
     }
 
