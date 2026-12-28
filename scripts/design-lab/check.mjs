@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const base = 'http://127.0.0.1:53217/';
+const base = process.env.MOSS_LAB_REVIEW === '1' ? 'http://127.0.0.1:53218/' : 'http://127.0.0.1:53217/';
 const get = path => fetch(new URL(path, base));
 const catalog = await (await get('/roster')).json();
 const png = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -19,12 +19,34 @@ async function render(args) {
 }
 
 test('Both renderers accept the full roster and keep the same wave time', async () => {
-  assert.ok(catalog.pets.length >= 44);
+  assert.equal(catalog.pets.length,47);
+  assert.deepEqual(catalog.pets.slice(-3).map(p=>p.id),['possum','otter','bao']);
   assert.equal((await (await get('/revision')).json()).error, null);
   for (const {id:pet} of catalog.pets) {
     const live = await render({pet, action:'Wave'});
     const sculpted = await render({pet, action:'Wave', sculpted:true});
     assert.ok(!live.equals(sculpted), pet);
+  }
+});
+
+test('Focused typing poses match separate hands and expire without leaving state', async () => {
+  for(const sculpted of [false,true]) {
+    const url=base+'frame?pet=moss&size=220&action=Type&time=2.38&sculpted='+sculpted;
+    const pose=async value=>{
+      const r=await fetch(url,{headers:{'X-Moss-Paws':value}});
+      assert.equal(r.status,200);
+      assert.equal(r.headers.get('cache-control'),'no-store');
+      return Buffer.from(await r.arrayBuffer());
+    };
+    const rest=await pose('0,0,0,0');
+    const left=await pose('17,48,0,0');
+    const right=await pose('0,0,17,48');
+    assert.ok(!left.equals(right) && !left.equals(rest) && !right.equals(rest));
+    assert.ok(rest.equals(await pose('17,170,17,170')));
+    assert.ok(rest.equals(await pose('0,0,0,0')));
+    for(const invalid of ['x','A,0,0,0','26,0,1,0','1,171,0,0']) {
+      assert.equal((await fetch(url,{headers:{'X-Moss-Paws':invalid}})).status,400);
+    }
   }
 });
 

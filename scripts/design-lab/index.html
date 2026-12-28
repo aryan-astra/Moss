@@ -39,6 +39,10 @@
         <svg viewBox="0 0 24 24"><path d="M4 10C-3 16 18 21 21 14S5 6 3 12m0-5v5h5"/></svg>
         <label for="angle">Turn</label><input id="angle" type="range" min="-180" max="180" value="15"><button id="front" title="Face forward">15°</button>
       </div>
+      <button type="button" id="keyboard" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg>
+        <span>Try keyboard</span>
+      </button>
       <div id="splitlabels" hidden><span>Illustrated</span><span>Sculpted</span></div>
       <p id="error" role="status" hidden></p>
     </div>

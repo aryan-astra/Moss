@@ -196,6 +196,58 @@ function setAction(name) {
   progress=play ? 0 : .4;
   update();
 }
+// Keys act like instrument pads only while the dedicated control has focus.
+// Each paw retains a single live contact, never a stream of keystrokes.
+const keyboard=$('keyboard');
+const padIndex=new Map();
+for(const [side,rows] of [
+  ['54321 -','TREWQ -','GFDSA CapsLock','BVCXZ ShiftLeft'],
+  ['67890 Backspace','YUIOP BracketLeft','HJKL; Enter','NM,./ ShiftRight']
+].entries()) {
+  for(const [i,row] of rows.entries()) {
+    const [keys,edge]=row.split(' ');
+    const marks={';':'Semicolon',',':'Comma','.':'Period','/':'Slash'};
+    for(const [col,k] of [...keys].entries()) {
+      const code=marks[k] || (/\d/.test(k)?'Digit':'Key')+k;
+      padIndex.set(code,[side,1+i*6+col]);
+    }
+    if(edge!=='-') padIndex.set(edge,[side,6+i*6]);
+  }
+}
+let listening=false;
+const pads=[null,null];
+function listen(on) {
+  if(listening===on)return;
+  listening=on;
+  pads.fill(null);
+  press(keyboard,on);
+  keyboard.querySelector('span').textContent=on?'Press keys · Esc to stop':'Try keyboard';
+  if(on)keyboard.focus({preventScroll:true});
+  invalidate();
+}
+keyboard.onclick=()=>listen(!listening);
+keyboard.onblur=()=>listen(false);
+window.addEventListener('blur',()=>listen(false));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)listen(false);});
+keyboard.onkeydown=e=>{
+  if(!listening || e.metaKey || e.ctrlKey || e.altKey || e.isComposing)return;
+  if(e.code==='Escape') { listen(false);return; }
+  const pad=padIndex.get(e.code), space=e.code==='Space';
+  if(!pad && !space)return;
+  e.preventDefault();
+  const at=performance.now();
+  if(space)pads[0]=pads[1]={cap:25,at};
+  else pads[pad[0]]={cap:pad[1],at};
+  invalidate();
+};
+function pawPose(now) {
+  return pads.map((p,i)=>{
+    if(!p)return '0,0';
+    const ms=Math.round(now-p.at);
+    if(ms>=170) { pads[i]=null;return '0,0'; }
+    return p.cap+','+Math.max(20,ms);
+  }).join(',');
+}
 function moves() {
   const choices = ['Idle','Wave','Stand','Walk','Run','Jump','Type'];
   const label = k => k==='Run' && pet.flies ? 'Fly' : k;
@@ -225,6 +277,9 @@ function update(rebuild=false) {
   $('title').textContent=toy?toys.find(t=>t[0]===toy)[1]:pet.name;
   $('trait').textContent=toy?'Toy study':pet.trait;
   $('rotation').hidden=!!toy || action==='Type';
+  keyboard.hidden=!!toy || action!=='Type';
+  if(keyboard.hidden)listen(false);
+  $('screen').classList.toggle('typing',!keyboard.hidden);
   $('aim').hidden=!!toy || action!=='Stand';
   $('screen').classList.toggle('aiming',!$('aim').hidden);
   $('two').hidden=$('splitlabels').hidden=!compare;
@@ -343,15 +398,17 @@ $('export').onclick=()=>{
 let busy=false, last=0;
 async function tick(now) {
   requestAnimationFrame(tick);
-  if(busy || (!changed&&!play) || (!changed&&now-last<32))return;
-  if(play && !changed) progress=(progress+Math.min(.12,(now-last)/1000)*Number($('speed').value)/duration())%1;
+  const animate=listening ? pads.some(Boolean) : play;
+  if(busy || (!changed&&!animate) || (!changed&&now-last<32))return;
+  if(play && !changed && !listening) progress=(progress+Math.min(.12,(now-last)/1000)*Number($('speed').value)/duration())%1;
   last=now;busy=true;changed=false;
   const request=generation, t=progress*duration();
   const images=[];
   try {
-    const size=mode==='Both' && !toy ? (play?388:640) : (play?520:880);
+    const size=mode==='Both' && !toy ? (play||listening?388:640) : (play||listening?520:880);
+    const headers=listening ? {'X-Moss-Paws':pawPose(now)} : {};
     for(const url of urls(t.toFixed(4),size)) {
-      const r=await fetch(url);
+      const r=await fetch(url,{headers});
       if(!r.ok)throw new Error('Frame unavailable');
       images.push(await createImageBitmap(await r.blob()));
     }

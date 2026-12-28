@@ -66,7 +66,7 @@ while (true)
                 }, json));
                 break;
             case "/frame":
-                var query = new Frame(request.QueryString);
+                var query = new Frame(request.QueryString, request.Headers["X-Moss-Paws"]);
                 png.SetLength(0);
                 query.Draw(query.Size <= 180 ? small : full, png);
                 Send("image/png", png.GetBuffer().AsSpan(0, (int)png.Length));
@@ -90,7 +90,7 @@ while (true)
     }
 }
 
-internal sealed class Frame(NameValueCollection query)
+internal sealed class Frame(NameValueCollection query, string? paws)
 {
     float Number(string key, float fallback, float min, float max) =>
         float.TryParse(query[key], NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && float.IsFinite(n)
@@ -101,6 +101,22 @@ internal sealed class Frame(NameValueCollection query)
     string? Tint(string key) => query[key] is { Length: 7 } value && value[0] == '#' &&
         value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0 ? value : null;
     public int Size => (int)Number("size", 440, 72, 1100);
+
+    // Stateless, per-frame animation coordinates from the focused preview.
+    // The caller never sends characters, event objects, or key names.
+    WorkFrame Desk(float t)
+    {
+        if (paws is null) return PetScene.WorkDemo(t, false);
+        if (paws.Length > 15 || paws.Split(',') is not [var l, var la, var r, var ra])
+            throw new ArgumentException("Invalid paw pose");
+        static int Number(string s, int max) =>
+            int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 0 && n <= max
+                ? n : throw new ArgumentException("Invalid paw position");
+        var taps = new WorkTaps();
+        taps.Press(new(true, Number(l, WorkKey.Space)), -Number(la, 170) / 1000d);
+        taps.Press(new(false, Number(r, WorkKey.Space)), -Number(ra, 170) / 1000d);
+        return taps.Frame(0);
+    }
 
     public void Draw(PetRenderer renderer, Stream output)
     {
@@ -139,8 +155,7 @@ internal sealed class Frame(NameValueCollection query)
         if (work) pose = pose with { Seated = 1 };
         if (On("music") && !work)
             pose = pose with { Listening = true, Beat = MathF.Pow(.5f + .5f * MathF.Cos(t * MathF.Tau * 1.8f), 4) };
-        var frame = renderer.Render(options, pose, Size / 220f,
-            workFrame: work ? PetScene.WorkDemo(t, false) : default);
+        var frame = renderer.Render(options, pose, Size / 220f, workFrame: work ? Desk(t) : default);
         if (!options.Sculpted && !renderer.LiveFrame)
             throw new InvalidOperationException(LiveArt.Failure ?? "Illustrated art unavailable");
         frame.Save(output, ImageFormat.Png);

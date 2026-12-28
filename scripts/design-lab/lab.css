@@ -55,6 +55,10 @@ canvas:not([hidden]):has(+canvas:not([hidden])),#two{width:50%}
 .turn{position:absolute;bottom:4.5%;left:50%;transform:translateX(-50%);gap:8px;padding:3px 12px 3px 14px;border-radius:30px;font-size:13px}
 .turn button{padding:0;min-height:30px;width:42px;border:none;font-variant-numeric:tabular-nums}
 .turn input{width:clamp(85px,10vw,180px)}
+#keyboard{position:absolute;bottom:4.5%;left:50%;transform:translateX(-50%);background:#fffc;border:none;color:var(--pine);border-radius:30px;font-size:13px;padding:6px 16px;white-space:nowrap}
+#keyboard svg{margin-right:5px}
+#keyboard[aria-pressed=true]{background:var(--pine);color:white}
+#screen.typing{cursor:default}
 #splitlabels{position:absolute;bottom:17%;width:100%;display:flex;justify-content:space-around;font-size:13px;pointer-events:none}
 #error{position:absolute;left:12px;bottom:12px;right:12px;padding:10px;background:#fff7f2;border-radius:10px;color:#943a29;z-index:5}
 .playback{gap:16px;font-variant-numeric:tabular-nums}
