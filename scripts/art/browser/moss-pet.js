@@ -224,7 +224,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#stop();
     this.#canvas.hidden = true;
     this.#toy?.setPaused(true);
-    const pet = this.getAttribute('pet') ?? 'midnight';
+    const pet = this.getAttribute('pet') ?? 'moss';
     const variant = this.getAttribute('variant') ?? 'original';
     const detail = { pet, variant, src: '' };
     const fail = message => this.#emit('moss-error', { ...detail, message });
