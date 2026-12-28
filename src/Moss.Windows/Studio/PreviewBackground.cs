@@ -5,7 +5,7 @@ namespace Moss.Windows;
 
 // A lighting study is local to the Studio window. It never changes the pet
 // on the desktop or any of the companion's saved appearance fields.
-internal sealed class PreviewBackground(string name, Color color) : StudioChoice(name, 6)
+internal sealed class PreviewBackground(string name, Color color) : StudioChoice(name)
 {
     internal static readonly (string Name, Color Tint)[] Choices =
     [

@@ -54,9 +54,9 @@ internal sealed class PetScene : Control
     private double sampledAt, nextRub;
     private Pose? reaction;
     private Vector2 hand;
-    private bool rotating, pressing;
-    private int pressedCap;
-    private double capAt, mouseAt = double.NegativeInfinity;
+    private bool rotating, pressing, overHead;
+    private readonly WorkTaps taps = new();
+    private double mouseAt = double.NegativeInfinity;
 
     internal event Action<Act>? Gesture;
     internal event Action? Rub;
@@ -70,10 +70,6 @@ internal sealed class PetScene : Control
         ResizeRedraw = true;
         Cursor = Cursors.SizeWE;
         AccessibleRole = AccessibleRole.Graphic;
-        AccessibleDescription = "Click or rub the head to pat. Wiggle quickly for Dizzy. " +
-            "Click the preview to lift the left paw, right-click for the right paw or middle-click for both. " +
-            "Hold still to reach, then move to guide the paws. Drag immediately to rotate. " +
-            "Use Space for a paw, Left or Right to rotate and Home to face forward.";
         timer.Tick += (_, _) => NextFrame();
     }
 
@@ -122,9 +118,8 @@ internal sealed class PetScene : Control
     private void StartPreview(Act next, bool work)
     {
         ResetTouch();
-        pressedCap = 0;
-        mouseAt = double.NegativeInfinity;
         WorkPreview = work;
+        Cursor = work ? Cursors.Hand : Cursors.SizeWE;
         action = next;
         elapsed = 0;
         clock.Restart();
@@ -149,8 +144,15 @@ internal sealed class PetScene : Control
         string look = options.Sculpted ? "Sculpted 3D" : "Live 2D";
         AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
             $"{(options.Anime ? "Anime" : "Original")} style, {(WorkPreview ? "Work along" : action.ToString())} preview";
-        if (WorkPreview && !options.ReducedMotion)
-            AccessibleName += ". Focus the preview to try the letter keys and space bar.";
+        AccessibleDescription = WorkPreview
+            ? (options.ReducedMotion
+                ? "Reduce motion keeps the keyboard still. "
+                : "Type here to move the paws or click to try the mouse. Only this focused preview responds. ") +
+              "Press Escape to return to your action."
+            : "Click or rub the head to pat. Click beside the pet for the left paw, right-click for the right paw " +
+              "or middle-click for both. " + (options.ReducedMotion ? "" :
+                  "Wiggle over the head for Dizzy. Hold still beside the pet, then move to guide the paws. ") +
+              "Drag to turn. Use Space for a paw, Left or Right to turn and Home to face forward.";
         UpdateTimer();
         frame = null;
         stale = true;
@@ -181,28 +183,6 @@ internal sealed class PetScene : Control
             right == 0 ? 0 : t < 1.4f ? 2 : t < 2.1f ? 8 : t < 5.6f ? 13 : 6);
     }
 
-    // Local preview only. Map a key delivered to this focused WinForms
-    // control directly to a position on one leaf of the pocket keyboard.
-    // There is no text box, keyboard hook, string buffer or history.
-    internal static bool TryCap(Keys keyData, out bool left, out int cap)
-    {
-        var key = keyData & ~Keys.Shift;
-        const string rows = "QWERTYUIOP" + "ASDFGHJKL " + "ZXCV  BNM ";
-        left = true;
-        cap = 0;
-        if (key == Keys.Space)
-        {
-            cap = 11;
-            return true;
-        }
-        if (key is < Keys.A or > Keys.Z) return false;
-        int i = rows.IndexOf((char)key);
-        if (i < 0) return false;
-        left = i % 10 < 5;
-        cap = i / 10 * 5 + (left ? 5 - i % 10 : i % 10 - 4);
-        return true;
-    }
-
     private WorkFrame PreviewDesk(Pose pose)
     {
         if (!WorkPreview || pose.Action != Act.Sit) return default;
@@ -210,10 +190,7 @@ internal sealed class PetScene : Control
         double now = touchClock.Elapsed.TotalSeconds;
         float mouse = Math.Clamp(2 - (float)(now - mouseAt) * 5, 0, 1);
         float click = Math.Clamp(1 - (float)(now - mouseAt) * 6, 0, 1);
-        if (now - capAt > .2) pressedCap = 0;
-        if (pressedCap == 0) return new(1, Mouse: mouse, Click: click);
-        float tap = Math.Clamp(1 - MathF.Abs((float)(now - capAt) - .075f) / .11f, 0, 1);
-        return pressedCap < 0 ? new(1, tap, LeftCap: -pressedCap) : new(1, 0, tap, RightCap: pressedCap);
+        return taps.Frame(now, mouse: mouse, click: click);
     }
 
     private Pose CurrentPose()
@@ -391,6 +368,9 @@ internal sealed class PetScene : Control
 
     private void ResetTouch()
     {
+        taps.Reset();
+        mouseAt = double.NegativeInfinity;
+        overHead = false;
         affection.Reset();
         reaction = null;
         paw = null;
@@ -438,6 +418,12 @@ internal sealed class PetScene : Control
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        if (WorkPreview) return;
+        if (overHead)
+        {
+            overHead = false;
+            Invalidate();
+        }
         CancelHover();
     }
 
@@ -447,10 +433,10 @@ internal sealed class PetScene : Control
         if (e.Button is not (MouseButtons.Left or MouseButtons.Right or MouseButtons.Middle) ||
             pressing || meadowButton != MouseButtons.None) return;
         Focus();
-        if (WorkPreview && !options.ReducedMotion)
+        if (WorkPreview)
         {
+            if (options.ReducedMotion) return;
             ResetTouch();
-            pressedCap = 0;
             mouseAt = touchClock.Elapsed.TotalSeconds;
             return;
         }
@@ -525,11 +511,7 @@ internal sealed class PetScene : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (WorkPreview && !options.ReducedMotion)
-        {
-            Cursor = Cursors.Hand;
-            return;
-        }
+        if (WorkPreview) return;
         if (meadowButton != MouseButtons.None)
         {
             if (!rotating)
@@ -552,7 +534,13 @@ internal sealed class PetScene : Control
             return;
         }
         var point = new Vector2(e.X, e.Y);
-        Cursor = Affection.Contains(FaceBounds, point) ? Cursors.Hand : Cursors.SizeWE;
+        bool head = Affection.Contains(FaceBounds, point);
+        Cursor = head ? Cursors.Hand : Cursors.SizeWE;
+        if (head != overHead)
+        {
+            overHead = head;
+            Invalidate();
+        }
         if (paw.HasValue) return;
         // Let a quick tap finish even if the pointer leaves before the next
         // paint. Still pass strokes that overshoot the cheeks to Affection.
@@ -602,10 +590,11 @@ internal sealed class PetScene : Control
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (WorkPreview && Focused && !options.ReducedMotion && TryCap(keyData, out bool left, out int cap))
+        if (WorkPreview)
         {
-            pressedCap = left ? -cap : cap;
-            capAt = touchClock.Elapsed.TotalSeconds;
+            if (!Focused || options.ReducedMotion || !WorkKey.TryMap(keyData, msg.LParam, out var key))
+                return base.ProcessCmdKey(ref msg, keyData);
+            taps.Press(key, touchClock.Elapsed.TotalSeconds);
             mouseAt = double.NegativeInfinity;
             return true;
         }
@@ -622,13 +611,20 @@ internal sealed class PetScene : Control
         return true;
     }
 
-    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnGotFocus(EventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (WorkPreview) RefreshScene();
+        else Invalidate();
+    }
+
     protected override void OnLostFocus(EventArgs e)
     {
-        pressedCap = 0;
+        taps.Reset();
         mouseAt = double.NegativeInfinity;
         base.OnLostFocus(e);
-        Invalidate();
+        if (WorkPreview && !Disposing && !IsDisposed) RefreshScene();
+        else Invalidate();
     }
 
     protected override void OnSizeChanged(EventArgs e)
@@ -732,11 +728,14 @@ internal sealed class PetScene : Control
         Prepare(g, ClientSize, SceneWidth, SceneHeight);
         bool keyboard = Focused && ShowFocusCues;
         if (keyboard) FocusRing(g, new(24, 316, 276, 30), 10, Pine);
-        string hint = WorkPreview && !options.ReducedMotion
-            ? Focused ? "Try letters, Space or a click" : "Click the preview, then try typing"
-            : keyboard ? "Space to paw  ·  Arrows to rotate"
+        string hint = WorkPreview
+            ? options.ReducedMotion ? "Reduce motion keeps the keys still"
+                : Focused ? "Type or click here  ·  Esc to finish" : "Click the preview, then try typing"
             : Holding ? "Guide the paws  ·  Release to settle"
-            : options.ReducedMotion ? "Click to paw  ·  Drag to rotate" : "Tap to paw  ·  Hold to reach  ·  Drag to turn";
+            : pressing || overHead || reaction.HasValue
+                ? options.ReducedMotion ? "Click or rub the head to pet" : "Rub to pet  ·  Wiggle for Dizzy"
+            : keyboard ? "Space to paw  ·  Arrows to turn"
+            : options.ReducedMotion ? "Click to paw  ·  Drag to turn" : "Rub to pet  ·  Hold to reach  ·  Drag to turn";
         Label(g, hint,
             new(0, 318, SceneWidth, 26), Pine, 14, Face.Strong, StringAlignment.Center);
     }

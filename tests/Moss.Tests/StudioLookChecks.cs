@@ -26,7 +26,13 @@ internal static class StudioLookChecks
         StudioKey.Press(backgrounds[^1], Keys.Home);
         Check(backgrounds[0].Checked && Pixels(scene) == light && changes.Count == 0,
             "Preview background changed the saved appearance");
-        StudioKey.Press(studio, Keys.Control | Keys.D4);
+        StudioKey.Press(backgrounds[0], Keys.Up);
+        Check(backgrounds[^1].Checked, "Up did not wrap to the meadow");
+        StudioKey.Press(backgrounds[^1], Keys.Down);
+        Check(backgrounds[0].Checked, "Down did not wrap back to sage");
+        var customize = studio.Controls.OfType<StudioPage>().Single(page => page.Visible)
+            .Controls.OfType<StudioShortcut>().Single();
+        customize.PerformClick();
         Check(looks.Visible && changes.Count == 0, "Opening Looks changed preferences");
         Check(looks.Controls.Cast<Control>().All(c => looks.ClientRectangle.Contains(c.Bounds)),
             "Appearance controls exceed page bounds");

@@ -207,10 +207,12 @@ internal static class StudioTouchChecks
         var scene = studio.Controls.OfType<PetScene>().Single();
         var picker = studio.Controls.OfType<ActionPicker>().Single();
         var send = studio.Controls.OfType<StudioButton>().Single(b => b.Primary);
+        var keyboard = studio.Controls.OfType<StudioShortcut>().Single(b => b.Text == "Try keyboard");
 
         StudioKey.Press(picker, Keys.Up);
         send.PerformClick();
         Check(scene.WorkPreview && scene.Action == Act.Sit && picker.Text == "Work along" &&
+            keyboard.Text == "Done typing" && scene.AccessibleDescription!.Contains("Reduce motion") &&
             !send.Enabled && send.Text == "Preview only" && played.Count == 0 && sounds.Count == 0,
             "Work demo played a regular action or lost its preview-only state");
         int desk = Pixels();
@@ -223,6 +225,20 @@ internal static class StudioTouchChecks
         picker.SelectAction(Act.Dizzy);
         StudioKey.Press(picker, Keys.Down);
         Check(scene.WorkPreview && Pixels() == desk, "Cycling back to Work along lost the still keyboard");
+        int cueCount = sounds.Count;
+        keyboard.PerformClick();
+        Check(!scene.WorkPreview && scene.Action == Act.Dizzy && keyboard.Text == "Try keyboard" &&
+            send.Enabled && scene.AccessibleDescription!.Contains("Space"), "Done typing lost the previous action");
+        studio.Sync(new() { WorkAlong = false });
+        keyboard.PerformClick();
+        Check(scene.WorkPreview && !send.Enabled && picker.Text == "Work along" &&
+            scene.AccessibleDescription!.Contains("focused preview") && !scene.AccessibleDescription.Contains("Drag"),
+            "The keyboard shortcut missed the interactive preview or announced the wrong gestures");
+        StudioKey.Press(studio, Keys.Escape);
+        Check(!scene.WorkPreview && scene.Action == Act.Dizzy && picker.Text == "Dizzy" &&
+            keyboard.Text == "Try keyboard" && send.Enabled && studio.Visible &&
+            sounds.Count == cueCount && played.SequenceEqual([Act.Sit]),
+            "Escape did not return silently to the previous action");
 
         var frames = Enumerable.Range(0, 721).Select(i => PetScene.WorkDemo(i / 100d, false)).ToArray();
         Check(frames.First() == default && frames.Last() == default &&

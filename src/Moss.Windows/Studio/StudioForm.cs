@@ -19,6 +19,8 @@ internal sealed partial class StudioForm : Form
         new("Settings", "Changes apply instantly.")
     ];
     private readonly PetScene scene = new();
+    private readonly ActionPicker actions;
+    private Act lastAction;
     private PetRenderer? galleryRenderer;
     private readonly ToolTip hints = new() { ShowAlways = true };
     private readonly Icon icon;
@@ -79,23 +81,52 @@ internal sealed partial class StudioForm : Form
         headphones.CheckedChanged += (_, _) => scene.Headphones = headphones.Checked;
         hints.SetToolTip(headphones, headphones.AccessibleDescription);
         var send = new StudioButton("Play on desktop") { Primary = true };
-        var actions = new ActionPicker(action =>
+        const string keyboardHelp = "Try the keyboard in the preview. Reduce motion keeps the keys still.";
+        var keyboard = new StudioShortcut(StudioTool.Keyboard, "Try keyboard") { AccessibleDescription = keyboardHelp };
+        actions = new ActionPicker(action =>
         {
+            keyboard.Text = keyboard.AccessibleName = action.HasValue ? "Try keyboard" : "Done typing";
+            keyboard.AccessibleDescription = action.HasValue
+                ? keyboardHelp : "Return to the previous action without playing it on your desktop. Escape.";
+            hints.SetToolTip(keyboard, keyboard.AccessibleDescription);
             send.Enabled = action.HasValue;
             send.Text = send.AccessibleName = action.HasValue ? "Play on desktop" : "Preview only";
             if (action is Act selected)
             {
+                bool returning = scene.WorkPreview && selected == lastAction;
                 scene.Action = selected;
-                Sound(selected);
+                if (!returning) Sound(selected);
             }
-            else scene.PreviewWork();
+            else
+            {
+                if (!scene.WorkPreview) lastAction = scene.Action;
+                scene.PreviewWork();
+            }
         });
         Place(this, actions, 28, 445, 216, 42);
         Place(this, headphones, 254, 445, 42, 42);
         send.Click += (_, _) => { if (!scene.WorkPreview) play(scene.Action); };
         Place(this, send, 28, 499, 268, 46);
+        keyboard.Click += (_, _) =>
+        {
+            if (scene.WorkPreview) actions.SelectAction(lastAction);
+            else
+            {
+                actions.SelectAction(null);
+                scene.Focus();
+            }
+        };
+        Place(this, keyboard, 28, 552, 142, 36);
+        hints.SetToolTip(keyboard, keyboard.AccessibleDescription);
+        var gestures = new StudioShortcut(StudioTool.Gestures, "Gestures")
+        {
+            AccessibleDescription = "Show gestures and keyboard shortcuts. F1."
+        };
+        gestures.Click += (_, _) => StudioMore.ShowGuide(this);
+        Place(this, gestures, 178, 552, 118, 36);
+        hints.SetToolTip(gestures, gestures.AccessibleDescription);
         AccessibleDescription = "Choose your companion and try an action in the preview. " +
-            "Press Ctrl+Tab to switch pages or Escape to close the studio.";
+            "Press Ctrl+Tab to switch pages, F1 for gestures and shortcuts or Escape to close the studio.";
         hints.SetToolTip(actions, actions.AccessibleDescription);
         hints.SetToolTip(send, "Play the selected action on your desktop.");
         // Keep keyboard focus on the currently selected tab when opening.
@@ -178,24 +209,32 @@ internal sealed partial class StudioForm : Form
                 grid.Visible = filter.Checked = filter.TabStop = key == group;
         }
 
-        var sculpted = new StudioSwitch("Sculpted 3D")
+        var renderers = new Panel { AccessibleName = "Rendering mode", AccessibleRole = AccessibleRole.Grouping };
+        Place(page, renderers, 0, 425, 260, 36);
+        foreach (bool sculpted in new[] { false, true })
         {
-            AccessibleDescription = "Switch between a shaded 3D model and a hand-drawn illustration."
-        };
-        sculpted.Click += (_, _) => Apply(options with { Sculpted = sculpted.Checked });
-        hints.SetToolTip(sculpted, sculpted.AccessibleDescription);
-        Place(page, sculpted, 0, 429, 229, 40);
-        bindings.Add(value => sculpted.Checked = value.Sculpted);
-
+            var choice = new RenderChoice(sculpted);
+            Place(renderers, choice, sculpted ? 130 : 0, 0, 130, 36);
+            hints.SetToolTip(choice, choice.AccessibleDescription);
+            choice.Click += (_, _) => Apply(options with { Sculpted = sculpted });
+            bindings.Add(value => choice.Checked = choice.TabStop = value.Sculpted == sculpted);
+        }
         var styles = new Panel { AccessibleName = "Companion style", AccessibleRole = AccessibleRole.Grouping };
-        Place(page, styles, 300, 431, 200, 36);
+        Place(page, styles, 280, 425, 220, 36);
         foreach (bool anime in new[] { false, true })
         {
             var choice = new StyleChoice(anime);
-            Place(styles, choice, anime ? 100 : 0, 0, 100, 36);
+            Place(styles, choice, anime ? 110 : 0, 0, 110, 36);
             choice.Click += (_, _) => Apply(options with { Anime = anime });
             bindings.Add(value => choice.Checked = choice.TabStop = value.Anime == anime);
         }
+        var customize = new StudioShortcut(StudioTool.Looks, "Colors, outfits and home")
+        {
+            AccessibleDescription = "Open Looks to customize your companion. Ctrl+4."
+        };
+        customize.Click += (_, _) => { SelectPage(3); tabs[3].Focus(); };
+        Place(page, customize, 125, 465, 250, 36);
+        hints.SetToolTip(customize, customize.AccessibleDescription);
     }
 
     private void AddActivities(StudioPage page, Action<Activity> trigger)
@@ -342,6 +381,16 @@ internal sealed partial class StudioForm : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == Keys.F1)
+        {
+            StudioMore.ShowGuide(this);
+            return true;
+        }
+        if (keyData == Keys.Escape && scene.WorkPreview)
+        {
+            actions.SelectAction(lastAction);
+            return true;
+        }
         bool inTabs = tabs[currentTab].Focused;
         int next = keyData switch
         {

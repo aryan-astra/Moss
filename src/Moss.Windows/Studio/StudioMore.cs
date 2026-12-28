@@ -14,23 +14,33 @@ internal sealed class StudioMore : Button
     {
         AccessibleName = "More options";
         AccessibleRole = AccessibleRole.ButtonDropDown;
-        AccessibleDescription = "Keyboard shortcuts, GitHub and support";
+        AccessibleDescription = "Gestures, keyboard shortcuts, GitHub and support";
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
-        var help = new ToolStripMenuItem("Keyboard and gestures");
-        help.Click += (_, _) => MessageBox.Show(this,
-            "Ctrl+Tab or Ctrl+1–4    Switch sections\nEscape    Close Studio\n" +
-            "Ctrl+Alt+Shift+M    Pause or resume when available\n\n" +
-            "In the preview\n" +
-            "Left and right arrows    Turn the pet\nHome    Face forward\nSpace    Tap a paw\n" +
-            "Click or rub the head to pet. Wiggle to make your pet dizzy.\n" +
-            "Hold still to reach, then move to guide the paws.\nDrag the preview to turn.",
-            "Moss controls", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        var help = new ToolStripMenuItem("Gestures and shortcuts") { ShortcutKeyDisplayString = "F1" };
+        help.Click += (_, _) => ShowGuide(this);
         menu.Items.Add(help);
         menu.Items.Add(new ToolStripSeparator());
         Link("Star on GitHub", "https://github.com/aryan-astra/Moss");
         Link("Donate", "https://buymeacoffee.com/ryanlovescaffeine");
     }
+
+    internal static void ShowGuide(IWin32Window owner) => MessageBox.Show(owner,
+        "In the preview\n" +
+        "Click or rub the head to pet. Wiggle quickly for Dizzy.\n" +
+        "Click beside the pet for the left paw, right-click for the right,\n" +
+        "or middle-click for both. Space taps a paw.\n" +
+        "Hold still above the pet, then move to guide the paws.\n" +
+        "Drag right away or use the arrows to turn. Home faces forward.\n\n" +
+        "Try keyboard\n" +
+        "Type or click in the focused preview to move the paws.\n" +
+        "Escape returns to your action. Reduce motion keeps the keys still.\n\n" +
+        "Studio shortcuts\n" +
+        "Ctrl+Tab or Ctrl+1–4    Switch sections\n" +
+        "Up or Down    Change the preview when Action has focus\n" +
+        "Ctrl+Alt+Shift+M    Pause or resume when available\n" +
+        "Escape    Close Studio",
+        "Moss gestures and shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
     private void Link(string title, string address)
     {

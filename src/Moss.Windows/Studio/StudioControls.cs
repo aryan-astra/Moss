@@ -196,6 +196,55 @@ internal sealed class HeadphonePreview : CheckBox
     }
 }
 
+internal enum StudioTool { Keyboard, Gestures, Looks }
+
+internal sealed class StudioShortcut : Button
+{
+    private readonly StudioTool tool;
+
+    public StudioShortcut(StudioTool tool, string name)
+    {
+        this.tool = tool;
+        Text = AccessibleName = name;
+        Cursor = Cursors.Hand;
+        DoubleBuffered = true;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        int width = tool switch { StudioTool.Keyboard => 142, StudioTool.Gestures => 118, _ => 250 };
+        g.Clear(tool == StudioTool.Looks ? Paper : Linen);
+        Prepare(g, ClientSize, width, 36);
+        if (Hover(this)) Round(g, new(1, 1, width - 2, 34), 9, tool == StudioTool.Looks ? Linen : Sage);
+        using var pen = new Pen(Pine, 1.5f);
+        switch (tool)
+        {
+            case StudioTool.Keyboard:
+                Round(g, new(14, 11, 22, 14), 3, Linen, Pine, 1.5f);
+                using (var keys = new SolidBrush(Pine))
+                    for (int x = 18; x <= 32; x += 4)
+                    {
+                        g.FillRectangle(keys, x, 14, 2, 2);
+                        g.FillRectangle(keys, x, 17, 2, 2);
+                    }
+                g.DrawLine(pen, 20, 21, 30, 21);
+                Label(g, Text, new(43, 0, 96, 36), Pine, 14, Face.Strong);
+                break;
+            case StudioTool.Gestures:
+                Label(g, Text, new(13, 0, 65, 36), Pine, 14, Face.Strong);
+                Round(g, new(79, 8, 26, 20), 5, Linen, Track);
+                Label(g, "F1", new(79, 8, 26, 20), Pine, 12, Face.Strong, StringAlignment.Center);
+                break;
+            default:
+                Label(g, Text, new(0, 0, 230, 36), Pine, 14, Face.Strong, StringAlignment.Center);
+                g.DrawLines(pen, new Point[] { new(205, 13), new(210, 18), new(205, 23) });
+                break;
+        }
+        if (Focused && ShowFocusCues) FocusRing(g, new(2, 2, width - 4, 32), 8, Pine);
+    }
+}
+
 internal sealed class StudioTab : RadioButton
 {
     public int DesignWidth { get; }
@@ -271,6 +320,16 @@ internal abstract class StudioChoice : RadioButton
         DoubleBuffered = true;
     }
 
+    // Draw one half of a continuous track, including at fractional DPI.
+    protected void Segment(Graphics g, int width, bool second)
+    {
+        g.Clear(Paper);
+        Prepare(g, ClientSize, width, 36);
+        Round(g, new(second ? 1 - width : 1, 1, width * 2 - 2, 34), 10, Linen, Line);
+        if (Checked || Hover(this)) Round(g, new(3, 3, width - 6, 30), 7, Checked ? Pine : Mint);
+        if (Focused && ShowFocusCues) FocusRing(g, new(6, 6, width - 12, 24), 5, Checked ? OnPine : Pine);
+    }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (Parent == null || keyData is not (Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End))
@@ -324,6 +383,39 @@ internal sealed class GroupChoice : StudioChoice
     }
 }
 
+internal sealed class RenderChoice : StudioChoice
+{
+    private readonly bool sculpted;
+
+    public RenderChoice(bool sculpted) : base(sculpted ? "Sculpted 3D" : "Live 2D")
+    {
+        this.sculpted = sculpted;
+        AccessibleDescription = sculpted
+            ? "Show shaded models in Studio and on your desktop. Use the arrows to compare with Live 2D."
+            : "Show illustrations in Studio and on your desktop. Use the arrows to compare with Sculpted 3D.";
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        Segment(g, 130, sculpted);
+        using var pen = new Pen(Checked ? Marigold : Leaf, 1.6f) { LineJoin = LineJoin.Round };
+        if (sculpted)
+        {
+            g.DrawPolygon(pen, new Point[] { new(22, 9), new(30, 13), new(30, 22), new(22, 27),
+                new(14, 22), new(14, 13) });
+            g.DrawLines(pen, new Point[] { new(14, 13), new(22, 18), new(30, 13) });
+            g.DrawLine(pen, 22, 18, 22, 27);
+        }
+        else
+        {
+            g.DrawPolygon(pen, new Point[] { new(37, 9), new(46, 15), new(37, 21), new(28, 15) });
+            g.DrawLines(pen, new Point[] { new(28, 20), new(37, 26), new(46, 20) });
+        }
+        Label(g, Text, new(sculpted ? 37 : 53, 0, 88, 36), Checked ? OnPine : Ink, 15, Face.Strong);
+    }
+}
+
 internal sealed class StyleChoice : StudioChoice
 {
     private readonly bool anime;
@@ -337,11 +429,8 @@ internal sealed class StyleChoice : StudioChoice
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Paper);
-        Prepare(g, ClientSize, 100, 36);
-        // Each button draws its half of the shared track, including at fractional DPI.
-        Round(g, new(anime ? -99 : 1, 1, 198, 34), 10, Linen, Line);
-        if (Checked || Hover(this)) Round(g, new(3, 3, 94, 30), 6, Checked ? Pine : Sage);
+        Segment(g, 110, anime);
+        g.TranslateTransform(anime ? 6 : 2, 0);
         using var ink = new SolidBrush(Checked ? Marigold : Leaf);
         if (anime)
         {
@@ -358,8 +447,7 @@ internal sealed class StyleChoice : StudioChoice
             using var stem = new Pen(ink, 1.6f);
             g.DrawLine(stem, 13, 26, 18, 20);
         }
-        Label(g, Text, new(anime ? 37 : 33, 0, 65, 36), Checked ? OnPine : Ink, 15, Face.Strong);
-        if (Focused && ShowFocusCues) FocusRing(g, new(6, 6, 88, 24), 4, Checked ? OnPine : Pine);
+        Label(g, Text, new(37, 0, 65, 36), Checked ? OnPine : Ink, 15, Face.Strong);
     }
 }
 

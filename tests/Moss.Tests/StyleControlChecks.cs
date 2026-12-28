@@ -61,15 +61,24 @@ internal static class StyleControlChecks
         for (int i = 0; i < cards.Length; i++)
             Check(Pixels(cards[i]) == portraits[i], $"Cached portrait did not switch back for {cards[i].Text}");
 
-        var sculpted = page.Controls.OfType<StudioSwitch>().Single(s => s.Text == "Sculpted 3D");
-        Check(!sculpted.Checked && sculpted.Enabled, "Saved Live 2D preference was lost");
-        sculpted.AccessibilityObject.DoDefaultAction();
+        var renderers = panels.SelectMany(p => p.Controls.OfType<RenderChoice>()).ToArray();
+        var live = renderers.Single(c => c.Text == "Live 2D");
+        var sculpted = renderers.Single(c => c.Text == "Sculpted 3D");
+        Check(live.Checked && live.TabStop && !sculpted.Checked && !sculpted.TabStop && sculpted.Enabled,
+            "Saved Live 2D preference was lost");
+        StudioKey.Press(live, Keys.Right);
         var model = initial with { Sculpted = true };
-        Check(changes.Last() == model && sculpted.Checked && Pixels(scene) != meadow,
+        Check(changes.Last() == model && sculpted.Checked && sculpted.TabStop && !live.Checked && !live.TabStop &&
+            Pixels(scene) != meadow && scene.Action == Act.Wave && scene.Headphones,
             "Changing renderer lost preferences or left a stale preview");
         for (int i = 0; i < cards.Length; i++)
             Check(Pixels(cards[i]) != portraits[i],
                 $"Unexpected renderer for {cards[i].Text}");
+        StudioKey.Press(sculpted, Keys.Left);
+        Check(changes.Last() == initial && Pixels(scene) == meadow && live.Checked && anime.Checked,
+            "Comparing renderers interrupted the action or changed the Anime style");
+        sculpted.AccessibilityObject.DoDefaultAction();
+        Check(changes.Last() == model && sculpted.Checked, "Accessible renderer choice was ignored");
 
         var midnight = cards.Single(c => c.Text == "Midnight");
         midnight.PerformClick();

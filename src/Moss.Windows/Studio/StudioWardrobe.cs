@@ -69,12 +69,8 @@ internal sealed class LookSection(string name, bool right) : StudioChoice(name)
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Paper);
-        Prepare(g, ClientSize, 169, 36);
-        Round(g, new(right ? -168 : 1, 1, 336, 34), 12, Linen, Line);
-        if (Checked || Hover(this)) Round(g, new(3, 3, 163, 30), 10, Checked ? Pine : Mint);
+        Segment(g, 169, right);
         Label(g, Text, new(3, 0, 163, 36), Checked ? OnPine : Ink, 15, Face.Strong, StringAlignment.Center);
-        if (Focused && ShowFocusCues) FocusRing(g, new(6, 6, 157, 24), 7, Checked ? OnPine : Pine);
     }
 }
 
