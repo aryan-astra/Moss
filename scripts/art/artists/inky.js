@@ -2,7 +2,7 @@ import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { tint } from './look.js';
 import { curve, face, fill, gesture, glaze, ink, oval } from './spring.js';
-import { limitReach, rise, supportWeight } from './reach.js';
+import { clearFace, limitReach, localHand, rise, supportWeight } from './reach.js';
 import { garment, mitten } from './wardrobe.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
@@ -78,10 +78,12 @@ export function drawInky(c, p, iris, pet) {
   const idle = p.sit * (1 - sleep) * max(0, sin(1.26 * time)) ** 9;
   // The mantle leads the change of heading. The skirt keeps paddling
   // through the turn and the tips of the outer arms trail behind.
-  const facing = g.yaw + .25 * cos(g.yaw) - .07 * p.gazeX;
+  const heading = p.planned ? p.facing : g.yaw;
+  const facing = heading + .25 * cos(heading) - .07 * p.gazeX;
   const towardWall = PI / 2 - .49 * wall - facing;
   const yaw = facing + grip * atan2(sin(towardWall), cos(towardWall));
   const turn = cos(yaw), depth = sin(yaw);
+  const waving = p.action === 'wave', dancing = p.action === 'dance';
   const x = 1.68 * wave + turn * (2.21 + 1.2 * (p.push || 0)) + 1.54 * drag * sin(time * 6) + 1.76 * g.lean
     + 1.66 * g.dx * g.hit - .84 * wall * grip;
   const y = -20.6 - 1.38 * pulse - .65 * breath + 7.12 * sleep + 1.42 * p.sit - 1.29 * idle
@@ -100,7 +102,8 @@ export function drawInky(c, p, iris, pet) {
       const stroke = pawStep(phase, p.strideDistance || 24 * (1 + sprint), .42 + .035 * pair);
       const support = supportWeight(p, s);
       const active = pair === 2 && (!p.side || p.side === s);
-      const raise = active && !grip ? max(p.paw, drag) * support : 0;
+      const extension = dancing ? .55 + .39 * s * cos(stride) : max(p.paw, drag);
+      const raise = active && !grip ? extension * support : 0;
       const size = pair === 1 ? p.look?.earSize || 1 : 1;
       const across = armSpan[pair] + (armSpan[pair] - shoulders[pair]) * (size - 1);
       const push = stroke.forward * travel * (pair >= 2 ? 1 : .62);
@@ -140,10 +143,14 @@ export function drawInky(c, p, iris, pet) {
         const gap = p.side ? 0 : 2.66 * supportWeight(p, -s);
         const distance = min(38.3, max(9, g.aim - 2.1));
         const aimed = g.aim > 1;
-        const endX = aimed ? distance * g.dx - s * gap * g.dy : s * 31;
-        const endY = aimed ? -17 + distance * g.dy + s * gap * g.dx : -15 + 5 * g.dy;
-        const liftX = s * (18.5 + 2.26 * cos(6 * time + s));
-        const liftY = -22 - 4.62 * sin(6 * time + s) - 5.2 * high;
+        const [endX, endY] = aimed ? [distance * g.dx - s * gap * g.dy,
+          -17 + distance * g.dy + s * gap * g.dx] : localHand(p, s, x, y, 29, 19, 4.5);
+        // A greeting follows the turning mantle. Keep the same flexible
+        // stroke and full extension for an actual pointer or climbing hold.
+        const beat = waving ? p.sweep ?? 0 : dancing ? s * cos(stride) : cos(6 * time + s);
+        const up = waving || dancing ? -6.5 + 2.6 * beat : -2 - 4.62 * sin(6 * time + s) - 5.2 * high;
+        const [u, v] = localHand(p, s, x, y, 19 + 2.6 * beat, 6 + 12.5 * turn * turn, up);
+        const [liftX, liftY] = clearFace(x, y, u, v, 32, x, y, 16.5, 13.5);
         // Sweep the joining arm around the mantle, clear of the eyes.
         const sweep = 10.2 * high * sin(PI * support) ** 2;
         tx = mix(tx, liftX, raise) + hit * (endX - liftX) + s * sweep;

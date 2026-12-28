@@ -280,7 +280,7 @@ export function drawSongbird(c, p, iris, pet) {
   const turn = p.turn ?? 0, push = p.push ?? 0, jump = p.jump ?? 0;
   const lead = p.side || 1;
   const wind = tap - hit;
-  const lean = hit * aimX / 23 - .45 * wind * p.side;
+  const lean = hit * aimX / 23 - .45 * wind * p.side * z;
 
   const stroke = wingStroke(p, pet, rest, tap);
   const flight = stroke?.flight ?? 0;
@@ -320,13 +320,11 @@ export function drawSongbird(c, p, iris, pet) {
   let leftTip, rightTip;
   function wings(layer) {
     for (const s of sides) {
-      const hand = z < 0 ? -s : s;
+      const hand = flight && !tap && z < 0 ? -s : s;
       const side = s * z;
       const reach = tap * (hand < 0 ? left : right);
       const front = unit((.61 - x * s) / .21);
-      const wave = p.action === 'wave' ? p.paw * (hand === lead ? .84 + .16 * (p.sweep ?? 1) : .12) :
-        p.action === 'dance' ? .52 + .43 * sin(stride + hand * 1.57) : 0;
-      const open = max(stretch, wave, jump);
+      const open = max(stretch, jump);
       const active = reach > 0;
       const top = active || (open > .25 && front > .5);
       if (top !== (layer === 'reach')) continue;
@@ -336,8 +334,11 @@ export function drawSongbird(c, p, iris, pet) {
       let shoulder = mix((7.6 + 1.35 * flight) * side, 9.67 * hand, open);
       let height = -2.4 - 1.55 * s * x + flight * 1.48 - (stroke?.shoulder ?? 0) + 1.61 * open;
       let dx = mix(side * span - x * sweep, hand * 13.4 - x * 3, open);
-      let dy = mix(7.4 - 3.6 * hop - 1.7 * music, -11 - .86 * wave, open);
+      let dy = mix(7.4 - 3.6 * hop - 1.7 * music, -11, open);
       let bend = -side * open * 1.8;
+      let spread = max(reach, stroke?.spread ?? 0, open);
+      if (motion.display)
+        [dx, dy, bend, spread] = motion.flourish(s, shoulder, height, dx, dy, bend);
       if (stroke) [dx, dy, bend] = stroke.project(x, side, s * x, dx, dy, bend);
 
       if (active) {
@@ -356,8 +357,7 @@ export function drawSongbird(c, p, iris, pet) {
       c.save();
       if (layer === 'near') c.globalAlpha = front;
       const contact = !tap && hand === lead && (top || layer === (front ? 'near' : 'far'));
-      featherWing(c, p, colors, shoulder, height, dx, dy, bend,
-        max(reach, stroke?.spread ?? 0, open), flight, s * x, contact);
+      featherWing(c, p, colors, shoulder, height, dx, dy, bend, spread, flight, s * x, contact);
       c.restore();
     }
   }
@@ -378,7 +378,7 @@ export function drawSongbird(c, p, iris, pet) {
   c.save();
   const dodge = hit * unit(-aimY / 17);
   c.translate((3.54 + 2.35 * flight + rest - .88 * hit) * x * (1 - .54 * dodge) +
-    .55 * p.gazeX - .88 * lean - 5.34 * dodge * (right - left),
+    .55 * p.gazeX - .88 * lean - 5.34 * dodge * (right - left) * z,
     -11.12 + breath + .86 * sway + 5.1 * rest - stretch + 1.4 * purr + flight - .62 * heave - .56 * hit -
     .82 * sing + 1.69 * high + .56 * music);
   c.rotate(p.tilt + .14 * sway + .4 * rest + chirp * (canary ? -.09 : -.22) - .13 * turn * z -
