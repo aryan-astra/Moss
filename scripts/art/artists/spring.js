@@ -119,7 +119,7 @@ export function face(c, p, iris, pet, yaw, radius, color) {
     c.save();
     const profile = s * turn > 0 ? (rabbit ? -.24 : -1.8) : (rabbit ? 1.84 : 1.25);
     c.translate(radius * cos(a) - turn ** 3 * profile, .38 - .6 * visible);
-    c.scale(sqrt(visible), 1);
+    c.scale(sqrt(visible), bean ? sqrt(clamp(visible * 5)) : 1);
     const blush = clamp(visible * 2);
     oval(c, s * 1.35, 2.58, (1.62 + .46 * happy) * blush, .86, iris ? '#ff8da2' : '#f69987');
     if (iris) {
@@ -454,16 +454,21 @@ function moss(c, p, iris) {
 
     const depth = s * turn;
     const side = s * front;
+    // Lift the shoulder as the waving hand turns behind the hood.
+    // The forearm keeps the same reach through the whole arc.
+    const far = max(0, depth) ** 2;
+    const shoulderLift = wave ? 3.08 * far * reach : 0;
     const flank = side - .52 * turn * high;
     const [sx, sy] = project((11.6 * side - (3.72 + 2.54 * high) * turn) / sqrt(height),
-      (4.96 - 2.86 * reach - 2.67 * high - 1.64 * depth) * height);
+      (4.96 - 2.86 * reach - 2.67 * high - 1.64 * depth - shoulderLift) * height);
     const beat = dance ? sin(9 * p.time + s) : 0;
     const out = wave ? 18.54 + 2.41 * sweep : 19.62 + 1.65 * beat;
     const up = wave ? -8.14 + 1.57 * sweep : dance ? -7.46 - 3.2 * beat : -6.52;
     // Partly open the near elbow toward the viewer in profile. The
     // opposite wrist recedes behind the shoulder instead of the crown.
     const forward = 3.72 - 9.36 * max(0, -depth) ** 2;
-    const [ox, oy] = localHand(heading, s, 0, 0, out, forward, up + 4.6 * max(0, depth) ** 2);
+    const arc = wave ? 8.25 + .73 * sweep : -4.6;
+    const [ox, oy] = localHand(heading, s, 0, 0, out, forward, up - arc * far);
     const [wx, wy] = project(ox, oy);
     let x = mix(px, wx, reach), y = mix(py, wy, reach);
     const hit = weight * (active ? g.hit : drag);
@@ -496,12 +501,12 @@ function moss(c, p, iris) {
       x += side * 4 * reach * (1 - reach) * (3.8 + 6.35 * high);
     }
     const across = clamp((centerX - x) * side / 12);
-    const span = 14.2 + 8.55 * high + 17 * across;
+    const span = wave ? 14.2 : 14.2 + 8.55 * high + 17 * across;
     [tip.x, tip.y] = limitReach(sx, sy, x, min(y, -1.62), span);
     tip.sx = sx;
     tip.sy = sy;
     tip.size = 1 - .22 * max(0, depth) + .035 * max(0, -depth);
-    tip.behind = depth > .2 || across > .34 || front < -.42;
+    tip.behind = depth > .2 || across > .34 || (front < -.42 && !wave);
     const length = hypot(tip.x - sx, tip.y - sy);
     const around = clamp(1 - .73 * side * g.dx);
     tip.bend = -max(-1, min(1, flank)) * min(.48 * length, 2.88 + 6.74 * high * around) * reach;
@@ -589,9 +594,13 @@ function moss(c, p, iris) {
   body();
   const show = min(clamp(.53 + 1.05 * front), (13.23 - 7.17 * abs(turn)) / 10.45);
   if (show) {
+    // Carry the cheek and the last visible eye toward the rim together.
+    const edge = clamp(-2 * front);
+    c.save();
+    if (edge) c.translate(6.25 * turn * edge * edge * (3 - 2 * edge), 0);
     c.save();
     c.translate((7.17 + 3.7 * max(0, -front)) * turn, 1.23 - .6 * high - (p.outfit ? .99 : 0));
-    c.scale(show, 1);
+    c.scale(show, sqrt(clamp(show * 3)));
     c.beginPath();
     c.moveTo(0, -7.77);
     c.bezierCurveTo(5.35, -8.7, 10.81, -4.57, 10.41, .49);
@@ -610,12 +619,13 @@ function moss(c, p, iris) {
     c.translate(0, .89 - .73 * high - (p.outfit ? .99 : 0));
     face(c, p, iris, 'moss', yaw, 9.11, '#80c640');
     c.restore();
+    c.restore();
   }
-  if (iris && front > -.72) {
+  if (iris && front > -.57) {
     c.save();
     c.translate(-6.45 + turn * 4.66, -6.51);
     c.rotate(.17 * sway + .12 * sin(p.time * 2.72));
-    const size = clamp((front + .72) * 2);
+    const size = clamp((front + .57) * 2.4);
     c.scale(size, sqrt(size));
     daisy(c, 0, 0);
     c.restore();

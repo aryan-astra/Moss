@@ -59,6 +59,21 @@ test('each waving hand turns through the two profiles and passes behind the coat
   }
 });
 
+test('the far wave clears the hood without lengthening the arm', () => {
+  for (const side of [-1, 1]) {
+    for (const sweep of [-1, 0, 1]) {
+      for (let angle = 80; angle <= 115; angle += 5) {
+        const { head, shoulders, paw } = frame({ side, facing: facing(angle * side), sweep });
+        assert.equal(shoulders[0].behind, true);
+        assert.ok(paw.y < head.y - 12, 'hidden fingertips at ' + angle);
+        assert.ok(distance(shoulders[0], paw) <= 14.201, 'arm stretched at ' + angle);
+      }
+      const rear = frame({ side, facing: facing(-145 * side), sweep });
+      assert.equal(rear.shoulders[0].behind, false);
+    }
+  }
+});
+
 test('a high hold starts at the flanks and ends above both eyes', () => {
   for (const aimX of [0, -14, 14]) {
     const { shoulders, palms, head } = frame({ ...hold, aimX, facing: facing(7) });
