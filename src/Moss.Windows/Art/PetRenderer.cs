@@ -402,6 +402,24 @@ internal sealed partial class Canvas3D
         Stroke(mid, lower, width * 1.05f, cuff, pet == Species.Fox ? sock : coat);
         Stroke(lower, tip, cuff, end, sock);
         if (fore && mittens) Mitten(mid, tip, width + 1.2f);
+        else if (fore && Feline && reach > 0)
+        {
+            // Turn the pad toward the viewer during a high catch. The
+            // reaching hand stays centered on the rig's contact point.
+            float open = Choreography.Ease((tip.Y - rig.Head.Y + 5) / 18) * reach;
+            if (open > .03f)
+            {
+                float r = end * open;
+                var pad = tip + Toward * (end - .5f * open);
+                int pink = (pet == Species.BlackCat ? 0xc47f8b : 0xf38b96) | Solid;
+                Oval(pad + Down * (.13f * r), new Vector3(.48f, .36f, .27f) * r, Quaternion.Identity, pink);
+                for (int toe = -1; toe <= 1; toe++)
+                {
+                    var center = pad + (Right * (.51f * toe) - Down * (.55f - .16f * Abs(toe))) * r;
+                    Oval(center - Toward * (.1f * r), new(.18f * r), Quaternion.Identity, pink);
+                }
+            }
+        }
         else if (!fore && pet == Species.Rabbit)
             Oval(tip + Transform(UnitZ * 4, rig.BodyRotation), new(width, 5.7f, 11), rig.BodyRotation, sock);
     }

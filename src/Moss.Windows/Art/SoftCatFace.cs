@@ -42,6 +42,9 @@ internal sealed partial class Canvas3D
     void PointedEar(Skeleton rig, Pose pose, Vector3 radii, int side)
     {
         float rest = pose.Action is Act.Sleep or Act.Pat or Act.Purr ? rig.Lid : 0;
+        // Flatten the ear nearest a raised wrist while the paw passes over it.
+        int hand = side < 0 ? 0 : 1;
+        float lifted = rig.HandReach(hand) * Choreography.Ease((rig.Feet[hand].Y - rig.Head.Y + 9) / 22);
         float flick = pose.ReducedMotion ? 0 : rig.Ear * (1 + .2f * side)
             + .08f * Math.Clamp(pose.Speed / 180, 0, 1) * Sin(pose.Phase + .67f * side);
         var q = rig.HeadRotation;
@@ -60,10 +63,10 @@ internal sealed partial class Canvas3D
             _ => dye.Fur
         };
         float width = Sqrt(amount);
-        float height = Min(30, 24.4f * amount);
+        float height = Min(30, 24.4f * amount) * (1 - .30f * lifted);
         var root = rig.Head + Transform(new Vector3(side * .49f * radii.X, radii.Y * .45f, -1), q);
         var ear = q * Quaternion.CreateFromYawPitchRoll(side * .25f, -.05f - .19f * rest,
-            -side * (.17f + .35f * rest + .54f * flick));
+            -side * (.17f + .35f * rest + .54f * flick + .51f * lifted));
         Vector3 At(float x, float y, float z) =>
             root + Transform(new Vector3(side * x * width, y * height, z * width), ear);
         // One taper with a rounded tip, rooted well below the brow.
