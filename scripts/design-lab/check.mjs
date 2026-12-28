@@ -1,3 +1,4 @@
+import { reviewPose } from './review.mjs';
 // Run with the lab open. No packages or browser automation required.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -83,4 +84,29 @@ test('Local preview only exposes known, read-only resources', async () => {
   }
   assert.equal((await get('frame?pet=unknown')).status,400);
   assert.equal((await fetch(base+'roster', {method:'POST'})).status,403);
+});
+
+test('Review links preserve exact times, hand targets and local outfit selections', () => {
+  const poses = { ...catalog.poses, Stand: 3, Type: 4 };
+  const read = fragment => reviewPose(fragment, catalog, poses);
+  assert.equal(read(''), null);
+  assert.equal(read('#study=invalid&action=Idle'), null);
+  assert.equal(read('#study=moss&action=__proto__'), null);
+  const side = read('#study=moss&action=Stand&time=1.2&reach=33&aimY=0&angle=7&anime=true');
+  assert.equal(side.pet.id, 'moss');
+  assert.equal(side.progress * 3, 1.2);
+  assert.equal(side.reach, 33);
+  assert.equal(side.aimY, 0);
+  assert.equal(side.angle, 7);
+  assert.equal(side.style.anime, true);
+  const turn = read('#study=otter&action=Wave&time=.84&angle=-35&outfit=Sweater&thread=Berry');
+  assert.equal(turn.aimY, undefined);
+  assert.equal(turn.angle, -35);
+  assert.equal(turn.style.outfit, 'Sweater');
+  assert.equal(turn.style.thread, 'Berry');
+  const odd = read('#study=pip&action=Type&angle=NaN&outfit=invalid&time=Infinity&music=true');
+  assert.equal(odd.style.outfit, 'None');
+  assert.equal(odd.progress, 0);
+  assert.equal(odd.angle, 0);
+  assert.equal(odd.music, false);
 });

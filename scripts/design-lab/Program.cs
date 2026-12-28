@@ -64,6 +64,7 @@ while (true)
         {
             case "/": Send("text/html; charset=utf-8", File.ReadAllBytes("index.html")); break;
             case "/lab.js": Send("text/javascript; charset=utf-8", File.ReadAllBytes("lab.js")); break;
+            case "/review.mjs": Send("text/javascript; charset=utf-8", File.ReadAllBytes("review.mjs")); break;
             case "/lab.css": Send("text/css; charset=utf-8", File.ReadAllBytes("lab.css")); break;
             case "/roster": Send("application/json", roster); break;
             case "/revision":
@@ -71,7 +72,7 @@ while (true)
                 Send("application/json", JsonSerializer.SerializeToUtf8Bytes(new
                 {
                     instance = Environment.ProcessId, art.Version, art.Error,
-                    ui = new[] { "index.html", "lab.css", "lab.js" }.Max(f => File.GetLastWriteTimeUtc(f).Ticks).ToString()
+                    ui = new[] { "index.html", "lab.css", "lab.js", "review.mjs" }.Max(f => File.GetLastWriteTimeUtc(f).Ticks).ToString()
                 }, json));
                 break;
             case "/frame":

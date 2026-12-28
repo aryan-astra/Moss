@@ -1,3 +1,4 @@
+import { reviewPose } from './review.mjs';
 const $ = id => document.getElementById(id);
 const catalog = await fetch('/roster').then(r => r.json());
 const newcomers = new Set(['possum','otter','bao']);
@@ -23,10 +24,11 @@ const yarn = {Pine:'#278772',Berry:'#de4a68',Honey:'#ee912a',Sky:'#488eda',Plum:
 function load(key) {
   try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; }
 }
-const saved = load('moss-studies-v1');
+const poses = { ...catalog.poses, Stand:3, Type:4 };
+const review = reviewPose(location.hash,catalog,poses);
+const saved = review ? {} : load('moss-studies-v1');
 const looks = saved.looks || {}, votes = saved.votes || {}, pins = saved.pins || {};
 const group = [...new Set(catalog.pets.map(p=>p.group))];
-const poses = { ...catalog.poses, Stand:3, Type:4 };
 let pet = catalog.pets.find(p=>p.id === saved.pet) || catalog.pets.find(p=>p.id==='moss');
 let mode = saved.mode || '2D', action = saved.action in poses ? saved.action : 'Wave';
 let toy = null, detail = false, angle = saved.angle ?? 15, music = false, reach = 0, aimY;
@@ -36,6 +38,7 @@ const look = () => looks[pet.id] ||= { ...defaults };
 const press = (e,on) => e.setAttribute('aria-pressed',String(on));
 function invalidate() { changed = true; generation++; }
 function save() {
+  if(review)return;
   try { localStorage.setItem('moss-studies-v1',JSON.stringify({looks,votes,pins,mode,pet:pet.id,angle,action})); }
   catch { notice('Browser storage is unavailable. Save designs to keep a copy.'); }
 }
@@ -498,7 +501,7 @@ async function poll() {
     if(ui && (next.ui!==ui || next.instance!==instance)) {
       // C# changes can replace the roster and animation durations as well as the pictures.
       try {
-        sessionStorage.setItem('moss-reload',JSON.stringify({progress,play,detail,toy,reach,aimY,music,
+        if(!review)sessionStorage.setItem('moss-reload',JSON.stringify({progress,play,detail,toy,reach,aimY,music,
           family:$('family').value,search:$('search').value,expanded:document.body.classList.contains('expanded')}));
       } catch { /* A renderer restart can still refresh a private tab. */ }
       return location.reload();
@@ -515,6 +518,20 @@ async function poll() {
   } catch { notice('Waiting for the local renderer…'); }
   setTimeout(poll,document.hidden?5000:1200);
 }
+if(review) {
+  // A comparison link should never replace the user's saved pet or edits.
+  ({pet,action,angle,reach,aimY,music,progress}=review);
+  play=false;
+  mode='Both';
+  looks[pet.id]={...defaults,...review.style};
+  $('reach').value=reach;
+  $('exitReview').hidden=false;
+  document.querySelector('.brand span').textContent='Temporary copy';
+  document.title='Moss · Pose preview';
+}
+window.addEventListener('hashchange',()=>{
+  if(review || location.hash.startsWith('#study=')) location.reload();
+});
 try {
   const state=sessionStorage.getItem('moss-reload');
   if(state) {

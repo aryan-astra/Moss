@@ -23,6 +23,8 @@ Keep individual drawing modules deterministic. The recorder supports a small set
 
 For an interactive comparison, launch `./scripts/DesignLab.ps1` at the repository root. Changes to drawing modules reload in the same tab. Add `-Watch` when working on C# code. The optional `-Review` switch uses a separate loopback port and a Debug build so you can keep the regular preview open. Use **Compare** to see one timestamp in both renderers, **Expand stage** for a closer inspection, and **Stand → Center** to reset a drag.
 
+To inspect a saved pose, open a Studio link such as [Moss waving at −35°](http://127.0.0.1:53217/#study=moss&action=Wave&time=0.84&angle=-35&anime=true&softness=80) while the lab runs. These links open a paused comparison in a temporary copy. **Save frame** exports the image and **Exit preview** returns to the regular library. The link can also set `reach` and `aimY` for a standing pose or `outfit`, `thread` and `mittens` for a fitting. The fragment stays in the browser.
+
 The Android build uses [browser](browser) and the modules in [artists](artists) while a new npm version is being developed. Run `npm --prefix scripts/art run check:package` to compare both sets with the adjacent `moss-npm-package` checkout. You can also run `node scripts/art/verify-package.mjs path/to/package` on an unpacked npm tarball. Both checks are read-only.
 
 Run from the checkout root on Windows with the pinned .NET SDK.
