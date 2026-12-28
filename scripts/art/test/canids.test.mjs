@@ -15,18 +15,20 @@ const rest = {
 // its leg is painted. Inspect that geometry as well as the final anchor.
 function frame(pet, pose) {
   const feet = [], contacts = [];
-  let sole;
+  let sole, head, origin;
   const noop = () => {};
   const context = new Proxy({
     anchor(kind, x, y, pressure) {
       if (kind === 'foot') {
-        sole = { x, y: y - 2.57, pressure };
+        sole = { x, y: y - 2.57, pressure, inFront: !!head };
         feet.push(sole);
       } else if (kind === 'paw') contacts.push({ x, y });
+      else if (kind === 'head') head = origin;
     },
     translate(x, y) {
+      origin = { x, y };
       if (sole) {
-        sole.root = { x, y };
+        sole.root = origin;
         sole = null;
       }
     },
@@ -34,10 +36,39 @@ function frame(pet, pose) {
   drawCanid(context, { ...rest, ...pose }, null, pet);
   assert.equal(feet.length, 4);
   assert.equal(contacts.length, 1);
-  return { feet, contact: contacts[0] };
+  return { feet, head, contact: contacts[0] };
 }
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test('the angled Stand draws both arms in front of the cheeks, from chest to crown', () => {
+  // Design Lab, 2.59s into Stand with reach +14 and a 34 degree turn.
+  const t = (3 - 2.59) / .84;
+  const pose = { action: 'drag', time: 2.59, facing: Math.PI / 2 - 34 * Math.PI / 180 - .34,
+    aimX: 14, aimY: 6 - 48 * t * t * (3 - 2 * t), attack: 1, drag: 1, paw: 1 };
+  for (const pet of pets) {
+    const { feet, head } = frame(pet, pose);
+    const arms = feet.filter(f => !f.pressure);
+    assert.equal(arms.length, 2);
+    for (const arm of arms) {
+      assert.ok(arm.inFront, pet + ' hid the arm behind the face');
+      assert.ok(arm.root.y > head.y + 5 && arm.y < head.y - 7, pet + ' misplaced an arm');
+    }
+  }
+});
+
+test('a waving paw turns with the shoulder and shortens in profile', () => {
+  for (const pet of pets) for (const side of [-1, 1]) {
+    const wave = facing => {
+      const pose = { action: 'wave', side, facing, paw: 1, sweep: .5, sit: 1 };
+      return frame(pet, pose).feet.find(f => !f.pressure);
+    };
+    const front = wave(Math.PI / 2), profile = wave(side > 0 ? 0 : Math.PI), back = wave(-Math.PI / 2);
+    assert.ok(side * (front.x - front.root.x) > 8, pet);
+    assert.ok(side * (back.x - back.root.x) < -8, pet);
+    assert.ok(distance(profile, profile.root) < distance(front, front.root), pet);
+  }
+});
 
 test('canids plant the rear pair and keep both shoulders together throughout a grip', () => {
   for (const pet of pets) for (let i = 0; i < 12; i++) {

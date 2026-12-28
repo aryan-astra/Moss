@@ -1,7 +1,7 @@
 import { hasPawTarget, pawStep } from './gait.js';
 import { border, luma, tint } from './look.js';
 import { contactPoint } from './footing.js';
-import { limitReach, rise, supportWeight } from './reach.js';
+import { clearFace, limitReach, localHand, rise, supportWeight } from './reach.js';
 import { garment, mitten, sleeve } from './wardrobe.js';
 
 // Maple and Boba share a short-legged gait. Local coordinates run from the
@@ -201,7 +201,7 @@ function head(c, p, iris, panda, fur, cream, shade, shine, sway, fold, rear) {
   const earY = s => -7.85 - 1.17 * turn * s + .76 * sway * s
     + 1.19 * max(0, sin(p.time * 2 + s)) ** 22 + 1.22 * p.sleep + .91 * fold
     - (panda ? .38 : 1.28 + .39 * s) * beat;
-  c.anchor?.('head', 0, 0, 11.8);
+  c.anchor?.('head', 0, 0, 11.8, turn);
   const { earSize = 1, earColor } = p.look || {};
   for (const s of sides) {
     const ex = earX(s), ey = earY(s);
@@ -254,28 +254,34 @@ function head(c, p, iris, panda, fur, cream, shade, shine, sway, fold, rear) {
 
 // The limb contour follows the line between shoulder and wrist. A heel
 // pivot keeps the toes flat on the ground as the shoulder rolls above them.
-function leg(c, p, ax, ay, fx, fy, reach, color, panda, fore, x, shadow, bend) {
+function leg(c, p, ax, ay, fx, fy, reach, color, panda, fore, x, shadow, bend, depth = 0) {
   const dx = fx - ax, dy = fy - ay;
   const length = sqrt(dx * dx + dy * dy);
   const thick = fore ? 3.64 : 4.28;
   const flex = clamp(1 - length / 14);
   const elbow = (fore ? -1 : 1) * x * (.8 + 2.61 * flex) * (1 - reach) + bend;
-  const wrist = elbow * (fore ? .54 : -.37);
+  const wrist = elbow * (fore ? .54 + .32 * reach : -.37);
+  const hand = 2.9 - .57 * reach;
+  const joint = 3.64 - .48 * reach;
   c.save();
   c.translate(ax, ay);
   c.rotate(Math.atan2(-dx, dy));
+  if (depth) c.scale(1 - .15 * depth, 1);
   c.beginPath();
   c.moveTo(-thick, -.4);
-  c.bezierCurveTo(-thick - .66, length * .22, -3.92 + elbow, length * .28, -3.64 + elbow, length * .46);
-  c.bezierCurveTo(-3.45 + elbow, length * .66, -3.14 + wrist, length * .62, -2.9, length);
-  c.quadraticCurveTo(0, length + 3.65, 2.92, length);
-  c.bezierCurveTo(3.14 + wrist, length * .62, 3.45 + elbow, length * .66, 3.64 + elbow, length * .46);
-  c.bezierCurveTo(3.92 + elbow, length * .28, thick + .5, length * .22, thick, -.4);
+  const forearm = length * (.62 + .31 * reach);
+  c.bezierCurveTo(-thick - .66, length * .22, -joint - .28 + elbow, length * .28, -joint + elbow, length * .46);
+  c.bezierCurveTo(-joint + .19 + elbow, length * .66, -hand - .24 + wrist, forearm, -hand, length);
+  c.quadraticCurveTo(0, length + 3.65, hand + .02, length);
+  c.bezierCurveTo(hand + .24 + wrist, forearm, joint - .19 + elbow, length * .66, joint + elbow, length * .46);
+  c.bezierCurveTo(joint + .28 + elbow, length * .28, thick + .5, length * .22, thick, -.4);
   if (panda || reach > .07) c.bezierCurveTo(thick - .44, -4.92, -thick + .64, -4.92, -thick, -.4);
   if (!c.singleOutline) stroke(c, ink, 1.65);
   if (!panda && reach <= .07) c.bezierCurveTo(thick - .94, -2.68, -thick + .64, -2.68, -thick, -.4);
   fill(c, color);
   c.clip();
+  if (c.singleOutline && reach && color !== shadow)
+    stroke(c, shadow, 1.45 * reach);
   c.beginPath();
   c.moveTo(-thick + .25, .51);
   c.quadraticCurveTo(-thick + .63 + 1.5 * elbow, length * .76, 1.89, length * .91);
@@ -303,11 +309,12 @@ function barrel(c, bx, by, w, h, chest, fur, shade, panda) {
   c.restore();
 }
 
-function toes(c, fx, fy, angle, reach, sock, panda) {
+function toes(c, fx, fy, angle, reach, sock, panda, depth = 0) {
   c.save();
   c.translate(fx, fy);
   c.rotate(angle);
-  c.scale(1 + .22 * reach, 1 + .49 * reach);
+  const scale = 1 - .15 * depth;
+  c.scale((1 + .22 * reach) * scale, (1 + .49 * reach) * scale);
   c.beginPath();
   c.moveTo(-3.65, .09);
   c.bezierCurveTo(-3.65, -1.8, -1.85, -2.75, 0, -2.75);
@@ -352,7 +359,6 @@ export function drawBear(c, p, eyes, pet) {
   const { time, stride, travel, sprint, sleep, stretch, drag, paw, side, curl } = p;
   const { climb = 0, lift = 0, jump = 0, turn = 0, push = 0,
     strideDistance = 24 + 24 * sprint } = p;
-  const rear = rise(p);
   const beat = (p.beat || 0) * (1 - sleep);
   const x = cos(p.facing), z = sin(p.facing);
   const tuck = max(sleep, curl);
@@ -365,27 +371,30 @@ export function drawBear(c, p, eyes, pet) {
     || p.action === 'build' || p.action === 'kick' || p.action === 'pounce' || p.action === 'jump';
   const tap = flourish ? 0 : paw * (1 - climb);
   const press = max(drag, tap);
-  const hasAim = hasPawTarget(p);
+  const hasAim = !flourish && hasPawTarget(p);
   const timed = p.attack != null && (hasAim || p.attack > 0 || lift > 0);
   const contact = max(drag, min(tap, timed ? p.attack : tap * tap));
   const wind = min(press, (timed ? 1 : 2.54) * (press - contact));
-  // A nearby cursor can be inside the face. Finish the stroke just beyond
-  // the cheek on the same bearing instead of covering an eye with the pad.
-  const clearance = hasAim ? max(1, 18.2 / max(3, Math.hypot(p.aimX, p.aimY))) : 1;
-  const targetX = hasAim ? p.aimX * clearance : side * 16.2 + 2.73 * p.gazeX;
-  const targetY = hasAim ? p.aimY * clearance : 1.58 + 12 * p.gazeY;
+  const targetX = hasAim ? p.aimX : side * 13.8 * z + 10.31 * x + 2.73 * p.gazeX;
+  const targetY = hasAim ? p.aimY : 1.58 + 12 * p.gazeY;
+  const distance = max(1, sqrt(targetX * targetX + targetY * targetY));
+  const aim = targetX / max(8, distance);
+  const vertical = clamp((-targetY / distance - .42) / .46) * clamp(-(p.aimY || 0) / 10);
+  const rear = hasAim ? max(rise(p), vertical * vertical * (3 - 2 * vertical) * contact) : 0;
+  const raise = press * (1 - travel);
   const lean = (contact - .65 * wind) * targetX / 6.45;
   const dip = (targetY * .1 + .69) * contact - 1.68 * wind;
   const pair = side ? 0 : min(gripWeights(p, -1)[0], gripWeights(p, 1)[0]);
-  const liftChest = rear * (panda ? 2.39 : 3.14);
+  const liftChest = mix(raise * 2.68, panda ? 2.39 : 3.14, rear);
   const show = flourish && !side ? paw : 0;
   const sway = sin(stride - (panda ? .24 : 0)) * travel;
   const spring = (.5 - .5 * cos(stride * 2 - .6)) * travel;
   const bob = spring * (panda ? 1.13 + 1.5 * sprint : 1.54 + 1.91 * sprint) + 1.46 * show;
-  const breath = .47 * sin(time * (panda ? 2.04 : 2.39));
+  const speech = p.action === 'speak' ? sin(4 * PI * time) : 0;
+  const breath = .47 * sin(time * (panda ? 2.04 : 2.39)) + .75 * speech;
   const track = 1 - .63 * sit - .67 * curl - .32 * sleep;
   const span = (track + .11 * sprint * travel * cos(stride + .55)) * (1 - .81 * rear - .48 * climb);
-  const bx = -2.05 * span * x + (panda ? 1.54 : .99) * sway * z + .66 * lean
+  const bx = -2.05 * span * x + (panda ? 1.54 : .99) * sway * z + .66 * lean + raise * aim * 3.82
     + .77 * turn * z - 4.68 * sleep * z + 2.54 * x * climb;
   const by = -13.17 - bob + 2.34 * sit + 4.62 * sleep - breath - liftChest + .34 * dip
     + (panda ? .81 : .31) * beat;
@@ -393,11 +402,22 @@ export function drawBear(c, p, eyes, pet) {
   const h = 8.86 + .94 * sit + .88 * curl - 1.6 * sleep + .36 * breath + .77 * liftChest + 1.84 * climb;
   const rump = bx - (w - .9) * x + z * (turn + .92 * sway);
   const wag = by - 2.87 - .87 * sway - .83 * sin(4.4 * time) - z * 3.15;
+  // Solve the neck first. A sideways catch leaves the chin above the
+  // wrist. For an overhead hold the head rolls back between the arms.
+  const hx = (8.53 * span + 2.69 * bow + 1.19 * push - 7.18 * climb) * x
+    + ((panda ? 1.72 : 1.22) * sway + 4.68 * sleep - 1.15 * turn) * z + .56 * p.gazeX;
+  const hy = -24.78 - .65 * sit - .8 * bob - breath + .84 * (z - .92)
+    + 2.49 * sprint + 12.75 * sleep + 7.1 * curl + 7.46 * bow
+    + p.purr * (1.09 + .55 * sin(time * 10)) + .44 * p.gazeY + (panda ? 1.16 : .23) * beat;
+  const neck = max(1, sqrt((hx + lean) ** 2 + (hy + dip + 18) ** 2) / 11.71);
+  const headX = mix((hx + lean) / neck - raise * (5.23 * x * span + .65 * lean), bx + .42 * x, rear);
+  const headY = mix((hy + dip + 18) / neck - 18 - 3.52 * raise, -24.68 - breath, rear);
+  const angle = aim * 1.38 * (1 - rear);
+  const arc = sin(PI * rear);
+  const around = clamp((aim + .32) * 3) * 2 - 1;
+  const armSpan = panda ? 17.92 : 18.36;
   c.save();
   c.lineJoin = c.lineCap = 'round';
-  const distance = max(1, sqrt(targetX * targetX + targetY * targetY));
-  const aim = targetX / max(8, distance);
-  const axisX = sqrt(max(0, 1 - aim * aim));
   const palms = [];
   let touchX = 0, touchY = 0, contacts = 0;
   function limbs(near) {
@@ -407,12 +427,13 @@ export function drawBear(c, p, eyes, pet) {
       const chosen = fore && (!side || s === side);
       const [support, load] = chosen ? gripWeights(p, s) : [0, 0];
       const grab = press * support;
-      const brace = fore ? rear * (1 - support) : 0;
+      const brace = fore ? max(raise, rear) * (1 - support) : 0;
       const active = chosen && flourish ? paw : 0;
       const reach = max(active, grab, brace, fore ? climb : 0);
       // The shoulder tucks into the flank as the paw passes behind it.
       // Keep each foot opaque and on the same trajectory through the turn.
-      const layer = mix(depth, end, rear) + 1.8 * reach + (fore ? 0 : 2.47 * seated);
+      const layer = mix(depth, end, rear) + 1.8 * max(grab, brace, fore ? climb : 0)
+        + (fore ? 0 : 2.47 * seated);
       if ((grab > .05 || layer > -.13) !== near) continue;
       // Boba rocks onto the opposite shoulder before the hind foot lifts.
       const phase = stride + (s === 1 ? PI - (panda ? 1.84 : 2.37) * sprint : 0)
@@ -423,12 +444,12 @@ export function drawBear(c, p, eyes, pet) {
       const high = step.lift * drive;
       const axis = end * 6.04 * span;
       const across = s * (4.77 + .7 * high + (fore ? 1.5 * sleep : 2.48 * sit + 3.07 * seated));
-      const shoulder = (6.23 + 2.24 * rear) * s * (1 - .53 * abs(aim)) + 5.51 * aim;
+      const shoulder = mix(6.23 * s * (1 - .53 * abs(aim)) + 4.42 * aim, 6.78 * s, rear);
       let ax = bx + mix((axis + 1.4) * x + (across + (fore ? .87 : -.49) * s) * z,
-        fore ? mix(s * 6.73, shoulder, grab) : s * 5.28, max(grab, brace, fore ? 0 : rear));
+        fore ? mix(s * 6.73, shoulder, grab) : s * 5.28, hasAim ? max(grab, brace, fore ? 0 : rear) : 0);
       const fold = 3.15 * clamp(1 - 1.69 * abs(layer + .13));
       let ay = by + mix(depth - end * (2.16 * sit - 2.2 * bow) - 1.96 * active + fold,
-        -1.72 - 1.08 * rear + pair * s * aim * 1.78, max(grab, brace));
+        -1.72 - .36 * rear + pair * s * aim * 1.78 * (1 - rear), max(grab, brace));
       const forward = end * (6.64 * track - 2.6 * jump) + 1 + (fore ? 6.61 * bow + 3.5 * sleep : -2 * bow);
       const stance = fore ? 0 : rear;
       const tx = mix(forward * x + (across + 4.11 * end * sleep) * z, 5.78 * s, stance)
@@ -436,10 +457,15 @@ export function drawBear(c, p, eyes, pet) {
       const ty = -3.12 + .18 * (forward * z - across * x) * (1 - stance) + .62 * strideX * z
         - high * (3.4 + 1.25 * sprint) - 7.4 * curl - 2.2 * lift * (1 - tap) - 4.9 * jump
         - (fore ? 5.29 * seated : .65 * seated);
-      const wave = p.action === 'groom' ? 9.27 : 16.44;
-      let fx = mix(tx, s * (wave + 1.64 * sin(time * 12)) + x, active);
-      let fy = mix(ty, -21.2 - 1.65 * sin(time * 9.1 + s), active)
-        - (fore ? 13.7 * climb + 4 * p.purr : 0);
+      let fx = tx, fy = ty - (fore ? 13.7 * climb + 4 * p.purr : 0);
+      if (active) {
+        const groom = p.action === 'groom';
+        const swing = p.action === 'dance' ? sin(stride * .5) * s : p.sweep ?? sin(time * 12);
+        const [wx, wy] = localHand(p, s, ax, ay, groom ? 3.7 : 11.82 + 1.87 * swing,
+          7.25 + 1.32 * swing, groom ? -4.45 : -7.42 + 1.75 * swing);
+        fx = mix(fx, wx, active);
+        fy = mix(fy, wy, active);
+      }
       if (p.plant) [fx, fy] = contactPoint(p, fore, s, fx, fy, step.lift, 1, reach > 0);
       if (climb) {
         // The excursion phase is signed. Each full cycle covers 72 native
@@ -453,31 +479,49 @@ export function drawBear(c, p, eyes, pet) {
       }
       fx = mix(fx, bx + s * 4.23, brace);
       fy = mix(fy, by + 4.7, brace);
-      if (grab) {
+      if (grab && !hasAim) {
+        const [px, py] = localHand(p, s, ax, ay, 7.4 + 3.6 * contact, 4.2 + 7.25 * contact,
+          -5.9 + 4.58 * contact);
+        fx = mix(fx, px, grab);
+        fy = mix(fy, py, grab);
+      } else if (grab) {
         // Start at the breast, then swing around the cheek. When the other
         // paw joins, both pads rotate around their common point of contact.
-        const spread = pair * (hasAim ? 3.9 : 13.83);
-        const crown = mix(8.73, 3.32, pair);
-        const px = targetX * (1 - .39 * rear) + s * axisX * mix(spread, crown, rear);
-        const py = targetY - 18 + s * spread * aim;
+        const spread = 3.82 * mix(pair, 1, rear);
+        const px = mix(targetX, headX + 3.25 * aim, rear)
+          + (17.23 * around - .52 * targetX) * arc + s * spread * cos(angle);
+        const py = mix(targetY - 18, headY - 11.68, rear) + s * spread * sin(angle);
         const land = contact * support;
         fx = mix(fx, px, land) + (6.42 * s - .12 * targetX) * wind * support;
         fy = mix(fy, py, land) - (panda ? 10.61 : 12.38) * wind * support;
         fx += 9.24 * s * clamp((-py - 23) / 11) * sin(PI * land);
       }
-      if (fore && reach)
-        [fx, fy] = limitReach(ax, ay, fx, fy, panda ? 17.92 : 18.36);
+      if ((active && p.action !== 'groom') || (grab && rear < .4)) {
+        const [cx, cy] = clearFace(ax, ay, fx, fy, armSpan, headX, headY, 15.65, 11.8);
+        const [tx, ty] = limitReach(ax, ay, fx, fy, armSpan);
+        fx = mix(cx, tx, rear / .4);
+        fy = mix(cy, ty, rear / .4);
+      } else if (fore && reach)
+        [fx, fy] = limitReach(ax, ay, fx, fy, armSpan);
       else if (climb) [fx, fy] = limitReach(ax, ay, fx, fy, 17.84);
       const color = panda ? near ? '#3a3047' : '#292239' : near ? fur : shade;
       const sock = panda ? color : near ? cream : '#e7b684';
       const tilt = .44 * drive * x * step.roll + .42 * reach * s + grab * (.014 * targetX - .35 * s)
+        + active * s * (.42 * (z - 1) + .36 * (p.sweep || 0) * z)
         + seated * s * (fore ? -.16 : .31);
-      // The humerus rolls behind the cheek. Only the palm overlaps the head.
-      const bend = reach * (clamp((ay - fy) / 12) * -(4.77 + 2.63 * rear) * s - (fx - ax) * .13);
-      leg(c, p, ax, ay, fx, fy, reach, color, panda, fore, x, shadow, bend);
-      if (fore && reach > .05) palms.push({ fx, fy, tilt, reach, sock, ax, ay });
-      else if (fore && p.mittens) mitten(c, p, fx, fy, 3.34, tilt);
-      else toes(c, fx, fy, tilt, fore ? 0 : .93 * seated, sock, panda);
+      const bend = reach * (clamp((ay - fy) / 12) * -(3.5 + 6.15 * rear) * s
+        + (fx - ax) * (.29 * rear - .13));
+      const recede = clamp(-depth) * max(active, grab) * (1 - rear);
+      const crossing = hasAim && s * (aim + arc * around) < -.38 && rear < .88 && targetY < -1.4;
+      // Keep the upper arm, cuff and pad in one layer as the shoulder
+      // rolls in front of the cheek. A far paw can disappear in profile.
+      if (fore && near && !crossing && reach > .05) {
+        palms.push({ ax, ay, fx, fy, tilt, reach, sock, color, bend, recede });
+      } else {
+        leg(c, p, ax, ay, fx, fy, reach, color, panda, fore, x, shadow, bend, recede);
+        if (fore && p.mittens) mitten(c, p, fx, fy, 3.34 + .68 * reach, tilt);
+        else toes(c, fx, fy, tilt, fore ? reach : .93 * seated, sock, panda, recede);
+      }
       const weight = 1 - max(reach, jump, lift * (1 - tap), climb, curl,
         fore ? max(seated, p.purr) : 0, clamp(high * 3));
       c.anchor?.('foot', fx, fy + 3.12, weight);
@@ -514,16 +558,8 @@ export function drawBear(c, p, eyes, pet) {
     c.restore();
   }
 
-  // On a vertical climb keep the nose behind the pads' track.
-  const hx = (8.53 * span + 2.69 * bow + 1.19 * push - 7.18 * climb) * x
-    + ((panda ? 1.72 : 1.22) * sway + 4.68 * sleep - 1.15 * turn) * z + .56 * p.gazeX;
-  const hy = -24.78 - .65 * sit - .8 * bob - breath + .84 * (z - .92)
-    + 2.49 * sprint + 12.75 * sleep + 7.1 * curl + 7.46 * bow
-    + p.purr * (1.09 + .55 * sin(time * 10)) + .44 * p.gazeY + (panda ? 1.16 : .23) * beat;
   c.save();
-  // Reserve room for the ears on an uphill lunge or an abrupt about-face.
-  const neck = max(1, sqrt((hx + lean) ** 2 + (hy + dip + 18) ** 2) / 11.71);
-  c.translate((hx + lean) / neck, (hy + dip + 18) / neck - 18);
+  c.translate(headX, headY);
   c.rotate(.048 * lean);
   c.rotate(p.tilt - .14 * x + (panda ? .115 : .078) * sway * z + .22 * sleep
     + .13 * x * sprint + .12 * p.purr * sin(time * 8) + .087 * x * push);
@@ -532,10 +568,11 @@ export function drawBear(c, p, eyes, pet) {
   c.scale(size + squash, size - squash);
   head(c, p, eyes, panda, fur, cream, shade, shine, sway, contact - .36 * wind, rear + .34 * climb);
   c.restore();
-  for (const arm of palms) {
-    if (p.mittens) mitten(c, p, arm.fx, arm.fy, 3.34 + .68 * arm.reach,
-      Math.atan2(arm.ax - arm.fx, arm.fy - arm.ay));
-    else toes(c, arm.fx, arm.fy, arm.tilt, arm.reach, arm.sock, panda);
+  for (const { ax, ay, fx, fy, tilt, reach, sock, color, bend, recede } of palms) {
+    leg(c, p, ax, ay, fx, fy, reach, color, panda, true, x, shadow, bend, recede);
+    if (p.mittens) mitten(c, p, fx, fy, (3.34 + .68 * reach) * (1 - .15 * recede),
+      Math.atan2(ax - fx, fy - ay));
+    else toes(c, fx, fy, tilt, reach, sock, panda, recede);
   }
   c.restore();
 }

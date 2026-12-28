@@ -269,16 +269,23 @@ function createRecorder(buffer) {
     clips++;
   };
 
-  c.anchor = function (kind, u, v, value) {
-    var id = kind === "head" ? 1 : kind === "paw" ? 2 : kind === "foot" ? 3 : 0;
-    if (!id) return;
+  function anchor(id, u, v, value) {
     reserve(5);
     buffer[cursor++] = 8;
     buffer[cursor++] = id;
     buffer[cursor++] = X(u, v);
     buffer[cursor++] = Y(u, v);
-    // The head radius is a distance. Foot pressure is dimensionless.
-    buffer[cursor++] = id === 1 ? value * scale() : id === 3 ? value : 0;
+    buffer[cursor++] = value;
+  }
+
+  c.anchor = function (kind, u, v, value, turn) {
+    if (kind === "head") {
+      anchor(1, u, v, value * scale());
+      // A face can turn independently of the body. Keep its signed
+      // horizontal direction separate so older readers can skip it.
+      if (typeof turn === "number") anchor(4, u, v, turn);
+    } else if (kind === "paw") anchor(2, u, v, 0);
+    else if (kind === "foot") anchor(3, u, v, value);
   };
 
   c.reset();
