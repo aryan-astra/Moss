@@ -21,7 +21,6 @@ internal sealed partial class Canvas3D
         float time = pose.ReducedMotion ? 0 : pose.Time;
         float phase = pose.ReducedMotion ? 0 : pose.Phase;
         float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat : 0;
-        float pace = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 390, 0, 1);
         float flight = pose.ReducedMotion ? 0 : rig.Flight;
         float shadow = nib ? 25 : 32;
         Shadow(rig.Hip, shadow, .22f);
@@ -46,9 +45,12 @@ internal sealed partial class Canvas3D
         VisitorCoat(rig, nib);
         for (int i = 0; i < 4; i++) Paw(rig, pose, i);
         Neckwear(rig);
+        float pace = pose.ReducedMotion ? 0 : pose.StrideDistance > 0 && pose.TravelWeight >= 0
+            ? pose.TravelWeight * (.3f + .7f * Math.Clamp((pose.StrideDistance - 24) / 24, 0, 1))
+            : Math.Clamp(pose.Speed / 390, 0, 1);
         if (nib)
         {
-            HarvestTail(rig, time, pace, phase, beat);
+            HarvestTail(rig, pose, time, pace, phase, beat);
             NibFace(rig, pose, beat);
         }
         else
@@ -314,29 +316,51 @@ internal sealed partial class Canvas3D
         }
     }
 
-    void HarvestTail(Skeleton rig, float time, float pace, float phase, float beat)
+    static float VisitorTailTurn(Pose pose, float u) => pose.ReducedMotion ? 0 :
+        pose.Turn + ((pose.TailTurn ?? pose.Turn) - pose.Turn) * Choreography.Ease(1.38f * u);
+
+    // Carry the full length of each link around the turn, including the
+    // part of a low sweep that must run along the floor.
+    static Vector3 TailLink(Vector3 from, Quaternion frame, float angle, float lift, float length, float floor)
     {
-        // Keep the stem inside the loop as the load swings. The animation
-        // travels out from the rump, then rocks the grain at the far end.
-        var q = rig.BodyRotation;
-        var root = rig.Tail[0];
-        float sway = Sin(3.73f * time - 1.21f) + .8f * pace * Sin(phase - .94f);
-        var hold = root + Transform(new Vector3(-39 + 3 * sway, -8 + 5 * pace + 2 * sway, 10 - 6 * pace), q);
-        hold.Y = Max(13, hold.Y);
-        var axis = q * Quaternion.CreateFromYawPitchRoll(.18f * sway, -.12f * pace, .22f + .13f * sway + .1f * beat);
-        Vector3 At(float x, float y, float z) => hold + Transform(new Vector3(x, y, z), axis);
-        var last = root;
+        var (side, back) = SinCos(angle);
+        var (up, flat) = SinCos(lift);
+        var delta = Transform(new Vector3(side * flat, up, -back * flat), frame) * length;
+        float rise = floor - from.Y;
+        if (delta.Y < rise)
+        {
+            delta.Y = 0;
+            float span = Sqrt(Max(0, length * length - rise * rise));
+            delta = (delta.LengthSquared() > .00001f ? Normalize(delta) : Transform(-UnitZ, frame)) * span;
+            delta.Y = rise;
+        }
+        return from + delta;
+    }
+
+    void HarvestTail(Skeleton rig, Pose pose, float time, float pace, float phase, float beat)
+    {
+        // Carry the stalk upright even during a roll. The free length
+        // swings first and the grip follows the last link of the tail.
+        var forward = Transform(UnitZ, rig.BodyRotation);
+        float heading = Atan2(forward.X, forward.Z);
+        var frame = Quaternion.CreateFromAxisAngle(UnitY, heading);
+        var last = rig.Tail[0];
         const int tail = 0xed8994;
-        var anchor = At(5.5f, -4, 0);
         for (int i = 1; i <= 8; i++)
         {
-            float t = i / 8f;
-            var next = Lerp(root, anchor, t)
-                + Transform(new Vector3(0, -7 + pace * 3, -17 + 3 * Sin(3.73f * time - 2 * t)), q) * Sin(t * PI);
-            next.Y = Max(3, next.Y);
+            float u = (i - .5f) / 8;
+            float wave = Sin(3.73f * time - 2.1f * u) + .5f * pace * Sin(phase - 3.42f * u);
+            float angle = -.45f - 2.75f * u + (.32f * pace + .48f * VisitorTailTurn(pose, u) + .08f * beat) * u + .12f * wave;
+            float lift = -.78f + 1.1f * u + .13f * pace + .11f * wave;
+            var next = TailLink(last, frame, angle, lift, 6.5f, 3 + 8 * Choreography.Ease(i / 8f));
             Stroke(last, next, 3.01f - .095f * i, 2.93f - .095f * i, tail);
             last = next;
         }
+        float sway = Sin(3.73f * time - 2.53f) + .8f * pace * Sin(phase - 3.83f);
+        var axis = Quaternion.CreateFromYawPitchRoll(heading - .38f * VisitorTailTurn(pose, 1) + .18f * sway,
+            -.12f * pace, .22f + .13f * sway + .1f * beat);
+        var hold = last - Transform(new Vector3(5.5f, -4, 0), axis);
+        Vector3 At(float x, float y, float z) => hold + Transform(new Vector3(x, y, z), axis);
         for (int i = 1; i <= 12; ++i)
         {
             float a = i * .71f;
@@ -395,32 +419,36 @@ internal sealed partial class Canvas3D
     void RingTail(Skeleton rig, Pose pose, float time, float pace, float phase, float beat)
     {
         var q = rig.BodyRotation;
-        var root = rig.Tail[0];
-        var last = root;
+        var last = rig.Tail[0];
         float radius = 6.4f;
         float low = pose.Action switch
         {
             Act.Sleep => 1,
-            Act.Lie => Math.Clamp(pose.Progress * 3, 0, 1),
+            Act.Lie => Choreography.Ease(pose.Progress * 3),
+            Act.Sit => .72f * Choreography.Ease(pose.Progress / .12f),
             Act.Roll or Act.Tumble => Sin(PI * pose.Progress),
-            Act.Wake => 1 - Math.Clamp(pose.Progress * 2, 0, 1),
-            _ => pace * .41f
+            Act.Wake => 1 - Choreography.Ease(pose.Progress * 2),
+            _ => 0
         };
-        float turn = pose.ReducedMotion ? 0 : Math.Clamp(pose.Turn, -1, 1);
-        // Each band follows the pelvis with a progressively longer delay.
-        // The base stays thick and the rounded tip sweeps forward on braking.
+        low = Max(low, Max(.72f * pose.Seated, pose.Resting));
+        float flick = pose.ReducedMotion ? 0 : .25f * pose.Twitch - .21f * pose.Push;
+        // Tamar carries a high plume at rest, opens the curve at speed
+        // and wraps the bands around the haunches when settling.
         for (int i = 1; i <= 18; ++i)
         {
             float t = i / 18f;
-            float curve = Sin(t * PI * .67f);
-            float wave = Sin(2.88f * time - t * 3.32f) + .62f * pace * Sin(phase - 3.42f * t);
-            float x = -35 * curve + (8.93f * wave + 4 * beat - 8 * turn) * t;
-            float y = (55 - 61 * low) * t * t + (9 - 16 * low) * t;
-            float z = -25 * curve + (11 - 25 * pace) * t * t + low * 28 * t * t;
-            var next = root + Transform(new Vector3(x, y, z), q);
-            next.Y = Max(8, next.Y);
+            float u = (i - .5f) / 18;
+            float tip = Choreography.Ease((u - .54f) / .46f);
+            float wave = Sin(2.88f * time - 3.32f * u) + .62f * pace * Sin(phase - 3.42f * u);
+            float angle = -.88f - .18f * u + .42f * pace + .18f * wave +
+                (.17f + 1.05f * u) * VisitorTailTurn(pose, u) + .09f * beat * u;
+            float lift = .11f + 1.48f * Choreography.Ease(u / .74f) + .41f * tip;
+            lift += pace * (-.12f + .66f * u + 1.54f * tip - lift) + .125f * wave + tip * flick;
+            angle += low * (-1.28f - 3.21f * u + .16f * tip * wave - angle);
+            lift += low * (-.60f * (1 - Choreography.Ease(1.9f * u)) + .72f * tip * flick - lift);
             int fur = (i + 1) / 3 % 2 == 0 ? dye.Stripe : dye.Fur;
             float end = 6.21f + 2.39f * Sin(t * PI);
+            var next = TailLink(last, q, angle, lift, 4.45f, end);
             Stroke(last, next, radius - .07f, end, fur);
             radius = end;
             last = next;
