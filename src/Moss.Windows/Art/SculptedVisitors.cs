@@ -12,17 +12,25 @@ internal sealed partial class Canvas3D
         "quire" => new(0xffebcf, 0xd76c65, 0xfffaf1, 0x376179),
         "vesper" => new(0x57c6af, 0x27485e, 0xffefcc, 0xd69743),
         "nib" => new(0x829fc4, 0x38486c, 0xfff1d9, 0x46979e),
+        "possum" => new(0x99a6bb, 0x343047, 0xfff3de, 0x7397ad),
+        "otter" => new(0xb66b42, 0x583036, 0xffe3b6, 0x86bcaf),
+        "bao" => new(0xf4a449, 0x844027, 0xffdc88, 0x996043),
         _ => new(0xd98b43, 0x64322c, 0xfff0cd, 0xd99b36)
     };
 
     void Visitor(Skeleton rig, Pose pose)
     {
-        bool nib = breed == "nib", quire = breed == "quire";
+        bool small = breed is "nib" or "possum", quire = breed == "quire";
         float time = pose.ReducedMotion ? 0 : pose.Time;
         float phase = pose.ReducedMotion ? 0 : pose.Phase;
         float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat : 0;
         float flight = pose.ReducedMotion ? 0 : rig.Flight;
-        float shadow = nib ? 25 : 32;
+        if (breed == "bao")
+        {
+            Bao(rig, pose, time, beat);
+            return;
+        }
+        float shadow = small ? 25 : 32;
         Shadow(rig.Hip, shadow, .22f);
         Shadow(rig.Chest, shadow, .19f);
         Shadow(rig.Head, shadow * .81f, .13f);
@@ -42,13 +50,23 @@ internal sealed partial class Canvas3D
             return;
         }
 
-        VisitorCoat(rig, nib);
+        VisitorCoat(rig, small);
         for (int i = 0; i < 4; i++) Paw(rig, pose, i);
         Neckwear(rig);
         float pace = pose.ReducedMotion ? 0 : pose.StrideDistance > 0 && pose.TravelWeight >= 0
             ? pose.TravelWeight * (.3f + .7f * Math.Clamp((pose.StrideDistance - 24) / 24, 0, 1))
             : Math.Clamp(pose.Speed / 390, 0, 1);
-        if (nib)
+        if (breed is "possum" or "otter")
+        {
+            RiversideTail(rig, pose, time, pace, phase, beat);
+            if (small) PossumFace(rig, pose, time, beat);
+            else
+            {
+                OtterShell(rig, time, beat);
+                OtterFace(rig, pose, time, beat);
+            }
+        }
+        else if (small)
         {
             HarvestTail(rig, pose, time, pace, phase, beat);
             NibFace(rig, pose, beat);
@@ -289,7 +307,7 @@ internal sealed partial class Canvas3D
             Oval(At(0, -8, 21.7f), new(3.26f, 3.6f * rig.Mouth, 1.06f), q, 0x7a3142);
     }
 
-    void VisitorCoat(Skeleton rig, bool nib)
+    void VisitorCoat(Skeleton rig, bool small)
     {
         var center = (rig.Hip + rig.Chest) * .5f;
         var q = rig.BodyRotation;
@@ -306,7 +324,7 @@ internal sealed partial class Canvas3D
                 rightAxis.X, rightAxis.Y, rightAxis.Z, 0, vertical.X, vertical.Y, vertical.Z, 0,
                 forward.X, forward.Y, forward.Z, 0, 0, 0, 0, 1));
         }
-        float r = nib ? 16.3f : 20.6f;
+        float r = small ? 16.3f : 20.6f;
         Oval(center, new(r, r, length * .5f + r), q, dye.Fur, Mark.PlainBody);
         Stroke(rig.Chest, rig.Head, r * .73f, r * .67f, dye.Fur);
         if (!Shirt)

@@ -154,7 +154,7 @@ public static class CottageChecks
                 throw new InvalidOperationException($"{pet} hit mask differs from rim at {point}");
             if (blocked) hidden++;
         }
-        Check(hidden > 0 && hidden < occupied * .45f, $"{pet} tucked behind home rim");
+        Check(hidden > 0 && hidden < occupied * .45f, $"{Roster.Current(options).Id} tucked behind home rim ({hidden}/{occupied}, sculpted {options.Sculpted}, anime {options.Anime})");
 
         using var output = Frame(front.Width, front.Height);
         var bounds = new RectangleF(PointF.Empty, output.Size);

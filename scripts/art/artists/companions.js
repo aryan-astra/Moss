@@ -11,6 +11,7 @@ import { drawShore } from './shore.js';
 import { drawWetland } from './wetlands.js';
 import { drawInky } from './inky.js';
 import { drawVisitor } from './visitors.js';
+import { drawRiverside } from './riverside.js';
 import { normalizeLook } from './look.js';
 export { normalizeLook };
 export { createFooting } from './footing.js';
@@ -35,6 +36,7 @@ const artists = {
   frog: drawWetland, axolotl: drawWetland, pug: drawCanid, dachshund: drawCanid,
   retriever: drawCanid, hamster: drawShore,
   quire: drawVisitor, vesper: drawVisitor, nib: drawVisitor, tamar: drawVisitor,
+  possum: drawRiverside, otter: drawRiverside, bao: drawRiverside,
 };
 export const petNames = Object.freeze(Object.keys(artists));
 const labels = {};

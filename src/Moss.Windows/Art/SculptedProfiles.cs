@@ -28,7 +28,7 @@ internal sealed partial class Canvas3D
         family = breed switch
         {
             "hermit" or "frog" or "axolotl" => Family.Tidepool,
-            "quire" or "vesper" or "nib" or "tamar" => Family.Visitor,
+            "quire" or "vesper" or "nib" or "tamar" or "possum" or "otter" or "bao" => Family.Visitor,
             "hamster" or "capybara" => Family.Friend,
             _ when guest && pet == Species.Aviator => Family.Friend,
             _ when Feline => Family.Cat,

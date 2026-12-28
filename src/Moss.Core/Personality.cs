@@ -47,6 +47,9 @@ public readonly record struct Personality(
             (Species.Bird, "vesper") => new(1.06f, 64, TravelMode.Fly, Activity.Bubble, Act.Stretch, 326),
             (Species.Mouse, "nib") => new(1.32f, 47, TravelMode.Climb, Activity.Butterfly, Act.Wave, 467),
             (Species.Fox, "tamar") => new(1.14f, 89, TravelMode.Scramble, Activity.Yarn, Act.Groom, 347),
+            (Species.Mouse, "possum") => new(.95f, 64, TravelMode.Climb, Activity.Butterfly, Act.Sniff, 425),
+            (Species.Fox, "otter") => new(1.16f, 72, TravelMode.Scramble, Activity.Football, Act.Tumble, 364),
+            (Species.Bean, "bao") => new(.91f, 96, TravelMode.Hop, Activity.Bubble, Act.Wave, 354),
             _ => For(options.Pet)
         };
     }
