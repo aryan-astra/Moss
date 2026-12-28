@@ -28,6 +28,24 @@ internal sealed partial class SoundDesign
                 Sample("Snuffle", .87, amount: .86);
                 Sample("Hoot", .75, .399, .57);
                 break;
+            case "possum":
+                // A nose twitch, a low chatter and a trailing curl of the tail.
+                Sample("Snuffle", 1.09, amount: .59, length: .17);
+                Murmur(.14);
+                Brush(.272, .158, 843, .32);
+                break;
+            case "otter":
+                // Two quick chirrups followed by a tap on the shell.
+                Call(0, .123, 471, 698, 213, .25);
+                Murmur(.143);
+                Sample("Shell", .92, .298, .37, .425, .145);
+                break;
+            case "bao":
+                // The bun compresses, squeaks and settles on the rebound.
+                Sample("Cushion", .81, amount: .55);
+                Murmur(.06);
+                Hit(.312, .127, 182, .21, .07);
+                break;
             case "ducky":
                 Sample("Aviator", 1.05, length: .31);
                 Sample("Wings", .89, .148, .38, .091, .238);

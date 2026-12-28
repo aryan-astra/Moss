@@ -26,6 +26,7 @@ internal sealed partial class SoundDesign
             "quire" => "Fold",
             "vesper" => "Silk",
             "nib" => brushed ? "Paper" : "Paw",
+            "bao" => "Cushion",
             "hermit" => "Shell",
             _ => body.Foot switch
             {
@@ -54,6 +55,18 @@ internal sealed partial class SoundDesign
                 return;
             case "nib": Sample("Paper", speed, at, amount * .21); break;
             case "tamar": Sample("Wool", .77 * speed, at, amount * .5); break;
+            case "possum":
+                Sample("Wool", .92 * speed, at, amount * .46);
+                Brush(at + .112, .195, 843, amount * .63);
+                return;
+            case "otter":
+                Sample("Wool", 1.18 * speed, at, amount * .48);
+                Hit(at + .134, .107, 368, amount * .31, .06, true);
+                return;
+            case "bao":
+                Sample("Silk", .79 * speed, at, amount * .57);
+                Brush(at + .032, .211, 2160, amount * .42, 42);
+                return;
         }
         switch (body.Foot)
         {
@@ -85,6 +98,12 @@ internal sealed partial class SoundDesign
             case "vesper": Sample("Hoot", .71, at, .34); return;
             case "nib": Sample("Peep", 1.31, at, .43); return;
             case "tamar": Sample("Snuffle", .93, at, .59); return;
+            case "possum": Call(at, .195, 327, 236, 63, .23, 24); return;
+            case "otter": Call(at, .177, 691, 458, 137, .21, 16); return;
+            case "bao":
+                Hit(at, .152, 249, .23, .06, true);
+                Sample("Bean", .74, at, .46, .038, .196);
+                return;
             case "hermit": Sample("Shell", 1, at, .57, .418, .306); return;
             case "frog": Sample("Frog", 1.08, at, .46, .21, .266); return;
             case "capybara": Sample("Capybara", 1.05, at, .43, .319, .221); return;

@@ -47,6 +47,9 @@ internal sealed partial class SoundDesign
             "vesper" => new(Foot.Feather, 385, 786, 1680, .02),
             "nib" => new(Foot.Claw, 710, 1470, 3100, .04),
             "tamar" => new(Foot.Claw, 258, 330, 1200, .3),
+            "possum" => new(Foot.Claw, 321, 327, 1320, .31),
+            "otter" => new(Foot.Web, 246, 591, 1910, .14),
+            "bao" => new(Foot.Pad, 206, 401, 1180, .03),
             "hermit" => new(Foot.Claw, 517, 358, 1620, .31),
             "frog" => new(Foot.Web, 219, 209, 944, .52),
             "capybara" => new(Foot.Web, 186, 271, 950, .13),
@@ -143,6 +146,7 @@ internal sealed partial class SoundDesign
             case Act.Roll or Act.Tumble:
                 Brush(0, .46, h, .92, 9);
                 Step(.13, .44); Step(.36, .79, .85);
+                if (guest == "otter") Sample("Shell", 1.09, .174, .39, .154, .245);
                 if (action == Act.Tumble) { Step(.51, .61); Hit(.57, .12, .76 * body.Step, .67); }
                 return .043;
             case Act.Purr:
@@ -181,9 +185,16 @@ internal sealed partial class SoundDesign
                 Hit(.26, .055, 543, .13, .15, true); return .03;
             case Act.Sniff:
                 if (guest == "tamar") Sample("Snuffle", .81);
+                else if (guest == "possum") Sample("Snuffle", 1.09);
                 else Sniff(0, 1);
                 return .037;
             case Act.Wave:
+                if (guest == "bao")
+                {
+                    Stroke(0, .51);
+                    Hit(.15, .138, 275, .26, .06, true);
+                    return .032;
+                }
                 if (Feline)
                 {
                     Chirrup(.068);
@@ -262,7 +273,10 @@ internal sealed partial class SoundDesign
                 Swoosh(.016, .308, .77); return .045;
             case SoundCue.Jump: Step(0, .68); Swoosh(.013, .196, .79); return .043;
             case SoundCue.Land:
-                if (body.Foot == Foot.Pad) Sample("PawBrush", .87, amount: .82);
+                if (guest == "possum") Brush(.067, .176, 843, .42);
+                else if (guest == "otter") Sample("Bubble", 1.25, .026, .42);
+                else if (guest == "bao") Hit(.115, .104, 232, .31, .08);
+                else if (body.Foot == Foot.Pad) Sample("PawBrush", .87, amount: .82);
                 Step(0, .81); Step(.046, .64, .91); Hit(.018, .134, .73 * body.Step, .63); return .053;
             case SoundCue.Wood:
                 Sample("Timber", .88 + .21 * random.NextDouble());

@@ -21,6 +21,7 @@ public static class AudioChecks
         CheckCooldown();
         CheckFelineGestures();
         CheckAllVoices();
+        CheckVisitorContacts();
         CheckHomesAndGames();
     }
 
@@ -67,6 +68,23 @@ public static class AudioChecks
             CheckRender(new(pet.Pet, SoundCue.Land, pet.Id));
             CheckRender(new(pet.Pet, SoundCue.Victory, pet.Id));
             CheckRender(new(pet.Pet, SoundCue.Rub, pet.Id));
+        }
+    }
+
+    private static void CheckVisitorContacts()
+    {
+        foreach (string id in new[] { "possum", "otter", "bao" })
+        {
+            var pet = Roster.Companions.Single(p => p.Id == id);
+            var habit = Personality.For(pet.Select(new Preferences())).Habit;
+            SoundEvent[] sounds = [new(pet.Pet, habit, id), new(pet.Pet, SoundCue.Step, id),
+                new(pet.Pet, SoundCue.Rub, id), new(pet.Pet, SoundCue.Land, id)];
+            foreach (var sound in sounds)
+            {
+                var samples = CheckRender(sound);
+                var resident = SoundDesign.Render(sound with { Breed = null }, 41);
+                Require(!samples.SequenceEqual(resident), $"Resident sound leaked into {sound}");
+            }
         }
     }
 
