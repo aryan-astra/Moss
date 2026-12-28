@@ -1,7 +1,7 @@
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { border, tint } from './look.js';
-import { limitReach, rise, supportWeight } from './reach.js';
+import { limitReach, localHand, rise, supportWeight } from './reach.js';
 import { garment, mitten } from './wardrobe.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
@@ -299,11 +299,9 @@ function contact(c, tips) {
   if (count) c.anchor?.('paw', x / count, y / count, 0);
 }
 
-// Contour both sides around one elbow. As the wrist extends, the elbow
-// straightens. The rolled palm and cuff are painted in front of the cheek.
+// Clover's rolled palm and cuff are painted in front of the cheek.
 function forearm(c, s, rootX, rootY, tip, pelt) {
-  const bean = !pelt;
-  const span = bean ? 11.75 : 15.7;
+  const span = 15.7;
   if (tip.reach) {
     [tip.x, tip.y] = limitReach(rootX, rootY, tip.x, tip.y, span);
   }
@@ -314,8 +312,7 @@ function forearm(c, s, rootX, rootY, tip, pelt) {
   const high = clamp((rootY - y - 3) / 9);
   const side = mix(clamp(.5 + (x - rootX) * .22) * 2 - 1, s, high);
   const bow = min(len * .58, 2.4 + (span - len) * .47);
-  const bend = -reach * (bow + (bean ? .12 : .66) * high * len) * side;
-  const color = bean ? cream : pelt(fur);
+  const bend = -reach * (bow + .66 * high * len) * side;
   c.save();
   c.translate(rootX, rootY);
   c.rotate(tip.angle);
@@ -325,26 +322,20 @@ function forearm(c, s, rootX, rootY, tip, pelt) {
   c.lineTo(1.99, len);
   c.quadraticCurveTo(bend + 2.97, len * .51, 2.5, 0);
   c.quadraticCurveTo(0, -3.58, -2.5, 0);
-  fill(c, glaze(c, 0, len, bean ? '#e9a960' : pelt(shade), color, bean ? '#fff8d9' : pelt('#fff9ee')), .81);
+  fill(c, glaze(c, 0, len, pelt(shade), pelt(fur), pelt('#fff9ee')), .81);
   c.restore();
 }
 
 function palm(c, p, tip, pelt) {
   const { reach, x, y, angle } = tip;
-  const bean = !pelt;
-  const w = bean ? 3.46 : 2.94 + .55 * reach;
-  const h = bean ? 3.19 : 2.54 + .57 * reach;
+  const w = 2.94 + .55 * reach;
+  const h = 2.54 + .57 * reach;
   if (p.mittens) return mitten(c, p, x, y, h, angle);
   c.save();
   c.translate(x, y);
   c.rotate(angle);
-  const top = bean ? '#fffdf0' : pelt('#fffdf0');
-  const color = bean ? cream : pelt(fur);
-  oval(c, 0, 0, w, h, glaze(c, -h, h, top, color, bean ? '#f8c384' : pelt(shade)), .84);
-  if (bean) {
-    oval(c, -.7, -1.23, 1.23, .71, '#fffada');
-    for (const toe of sides) curve(c, toe * .85, h - .16, toe * .88, h - .68, toe * .64, h - 1.08, .5, '#c58658');
-  } else if (reach > .12) {
+  oval(c, 0, 0, w, h, glaze(c, -h, h, pelt('#fffdf0'), pelt(fur), pelt(shade)), .84);
+  if (reach > .12) {
     oval(c, 0, -.47, 1.58 * reach, 1.17 * reach, '#ff98aa');
     for (let i = -1; i <= 1; i++) oval(c, i * 1.48, 1.64 - .43 * abs(i), .55 * reach, .65 * reach, '#ff98aa');
   } else {
@@ -353,8 +344,61 @@ function palm(c, p, tip, pelt) {
   c.restore();
 }
 
+// The shoulder stays on the flank as the wrist rises. Bow the upper arm
+// out around the leafy hood and turn the paw along the last bit of curve.
+function mossArm(c, p, tip, coat) {
+  const { sx, sy, x, y, bend, size, roll } = tip;
+  const length = hypot(x - sx, y - sy);
+  const angle = atan2(sx - x, y - sy);
+  if (length > 2.4) {
+    c.save();
+    c.translate(sx, sy);
+    c.rotate(angle);
+    c.scale(size, 1);
+    c.beginPath();
+    c.moveTo(-3.32, .2);
+    c.bezierCurveTo(bend - 4.26, .26 * length, bend - 3.55, .74 * length, -2.12, length);
+    c.quadraticCurveTo(0, length + 2.23, 2.12, length);
+    c.bezierCurveTo(bend + 3.55, .74 * length, bend + 4.26, .26 * length, 3.32, .2);
+    c.bezierCurveTo(3.12, -3.62, -3.12, -3.62, -3.32, .2);
+    const green = c.createLinearGradient(-3 + .55 * bend, .14 * length, 3 + .55 * bend, .6 * length);
+    green.addColorStop(0, coat('#689f43'));
+    green.addColorStop(.52, coat('#97c84c'));
+    green.addColorStop(1, coat('#cce96c'));
+    fill(c, green, .83);
+    c.clip();
+    curve(c, 1.86, .48, bend * 1.06 + 2.88, .33 * length,
+      bend * .74 + 2.12, .55 * length, .78, coat('#ddf58c'));
+    oval(c, .67 * bend + .88, .34 * length, .54, .44, coat('#effa9a'));
+    c.restore();
+  }
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle + atan2(2 * bend, length) + roll);
+  c.scale(size, size);
+  if (p.mittens) mitten(c, p, 0, 0, 3.25);
+  else {
+    // Roll the light fingertips over a shaded palm. A sliver of the
+    // underside shows at the cuff and in the two finger creases.
+    oval(c, 0, 0, 3.46, 3.19, '#e8d59e', .81);
+    c.beginPath();
+    c.moveTo(-3.42, .24);
+    c.bezierCurveTo(-3.64, -3.54, 3.44, -3.26, 3.46, .18);
+    c.bezierCurveTo(3.61, 2.46, 2.44, 3.43, 1.21, 2.96);
+    c.quadraticCurveTo(-.03, 4.21, -1.25, 2.96);
+    c.bezierCurveTo(-2.49, 3.42, -3.59, 2.28, -3.42, .24);
+    fill(c, glaze(c, -3, 2.4, '#f2e0b3', '#fff0ca', '#fffbea'), 0);
+    for (const d of sides) curve(c, d * 1.22, 2.92, d * .99, 2.37, d * 1.11, 1.8, .41, '#cfa376');
+    oval(c, .96, -.69, .91, .59, '#fff9de', 0, .39);
+  }
+  c.restore();
+}
+
 function moss(c, p, iris) {
   const g = gardenGesture(p);
+  // Studio headings describe the entire bean, including the raised arms.
+  // A live grab can still draw the face around toward the pointer.
+  if (p.planned && !p.climb) g.yaw = p.facing;
   const high = rise(p);
   const { air, load, rise: spring, lift } = hop(p, .24);
   const { sleep, drag, sit, stretch, travel, sprint, purr, curl } = p;
@@ -367,16 +411,111 @@ function moss(c, p, iris) {
     + .094 * spring + .073 * stretch + .04 * drag - .085 * purr - .14 * curl - .045 * g.hit + .19 * high
     + .059 * sniff + .088 * tuck);
   const jump = max((4.64 + 2.27 * sprint) * air, 1.8 * lift, curl * 5);
-  const centerX = 1.46 * sway * front + purr * sin(p.time * 9) + 2.86 * g.lean + turn * 1.21 * spring;
+  const pull = g.hit * clamp((g.aim - 11) / 12);
+  const centerX = 1.46 * sway * front + purr * sin(p.time * 9) + 2.86 * g.lean + turn * 1.21 * spring
+    + 1.87 * pull * g.dx;
   const centerY = -13.1 * height - jump - .92 * g.wind;
   const tilt = p.tilt * .6 + .1 * sway + turn * (.13 * travel - .18 * spring + .13 * (p.push || 0))
-    + .045 * sin(p.time * 7) * drag + .13 * g.lean - .15 * sniff;
-  c.save();
-  c.translate(centerX, centerY);
-  c.rotate(tilt);
-  c.scale(1 / sqrt(height), height);
-  c.anchor?.('head', 0, 0, 12.7);
+    + .045 * sin(p.time * 7) * drag + .13 * g.lean - .15 * sniff + .11 * pull * g.dx;
+  const green = iris ? '#9acd51' : '#9ac551';
+  const coat = color => tint(color, p.look?.coatColor, green);
+  const base = coat(green), shade = coat(iris ? '#68a449' : '#60973f');
+  const body = () => {
+    c.save();
+    c.translate(centerX, centerY);
+    c.rotate(tilt);
+    c.scale(1 / sqrt(height), height);
+  };
+  const project = (u, v) => [centerX + cos(tilt) * u - sin(tilt) * v,
+    centerY + sin(tilt) * u + cos(tilt) * v];
+  const tips = [];
+  const wave = p.action === 'wave', dance = p.action === 'dance';
+  const sweep = wave ? p.sweep ?? cos(9 * p.time) : 0;
+  const heading = { facing: yaw };
+  // Spend two thirds of pickup bringing the second palm around the
+  // cheeks. Only transfer weight once it has reached the loaded hand.
+  const pressure = side => clamp(3 * supportWeight(p, side) - 2);
+  for (const s of turn > .2 ? leftLast : sides) {
+    const home = 6.18 * s * (.22 + .78 * front) + (8.74 - 3.32 * front) * turn;
+    const u = (mix(home, 14.4 * s, stretch * .81) + s * (1.14 * purr + 2.56 * air
+      + 1.81 * tuck + 1.38 * load) - turn * (.91 * spring + 2.26 * air)) / sqrt(height);
+    const v = (9.58 - 8.98 * stretch - 3.43 * air - 2.61 * tuck + 1.08 * s * sway
+      - 2.24 * purr - 1.26 * sniff - 2.21 * high) * height;
+    const [px, footY] = project(u, v);
+    const py = min(-2.63, footY);
+    const active = !p.side || p.side === s;
+    const weight = clamp(1.5 * supportWeight(p, s));
+    const talk = p.action === 'speak' ? sin(PI * p.time) ** 2 * (.29 + .15 * s * sin(14 * p.time)) : 0;
+    const reach = max(talk, p.climb || 0, weight * max(active ? p.paw : 0, drag));
+    const contact = active || (!p.attack && !wave);
+    const tip = { x: px, y: py, reach, s, weight: contact ? pressure(s) : 0 };
+    tips.push(tip);
+    if (reach <= .01) continue;
+
+    const depth = s * turn;
+    const side = s * front;
+    const flank = side - .52 * turn * high;
+    const [sx, sy] = project((11.6 * side - (3.72 + 2.54 * high) * turn) / sqrt(height),
+      (4.96 - 2.86 * reach - 2.67 * high - 1.64 * depth) * height);
+    const beat = dance ? sin(9 * p.time + s) : 0;
+    const out = wave ? 18.54 + 2.41 * sweep : 19.62 + 1.65 * beat;
+    const up = wave ? -8.14 + 1.57 * sweep : dance ? -7.46 - 3.2 * beat : -6.52;
+    // Partly open the near elbow toward the viewer in profile. The
+    // opposite wrist recedes behind the shoulder instead of the crown.
+    const forward = 3.72 - 9.36 * max(0, -depth) ** 2;
+    const [ox, oy] = localHand(heading, s, 0, 0, out, forward, up + 4.6 * max(0, depth) ** 2);
+    const [wx, wy] = project(ox, oy);
+    let x = mix(px, wx, reach), y = mix(py, wy, reach);
+    const hit = weight * (active ? g.hit : drag);
+    if (hit > 0) {
+      // Keep the two palms on opposite sides of a shared point. During
+      // pickup the assisting paw travels before the grip changes hands.
+      const pair = p.side ? 0 : pressure(-s);
+      const gap = pair ? 6.36 * s * pair / (pair + pressure(s)) : 0;
+      const radius = min(21.58, max(16, g.aim));
+      const [ax, ay] = localHand(heading, s, 0, 0, 19.56, forward + 2.48, 2.33);
+      const [hx, hy] = project(ax, ay);
+      const target = clamp((g.aim - 1) / 13);
+      const grip = target * target * (3 - 2 * target);
+      // In a turntable preview the grip rolls with the wrists. At full
+      // profile one palm sits higher, then their order reverses at the back.
+      const across = p.planned ? front : 1;
+      const toward = p.planned ? turn : 0;
+      const tx = mix(hx, radius * g.dx + gap * (toward * g.dx - across * g.dy) + 4.28 * toward * high, grip)
+        + 6.25 * side * 4 * grip * (1 - grip) * max(0, -g.dy);
+      const ty = mix(hy, max(-35.23, -18 + radius * g.dy) + gap * (across * g.dx + toward * g.dy), grip);
+      x += hit * (tx - wx);
+      y += hit * (ty - wy);
+    }
+    if (p.climb) {
+      const step = pawStep(p.stride + (s > 0 ? PI : 0), p.strideDistance || 24, .55);
+      x = mix(px, 11.52 * s, p.climb);
+      y = mix(py, -21.52 - .62 * step.forward, p.climb);
+    } else {
+      // Sweep *around* the cheeks on the way up and back down.
+      x += side * 4 * reach * (1 - reach) * (3.8 + 6.35 * high);
+    }
+    const across = clamp((centerX - x) * side / 12);
+    const span = 14.2 + 8.55 * high + 17 * across;
+    [tip.x, tip.y] = limitReach(sx, sy, x, min(y, -1.62), span);
+    tip.sx = sx;
+    tip.sy = sy;
+    tip.size = 1 - .22 * max(0, depth) + .035 * max(0, -depth);
+    tip.behind = depth > .2 || across > .34 || front < -.42;
+    const length = hypot(tip.x - sx, tip.y - sy);
+    const around = clamp(1 - .73 * side * g.dx);
+    tip.bend = -max(-1, min(1, flank)) * min(.48 * length, 2.88 + 6.74 * high * around) * reach;
+    tip.roll = s * (.48 * sweep + .16 * beat);
+  }
+  // The sprout bows away from the grip even when seen from behind.
+  body();
   sprout(c, p, turn, air, load, high);
+  c.restore();
+  for (const tip of tips) {
+    if (tip.behind) mossArm(c, p, tip, coat);
+  }
+  body();
+  c.anchor?.('head', 0, 0, 12.7);
   // Overlapping cushions of moss frame the cream face.
   c.beginPath();
   c.moveTo(-13.45, 4.44);
@@ -393,9 +532,6 @@ function moss(c, p, iris) {
   c.quadraticCurveTo(.29, 14, -3.94, 12.35);
   c.quadraticCurveTo(-8.64, 12.56, -10.44, 9.3);
   c.quadraticCurveTo(-13.84, 8.56, -13.45, 4.44);
-  const green = iris ? '#9acd51' : '#9ac551';
-  const coat = color => tint(color, p.look?.coatColor, green);
-  const base = coat(green), shade = coat(iris ? '#68a449' : '#60973f');
   fill(c, glaze(c, -13, 13, coat(iris ? '#ddf87a' : '#dcee79'), base, shade));
   c.beginPath();
   c.moveTo(-13.31, -2);
@@ -446,6 +582,11 @@ function moss(c, p, iris) {
 
   if (p.outfit) garment(c, p, 0, p.outfit === 3 ? 10.43 : 8.79, 12.88,
     p.outfit === 3 ? 6.36 : 5.24, 0, front);
+  c.restore();
+  for (const tip of tips) {
+    if (tip.reach > .01 && !tip.behind) mossArm(c, p, tip, coat);
+  }
+  body();
   const show = min(clamp(.53 + 1.05 * front), (13.23 - 7.17 * abs(turn)) / 10.45);
   if (show) {
     c.save();
@@ -480,45 +621,22 @@ function moss(c, p, iris) {
     c.restore();
   }
   c.restore();
-  const tips = [];
-  for (const s of g.order) {
-    const home = 6.18 * s * (.22 + .78 * front) + (8.74 - 3.32 * front) * turn;
-    const u = (mix(home, 14.4 * s, stretch * .81) + s * (1.14 * purr + 2.56 * air
-      + 1.81 * tuck + 1.38 * load) - turn * (.91 * spring + 2.26 * air)) / sqrt(height);
-    const v = (9.58 - 8.98 * stretch - 3.43 * air - 2.61 * tuck + 1.08 * s * sway
-      - 2.24 * purr - 1.26 * sniff - 2.21 * high) * height;
-    const px = centerX + cos(tilt) * u - sin(tilt) * v;
-    const py = min(-2.63, centerY + sin(tilt) * u + cos(tilt) * v);
-    // Draw the soft inner edges together as the sprout bends clear.
-    const tip = reachTip(p, g, s, px, py, 21.58, 0, 3.22 - 1.04 * high);
-    tip.y = min(tip.y, -1.41);
-    const visible = max(tip.reach, clamp((.31 + front - .71 * turn * s) * 1.79));
-    tips.push(tip);
+  for (const { s, x: px, y: py, reach } of tips) {
+    if (reach > .01) continue;
+    const visible = clamp((.31 + front - .71 * turn * s) * 1.79);
     if (visible <= .08) continue;
     c.save();
     c.globalAlpha = clamp(1.7 * visible);
-    if (tip.reach > .01) {
-      // The little arms grow out from under the hood. Slide along its
-      // elliptical rim, just inside the leafy edge, as the wrist rises.
-      const dx = tip.x - centerX, dy = tip.y - centerY;
-      const rim = 1 / max(1, hypot(dx * sqrt(height) / 11.9, dy / (11.3 * height)));
-      const wrap = .82 * high * (1 - abs(g.dx));
-      const shoulderX = mix(dx * rim, 7.62 * s, wrap);
-      const shoulderY = mix(dy * rim, -6.03 * height, wrap);
-      forearm(c, s, centerX + shoulderX, centerY + shoulderY, tip);
-      palm(c, p, tip);
-    } else {
-      c.translate(px, py);
-      const h = (3.19 - .61 * load) * sqrt(visible);
-      c.anchor?.('foot', 0, h, visible * clamp(1 + .52 * (py + h)) * (1 - max(tuck, high, air)));
-      oval(c, -.53, -.5, 3.68 * visible, h, '#3d622e52', 0, tilt);
-      if (p.mittens) mitten(c, p, 0, 0, h, tilt + .17 * s);
-      else {
-        oval(c, 0, 0, (3.46 + .48 * load) * visible, h,
-          glaze(c, -3, 3, '#fffdf0', cream, '#f8c384'), .81, tilt);
-        oval(c, -.7, -1.23, 1.23 * visible, .71, '#fffada');
-        curve(c, s * .78, h - .36, s * .82, h - .87, s * .65, h - 1.26, .43, '#ce925e');
-      }
+    c.translate(px, py);
+    const h = (3.19 - .61 * load) * sqrt(visible);
+    c.anchor?.('foot', 0, h, visible * clamp(1 + .52 * (py + h)) * (1 - max(tuck, high, air)));
+    oval(c, -.53, -.5, 3.68 * visible, h, '#3d622e52', 0, tilt);
+    if (p.mittens) mitten(c, p, 0, 0, h, tilt + .17 * s);
+    else {
+      oval(c, 0, 0, (3.46 + .48 * load) * visible, h,
+        glaze(c, -3, 3, '#fffdf0', cream, '#f8c384'), .81, tilt);
+      oval(c, -.7, -1.23, 1.23 * visible, .71, '#fffada');
+      curve(c, s * .78, h - .36, s * .82, h - .87, s * .65, h - 1.26, .43, '#ce925e');
     }
     c.restore();
   }
