@@ -242,7 +242,10 @@ public sealed partial class Skeleton
             var stroke = Lerp(Lerp(Feet[i], wind, reach.Lift), hand, reach.Hold);
             Feet[i] = Lerp(Feet[i], stroke, HandShare(i));
             float t = reach.Hold * HandShare(i);
-            Feet[i] += 4 * t * (1 - t) * brace * (Side(i) * 7 * UnitX - Transform(9 * UnitZ, inv));
+            // Ease the sideways detour to rest before the second wrist
+            // takes weight. Its midpoint still clears the cheek.
+            float arc = 4 * t * (1 - t);
+            Feet[i] += arc * arc * brace * (Side(i) * 7 * UnitX - Transform(9 * UnitZ, inv));
         }
     }
 }
