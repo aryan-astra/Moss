@@ -11,10 +11,10 @@ import java.util.Locale;
 final class PetSettings {
     private static final String STORE = "moss";
     private static final String KEY = "companion";
-    private static final String IDS = " midnight snorlax soot persian sphynx bengal ragdoll munchkin "
+    static final String IDS = " midnight snorlax soot persian sphynx bengal ragdoll munchkin "
             + "shorthair bobtail fold pip spitz collie terrier pug dachshund retriever ducky ayush "
             + "puck waffle skipper lark tiger lion wolf capybara maple ember boba moss clover inky "
-            + "pipkin bramble hermit frog axolotl hamster ";
+            + "pipkin bramble hermit frog axolotl hamster quire vesper nib tamar possum otter bao ";
 
     final String pet;
     final String variant;
@@ -23,23 +23,37 @@ final class PetSettings {
     final boolean reducedMotion;
     final boolean roam;
     final boolean reactToTurns;
+    final boolean reactToShake;
+    final boolean reactToMusic;
+    final int outfit, thread;
+    final boolean mittens;
     final String coatColor, eyeColor, earColor;
     final double eyeSize, earSize;
 
     PetSettings(JSONObject data) {
         String id = data.optString("pet");
-        pet = id.matches("[a-z]{1,16}") && IDS.contains(" " + id + " ") ? id : "midnight";
+        pet = id.matches("[a-z]{1,16}") && IDS.contains(" " + id + " ") ? id : "moss";
         variant = "anime".equals(data.optString("variant")) ? "anime" : "original";
         size = Math.max(48, Math.min(120, data.optInt("size", 80)));
         sound = data.optBoolean("sound", false);
         reducedMotion = data.optBoolean("reducedMotion", false);
         roam = data.optBoolean("roam", true);
         reactToTurns = data.optBoolean("reactToTurns", true);
+        reactToShake = data.optBoolean("reactToShake", true);
+        reactToMusic = data.optBoolean("reactToMusic", true);
+        outfit = choice(data, "outfit", 3);
+        thread = choice(data, "thread", 4);
+        mittens = data.optBoolean("mittens", false);
         coatColor = color(data, "coatColor");
         eyeColor = color(data, "eyeColor");
         earColor = color(data, "earColor");
         eyeSize = scale(data.optDouble("eyeSize", 1));
         earSize = scale(data.optDouble("earSize", 1));
+    }
+
+    private static int choice(JSONObject data, String key, int last) {
+        double value = data.optDouble(key, 0);
+        return value >= 0 && value <= last && value == (int) value ? (int) value : 0;
     }
 
     private static String color(JSONObject data, String key) {
@@ -75,7 +89,9 @@ final class PetSettings {
                     .put("coatColor", coatColor).put("eyeColor", eyeColor).put("earColor", earColor)
                     .put("eyeSize", eyeSize).put("earSize", earSize)
                     .put("sound", sound).put("reducedMotion", reducedMotion).put("roam", roam)
-                    .put("reactToTurns", reactToTurns);
+                    .put("reactToTurns", reactToTurns).put("reactToShake", reactToShake)
+                    .put("reactToMusic", reactToMusic)
+                    .put("outfit", outfit).put("thread", thread).put("mittens", mittens);
         } catch (JSONException impossible) {
             throw new AssertionError(impossible);
         }
