@@ -28,8 +28,9 @@ public class StudioTest {
     private final Context context = device.getTargetContext();
 
     @Test public void studioOnlyLoadsBundledFiles() throws Exception {
-        for (String file : new String[] { "/studio/index.html", "/float/float.js", "/pet/moss-pet.js",
-                "/pet/art/companions.js", "/pet/art/look.js", "/pet/sounds/duck.mp3" }) {
+        for (String file : new String[] { "/studio/index.html", "/studio/logo.png", "/float/float.js",
+                "/pet/moss-pet.js", "/pet/art/sound.js", "/pet/art/companions.js", "/pet/art/look.js",
+                "/pet/sounds/duck.mp3" }) {
             var asset = PetWebView.respond(context, Uri.parse(PetWebView.ORIGIN + file));
             assertEquals(file, 200, asset.getStatusCode());
             try (var input = asset.getData()) { assertTrue(input.read() >= 0); }
@@ -53,7 +54,27 @@ public class StudioTest {
         assertEquals(120, restored.size);
         assertFalse(restored.roam);
         assertFalse(restored.toObject().has("unrelated"));
-        assertEquals("midnight", new PetSettings(new JSONObject().put("pet", "unknown")).pet);
+        assertEquals("moss", new PetSettings(new JSONObject()).pet);
+        assertEquals("moss", new PetSettings(new JSONObject().put("pet", "unknown")).pet);
+        assertEquals("midnight", new PetSettings(new JSONObject().put("pet", "midnight")).pet);
+    }
+
+    @Test public void outfitAndReactionSettingsRoundTrip() throws Exception {
+        var saved = new PetSettings(new JSONObject().put("pet", "bao").put("outfit", 3)
+                .put("thread", 4).put("mittens", true).put("reactToShake", false)
+                .put("reactToMusic", false).put("reactToTurns", false));
+        var restored = new PetSettings(new JSONObject(saved.json()));
+        assertEquals("bao", restored.pet);
+        assertEquals(3, restored.outfit);
+        assertEquals(4, restored.thread);
+        assertTrue(restored.mittens);
+        assertFalse(restored.reactToShake);
+        assertFalse(restored.reactToMusic);
+        assertFalse(restored.reactToTurns);
+        var invalid = new PetSettings(new JSONObject().put("outfit", 2.5).put("thread", 5));
+        assertEquals(0, invalid.outfit);
+        assertEquals(0, invalid.thread);
+        assertFalse(invalid.mittens);
     }
 
     @Test public void notificationOpensUpdatesAndAppearanceRoundTripsThroughWebView() throws Exception {
@@ -67,30 +88,57 @@ public class StudioTest {
             WebView web = reference.get();
             assertNotNull(web);
             await(web, "typeof window.mossOpenUpdates === 'function' && document.querySelector('#settings').open"
-                    + " && !document.querySelector('#updates').hidden");
+                    + " && document.querySelector('#updates').getClientRects().length > 0");
             assertEquals("true", evaluate(web, "window.mossBack()"));
             await(web, "!document.getElementById('arrival') && document.querySelectorAll('#quick canvas').length > 0");
             assertEquals("true", evaluate(web, "Array.from(document.querySelectorAll('#quick button')).every(b => {"
                     + "const r=b.getBoundingClientRect(), rail=b.parentElement.getBoundingClientRect();"
                     + "return r.right <= rail.left || r.left >= rail.right || !!b.querySelector('canvas'); })"
-                    + " && document.querySelectorAll('#quick canvas').length < 40"));
+                    + " && document.querySelectorAll('#quick canvas').length < 47"));
             assertEquals("true", evaluate(web, "!!customElements.get('moss-pet') && !document.querySelector('#github').hidden"
                     + " && !document.querySelector('#support').hidden && !!JSON.parse(MossAndroid.getState()).update"));
             evaluate(web, "document.querySelector('[data-open=gallery]').click()");
-            await(web, "document.querySelectorAll('#roster [data-pet]').length === 40");
+            await(web, "document.querySelectorAll('#roster [data-pet]').length === 47");
             assertEquals("true", evaluate(web, "Array.from(document.querySelectorAll('#roster [data-pet]')).every(b => {"
                     + "MossAndroid.save(JSON.stringify({pet:b.dataset.pet}));"
                     + "return JSON.parse(MossAndroid.getState()).pet === b.dataset.pet; })"));
-            evaluate(web, "window.mossBack(); document.querySelector('[data-open=settings]').click();"
+            evaluate(web, "document.querySelector('[data-group=visitors]').click()");
+            assertEquals("\"quire,vesper,nib,tamar,possum,otter,bao\"", evaluate(web,
+                    "Array.from(document.querySelectorAll('#roster button:not([hidden])'),b=>b.dataset.pet).join(',')"));
+            evaluate(web, "const search=document.querySelector('#query'); search.value='paper crane';"
+                    + "search.dispatchEvent(new Event('input'))");
+            assertEquals("1", evaluate(web, "document.querySelectorAll('#roster button:not([hidden])').length"));
+            evaluate(web, "document.querySelector('#roster button:not([hidden])').click();"
+                    + "document.querySelector('[data-open=settings]').click();"
                     + "document.querySelector('[data-style=anime]').click();"
                     + "document.querySelector('[data-feature=eye]').click();"
                     + "const slider=document.querySelector('#feature-size'); slider.value='1.21';"
                     + "slider.dispatchEvent(new Event('input',{bubbles:true}));"
                     + "slider.dispatchEvent(new Event('change',{bubbles:true}))");
             await(web, "JSON.parse(MossAndroid.getState()).eyeSize === 1.21");
+            assertEquals("\"Crest\"", evaluate(web, "document.querySelector('[data-feature=ear]').textContent"));
+            evaluate(web, "document.querySelector('[data-feature=ear]').click()");
+            assertEquals("\"Crest size\"", evaluate(web, "document.querySelector('#scale-name').textContent"));
             PetSettings style = PetSettings.read(context);
             assertEquals("anime", style.variant);
             assertEquals(1.21, style.eyeSize, .0001);
+            evaluate(web, "document.querySelector('[data-panel=wardrobe]').click();"
+                    + "document.querySelector('#reset-outfit').click();"
+                    + "document.querySelector('[data-outfit=\"2\"]').click();"
+                    + "document.querySelector('#threads [aria-label=Plum]').click();"
+                    + "document.querySelector('#mittens').click()");
+            await(web, "!!document.querySelector('moss-pet[pet=quire][outfit=tee][thread=plum][mittens]')");
+            var outfit = PetSettings.read(context);
+            assertEquals("quire", outfit.pet);
+            assertEquals(2, outfit.outfit);
+            assertEquals(4, outfit.thread);
+            assertTrue(outfit.mittens);
+            assertEquals(1.21, outfit.eyeSize, .0001);
+            evaluate(web, "document.querySelector('[data-panel=behavior]').click();"
+                    + "document.querySelector('#music').click();"
+                    + "if(!document.querySelector('#reduced').checked) document.querySelector('#reduced').click()");
+            assertEquals(!outfit.reactToMusic, PetSettings.read(context).reactToMusic);
+            assertEquals("true", evaluate(web, "['shake','turns','roam'].every(id => document.getElementById(id).disabled)"));
         } finally {
             device.runOnMainSync(activity::finish);
             device.waitForIdleSync();

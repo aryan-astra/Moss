@@ -30,6 +30,9 @@ public final class MainActivity extends Activity {
     private static final int UPDATES_ONLY = 12;
     private WebView studio;
     private AppUpdates updates;
+    private PetAudio audio;
+    private PetMotion motion;
+    private boolean playing = true;
     private boolean ready, openUpdates;
     private volatile float statusTop;
     private boolean resumed;
@@ -42,6 +45,8 @@ public final class MainActivity extends Activity {
         awaitOverlay = state != null && state.getBoolean("awaitOverlay");
         startOnResume = state != null && state.getBoolean("startOnResume");
         updates = new AppUpdates(this, this::showState);
+        audio = new PetAudio(this, music -> sendToStudio("mossMusic", Boolean.toString(music)));
+        motion = new PetMotion(this, (turn, shake) -> sendToStudio("mossGesture", turn + "," + shake));
         openUpdates = state == null ? AppUpdates.OPEN_UPDATES.equals(getIntent().getAction())
                 : state.getBoolean("openUpdates");
         var frame = new FrameLayout(this);
@@ -100,6 +105,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         studio.onResume();
+        syncReactions();
         updates.onResume();
         showState();
         if (awaitOverlay) {
@@ -114,6 +120,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        syncReactions();
         updates.onPause();
         // pauseTimers() would also freeze the independent floating WebView.
         studio.onPause();
@@ -126,6 +133,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        audio.close();
+        motion.close();
         ((ViewGroup) studio.getParent()).removeView(studio);
         studio.removeJavascriptInterface("MossAndroid");
         studio.destroy();
@@ -217,10 +226,26 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
+    private void syncReactions() {
+        if (studio == null) return;
+        var settings = PetSettings.read(this);
+        audio.setActive(resumed && playing, settings);
+        motion.setActive(resumed && playing && Settings.Global.getFloat(getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0, settings);
+    }
+
+    // Only discrete changes cross the bridge. The page animates each gesture locally.
+    private void sendToStudio(String method, String args) {
+        if (studio != null && resumed && ready) {
+            studio.evaluateJavascript("window." + method + "?.(" + args + ")", null);
+        }
+    }
+
     private String state() {
         try {
             return PetSettings.read(this).toObject()
                     .put("statusTop", statusTop)
+                    .put("music", audio.music())
                     .put("notificationsEnabled", getSystemService(NotificationManager.class).areNotificationsEnabled())
                     .put("update", updates.state())
                     .put("canOverlay", Settings.canDrawOverlays(this))
@@ -268,10 +293,31 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void save(String value) {
             try {
                 PetSettings.save(MainActivity.this, value);
-                runOnUiThread(PetService::refresh);
+                runOnUiThread(() -> {
+                    syncReactions();
+                    PetService.refresh();
+                });
             } catch (JSONException invalid) {
                 runOnUiThread(MainActivity.this::showState);
             }
+        }
+
+        @JavascriptInterface public void setPlaying(boolean active) {
+            runOnUiThread(() -> {
+                if (playing == active) return;
+                playing = active;
+                syncReactions();
+            });
+        }
+
+        @JavascriptInterface public void playSound(String pet, String cue) {
+            runOnUiThread(() -> {
+                if (resumed && playing) audio.play(pet, cue);
+            });
+        }
+
+        @JavascriptInterface public void pauseSounds() {
+            runOnUiThread(audio::pause);
         }
 
         @JavascriptInterface public void start() {

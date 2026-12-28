@@ -2,14 +2,15 @@
 
 [Get the signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) · [★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine) · [Play online](https://getmoss.pages.dev/)
 
-Choose from 40 companions in Original or Anime. In the meadow, tap a destination, throw the yarn or play a trick. Open Settings to choose colors, resize features and change the size of the floating pet. Looks are saved on this device.
+The source preview has 47 companions in Original or Anime. The signed APK above is the last published version. In the meadow, tap a destination, throw the yarn or try a wave. Open **Look** to adjust colors and features, or **Outfit** to choose a sweater, tee, scarf, thread color and mittens. Looks stay on this device.
 
 ## Keep a pet over other apps
 
 1. Install the APK on Android 8 or newer with an up-to-date Android System WebView. If prompted, allow your browser or file manager to install this APK.
 2. Tap **Start floating pet**. In Android Settings, select Moss and allow **Display over other apps**. Return to Moss. The meadow is available without this permission.
-3. Allow notifications for the Stop button and update notices. Leave Moss or swipe its card out of Recents. A small foreground-service window keeps your pet visible. Tap the pet to pat it, drag to move it or hold it to reopen Moss.
-4. Use **Let your pet roam** to choose between walking and staying put. The pet adapts to safe display bounds, cutouts and navigation bars. **React to turns** adds a glance and a tilt when you rotate a supported phone, including when auto-rotate is locked. **Reduce motion** in Moss or **Remove animations** in Android pauses roaming and turn gestures. You can still drag the pet.
+3. Allow notifications for the Stop button and update notices. Leave Moss or swipe its card out of Recents. A small foreground-service window keeps your pet visible. Tap to pat, double tap for a wave, drag to move or hold to reopen Moss.
+4. Under **Play**, use **Let your pet roam** to choose between walking and staying put. The pet adapts to safe display bounds, cutouts and navigation bars. On supported phones, **React to turns** adds a tilt even with auto-rotate locked. **React to shakes** distinguishes a small bounce from a dizzy wobble. **Reduce motion** in Moss or **Remove animations** in Android pauses roaming and sensor reactions. You can still drag the pet.
+5. **Listen along** shows headphones when Android reports active media playback. Pet sounds are optional and stay quiet during playback, even when you switch off the headphones.
 
 The floating window hides while you're in Moss or on the lock screen. Android can also hide it over sensitive apps. Stop from the notification or from Moss. Force stop, Android’s Active apps Stop button and restarting the device end the session. Some manufacturers restrict background apps. Open Moss to start a new session.
 
@@ -19,7 +20,7 @@ Moss checks GitHub for stable releases when opened and schedules a daily check w
 
 The updater uses the fixed `moss-android.json` and `Moss-Android.apk` assets in [the latest GitHub release](https://github.com/aryan-astra/Moss/releases/latest). It checks the download size, SHA-256, package ID, version, device compatibility and signing identity. It accepts only a higher version code signed like the installed copy. A debug build cannot install a production update.
 
-The pet and voices run offline. The two WebViews load bundled assets only. Touch handling is confined to the pet window. The app uses no Accessibility service, screen capture or microphone. Turn detection uses a local orientation listener while the floating pet is active. The updater uses the network separately. GitHub and donation buttons open your browser.
+The pet and voices run offline. The two WebViews load bundled assets only. Touch handling is confined to the pet window. The app uses no Accessibility service, screen capture or microphone. Only the active surface listens for enabled motion and playback events. The accelerometer reports gestures locally. Android supplies playback state without song titles or recorded audio. A reusable native sound pool plays short effects without requesting audio focus. The updater uses the network separately. GitHub and donation buttons open your browser.
 
 ## CLI build
 
@@ -32,9 +33,9 @@ npm ci --ignore-scripts
 ./gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-The last command needs a test device or emulator. Use a separate test device with the debug build. The instrumentation checks load local files, validate the APK parser, open the update sheet and exercise all 40 IDs and appearance changes through the real WebView. On Linux or macOS use `./gradlew` and the corresponding `sdkmanager` executable.
+The last command needs a separate test device or emulator with the debug build. The instrumentation checks load local files, validate the APK parser, open the update sheet and exercise all 47 IDs, outfits and appearance changes through the real WebView. To include the playback test on an otherwise silent test device, add `'-Pandroid.testInstrumentationRunnerArguments.mossSilentMedia=true'`. It plays silent samples and checks that headphones appear and disappear. On Linux or macOS use `./gradlew` and the corresponding `sdkmanager` executable.
 
-The Gradle wrapper pins Gradle and verifies its distribution. The asset task copies only the runtime files and license from the locked [getmoss package](https://www.npmjs.com/package/getmoss). For development, pass `-PmossPetDir=/absolute/path/to/moss-npm-package` to Gradle to test a local change. Use the locked dependency for distribution.
+The Gradle wrapper pins Gradle and verifies its distribution. The asset task stages this checkout's [drawings](../scripts/art/artists) and [browser adapter](../scripts/art/browser), plus the yarn module, sounds and license from the locked [getmoss package](https://www.npmjs.com/package/getmoss). Pass `'-PmossPetDir=/absolute/path/to/moss-npm-package'` to Gradle to exercise a complete candidate checkout or unpacked npm tarball. Both paths use the native sound bridge.
 
 ## Release
 

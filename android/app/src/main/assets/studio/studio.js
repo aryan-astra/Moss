@@ -1,4 +1,4 @@
-import {petNames, petLabels, petGroups as groups, normalizeLook} from '../pet/moss-pet.js';
+import {petNames, petLabels, petGroups, normalizeLook} from '../pet/moss-pet.js';
 import {createPainter} from '../pet/art/paint.js';
 import {createMotion} from '../pet/art/motion.js';
 
@@ -9,25 +9,53 @@ const quick = one('#quick');
 const roster = one('#roster');
 const media = matchMedia('(prefers-reduced-motion: reduce)');
 const bridge = window.MossAndroid;
+const outfits = ['none', 'sweater', 'tee', 'scarf'];
+const threads = [
+  ['Pine','#278772'], ['Berry','#de4a68'], ['Honey','#ee912a'], ['Sky','#488eda'], ['Plum','#9861bf'],
+];
+const bare = {outfit:0, thread:0, mittens:false};
 const preferences = {
-  pet:'midnight', variant:'original', size:80, sound:false, reducedMotion:false, roam:true, reactToTurns:true,
+  pet:'moss', variant:'original', size:80, sound:false, reducedMotion:false, roam:true,
+  reactToTurns:true, reactToShake:true, reactToMusic:true, ...bare,
 };
-const featured = ['midnight','ducky','snorlax','pip','tiger','axolotl','moss','puck'];
+const visitors = {
+  quire:'Paper crane', vesper:'Garden moth', nib:'Harvest mouse', tamar:'Coati',
+  possum:'Possum', otter:'Otter', bao:'Sesame burger bun',
+};
+const groups = {...petGroups, visitors:Object.keys(visitors)};
+const species = {
+  moss:'Woodland bean', midnight:'Black cat', soot:'Black cat', inky:'Octopus', clover:'Rabbit bunny',
+  puck:'Penguin', ducky:'Duck', waffle:'Duck', skipper:'Pilot duck', maple:'Bear', ember:'Fox',
+  boba:'Panda', ayush:'Canary', pipkin:'Field mouse', bramble:'Hedgehog', capybara:'Cavy',
+  tiger:'Big cat', lion:'Big cat', wolf:'Wild dog', hermit:'Crustacean', frog:'Amphibian',
+  axolotl:'Salamander', hamster:'Rodent', ...visitors,
+};
+const featured = ['moss','midnight','ducky','snorlax','pip','tiger','axolotl','puck'];
+// The stored ear controls also drive the corresponding secondary feature
+// on pets without ears. Use its visible name in the editor.
+const detailNames = {
+  moss:['Leaves','Leaf'], bao:['Lettuce','Lettuce'], inky:['Arms','Arm'],
+  lark:['Crest','Crest'], ayush:['Crest','Crest'], ducky:['Crest','Crest'],
+  waffle:['Crest','Crest'], quire:['Crest','Crest'], puck:['Mask','Mask'],
+  vesper:['Antennae','Antenna'], skipper:['Goggles','Goggle'], frog:['Brow','Brow'],
+  hermit:['Stalks','Stalk'], axolotl:['Gills','Gill'],
+};
 const pets = [...new Set([...featured.filter(id => petNames.includes(id)), ...petNames])];
-let canOverlay = false, running = false, paused = false, busy, group = 'all';
+let canOverlay = false, running = false, paused = false, busy, group = 'all', music = false;
 const reduced = () => preferences.reducedMotion || media.matches;
 const dialog = () => one('dialog[open]');
 const icon = (button, id) => button.querySelector('use').setAttribute('href', '#' + id);
 const notice = message => { one('#notice').textContent = message; };
 
 // The native app opens two fixed destinations. Studio stays offline.
-if (bridge?.openGitHub) {
-  one('#github').hidden = false;
-  one('#github').onclick = () => bridge.openGitHub();
-}
-if (bridge?.donate) {
-  one('#support').hidden = false;
-  one('#donate').onclick = () => bridge.donate();
+for (const [id, method] of [['github', 'openGitHub'], ['donate', 'donate']]) {
+  if (bridge?.[method]) {
+    one('[data-panel=about]').hidden = false;
+    one('#support').hidden = false;
+    const button = one('#' + id);
+    button.hidden = false;
+    button.onclick = () => bridge[method]();
+  }
 }
 
 function readState(value) {
@@ -41,9 +69,12 @@ function readState(value) {
   if (petNames.includes(value.pet)) preferences.pet = value.pet;
   if (['original','anime'].includes(value.variant)) preferences.variant = value.variant;
   if (Number.isFinite(value.size)) preferences.size = Math.max(48, Math.min(120, Math.round(value.size)));
-  for (const key of ['sound','reducedMotion','roam','reactToTurns']) {
+  for (const key of ['sound','reducedMotion','roam','reactToTurns','reactToShake','reactToMusic','mittens']) {
     if (typeof value[key] === 'boolean') preferences[key] = value[key];
   }
+  if (Number.isInteger(value.outfit) && outfits[value.outfit]) preferences.outfit = value.outfit;
+  if (Number.isInteger(value.thread) && threads[value.thread]) preferences.thread = value.thread;
+  if (typeof value.music === 'boolean') music = value.music;
   if (Object.keys(normalizeLook()).some(key => key in value)) Object.assign(preferences, savedLook(value));
   if (typeof value.canOverlay === 'boolean') canOverlay = value.canOverlay;
   if (typeof value.running === 'boolean') running = value.running;
@@ -66,7 +97,10 @@ function showUpdate(update) {
   const settings = one('[data-open=settings]');
   settings.classList.toggle('available', available);
   settings.setAttribute('aria-label', available ? 'Settings, update available' : 'Settings');
-  one('#jump-updates').hidden = !available;
+  const app = one('[data-panel=about]');
+  app.hidden = false;
+  app.classList.toggle('available', available);
+  app.setAttribute('aria-label', available ? 'App, update available' : 'App');
   one('#installed').textContent = currentVersion ? 'v' + String(currentVersion).replace(/^v/i, '') : '';
   const release = versionName ? 'Moss ' + versionName : 'New version';
   const size = sizeBytes > 0 ? ' · ' + (sizeBytes / 1000000).toFixed(1) + ' MB' : '';
@@ -99,7 +133,6 @@ function requestUpdate(download) {
 }
 one('#check-again').onclick = () => requestUpdate(false);
 one('#enable-notifications').onclick = () => bridge.enableNotifications();
-one('#jump-updates').onclick = () => window.mossOpenUpdates();
 
 function change(update) {
   Object.assign(preferences, update);
@@ -168,7 +201,9 @@ const still = createMotion().pose;
 function portrait(button, action, look = normalizeLook(preferences)) {
   const id = button.dataset.pet ?? preferences.pet;
   const style = preferences.variant;
-  const key = id + '/' + style + '/' + JSON.stringify(look);
+  const {thread, mittens} = preferences;
+  const outfit = Number(button.dataset.outfit ?? preferences.outfit);
+  const key = JSON.stringify([id, style, look, outfit, thread, mittens, action]);
   if (button.dataset.drawn === key) return;
   let pose = still;
   if (action) {
@@ -179,7 +214,7 @@ function portrait(button, action, look = normalizeLook(preferences)) {
     });
     pose = model.pose;
   }
-  paint(id, {...pose, look}, style);
+  paint(id, {...pose, look, outfit, thread, mittens}, style);
   let canvas = button.querySelector('canvas');
   if (!canvas) {
     canvas = document.createElement('canvas');
@@ -198,6 +233,14 @@ const observer = new IntersectionObserver(entries => {
   for (const {target, isIntersecting} of entries) {
     if (!isIntersecting) {
       visiblePortraits.delete(target);
+      // A gallery can contain dozens of 232 px canvases. Drop the backing
+      // stores as tiles leave the viewport, including when the sheet closes.
+      const canvas = target.querySelector('canvas');
+      if (canvas) {
+        canvas.width = 0;
+        canvas.remove();
+        delete target.dataset.drawn;
+      }
       continue;
     }
     visiblePortraits.add(target);
@@ -228,8 +271,18 @@ for (const area of [quick, roster]) {
   for (const id of pets) {
     const button = document.createElement('button');
     button.dataset.pet = id;
-    button.setAttribute('aria-label', petLabels[id]);
-    if (area === roster) button.textContent = petLabels[id];
+    const kind = visitors[id];
+    button.setAttribute('aria-label', kind && kind !== petLabels[id] ? petLabels[id] + ', ' + kind : petLabels[id]);
+    if (area === roster) {
+      button.textContent = petLabels[id];
+      const category = Object.keys(petGroups).find(key => petGroups[key].includes(id));
+      button.dataset.search = [id,petLabels[id],species[id],category].join(' ').toLowerCase();
+      if (kind && kind !== petLabels[id]) {
+        const description = document.createElement('small');
+        description.textContent = kind;
+        button.append(description);
+      }
+    }
     button.onclick = () => {
       dialog()?.close();
       if (id === preferences.pet) home();
@@ -246,7 +299,7 @@ function filter() {
   for (const button of roster.children) {
     const id = button.dataset.pet;
     button.hidden = (group !== 'all' && !groups[group].includes(id)) ||
-      (!id.includes(query) && !petLabels[id].toLowerCase().includes(query));
+      !button.dataset.search.includes(query);
     button.tabIndex = -1;
     if (!button.hidden) count++;
   }
@@ -278,8 +331,32 @@ for (const button of all('[data-group]')) button.onclick = () => {
   filter();
 };
 
+let leanTimer;
+function resetLean() {
+  clearTimeout(leanTimer);
+  pet.removeAttribute('lean');
+}
+window.mossGesture = (turn, shake) => {
+  if (reduced() || paused || dialog() || pet.sleeping || document.hidden) return;
+  if (turn && preferences.reactToTurns) {
+    resetLean();
+    pet.setAttribute('lean', Math.sign(turn));
+    leanTimer = setTimeout(resetLean, 700);
+  }
+  if (shake && preferences.reactToShake) pet.play(shake > 0 ? 'shake' : 'dizzy');
+};
+window.mossMusic = active => {
+  music = active;
+  pet.toggleAttribute('music', music && preferences.reactToMusic);
+};
+
 function syncMotion() {
-  pet.toggleAttribute('paused', paused || !!dialog());
+  const stopped = paused || !!dialog();
+  if (stopped || reduced() || !preferences.reactToTurns) resetLean();
+  if (pet.hasAttribute('paused') !== stopped) {
+    pet.toggleAttribute('paused', stopped);
+    bridge?.setPlaying?.(!stopped);
+  }
   const toggle = one('#motion');
   icon(toggle, paused ? 'play' : 'pause');
   toggle.setAttribute('aria-label', paused ? 'Resume playground' : 'Pause playground');
@@ -295,7 +372,7 @@ function syncMotion() {
 function previewSize() {
   const size = Number(one('#size').value);
   one('output').value = size + ' dp';
-  one('#portrait').style.transform = 'scale(' + (.4 + size / 150) + ')';
+  one('#portrait').style.transform = one('#behavior').hidden ? '' : 'scale(' + (.4 + size / 150) + ')';
 }
 
 let feature = 'coat';
@@ -305,14 +382,38 @@ const palette = [
   ['Plum','#773f80'], ['Ocean','#287496'], ['Fern','#489063'], ['Midnight','#212134'],
 ];
 const swatches = one('#swatches');
-for (const [name, color] of palette) {
+function swatch(name, color, tick) {
   const button = document.createElement('button');
-  button.dataset.color = color;
   button.setAttribute('aria-label', name);
   button.style.setProperty('--color', color);
-  button.style.setProperty('--tick', swatches.childElementCount < 6 ? '#17382c' : '#fff');
+  button.style.setProperty('--tick', tick);
+  return button;
+}
+for (const [name, color] of palette) {
+  const button = swatch(name, color, swatches.childElementCount < 6 ? '#17382c' : '#fff');
+  button.dataset.color = color;
   button.onclick = () => edit({[feature + 'Color']:color});
   swatches.append(button);
+}
+for (const [thread, [name, color]] of threads.entries()) {
+  const button = swatch(name, color, thread === 2 ? '#17382c' : '#fff');
+  button.onclick = () => change({thread});
+  one('#threads').append(button);
+}
+for (const button of all('[data-outfit]')) button.onclick = () => change({outfit:Number(button.dataset.outfit)});
+one('#mittens').onchange = event => change({mittens:event.target.checked});
+one('#reset-outfit').onclick = () => change(bare);
+
+function renderOutfit() {
+  const {outfit, thread, mittens} = preferences;
+  one('#mittens').checked = mittens;
+  one('#dyes').hidden = !outfit && !mittens;
+  one('#thread-name').textContent = threads[thread][0];
+  for (const button of all('[data-outfit]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.outfit) === outfit));
+    portrait(button);
+  }
+  all('#threads button').forEach((button, i) => button.setAttribute('aria-pressed', String(i === thread)));
 }
 
 function edit(update) {
@@ -323,6 +424,8 @@ function renderLook() {
   const look = normalizeLook(preferences);
   pet.look = look;
   one('#preview-name').textContent = petLabels[preferences.pet];
+  const [detail, sizeName] = detailNames[preferences.pet] || ['Ears','Ear'];
+  one('[data-feature=ear]').textContent = detail;
   const color = look[feature + 'Color'];
   for (const button of all('[data-feature]')) {
     button.setAttribute('aria-pressed', String(button.dataset.feature === feature));
@@ -334,10 +437,9 @@ function renderLook() {
   if (document.activeElement !== one('#hex')) one('#hex').value = color ?? '';
   one('#hex-error').hidden = true;
   one('#scale').hidden = feature === 'coat';
-  one('#ear-note').hidden = feature !== 'ear';
   if (feature !== 'coat') {
     const size = look[feature + 'Size'];
-    one('#scale-name').textContent = feature === 'eye' ? 'Eye size' : 'Ear size';
+    one('#scale-name').textContent = feature === 'eye' ? 'Eye size' : sizeName + ' size';
     one('#feature-size').value = size;
     one('#scale-value').textContent = Math.round(size * 100) + '%';
   }
@@ -377,6 +479,10 @@ function render() {
   pet.setAttribute('variant', variant);
   pet.toggleAttribute('sound', sound);
   pet.toggleAttribute('reduced-motion', reducedMotion);
+  pet.setAttribute('outfit', outfits[preferences.outfit]);
+  pet.setAttribute('thread', threads[preferences.thread][0].toLowerCase());
+  pet.toggleAttribute('mittens', preferences.mittens);
+  window.mossMusic(music);
   renderLook();
   document.body.classList.toggle('reduced', reduced());
   if (changed) home();
@@ -392,6 +498,9 @@ function render() {
   one('#roam').disabled = reduced();
   one('#turns').checked = preferences.reactToTurns;
   one('#turns').disabled = reduced();
+  one('#shake').checked = preferences.reactToShake;
+  one('#shake').disabled = reduced();
+  one('#music').checked = preferences.reactToMusic;
   one('#roam-note').textContent = reduced() ? 'Paused while motion is reduced.' :
     'Walk around while floating over apps.';
   for (const button of all('[data-style]')) {
@@ -401,11 +510,13 @@ function render() {
     button.setAttribute('aria-pressed', String(button.dataset.pet === id));
     if (button.parentElement === quick) button.tabIndex = button.dataset.pet === id ? 0 : -1;
   }
-  // A user may have scrolled through all 40 pets. Only refresh the ones
-  // currently in view. The observer paints the rest as they scroll back in.
+  // Only refresh visible pets. The observer paints the rest on demand.
   const look = normalizeLook(preferences);
   for (const button of visiblePortraits) portrait(button, null, look);
-  if (dialog()?.id === 'settings') portrait(one('.sample'));
+  if (dialog()?.id === 'settings') {
+    if (!one('.sample').hidden) portrait(one('.sample'));
+    if (!one('#wardrobe').hidden) renderOutfit();
+  }
   if (changed) reveal();
   syncMotion();
   renderFloating();
@@ -469,22 +580,34 @@ one('#size').onchange = event => change({size:Number(event.target.value)});
 one('#reduced').onchange = event => change({reducedMotion:event.target.checked});
 one('#roam').onchange = event => change({roam:event.target.checked});
 one('#turns').onchange = event => change({reactToTurns:event.target.checked});
+one('#shake').onchange = event => change({reactToShake:event.target.checked});
+one('#music').onchange = event => change({reactToMusic:event.target.checked});
 
-function openSheet(id) {
-  const sheet = one('#' + id);
-  if (id === 'settings') {
-    sheet.classList.remove('update-only');
-    portrait(one('.sample'));
+function showPanel(id) {
+  const settings = one('#settings');
+  for (const button of all('[data-panel]')) {
+    const active = button.dataset.panel === id;
+    button.setAttribute('aria-pressed', String(active));
+    one('#' + button.dataset.panel).hidden = !active;
   }
+  settings.classList.toggle('app-panel', id === 'about');
+  one('.sample').hidden = id === 'about';
+  if (id !== 'about') {
+    portrait(one('.sample'));
+    previewSize();
+  }
+  if (id === 'wardrobe') renderOutfit();
+  one('#settings-body').scrollTop = one('.options').scrollTop = 0;
+}
+for (const button of all('[data-panel]')) button.onclick = () => showPanel(button.dataset.panel);
+function openSheet(id, panel = 'appearance') {
+  const sheet = one('#' + id);
+  if (id === 'settings') showPanel(panel);
   if (id === 'trick-sheet') {
-    for (const button of all('.poses button')) portrait(button, button.dataset.action);
+    for (const button of sheet.querySelectorAll('.poses button')) portrait(button, button.dataset.action);
   }
   sheet.showModal();
   sheet.scrollTop = 0;
-  if (id === 'settings') {
-    one('#settings-body').scrollTop = 0;
-    one('.options').scrollTop = 0;
-  }
   if (id === 'gallery') {
     clearFilter();
     roster.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
@@ -511,10 +634,8 @@ window.mossOpenUpdates = () => {
   if (section.hidden) return;
   if (dialog()?.id !== 'settings') {
     dialog()?.close();
-    openSheet('settings');
-  }
-  // Open a compact sheet for a notification tap, even with the keyboard up.
-  one('#settings').classList.add('update-only');
+    openSheet('settings', 'about');
+  } else showPanel('about');
   section.focus();
 };
 window.mossStateChanged = state => {
@@ -523,7 +644,10 @@ window.mossStateChanged = state => {
   if (canOverlay || running) one('#permission').close();
   // Download progress can arrive during an in-progress appearance edit.
   if (previous !== JSON.stringify(preferences)) render();
-  else renderFloating();
+  else {
+    window.mossMusic(music);
+    renderFloating();
+  }
 };
 if (bridge) {
   try { readState(JSON.parse(bridge.getState())); }
