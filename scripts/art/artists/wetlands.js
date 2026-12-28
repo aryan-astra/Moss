@@ -2,7 +2,7 @@ import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { tint } from './look.js';
 import { buttonEye, curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
-import { limitReach, rise, supportWeight } from './reach.js';
+import { clearFace, limitReach, localHand, rise, supportWeight } from './reach.js';
 import { garment, mitten } from './wardrobe.js';
 
 const { abs, atan2, cos, hypot, max, min, PI, sin, sqrt } = Math;
@@ -266,7 +266,11 @@ export function drawWetland(c, p, iris, pet) {
   const { load, air, rise: launch, lift } = hop(p, stance);
   const high = rise(p), wall = p.climb || 0;
   const landing = jumping ? max(0, -launch) : 0;
-  const yaw = g.yaw + .2 * cos(g.yaw);
+  const local = !wall && g.aim <= 1;
+  // Turn toward a live catch without choosing opposite half-turns as the
+  // pointer crosses the back. Studio gestures keep the selected heading.
+  const heading = p.facing + (local ? 0 : .7 * (g.hit + g.wind) * cos(p.facing + .63 * g.dx));
+  const yaw = heading + .2 * cos(heading);
   const turn = cos(yaw), depth = sin(yaw);
   const wave = jumping ? 0 : travel * sin(stride - .34);
   const jump = p.jump || 0;
@@ -277,15 +281,16 @@ export function drawWetland(c, p, iris, pet) {
     + 1.51 * depth * wave + (jumping ? 1.54 * turn * air : 0);
   const breath = sin(time * 3.54) * .51;
   const body = -9.11 + 1.46 * sleep + .8 * sit + (jumping ? load : -.48 * wave) - bounce - 5.82 * high;
-  const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + g.lean;
+  const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + g.lean - 3.9 * high * g.dx;
   const y = body - (jumping ? 10.16 : 8.57) + 4.83 * sleep + 1.16 * purr
-    + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch
+    + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch + 1.12 * high
     + (jumping ? 1.63 * load - 1.56 * launch : -.39 * wave);
   const gape = p.action === 'speak' || p.action === 'yawn'
     ? .61 + .37 * sin(time * 14) : max(.66 * g.hit, purr, .52 * stretch);
   const distance = p.strideDistance || 24 * (1 + sprint);
   const planted = clamp(1 - jump - lift - curl - leap * .4);
   const pads = [];
+  const dance = p.action === 'dance', greeting = p.action === 'wave';
   let contactX = 0, contactY = 0, weight = 0;
   c.save();
   c.lineCap = c.lineJoin = 'round';
@@ -321,12 +326,25 @@ export function drawWetland(c, p, iris, pet) {
     const support = supportWeight(p, s);
     const partner = p.side ? 0 : supportWeight(p, -s);
     const tuck = high * (p.side && p.side !== s ? 1 : 1 - support);
-    const root = chest + (4.22 + 1.68 * high) * s;
+    const root = chest + (4.22 + 1.68 * high) * s * (local ? depth : 1);
     const joint = body - 1.5 - 2.34 * high;
-    const homeX = chest + s * (3.33 + 2.27 * abs(depth) - 1.67 * tuck) + turn * (3.2 + forward);
+    const spread = local ? 5.6 * depth : 3.33 + 2.27 * abs(depth);
+    const homeX = chest + s * (spread - 1.67 * tuck) + turn * (3.2 + forward);
     const homeY = -2.46 - bounce - 2 * jump - 2.89 * step.lift * travel - 2.37 * curl - 1.7 * purr
       + .62 * depth * forward + 4.2 * landing - 6.24 * tuck;
     const tip = hand(p, g, s, homeX, homeY, 21.55);
+    const sweep = greeting ? p.sweep ?? 0 : dance ? s * cos(stride) : 0;
+    if (local && (tip.reach || dance)) {
+      // A webbed hand fans out at the wrist. Only the shoulder and upper
+      // arm carry the greeting around the body as the animal turns.
+      if (dance) tip.reach = .5 + .44 * s * sin(stride);
+      const [upX, upY] = localHand(p, s, root, joint, 13.36 + 1.83 * sweep,
+        9.17 + 1.41 * sweep, -10.3 + 1.38 * sweep);
+      const [outX, outY] = localHand(p, s, root, joint, 12.24, 11.5, -1.58);
+      const hit = min(tip.reach, g.hit);
+      tip.x = homeX + (upX - homeX) * tip.reach + (outX - upX) * hit;
+      tip.y = homeY + (upY - homeY) * tip.reach + (outY - upY) * hit;
+    }
     if (!p.side && g.aim > 1) {
       const close = 4 * s * g.hit * (1 - partner);
       tip.x += close * g.dy;
@@ -338,8 +356,8 @@ export function drawWetland(c, p, iris, pet) {
     // Cock one wrist outside the eye ridge. When the second hand joins,
     // keep the elbows wide and close the webbed fingertips overhead.
     const overhead = high * tip.reach * (1 - abs(g.dx)) ** 2;
-    const sweep = 10.75 * high * sin(PI * support) ** 2;
-    tip.x += s * (sweep + overhead * (9.05 - 9.52 * partner));
+    const arc = 10.75 * high * sin(PI * support) ** 2;
+    tip.x += s * (arc + overhead * (9.05 - 9.52 * partner));
     tip.y -= overhead;
     if (wall) {
       const hold = pawStep(stride + (s < 0 ? PI : 0), 53 / 2.36, .56);
@@ -349,9 +367,13 @@ export function drawWetland(c, p, iris, pet) {
     }
     if (p.plant) [tip.x, tip.y] = contactPoint(p, 1, s, tip.x, tip.y,
       jumping ? max(step.lift, air) : step.lift, 1, tip.reach + tuck > 0);
-    [tip.x, tip.y] = limitReach(root, joint, tip.x, tip.y, jumping ? 20.3 : 19.86);
-    const bend = s * (2.71 + 1.36 * load - 1.84 * landing - 6.35 * tip.reach
-      - (8.1 + 3.44 * partner) * overhead);
+    const span = local && tip.reach ? 17.8 : jumping ? 20.3 : 19.86;
+    [tip.x, tip.y] = local && tip.reach
+      ? clearFace(root, joint, tip.x, tip.y, span, x, y - (jumping ? 1.5 : 0), 16.14, 10.3)
+      : limitReach(root, joint, tip.x, tip.y, span);
+    const bend = s * (local ? depth : 1) * (2.71 + 1.36 * load - 1.84 * landing - 6.35 * tip.reach
+      - (5.91 + 2.27 * partner) * overhead);
+    const far = local && (depth < -.3 || s * turn > .45);
     const visible = max(1 - back, tip.reach);
     if (visible) limb(c, root, joint, tip.x, tip.y, bend, coat.base,
       (jumping ? 2.29 : 1.93) * visible);
@@ -362,8 +384,15 @@ export function drawWetland(c, p, iris, pet) {
       contactY += tip.y * pressure;
       weight += pressure;
     }
-    if (tip.reach) pads.push({ s, tip });
-    else if (visible) {
+    if (tip.reach) {
+      const angle = -.18 * s - (2.84 + .41 * sweep) * s * tip.reach;
+      const palm = () => {
+        foot(c, coat, tip.x, tip.y, angle, 1 + .18 * tip.reach);
+        if (p.mittens) mitten(c, p, tip.x, tip.y, 3.62, angle);
+      };
+      if (far) palm();
+      else pads.push(palm);
+    } else if (visible) {
       foot(c, coat, tip.x, tip.y, -.18 * s, visible);
       if (p.mittens) mitten(c, p, tip.x, tip.y, 3.21 * visible, -.18 * s);
       c.anchor?.('foot', tip.x, tip.y + 2.53, visible * planted * clamp(1 - 3.5 * step.lift * travel - purr));
@@ -380,10 +409,6 @@ export function drawWetland(c, p, iris, pet) {
   if (jumping) frogHead(c, look, iris, turn, depth, load, air, gape, coat);
   else axolotlHead(c, look, iris, turn, depth, wave, gape, coat);
   c.restore();
-  for (const { s, tip } of pads) {
-    const angle = -.18 * s - 2.84 * s * tip.reach;
-    foot(c, coat, tip.x, tip.y, angle, 1 + .18 * tip.reach);
-    if (p.mittens) mitten(c, p, tip.x, tip.y, 3.62, angle);
-  }
+  for (const palm of pads) palm();
   c.restore();
 }

@@ -1,6 +1,6 @@
 import { hasPawTarget, pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
-import { rise, limitReach } from './reach.js';
+import { clearFace, limitReach, localHand, rise } from './reach.js';
 import { gripWeights } from './bears.js';
 import { garment, mitten, sleeve } from './wardrobe.js';
 import { arc, cream, face, fold, honey, ink, oval, paint, palette, sides, star, unit, wash } from './visitorart.js';
@@ -10,7 +10,7 @@ const mix = (a,b,t) => a + (b-a)*t;
 
 // Excursion advances a scrambling or climbing body 72 pixels per cycle.
 // Reverse the vertical stroke on descent, keeping the loaded pad on the lip.
-function wallHold(v, s, rear) {
+export function wallHold(v, s, rear) {
   const { p, wall, beat } = v;
   const phase = p.stride + ((s < 0) !== rear ? PI : 0);
   const step = pawStep(phase,72/2.36,.52);
@@ -222,13 +222,14 @@ function feet(c,v) {
 // Reserve enough reach for both hands before separating the pads. Turning
 // the contact line with the pull keeps the fingertips side by side in profile.
 function grip(v, cx, cy, shoulder, span, radius) {
-  const { p, x } = v;
-  const aimed = hasPawTarget(p);
-  const ax = aimed ? p.aimX : x*10, ay = aimed ? p.aimY-18 : -16.61;
-  const roll = atan2(ax, max(5,abs(ay-cy)));
+  const { ax, ay } = v;
+  const roll = atan2(ax-cx, max(5,abs(ay-cy)));
   const dx = radius*cos(roll), dy = radius*sin(roll);
   const room = span - hypot(shoulder-dx,dy);
-  const [u,w] = limitReach(cx,cy,ax,ay,room);
+  // A local gesture travels under the cheek as a unit. A pointer can
+  // pull both tips over the brow, with the head ducking beneath them.
+  const [u,w] = v.aimed ? limitReach(cx,cy,ax,ay,room)
+    : clearFace(cx,cy,ax,ay,room,v.hx,v.hy,v.cheek-2.5,v.chin-1.5);
   return { u,w,dx,dy };
 }
 
@@ -238,11 +239,14 @@ function grip(v, cx, cy, shoulder, span, radius) {
 function forelimbs(v) {
   const { p, pet, x, z, walk, bx, by, up, flight, rest } = v;
   const wing = pet === 'quire', coati = pet === 'tamar', moth = pet === 'vesper';
-  const span = wing ? 21.61 : coati ? 15.94 : 14.18;
-  const width = (1-.51*x*x)*(wing ? 6.22 : moth ? 4.98 : 5.38);
-  const center = (coati ? 4.7 : 1.31)*x;
-  const chest = by - mix(coati ? 1 : 2.11,4.65,p.climb) - up*2.45;
   const attack = max(p.attack,p.drag);
+  const span = mix(wing ? 21.61 : coati ? 15.94 : 14.18,wing ? 17.4 : coati ? 13.72 : 12.66,attack*(1-up));
+  // The collar pivots into a catch. Keep the sockets inside the chest even
+  // when the pointer is on the opposite side of the body.
+  const shoulder = wing ? 6.22 : moth ? 4.98 : 5.38;
+  const width = mix(shoulder*z,3.26,attack);
+  const center = mix((coati ? 4.7 : 1.31)*x,3.35*max(-1,min(1,v.ax/18)) + 2.61*v.dodge,attack);
+  const chest = by - mix(coati ? 1 : 2.11,4.65,p.climb) - up*3.75;
   const pair = !p.side && attack && !p.climb
     ? grip(v,bx+center,chest-1.46*attack,width,span,v.pad*.84) : null;
   const limbs = [];
@@ -250,19 +254,20 @@ function forelimbs(v) {
     const [reach,weight] = !p.side || s === p.side ? gripWeights(p,s) : [0,0];
     const strike = attack*reach;
     const wind = max(0,p.paw-p.attack)*reach*(1-p.climb);
-    const wave = p.action === 'wave' ? wind * (s === (p.side || 1) ? .86 + .14*(p.sweep ?? 1) : .13) : 0;
-    const raised = max(wave,wind*(p.action === 'wave' ? .14 : 1),p.stretch,p.jump*.6);
+    const wave = p.action === 'wave' && s === (p.side || 1) ? p.paw : 0;
+    const dance = p.action === 'dance' ? p.paw*(.78+.22*s*sin(p.stride)) : 0;
+    const raised = max(wave,dance,p.action === 'dance' || p.action === 'wave' ? 0 : wind,p.stretch,p.jump*.6);
     const open = max(raised,strike);
-    const side = s*(1-.51*x*x);
+    const side = s*z;
     const sx = bx + mix(s*width+center,v.wall*4.63 + s*.96,p.climb);
-    const sy = chest - 1.46*strike;
+    const sy = chest - 1.46*attack - s*x*(1-attack)*(1-p.climb);
     let tx = sx + side*(1.01-3.03*rest) + x*(2.14 + 3.43*s*walk*cos(p.stride));
     let ty = sy + 5.76 + 1.84*rest + 1.77*walk*sin(p.stride)*s;
     let pressure = 0;
     if (wing) {
       const flutter = .92*sin(3.4*p.time) + 1.12*v.beat;
       tx = sx + side*(10.61 + 6.02*flight + .38*flutter) - 6.52*x;
-      ty = sy - 10.33 + 14.1*rest - flutter + flight*(6.7-11.9*sin(p.stride));
+      ty = sy - 10.33 + 14.1*rest - flutter + flight*(6.7-11.9*sin(p.stride)) - s*x*3.8;
     } else if (coati) {
       const step = pawStep(p.stride + (s < 0 ? PI : 0), p.strideDistance || 24, .47-.12*p.sprint);
       const stride = 6.64 + walk*step.forward;
@@ -285,14 +290,19 @@ function forelimbs(v) {
     const tuck = up*(1-reach);
     tx = mix(tx,bx+s*3.8,tuck);
     ty = mix(ty,by+2.7,tuck);
-    const groom = p.action === 'groom';
-    const extend = mix(11.73,15.8,wave);
-    tx = mix(tx,bx + s*(groom ? 5.22 : extend) + 1.5*sin(14*p.time)*wave,raised);
-    ty = mix(ty,by-5.61-(wing ? 12 : 7.8)*wave - 3.44*wind,raised);
+    if (raised) {
+      const sweep = wave ? p.sweep ?? sin(14*p.time) : s*sin(p.stride);
+      const show = wave || dance;
+      const out = show ? (wing ? 12 : 9.7)+2.12*sweep : p.action === 'groom' ? .8 : 6.44;
+      const forward = show ? 7.21+2.24*abs(x)+1.31*sweep : 4.8;
+      const lift = show ? (wing ? 13.6 : 9.1)-1.67*sweep : 4.2+2.44*wind;
+      const [u,w] = localHand(p,s,sx,sy,out,forward,-lift);
+      tx = mix(tx,u,raised);
+      ty = mix(ty,w,raised);
+      if (!p.climb) [tx,ty] = clearFace(sx,sy,tx,ty,span,v.hx,v.hy,v.cheek,v.chin);
+    }
     if (strike) {
-      const tracking = hasPawTarget(p);
-      let targetX = tracking ? p.aimX : s*14.1;
-      let targetY = tracking ? p.aimY - 18 : -16.61;
+      let [targetX,targetY] = v.aimed ? [v.ax,v.ay] : localHand(p,s,sx,sy,8.5,8.1,-3);
       if (pair) {
         const join = gripWeights(p,-s)[0];
         targetX = mix(targetX,pair.u+s*pair.dx,join);
@@ -301,10 +311,9 @@ function forelimbs(v) {
       tx = mix(tx,targetX,strike);
       ty = mix(ty,targetY,strike);
     }
-    [tx,ty] = limitReach(sx,sy,tx,ty,span);
-    const active = max(open,p.climb) > .08;
-    const far = !active && (wing || x*s > .51 || z < -.3);
-    limbs.push({ sx,sy,tx,ty,s,weight,pressure,open,active,far,loaded });
+    if (!raised || strike || p.climb) [tx,ty] = limitReach(sx,sy,tx,ty,span);
+    const far = !strike && !p.climb && ((wing && !open) || x*s > .51 || z < -.3);
+    limbs.push({ sx,sy,tx,ty,s,weight,pressure,open,far,loaded });
   }
   return limbs;
 }
@@ -332,7 +341,8 @@ function limb(c,v,arm) {
     if (p.mittens) mitten(c,p,0,distance-1.74,2.06);
   } else {
     const r = v.pad;
-    const elbow = (1.42 + .95*open)*s*unit(distance/5);
+    const elbow = (1.42 + 1.9*open)*unit(distance/5)*
+      ((ty-sy)*s*v.z - (tx-sx))/max(4,distance);
     const width = moth ? 1.35 : coati ? 2.71 : 1.89;
     c.beginPath();
     c.moveTo(-width,0);
@@ -362,20 +372,36 @@ export function drawVisitor(c,p,iris,pet) {
   const up = rise(p), rest = max(p.sleep,p.curl*.8);
   const flight = (crane || moth) && p.flying ? 1 : 0;
   const walk = p.travel*(1-rest)*(1-flight);
-  const hit = max(p.attack,p.drag), lean = hit*p.aimX/23;
+  const hit = max(p.attack,p.drag), lean = hit*(p.aimX || 0)/23;
   const sway = sin(2*p.stride-.62)*walk;
   const breath = .36*sin(2.45*p.time);
   const rx = crane ? 9.9 : moth ? 7.61 : coati ? 9.77+2.43*abs(x) : 8.69;
   const ry = (crane ? 7.96 : moth ? 9 : coati ? 8.57 : 9.41) + 1.34*up - .84*rest;
   const wall = p.wallSide || p.side || 1;
-  const bx = mix(4.82*lean + x*1.23*p.push + .43*sway + p.turn*.84,wall*4.13,p.climb);
+  // Move the torso off the path of an overhead grip, leaving the target
+  // in world coordinates. Keep the first shoulder loaded during pickup.
+  const aimed = hasPawTarget(p);
+  const lane = max(-1,min(1,1+(p.aimX || 0)/4));
+  const pass = aimed ? unit((6-p.aimY)/9)*unit((22-abs(p.aimX))/12) : 0;
+  const dodge = hit*pass*lane;
+  const shift = dodge*4.65*unit(1-abs(p.aimX || 0)/12);
+  const bx = mix(4.82*lean - shift + x*1.23*p.push + .43*sway + p.turn*.84,wall*4.13,p.climb);
   const ground = -(crane ? 12.91 : moth ? 12.4 : coati ? 11.91 : 11.17)
     - 5.07*up + breath + 1.71*rest + .84*sway - 1.73*flight + .68*p.purr - 1.81*walk;
   const by = mix(ground,-15.05 + .91*sway,p.climb);
   const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.blink : 0;
   const pad = crane ? .81 : moth ? 1.79 : coati ? 2.44 : 2.14;
+  const ax = aimed ? p.aimX : bx+x*10;
+  const ay = aimed ? p.aimY-18 : by-4;
+  // Keep the face beside the wrist. In profile the muzzle would otherwise
+  // travel through the limb on the way up to a high catch.
+  const profile = x*(coati ? 7.51 : crane ? 5.71 : 2.33) + x*p.stretch*2.61;
+  const hx = bx + mix(profile*(1-abs(dodge)) - 7.83*dodge - 1.24*lean, -wall*3.18, p.climb) + .71*p.gazeX;
+  const hy = by - (crane ? 16.24 : coati ? 10.48 : 12.56) + 5.51*rest + 1.49*p.purr
+    - 1.46*p.stretch + .54*sway + breath + 2.34*up + 1.13*walk;
   const v = { pet,p,iris,beat,x,z,turn:p.turn,dye:palette(pet,p.look),pad,
-    bx,by,rx,ry,up,rest,flight,walk,talk,wall };
+    bx,by,rx,ry,up,rest,flight,walk,talk,wall,aimed,ax,ay,hx,hy,dodge,
+    cheek: crane ? 10.5 : 12.4, chin: crane ? 8.8 : 9.5 };
   const arms = forelimbs(v);
   c.lineJoin = c.lineCap = 'round';
   if (moth) mothWings(c,v);
@@ -385,23 +411,13 @@ export function drawVisitor(c,p,iris,pet) {
   for (const arm of arms) if (arm.far) limb(c,v,arm);
   torso(c,v);
   for (const toe of near) toe();
-  for (const arm of arms) if (!arm.far && !arm.active) limb(c,v,arm);
-
-  const lead = p.supportPaw || 0;
-  const dodge = up*(p.side || lead + .72*(1-abs(lead)));
-  // Keep the face beside the wrist. In profile the muzzle would otherwise
-  // travel through the limb on the way up to a high catch.
-  const profile = x*(coati ? 7.51 : crane ? 5.71 : 2.33) + x*p.stretch*2.61;
-  const hx = bx + mix(profile*(1-up) - 7.47*dodge - 1.24*lean, -wall*3.18, p.climb) + .71*p.gazeX;
-  const hy = by - (crane ? 16.24 : coati ? 10.48 : 12.56) + 5.51*rest + 1.49*p.purr
-    - 1.46*p.stretch + .54*sway + breath + 1.16*up + 1.13*walk;
   if (crane) {
     const bend = bx - 3.26*x - 1.24;
     fold(c,v.dye.coat,.94, bx-3,by-5,bend-2,by-10,hx,hy-3,hx+2.4,hy,bx+3,by-5);
     fold(c,v.dye.shade,0, bx-2.68,by-5.33,bend-1.2,by-9.6,hx,hy+1.53,bx+.96,by-5.33);
   }
+  for (const arm of arms) if (!arm.far) limb(c,v,arm);
   face(c,v,hx,hy);
-  for (const arm of arms) if (arm.active) limb(c,v,arm);
   const hold = arms[0].loaded ? arms[0] : arms[1].loaded ? arms[1] : null;
   if (hold) c.anchor('paw',hold.tx,hold.ty,0);
   else {

@@ -1,7 +1,7 @@
 import { hasPawTarget, pawStep } from './gait.js';
 import { border, luma, tint } from './look.js';
 import { contactPoint } from './footing.js';
-import { limitReach, rise, supportWeight } from './reach.js';
+import { clearFace, limitReach, localHand, rise, supportWeight } from './reach.js';
 import { garment, mitten } from './wardrobe.js';
 
 const { PI, sin, cos, min, max, sqrt } = Math;
@@ -342,7 +342,7 @@ export function drawWoodland(c, p, eyes, pet) {
   const pad = mouse ? '#ffa690' : '#c9794b';
   const high = rise(p);
   const stand = mouse ? high : 0;
-  const heading = facing + max(climb, .71 * stand) * Math.atan2(cos(facing), sin(facing));
+  const heading = facing + climb * Math.atan2(cos(facing), sin(facing)) + .71 * high * cos(facing);
   const x = cos(heading), z = sin(heading);
   const tuck = max(sleep, curl);
   // Pipkin takes two quick steps per cycle. Bramble plants each foot longer.
@@ -372,7 +372,7 @@ export function drawWoodland(c, p, eyes, pet) {
   const headX = center + ((mouse ? 3.2 + 1.95 * sprint : 1.15) + push) * x
     + .52 * p.gazeX + 1.1 * lean - 1.22 * turn * z;
   const raise = max(stretch, p.side ? 0 : paw, max(lift, drag) * .55);
-  const yaw = heading + .15 * (p.gazeY * x - p.gazeX * z) + .58 * x * raise + .19 * turn;
+  const yaw = heading + .15 * (p.gazeY * x - p.gazeX * z) + .58 * x * max(raise, hit) + .19 * turn;
   const tilt = p.tilt + .05 * sway + (.22 * sleep + .1 * sprint + .068 * push) * x + .062 * lean;
 
   c.save();
@@ -462,67 +462,86 @@ export function drawWoodland(c, p, eyes, pet) {
   headLayer();
   ears(c, p, mouse, cos(yaw), sin(yaw), fur, eyes, sway, tuck);
   c.restore();
-  // Keep screen-left and screen-right independent of yaw. The striking
-  // hand comes around the cheek even if the body is facing away.
+  // Keep the same shoulder through a turn. Only a pointer can pull the
+  // striking paw around the other cheek.
+  const local = !tracking && !climb;
+  const wave = p.action === 'wave', dance = p.action === 'dance';
   const hands = [];
   let touchX = 0, touchY = 0, contacts = 0;
   for (const s of (p.side < 0 ? [1, -1] : sides)) {
     const lead = !p.side || s === p.side;
     const weight = supportWeight(p, s);
     const punch = (lead ? hit : drag) * weight;
-    const liftPaw = max(lead ? paw * weight : 0, stretch, lift * .66 * (1 - strike));
+    const gesture = dance ? .5 + .45 * s * sin(p.stride) : lead ? paw * weight : 0;
+    const liftPaw = max(gesture, stretch, lift * .66 * (1 - strike));
     const open = max(liftPaw, (lead ? strike : drag) * weight, climb);
-    const show = max(unit(1 + 3.78 * z + 1.19 * x * s), unit(open * 3.6));
+    const show = max(unit(1 + 3.78 * z - 1.19 * x * s), unit(open * 3.6));
     const swing = cos(step - .41) * travel * s;
-    const armX = center + s * (5.2 + 1.13 * travel + 1.07 * p.purr) * (1 - .58 * x * x)
+    const armX = center + s * (5.2 + 1.13 * travel + 1.07 * p.purr) * z
       + (3.18 + 4.59 * swing) * x;
     const armY = belly + 1.53 + 1.47 * s * sway + 1.8 * sleep
       + 3.85 * curl + 1.22 * travel + .74 * p.purr;
-    const extend = liftPaw * (2 - liftPaw);
-    const groom = p.action === 'groom';
-    const wave = (groom ? 6.8 : 14.12) + 1.32 * sin(time * 12 + s);
-    const raisedX = armX + (center + s * wave - armX) * extend;
-    const raisedY = armY + (-20.8 - 3.31 * climb - armY) * liftPaw - 3.74 * wind * open;
     const upward = max(0, -dy);
     const pair = p.side ? drag : supportWeight(p, -s);
     // Pipkin rolls both palms inward above the ears. The first paw
     // stays put until the second one actually joins the hold.
     const cup = stand * pair * upward;
     const spread = pair * (3.84 - 3.02 * stand * upward);
-    const goalX = tracking ? aimX + s * spread * (distance <= 1 ? 1 : -dy) : 14.73 * s + 1.94 * dx;
-    const goalY = tracking ? -18 + aimY + s * spread * dx : -15.9 + 2.61 * dy;
     // Turn the shoulder into the reach, with the upper arm still rooted
     // inside the chest even for a swat across the opposite cheek.
-    const root = s * 5.63 + x * (1.27 + .8 * swing) - 2.37 * s * x * x;
-    const shoulderX = center + root + punch * (4.84 * dx + s * (2.39 + 3.27 * upward) - root);
+    const root = s * 5.63 * z + x * (3.21 + .8 * swing);
+    const shoulderX = center + (tracking ? root + punch * (4.84 * dx + s * (2.39 + 3.27 * upward) - root) : root);
     const shoulderY = belly - .34 + 1.73 * sleep - 1.09 * open - punch * 1.18 * upward;
+    const sweep = wave ? p.sweep ?? 0 : dance ? s * cos(p.stride) : 0;
+    const [upX, upY] = localHand(p, s, shoulderX, shoulderY,
+      p.action === 'groom' ? 1.2 : 9.06 + 1.84 * sweep, 6.17 + sweep, -8.5 + 1.35 * sweep);
+    const raisedX = armX + (upX - armX) * liftPaw * (2 - liftPaw);
+    const raisedY = armY + (upY - armY) * liftPaw - 2.1 * wind * open;
+    // A close overhead pickup belongs above the brow. Keep the resting
+    // paw tucked against the belly as the other hand climbs.
+    const crown = upward * upward * unit(-aimY / 7) * max(0, 18 - distance);
+    const [goalX, goalY] = tracking
+      ? [aimX + s * spread * (distance <= 1 ? 1 : -dy), -18 + aimY + s * spread * dx - crown]
+      : localHand(p, s, shoulderX, shoulderY, 10.45, 9.61, -1.13);
     const angle = Math.atan2(shoulderX - goalX, goalY - shoulderY);
-    const rest = s * (.34 + 1.88 * liftPaw - .31 * sway) - .55 * s * high;
+    const rest = s * (.34 - .31 * sway - .55 * high)
+      + liftPaw * (local ? -s * z * (2.6 + .34 * sweep) - .96 * x : 1.88 * s);
     const pitch = rest + punch * (Math.atan2(sin(angle - rest), cos(angle - rest)) - .78 * s * cup);
     const finger = 3.06;
     const tuckPaw = high * (1 - punch);
     let tx = raisedX + (goalX + finger * sin(angle) - raisedX) * punch - 1.07 * s * tuckPaw;
-    let ty = raisedY + (goalY - finger * cos(angle) - raisedY) * punch + 1.22 * tuckPaw;
+    let ty = raisedY + (goalY - finger * cos(angle) - raisedY) * punch + 5.23 * tuckPaw;
     if (climb) {
       const phase = pawStep(step + (s < 0 ? PI : 0), strideDistance / (mouse ? 2 : 1), .55);
       tx += (s * 11.93 - tx) * climb;
       ty += (-22.54 - .62 * phase.forward - ty) * climb;
     }
-    const [handX, handY] = limitReach(shoulderX, shoulderY, tx, ty, mouse ? 12.81 : 12.16);
+    const span = mouse ? 12.81 : 12.16;
+    const [handX, handY] = local && open && p.action !== 'groom'
+      ? clearFace(shoulderX, shoulderY, tx, ty, span, headX + (mouse ? 0 : 4.56 * x), headY, 13.6, 9.5)
+      : limitReach(shoulderX, shoulderY, tx, ty, span);
     if (lead) {
       touchX += (handX - finger * sin(pitch)) * weight;
       touchY += (handY + finger * cos(pitch)) * weight;
       contacts += weight;
     }
     if (show < .12) continue;
-    hands.push({ handX, handY, show, angle: pitch, open });
+    const palm = () => {
+      c.save();
+      c.translate(handX, handY);
+      c.rotate(pitch);
+      c.scale(show * (1 + open * .26), show);
+      if (p.mittens) mitten(c, p, 0, 0, 3.06);
+      else fingers(c, mouse, pad, open);
+      c.restore();
+    };
     if (open > .01 || travel > .01) {
       const thickness = unit(max(6.25 * open, travel)) * show;
       const len = Math.hypot(handX - shoulderX, handY - shoulderY);
       // Wrap the elbow around the cheek. Its far edge stays visible
       // between the shoulder and pads even when the face is front-on.
       const wrap = unit((shoulderY - handY - 3.2) / 7) * (1 - climb);
-      const bend = -s * (min(len * .49, 2.07 + .36 * (13 - len)) + 1.24 * len * wrap);
+      const bend = -(local ? s * z : s) * min(len * .59, 2.07 + .36 * (13 - len) + 5.2 * wrap);
       c.save();
       c.translate(shoulderX, shoulderY);
       c.rotate(Math.atan2(shoulderX - handX, handY - shoulderY));
@@ -536,6 +555,8 @@ export function drawWoodland(c, p, eyes, pet) {
       fill(c, fur, .83);
       c.restore();
     }
+    if (local && (z < -.28 || s * x > .42)) palm();
+    else hands.push(palm);
   }
   headLayer();
   face(c, p, eyes, mouse, fur, yaw, sway, tuck);
@@ -543,14 +564,6 @@ export function drawWoodland(c, p, eyes, pet) {
   c.anchor?.('paw', touchX / contacts, touchY / contacts, 0);
   // A far hand gripping the other side of the pointer still sits over
   // the near wrist as the paws meet in front of the body.
-  for (const { handX, handY, show, angle, open } of hands) {
-    c.save();
-    c.translate(handX, handY);
-    c.rotate(angle);
-    c.scale(show * (1 + open * .26), show);
-    if (p.mittens) mitten(c, p, 0, 0, 3.06);
-    else fingers(c, mouse, pad, open);
-    c.restore();
-  }
+  for (const palm of hands) palm();
   c.restore();
 }

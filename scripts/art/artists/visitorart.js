@@ -74,7 +74,7 @@ export function star(c, x, y, r, color) {
   paint(c, color);
 }
 
-function eye(c, v, x, y, scale, width) {
+export function eye(c, v, x, y, scale, width) {
   const { p, iris, dye } = v;
   const shut = max(p.blink, v.rest, .8 * p.purr);
   const r = scale * dye.eyes * (iris ? 1.16 : 1);
