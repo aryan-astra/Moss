@@ -7,6 +7,7 @@ internal static class ChaseChecks
     {
         PlantedStride();
         TurnAndBrake();
+        PivotInPlace();
         QuietPointer();
         RestTransitions();
         ContinuingWiggles();
@@ -92,6 +93,39 @@ internal static class ChaseChecks
         }
     }
 
+    static void PivotInPlace()
+    {
+        foreach (int fps in new[] { 30, 60, 144 })
+        foreach (int side in new[] { -1, 1 })
+        foreach (bool reduced in new[] { false, true })
+        {
+            var settings = new Preferences { Size = 100, Gap = 26, ReducedMotion = reduced };
+            var f = new Follower(53);
+            f.Resume(new Vector2(0, 40), 1);
+            // Reverse through the cat's center without leaving its clearance
+            // circle. Any foot travel must come from the change of heading.
+            var start = f.Step(new(new Vector2(side * 82, 0)), settings, 0);
+            float dt = 1f / fps;
+            var pose = start.Pose;
+            for (int i = 1; i <= fps / 4; i++)
+            {
+                var point = new Vector2(side * (82 - 420 * i * dt), 0);
+                var frame = f.Step(new(point), settings, dt);
+                Check(frame.Origin == start.Origin && frame.Pose is { Speed: 0, Push: 0 },
+                    $"pivot moved the body at {fps} Hz");
+                float yaw = MathF.Abs(frame.Pose.Heading - pose.Heading);
+                float step = MathF.IEEERemainder(frame.Pose.Phase - pose.Phase, MathF.Tau);
+                pose = frame.Pose;
+                if (reduced)
+                    Check(pose.Action == Act.Idle && step == 0 && pose.TravelWeight == 0, "reduced pivot stepped");
+                else if (yaw > 2 * dt)
+                    Check(pose.Action == Act.Walk && step > yaw && step <= 5.5f * dt * MathF.Tau,
+                        $"feet locked or skipped while turning at {fps} Hz");
+            }
+            if (!reduced) Check(pose.TravelWeight is > .5f and < .8f, "pivot should use shorter steps");
+        }
+    }
+
     static void QuietPointer()
     {
         var settings = new Preferences { Size = 36 };
@@ -122,7 +156,8 @@ internal static class ChaseChecks
             {
                 float t = i * tick;
                 var pose = follower.Step(default, settings, dt).Pose;
-                if (t < 1.7f) Check(pose.Action == Act.Idle && pose.Seated == 0, "sat immediately");
+                if (t < 1.7f) Check(pose.Action == Act.Idle && pose.Seated == 0 && pose.Phase == 0,
+                    "stepped or sat while settling");
                 if (t is > 2.6f and < 4) Check(pose.Action == Act.Sit && pose.Seated == 1, "did not settle");
                 if (t is > 12.01f and < 13.29f)
                     Check(pose.Action == Act.Stretch && MathF.Abs(pose.Progress - (t - 12) / 1.3f) < .002f,

@@ -12,6 +12,7 @@ public static class MovementChecks
         FollowAndBrake();
         FollowUpward();
         GaitsAndScale();
+        GroundedTurns();
         ChaseChecks.Run();
         PersonalitiesAndWarps();
         GuestMovement();
@@ -148,6 +149,27 @@ public static class MovementChecks
             for (int i = 0; i < 120; ++i) frame = follower.Step(default, settings, Tick, 1.5f);
             var body = frame.Origin / 1.5f - Vector2.UnitY * (.4f * size);
             Check(MathF.Abs(body.Length() - (.56f * size + 80)) < .1f, "gap scaled with size");
+        }
+    }
+
+    private static void GroundedTurns()
+    {
+        var rig = new Skeleton();
+        foreach (var pet in new[] { Species.Rabbit, Species.Penguin, Species.Duck, Species.Aviator, Species.Bird, Species.Finch })
+        for (int side = 0; side < 2; side++)
+        {
+            var pose = new Pose(Act.Walk, Phase: (.25f + side * .5f) * MathF.Tau, Turn: .8f,
+                StrideDistance: 24, TravelWeight: .6f);
+            rig.Solve(pet, pose);
+            float lift = rig.Feet[3 - side].Y - 6;
+            Check(rig.Flight == 0 && rig.Feet[2 + side].Y == 6 && lift > 2, $"{pet} missed a grounded turn step");
+            if (pet == Species.Rabbit)
+                Check(rig.Feet[1 - side].Y == 6 && rig.Feet[side].Y > 8, "rabbit hopped during a pivot");
+
+            rig.Solve(pet, pose with { Action = Act.Idle, TravelWeight = .3f });
+            Check(MathF.Abs(rig.Feet[3 - side].Y - 6 - lift * .5f) < .001f, $"{pet} pivot failed to blend");
+            rig.Solve(pet, pose with { ReducedMotion = true });
+            Check(rig.Feet[2].Y == 6 && rig.Feet[3].Y == 6, $"{pet} stepped during a reduced-motion turn");
         }
     }
 

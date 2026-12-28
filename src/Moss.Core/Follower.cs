@@ -164,7 +164,7 @@ public sealed class Follower(int? seed = null)
 
         Vector2 start = _body;
         var previousGrip = GripPoint;
-        float distance = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy);
+        var (distance, rotation) = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy);
         _previous = input.Position;
 
         bool dragging = _action == Act.Drag && !_demo;
@@ -211,6 +211,18 @@ public sealed class Follower(int? seed = null)
         _drive += (drive - _drive) * half;
         float push = options.ReducedMotion ? 0 : Math.Clamp((drive - _drive) / 210, -1, 1);
         float walking = options.ReducedMotion ? 0 : Ease(_speed / 48);
+        // While the pointer crosses the clearance circle the body can stay
+        // put through a half turn. Give the paws about one stride per half
+        // turn, fading back to the measured path as forward steps take over.
+        float turnRate = dt > 0 ? rotation / dt : 0;
+        bool pivot = walking < 1 && turnRate > 1 && _still <= .4f && !options.ReducedMotion &&
+            !_timed && !dragging && !input.Toy && !input.Busy &&
+            pet.Travel != TravelMode.Grip && _air == 0;
+        if (pivot)
+        {
+            units += (1 - walking) * MathF.Max(0, 8 * rotation - units);
+            walking = MathF.Max(walking, .65f * Ease((turnRate - 1) / 7));
+        }
         float rate = walking > _travelWeight ? 20 : 17;
         _travelWeight += (walking - _travelWeight) * (1 - MathF.Exp(-rate * dt));
         float strides = units / drawingStride;
@@ -228,6 +240,9 @@ public sealed class Follower(int? seed = null)
         if (!_timed)
         {
             Act next = dragging ? Act.Drag : input.Busy ? Act.Busy : _gait;
+            // A pivot only changes the visible step. Keep the rest timer
+            // and the eventual turn toward the viewer tied to translation.
+            if (next == Act.Idle && pivot) next = Act.Walk;
             if (next == Act.Idle) (_action, _age) = Rest(options.ReducedMotion);
             else if (next != _action)
             {
@@ -394,10 +409,10 @@ public sealed class Follower(int? seed = null)
         return effort > (_gait is Act.Run or Act.Bound ? 150 : 175) ? Act.Run : Act.Walk;
     }
 
-    private float Follow(Vector2 travel, float radius, float scale, float dpi, float dt, Preferences options,
-        Personality pet, bool pointer)
+    private (float Distance, float Rotation) Follow(Vector2 travel, float radius, float scale, float dpi, float dt,
+        Preferences options, Personality pet, bool pointer)
     {
-        if (dt <= 0) return 0;
+        if (dt <= 0) return default;
         // Interpolate sparse pointer samples, so corners and turn rates remain
         // consistent across monitor refresh rates and idle tick intervals.
         int count = (int)MathF.Ceiling(dt * 120);
@@ -425,7 +440,7 @@ public sealed class Follower(int? seed = null)
             _trail = _previous;
             _course = 0;
         }
-        float distance = 0;
+        float distance = 0, rotation = 0;
         for (int i = 1; i <= count; ++i)
         {
             // Use the midpoint of each interval for the spring. Aiming at
@@ -499,6 +514,7 @@ public sealed class Follower(int? seed = null)
                 arc = MathF.CopySign(MathF.Abs(arc), _turn);
             float errorAngle = _wiggling ? -_heading : (1 - settle) * arc - settle * _heading;
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
+            rotation += MathF.Abs(yaw);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);
             _turn += (yaw / turnLimit - _turn) * damping;
             // Delay the tip in simulation time, independent of draw rate.
@@ -507,7 +523,7 @@ public sealed class Follower(int? seed = null)
             float glance = reduced ? 0 : settle * (.18f * normal.X + .12f * MathF.Sin(1.8f * (float)_clock));
             _gaze += (Math.Clamp(errorAngle * 1.4f + glance, -1, 1) - _gaze) * damping;
         }
-        return distance;
+        return (distance, rotation);
     }
 
     private void Start(Act action, float direction = 1, float progress = 0)

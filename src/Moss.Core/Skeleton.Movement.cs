@@ -57,14 +57,41 @@ public sealed partial class Skeleton
         }
     }
 
+    // Only translation drives a hop or waddle. Spend the extra weight from
+    // a turn on short opposing steps, keeping one hind foot on the floor.
+    float GroundSteps(Pose pose)
+    {
+        if (pose.ReducedMotion) return pose.Speed > 0 ? .15f : 0;
+        float forward = Ease(pose.Speed / 50);
+        if (pose.TravelWeight < 0) return forward;
+        float pivot = pose.TravelWeight - forward;
+        if (pivot <= 0) return pose.TravelWeight;
+
+        float sway = pivot * Sin(pose.Phase);
+        Hip -= UnitX * (3 * sway);
+        var shift = UnitX * ((wings ? -4 : 2) * sway);
+        Chest += shift;
+        Head += shift;
+        for (int i = wings ? 2 : 0; i < 4; i++)
+        {
+            float lag = i is 0 or 3 ? .5f : 0;
+            var step = Step(pose.Phase / MathF.Tau + lag, .56f, 7, 1.25f * pose.Turn);
+            // A planted toe counters the body's yaw along its own tangent.
+            var foot = Feet[i];
+            Feet[i] += pivot * new Vector3(foot.Z * step.Z, step.Y, -foot.X * step.Z);
+        }
+        return forward;
+    }
+
     // The forefeet catch the body, then the hind pair tuck underneath and
     // push together. Only after push-off do all four feet leave the ground.
     void Hop(Pose pose)
     {
+        float amount = GroundSteps(pose);
+        if (amount == 0) return;
         float u = pose.Phase / MathF.Tau;
         u -= Floor(u);
         float drive = Ease((pose.Speed - 100) / 330);
-        float amount = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
         float reach = ModelStride(pose);
         float push = .46f - .12f * drive;
         float t = Math.Clamp((u - push) / (1 - push), 0, 1);
@@ -91,10 +118,11 @@ public sealed partial class Skeleton
 
     void Waddle(Species pet, Pose pose)
     {
+        float weight = GroundSteps(pose);
+        if (weight == 0) return;
         bool penguin = pet == Species.Penguin;
         bool duck = pet is Species.Duck or Species.Aviator;
         float phase = pose.Phase;
-        float weight = pose.ReducedMotion ? .15f : Ease(pose.Speed / 50);
         float fly = penguin ? 0 : Ease((pose.Speed - (pet switch
         {
             Species.Finch => 100,
