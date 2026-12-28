@@ -1,4 +1,4 @@
-import { tint } from './look.js';
+import { border, tint } from './look.js';
 
 const { abs, cos, hypot, max, min, PI, sin } = Math;
 export const sides = [-1, 1];
@@ -27,8 +27,8 @@ export function paint(c, color, line = 0, edge = ink) {
   if (color) {
     c.fillStyle = color;
     c.fill();
-  }
-  if (line) {
+    border(c, line, edge);
+  } else if (line) {
     c.strokeStyle = edge;
     c.lineWidth = line;
     c.stroke();

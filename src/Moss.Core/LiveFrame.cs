@@ -26,7 +26,7 @@ public sealed class LiveArtists
         int.TryParse(color.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int rgb)
         ? rgb : -1;
 
-    public void WritePose(Span<double> args, Preferences options, Pose pose)
+    public void WritePose(Span<double> args, Preferences options, Pose pose, bool singleOutline = false)
     {
         args[0] = artists[Roster.ArtIndex(options)];
         args[1] = options.Anime ? 1 : 0;
@@ -66,6 +66,7 @@ public sealed class LiveArtists
         args[34] = options.Mittens ? 1 : 0;
         args[35] = (int)options.Thread;
         args[36] = pose.SupportPaw;
+        args[37] = singleOutline ? 1 : 0;
     }
 }
 
@@ -291,7 +292,7 @@ public abstract class LiveFrame
     }
 
     protected void FinishPixels(Span<uint> pixels, int size, Preferences options, Pose pose,
-        float shelter = 0, float inset = 0)
+        float shelter = 0, float inset = 0, float rimShadow = .17f)
     {
         float scale = size / 220f;
         var body = Measure(pixels, size);
@@ -300,6 +301,7 @@ public abstract class LiveFrame
         if (body.IsEmpty) return;
 
         float rim = options.Outline ? 1 - shelter : 0;
+        float edgeShade = rimShadow * rim + .28f * shelter;
         float lift = pose.ReducedMotion || options.ReducedMotion ? 0 : Math.Clamp(pose.Lift, 0, 1);
         float weight = (.38f + .16f * shelter) * (1 - lift) * (1 - lift);
         if (weight == 0 && rim == 0 && shelter == 0) return;
@@ -364,7 +366,7 @@ public abstract class LiveFrame
                     float delta = distance[d] - 2.4f * scale;
                     paper = rim * Math.Clamp(1 - delta, 0, 1);
                     float close = Math.Max(0, 1 - distance[d] / (7 * scale));
-                    shadow = Math.Max(shadow, (.17f * rim + .28f * shelter) * close * close);
+                    shadow = Math.Max(shadow, edgeShade * close * close);
                 }
                 if (paper == 0 && shadow == 0) continue;
                 // Destination-over in premultiplied space. Fractional

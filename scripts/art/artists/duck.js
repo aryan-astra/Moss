@@ -1,4 +1,4 @@
-import { tint } from './look.js';
+import { border, tint } from './look.js';
 import { paddleGait, paddleTail, pondWing, wingContact } from './pond.js';
 import { rise } from './reach.js';
 import { garment } from './wardrobe.js';
@@ -17,10 +17,7 @@ function paint(c, color, width = .94) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.lineWidth = width;
-    c.stroke();
-  }
+  border(c, width);
 }
 
 function round(c, x, y, w, h, color, width = .94) {
@@ -253,8 +250,10 @@ function head(c, p, x, z, sway, iris, plumage) {
   c.bezierCurveTo(tuft - 6.02, -10.62, tip - 5.25, -13.51, tip - 1.57, -11.21);
   c.quadraticCurveTo(tip + .8, -15.44, tip + 1.19, -11.33);
   c.bezierCurveTo(tip + 4.36, -14.06, tuft + 4.71, -10.78, tuft + 3.46, -8.01 - .31 * x);
-  c.lineWidth = 1.64;
-  c.stroke();
+  if (!c.singleOutline) {
+    c.lineWidth = 1.64;
+    c.stroke();
+  }
   c.lineTo(tuft, -6.83);
   paint(c, p.look?.earColor || plumage.down, 0);
   c.restore();

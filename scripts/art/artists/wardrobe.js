@@ -2,18 +2,18 @@
 // limbs. Its cut uses ten units per radius so breathing and foreshortening
 // deform the stitching along with the cloth. Keep dyes out of coat palettes.
 const threads = [
-  { ink: '#173f3c', dark: '#15564e', wool: '#278772', light: '#7ad5ae', trim: '#ffce6c' },
-  { ink: '#5a213c', dark: '#9d304f', wool: '#de4a68', light: '#ff9d99', trim: '#ffcd6c' },
-  { ink: '#633522', dark: '#ad541d', wool: '#ee912a', light: '#ffce64', trim: '#9a3f2c' },
-  { ink: '#243660', dark: '#315c9d', wool: '#488eda', light: '#8ad9ff', trim: '#ffd06a' },
-  { ink: '#40275b', dark: '#613985', wool: '#9861bf', light: '#e1a1eb', trim: '#ffbd78' },
+  { ink: '#173f3c', dark: '#15564e', wool: '#278772', light: '#7ad5ae', trim: '#ffab36' },
+  { ink: '#5a213c', dark: '#9d304f', wool: '#de4a68', light: '#ff9d99', trim: '#ffbc43' },
+  { ink: '#633522', dark: '#ad541d', wool: '#ee912a', light: '#ffce64', trim: '#b84637' },
+  { ink: '#243660', dark: '#315c9d', wool: '#488eda', light: '#8ad9ff', trim: '#ff9f38' },
+  { ink: '#40275b', dark: '#613985', wool: '#9861bf', light: '#e1a1eb', trim: '#ffad58' },
 ];
 const cream = '#fff2d5';
 
 function fill(c, color, width = 0) {
   c.fillStyle = color;
   c.fill();
-  if (width) {
+  if (width && !c.singleOutline) {
     c.lineWidth = width;
     c.stroke();
   }
@@ -42,6 +42,22 @@ function cloth(c, dye) {
   return wool;
 }
 
+// Use a single path per thread color. The inset stitch follows its diamond
+// as the row bends and narrows around the sides of the torso.
+function diamonds(c, turn, step, size, color) {
+  c.beginPath();
+  for (let i = -2; i <= 2; i += step) {
+    const x = i * 3.68 + 1.12 * turn, y = 1.61 - .024 * x * x;
+    const w = size * (1.62 - .009 * x * x), h = size * 1.89;
+    c.moveTo(x, y - h);
+    c.lineTo(x + w, y);
+    c.lineTo(x, y + h);
+    c.lineTo(x - w, y);
+    c.closePath();
+  }
+  fill(c, color);
+}
+
 function sweater(c, dye, turn, front) {
   // A dropped shoulder, a little fullness above the waistband, and a ribbed
   // hem. The patterned row follows the same curve as the waistband.
@@ -55,7 +71,7 @@ function sweater(c, dye, turn, front) {
   c.quadraticCurveTo(0, -9.23, -6.62, -7.18);
   c.closePath();
   fill(c, cloth(c, dye), .9);
-  seam(c, 7.84, 5.46, 1.85, dye.ink, .58);
+  seam(c, 7.84, 5.46, 1.85, dye.light, .58);
   c.beginPath();
   for (let i = -4; i <= 4; i++) {
     const x = 1.62 * i, y = 7.26 - .031 * x * x;
@@ -65,17 +81,8 @@ function sweater(c, dye, turn, front) {
   stitch(c, dye.light, .54);
   seam(c, 9.36, 2.66, 2.03, dye.light, .68);
   seam(c, 9.07, -3.44, 2.01, cream, .72);
-  c.beginPath();
-  for (let i = -2; i <= 2; i++) {
-    const x = i * 3.68 + 1.12 * turn, y = 1.61 - .024 * x * x;
-    const w = 1.62 - .009 * x * x;
-    c.moveTo(x, y - 1.89);
-    c.lineTo(x + w, y);
-    c.lineTo(x, y + 1.89);
-    c.lineTo(x - w, y);
-    c.closePath();
-  }
-  fill(c, cream);
+  diamonds(c, turn, 1, 1, cream);
+  diamonds(c, turn, 2, .5, dye.trim);
   seam(c, 6.3, -6.47, 1.05 + .77 * front, dye.dark, 2.16);
   seam(c, 6.3, -6.71, 1.05 + .77 * front, dye.light, .8);
 }
@@ -98,12 +105,12 @@ function tee(c, dye, turn, front) {
   c.clip();
   seam(c, 9.28, -.73, 1.83, cream, 2.23);
   seam(c, 8.99, 3.02, 1.77, cream, 2.02);
-  seam(c, 8.07, 5.13, 1.81, dye.ink, .48);
+  seam(c, 8.07, 5.13, 1.81, dye.light, .55);
   for (let s = -1; s <= 1; s += 2) {
     c.beginPath();
     c.moveTo(4.94 * s, -7.9);
     c.quadraticCurveTo(7.82 * s, -5.22, 8.86 * s, .04);
-    stitch(c, dye.dark, .76);
+    stitch(c, dye.light, .76);
   }
   c.restore();
   seam(c, 5.31, -6.99, 1.56 + 1.24 * front, cream, 1.53);
@@ -116,7 +123,11 @@ function tee(c, dye, turn, front) {
     c.moveTo(0, 2.1);
     c.bezierCurveTo(-4.91, -.53, -1.68, -3.48, 0, -1.51);
     c.bezierCurveTo(1.68, -3.48, 4.91, -.53, 0, 2.1);
-    fill(c, dye.trim, .57);
+    fill(c, dye.trim);
+    c.beginPath();
+    c.moveTo(-1.79, -.78);
+    c.quadraticCurveTo(-1.71, -1.52, -1.03, -1.48);
+    stitch(c, cream, .56);
     c.restore();
   }
 }
@@ -126,21 +137,28 @@ function scarf(c, p, dye, turn, front) {
   // The ends lag the body, driven by the same seekable stride as the legs.
   const knot = -3.95 * front - 4.48 * turn;
   const flutter = (p.travel || 0) * Math.sin(2 * (p.stride || 0) - .66);
+  const sag = 1.94 + .83 * front;
+  // Tuck both ends behind the loop even when the knot tilts mid-stride.
+  const tuck = sag - 1.16;
   c.save();
   c.translate(knot, -2.29);
   c.rotate(.43 * turn + .15 * flutter - .21 * front);
   c.beginPath();
-  c.moveTo(-1.28, -.61);
+  c.moveTo(-1.28, tuck);
   c.quadraticCurveTo(-4.14, 2.86, -4.31, 6.58);
   c.lineTo(-1.1, 7.37);
-  c.lineTo(1.77, -.21);
+  c.lineTo(1.77, tuck);
   c.closePath();
   fill(c, dye.dark, .83);
   c.beginPath();
-  c.moveTo(-1.71, -.84);
+  c.moveTo(-3.49, 5.03);
+  c.lineTo(-1.24, 5.6);
+  stitch(c, cream, 1.08);
+  c.beginPath();
+  c.moveTo(-1.71, tuck);
   c.bezierCurveTo(-2.84, 3.3, .71 + flutter, 5.67, -.74 + flutter, 9.11);
   c.lineTo(3.33 + flutter, 9.42);
-  c.bezierCurveTo(4.67 + flutter, 5.26, 1.44, 2.89, 2.28, -.54);
+  c.bezierCurveTo(4.67 + flutter, 5.26, 1.44, 2.89, 2.28, tuck);
   c.closePath();
   fill(c, dye.wool, .82);
   c.beginPath();
@@ -155,7 +173,6 @@ function scarf(c, p, dye, turn, front) {
   }
   stitch(c, dye.dark, .93);
   c.restore();
-  const sag = 1.94 + .83 * front;
   c.beginPath();
   c.moveTo(-8.91, -5.23);
   c.quadraticCurveTo(0, -5.23 + sag * 2, 8.91, -5.23);
@@ -164,10 +181,14 @@ function scarf(c, p, dye, turn, front) {
   c.bezierCurveTo(-10.37, -1.79, -10.48, -4.67, -8.91, -5.23);
   fill(c, cloth(c, dye), .9);
   seam(c, 8.51, -3.69, sag, dye.light, .81);
-  seam(c, 8.68, -1.99, sag + .25, dye.dark, .81);
+  seam(c, 8.68, -1.99, sag + .25, cream, .81);
+  const knotY = -2.05 + sag * (1 - knot * knot / 81);
   c.beginPath();
-  c.ellipse(knot, -2.05 + sag * (1 - knot * knot / 81), 2.34, 2.03, -.37, 0, 2 * Math.PI);
+  c.ellipse(knot, knotY, 2.34, 2.03, -.37, 0, 2 * Math.PI);
   fill(c, dye.wool, .79);
+  c.beginPath();
+  c.ellipse(knot, knotY, 1.05, .94, -.37, 0, 2 * Math.PI);
+  fill(c, dye.trim);
 }
 
 export function garment(c, p, x, y, rx, ry, angle = 0, front = 1) {

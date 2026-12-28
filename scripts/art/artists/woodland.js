@@ -1,5 +1,5 @@
 import { hasPawTarget, pawStep } from './gait.js';
-import { luma, tint } from './look.js';
+import { border, luma, tint } from './look.js';
 import { contactPoint } from './footing.js';
 import { limitReach, rise, supportWeight } from './reach.js';
 import { garment, mitten } from './wardrobe.js';
@@ -17,10 +17,7 @@ function fill(c, color, line = .91) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (line) {
-    c.lineWidth = line;
-    c.stroke();
-  }
+  border(c, line);
 }
 
 function oval(c, x, y, w, h, color, line, angle = 0) {
@@ -75,8 +72,10 @@ function tail(c, p, x, z, center, y, tuck) {
   c.bezierCurveTo(swing * .45, -2, swing, -2 + 2 * wave, swing + trail, tip);
   c.bezierCurveTo(swing + trail, tip - 5, .72 * swing + trail, tip - 4,
     .78 * swing + trail, tip - 1.2);
-  c.lineWidth = 2.78;
-  c.stroke();
+  if (!c.singleOutline) {
+    c.lineWidth = 2.78;
+    c.stroke();
+  }
   c.save();
   c.strokeStyle = rosy;
   c.lineWidth = 1.38;
@@ -158,7 +157,7 @@ function ears(c, p, mouse, x, z, fur, anime, sway, tuck) {
     oval(c, 0, 0, w, h, earColor || fur);
     const pink = unit(.68 + 1.28 * z - .28 * s * x);
     if (pink > .055) {
-      oval(c, .18 * w * x, .18, w * .75 * pink, h * .75, mouse ? '#e98782' : '#da805c', .48);
+      oval(c, .18 * w * x, .18, w * .75 * pink, h * .75, mouse ? '#e98782' : '#da805c', c.singleOutline ? 0 : .48);
       oval(c, .18 * w * x, .21 * h, w * .65 * pink, h * .56, mouse ? '#ffb4a5' : '#f29c76', 0);
       if (mouse) oval(c, .18 * w * x - 1.5 * pink, -3.16, 1.34 * pink, .63, '#ffdebe', 0, -.35);
     }
@@ -407,8 +406,10 @@ export function drawWoodland(c, p, eyes, pet) {
     c.beginPath();
     c.moveTo(rootX, rootY);
     c.quadraticCurveTo(kneeX, (rootY + sole) * .5 - kick * 2.42, heel - .91 * x, sole);
-    c.lineWidth = 5.1;
-    c.stroke();
+    if (!c.singleOutline) {
+      c.lineWidth = 5.1;
+      c.stroke();
+    }
     c.strokeStyle = fur;
     c.lineWidth = 3.54;
     c.stroke();

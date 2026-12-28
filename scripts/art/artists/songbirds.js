@@ -1,4 +1,4 @@
-import { tint } from './look.js';
+import { border, tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { claspWing, featherWing, reachWing, wingContact, wingPose, wingStroke } from './pond.js';
@@ -34,10 +34,7 @@ function paint(c, color, width = .94) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.lineWidth = width;
-    c.stroke();
-  }
+  border(c, width);
 }
 
 function oval(c, x, y, rx, ry, color, width = 0) {
@@ -327,7 +324,7 @@ export function drawSongbird(c, p, iris, pet) {
       const side = s * z;
       const reach = tap * (hand < 0 ? left : right);
       const front = unit((.61 - x * s) / .21);
-      const wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .12) :
+      const wave = p.action === 'wave' ? p.paw * (hand === lead ? .84 + .16 * (p.sweep ?? 1) : .12) :
         p.action === 'dance' ? .52 + .43 * sin(stride + hand * 1.57) : 0;
       const open = max(stretch, wave, jump);
       const active = reach > 0;

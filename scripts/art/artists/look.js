@@ -35,6 +35,17 @@ export function luma(hex) {
   return (54 * (n >> 16) + 183 * ((n >> 8) & 255) + 19 * (n & 255)) / 256;
 }
 
+// Only the border of a filled shape goes through here. The artists use
+// hairlines through .63 for small details (eye rims, noses and pins).
+// Work in brush units so a blink, a turn or a DPI change never switches a
+// line on or off. Freehand strokes and the colored cores of limbs stay intact.
+export function border(c, width, ink) {
+  if (!width) return;
+  if (ink) c.strokeStyle = ink;
+  c.lineWidth = width;
+  if (!c.singleOutline || width < .64) c.stroke();
+}
+
 // Move the reference swatch to the chosen colour. Retain the relative depth
 // of neighbouring shadows and highlights, including the original opacity.
 export function tint(originalHex, targetHex, referenceHex) {

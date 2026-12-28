@@ -33,7 +33,7 @@ internal sealed class LiveArt
                 try
                 {
                     var args = new Span<double>((void*)js.storage, Capacity);
-                    js.artists.WritePose(args, options, pose);
+                    js.artists.WritePose(args, options, pose, singleOutline: true);
                     var self = js.receiver;
                     Check(JsCallFunction(js.render, ref self, 1, out var result));
                     Check(JsNumberToInt(result, out var count));

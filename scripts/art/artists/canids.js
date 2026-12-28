@@ -3,7 +3,7 @@ import { garment, mitten, sleeve } from './wardrobe.js';
 import { hasPawTarget, pawStep } from './gait.js';
 import { wallStep } from './felines.js';
 import { hounds } from './hounds.js';
-import { luma, tint } from './look.js';
+import { border, luma, tint } from './look.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const sides = [-1, 1];
@@ -15,10 +15,7 @@ function fill(c, color, width = 0) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.lineWidth = width;
-    c.stroke();
-  }
+  border(c, width);
 }
 
 function oval(c, x, y, w, h, color, width) {
@@ -56,8 +53,10 @@ function tail(c, p, fur, hip, x, z, rest) {
     c.moveTo(-1, 0);
     c.bezierCurveTo(6, 0, 13.5, 4.8 * arch, 13.5, -3 * arch);
     c.bezierCurveTo(13.5, -10.3 * arch, 5, -10.8 * arch, 7.3, (plume ? -3 : -4.56) * arch);
-    c.lineWidth = width + 1.74;
-    c.stroke();
+    if (!c.singleOutline) {
+      c.lineWidth = width + 1.74;
+      c.stroke();
+    }
     c.lineWidth = width;
     c.strokeStyle = fur.coat;
     c.stroke();
@@ -106,9 +105,11 @@ function tail(c, p, fur, hip, x, z, rest) {
   c.quadraticCurveTo(9.35, bend - w * .49, 10, bend - w);
   fill(c, fur.name === 'wolf' ? fur.dark : fur.name === 'retriever' ? '#ffdf92'
     : fur.name === 'dachshund' ? fur.shade : milk);
-  outline();
-  c.lineWidth = .96;
-  c.stroke();
+  if (!c.singleOutline) {
+    outline();
+    c.lineWidth = .96;
+    c.stroke();
+  }
   c.restore();
 }
 
@@ -152,8 +153,7 @@ function leg(c, p, fur, fore, far, root, foot, reach, angle, x, side, high, brac
   // two lines into the fur instead of encircling the shoulder in ink.
   c.fillStyle = far ? fur.shade : fur.coat;
   c.fill();
-  c.lineWidth = .82;
-  c.stroke();
+  border(c, .82);
   c.save();
   c.clip();
   c.beginPath();
@@ -435,7 +435,7 @@ function muzzle(c, p, fur, x, z) {
   c.scale(show * (1 - .11 * x * x), show * (1 - .13 * x * x));
   const w = fox ? 4.05 : 5.04;
   const rim = .89 * max(0, 2.12 * x * x - 1.12);
-  oval(c, 0, 0, w, pug ? 3.93 : 3.13, color, rim);
+  oval(c, 0, 0, w, pug ? 3.93 : 3.13, color, c.singleOutline ? 0 : rim);
   oval(c, -2 * x, -.22 * rim, w, 3.13, color);
   c.translate(x * (fox ? 2.45 : 2.61), -.21 * x * x);
   if ((pant > .05 || (pug && p.sleep < .98)) && (!fox || speak)) {

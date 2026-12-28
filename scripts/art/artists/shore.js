@@ -1,4 +1,4 @@
-import { tint } from './look.js';
+import { border, tint } from './look.js';
 import { hasPawTarget, pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { limitReach, rise } from './reach.js';
@@ -26,11 +26,7 @@ function paint(c, color, width = .94) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.strokeStyle = ink;
-    c.lineWidth = width;
-    c.stroke();
-  }
+  border(c, width, ink);
 }
 
 function oval(c, x, y, rx, ry, color, width = 0) {
@@ -302,7 +298,7 @@ function crabHead(c, p, v, iris) {
     const xx = 9.67 * cos(a) + s * (2.1 * size + glance) + .53 * p.gazeX;
     const yy = -7.48 - 5.72 * (size - 1) - 1.74 * s * x + glance + 3.34 * v.rest
       - (1.38 - .41 * s) * v.beat - .54 * v.rear;
-    arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, ink, 1.67 + 3.16 * size);
+    if (!c.singleOutline) arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, ink, 1.67 + 3.16 * size);
     arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, stalk, 3.16 * size);
     // The stalk's rim is visible even when its shaft is hidden by the shell.
     const rim = p.look?.earColor;
@@ -383,6 +379,7 @@ function crabLegs(c, p, v) {
       const knee = mix(s * (15.86 - i * 2.88) + v.x * .47 * reach, v.wall * 11.35, v.climb);
       const joint = mix(v.by + i * 2.36 - 1.17 - .73 * step.lift * v.walk, (v.by + y) * .5, v.climb);
       for (const outline of [true, false]) {
+        if (outline && c.singleOutline) continue;
         const color = outline ? ink : i === 1 ? v.colors.base : v.colors.shade;
         const extra = outline ? 1.69 : 0;
         arc(c, root, v.by + 4.56, .5 * (root + knee), joint, knee, joint, color, 2.68 + extra);
@@ -454,9 +451,11 @@ function arm(c, p, v, sx, sy, tx, ty, side, lift, far) {
     c.moveTo(0, 0);
     c.lineTo(bend, mid);
     c.lineTo(0, length);
-    c.strokeStyle = ink;
-    c.lineWidth = r * 2 + 1.64;
-    c.stroke();
+    if (!c.singleOutline) {
+      c.strokeStyle = ink;
+      c.lineWidth = r * 2 + 1.64;
+      c.stroke();
+    }
     c.strokeStyle = color;
     c.lineWidth = r * 2;
     c.stroke();
@@ -491,7 +490,7 @@ function forelimb(c, p, v, s) {
   const press = v.hit * support;
   const brace = (1 - support) * v.rear;
   const stretch = max(p.stretch, v.jump);
-  const wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .15) :
+  const wave = p.action === 'wave' ? p.paw * (hand === (p.side || 1) ? .94 + .06 * (p.sweep ?? 1) : .15) :
     p.action === 'dance' ? .5 + .47 * hand * sin(p.stride) : 0;
   const open = max(stretch, wave);
   const lift = max(open, tap, brace, v.climb);

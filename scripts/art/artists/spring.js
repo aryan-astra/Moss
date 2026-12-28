@@ -1,6 +1,6 @@
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
-import { tint } from './look.js';
+import { border, tint } from './look.js';
 import { limitReach, rise, supportWeight } from './reach.js';
 import { garment, mitten } from './wardrobe.js';
 
@@ -33,7 +33,7 @@ export function hand(p, g, s, x, y, span) {
   const active = !p.side || p.side === s;
   // Drag decays continuously after release. A withdrawing hand can still
   // animate without pulling the next single-paw contact off target.
-  const contact = !p.attack || active;
+  const contact = active || (!p.attack && p.action !== 'wave');
   const drag = p.drag > .01 ? p.drag : 0;
   const reach = active ? max(p.paw, drag) : drag;
   if (!reach) return { x, y, reach, contact };
@@ -68,10 +68,7 @@ export function glaze(c, top, bottom, light, body, shade) {
 export function fill(c, color, width = .9) {
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.lineWidth = width;
-    c.stroke();
-  }
+  border(c, width);
 }
 
 export function oval(c, x, y, w, h, color, width = 0, angle = 0) {

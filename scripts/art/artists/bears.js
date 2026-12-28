@@ -1,5 +1,5 @@
 import { hasPawTarget, pawStep } from './gait.js';
-import { luma, tint } from './look.js';
+import { border, luma, tint } from './look.js';
 import { contactPoint } from './footing.js';
 import { limitReach, rise, supportWeight } from './reach.js';
 import { garment, mitten, sleeve } from './wardrobe.js';
@@ -24,11 +24,7 @@ function fill(c, color, line = 0) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (line) {
-    c.strokeStyle = ink;
-    c.lineWidth = line;
-    c.stroke();
-  }
+  border(c, line, ink);
 }
 
 function oval(c, x, y, w, h, color, line = 0, angle = 0) {
@@ -166,7 +162,7 @@ function snout(c, p, x, z, panda, cream) {
   c.save();
   c.translate(x * (9.91 + 1.7 * x * x), 4.05 + .5 * p.gazeY - .75 * p.purr);
   c.scale((.67 + .33 * max(z, 0)) * visible, .44 + .56 * visible);
-  oval(c, 0, 0, 4.45, 3.53, cream, .74 * abs(x) ** 5);
+  oval(c, 0, 0, 4.45, 3.53, cream, c.singleOutline ? 0 : .74 * abs(x) ** 5);
   if (!panda) {
     for (const s of sides) {
       oval(c, 2.89 * s, -.64, .31, .28, '#c48554');
@@ -276,7 +272,7 @@ function leg(c, p, ax, ay, fx, fy, reach, color, panda, fore, x, shadow, bend) {
   c.bezierCurveTo(3.14 + wrist, length * .62, 3.45 + elbow, length * .66, 3.64 + elbow, length * .46);
   c.bezierCurveTo(3.92 + elbow, length * .28, thick + .5, length * .22, thick, -.4);
   if (panda || reach > .07) c.bezierCurveTo(thick - .44, -4.92, -thick + .64, -4.92, -thick, -.4);
-  stroke(c, ink, 1.65);
+  if (!c.singleOutline) stroke(c, ink, 1.65);
   if (!panda && reach <= .07) c.bezierCurveTo(thick - .94, -2.68, -thick + .64, -2.68, -thick, -.4);
   fill(c, color);
   c.clip();
@@ -319,7 +315,7 @@ function toes(c, fx, fy, angle, reach, sock, panda) {
   c.bezierCurveTo(3.65, 2.55, 2.06, 2.72, 1.24, 2.41);
   c.quadraticCurveTo(0, 3.01, -1.24, 2.41);
   c.bezierCurveTo(-2.06, 2.72, -3.65, 2.55, -3.65, .09);
-  fill(c, sock, (panda ? .5 : .66) + .15 * reach);
+  fill(c, sock, c.singleOutline ? 0 : (panda ? .5 : .66) + .15 * reach);
   if (panda) oval(c, -1.22, -1.58, 1.04, .42, '#594b65', 0, -.28);
   if (reach > .03) {
     c.save();

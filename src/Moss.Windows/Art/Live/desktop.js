@@ -58,7 +58,24 @@ var mossFrame = (function () {
           squash = .054 * (paw - attack) - .024 * attack;
         }
         break;
-      case 'wave': side = 0; paw = pulse * (.77 + .23 * cos(6 * pi * u)); tilt += .17 * pulse; break;
+      case 'wave':
+        // Keep one foot bearing weight while the other rises. Wing artists
+        // use the opening angle for each stroke. Paws and tentacles already
+        // curl at the wrist, so keep them aloft throughout the greeting.
+        var raise = ease((u - .07) / .17) * ease((.94 - u) / .16);
+        var lean = ease(u / .21) * ease((1 - u) / .15);
+        var stroke = clamp((u - .24) / .54);
+        var sweep = still ? 0 : cos(6 * pi * stroke * (1 + .14 * (1 - stroke))) * (1 - .36 * ease(stroke));
+        paw = raise;
+        tilt -= side * lean * (.14 + .035 * sweep);
+        if (!still) {
+          var dip = ease(u / .085) * ease((.19 - u) / .105) + .48 * ease((u - .86) / .08) * ease((1 - u) / .06);
+          var nod = ease((u - .12) / .15) * ease((.48 - u) / .21);
+          squash = .046 * dip - .027 * nod;
+          turn += side * .15 * lean;
+          gaze += side * .21 * dip;
+        }
+        break;
       case 'jump':
         // Flex before takeoff and absorb the landing. The window supplies
         // the flight arc, while the shared rig tucks the legs in the air.
@@ -100,7 +117,7 @@ var mossFrame = (function () {
       var arc = Math.atan2(sin(look - yaw), cos(look - yaw));
       if (!still) yaw += Math.max(-.34, Math.min(.34, arc)) * attack;
     }
-    var sit = act === 'sit' || act === 'idle' || act === 'pat' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0;
+    var sit = act === 'sit' || act === 'idle' || act === 'pat' || act === 'wave' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0;
     if (following && b[22] >= 0) sit = clamp(b[22]);
     if (following && b[23] >= 0) sleep = clamp(b[23]);
     // During acceleration the follower already integrated this stride.
@@ -121,7 +138,7 @@ var mossFrame = (function () {
       gazeY: (sin(yaw) * .3 - .26 * climb) * (1 - lead) + lead * ay / range,
       sleep: sleep, blink: act === 'yawn' ? Math.max(pulse, b[10]) : b[10], tilt: tilt + .05 * beat,
       aimX: ax, aimY: ay, attack: attack,
-      paw: paw, side: side, sit: sit, supportPaw: support, beat: beat,
+      paw: paw, side: side, sit: sit, supportPaw: support, beat: beat, sweep: sweep,
       outfit: b[33], mittens: b[34] === 1, thread: b[35],
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,
       dizzy: act === 'dizzy' ? 2.5 * (1 - u) : 0,
@@ -135,6 +152,9 @@ var mossFrame = (function () {
       eyeSize: b[30], earSize: b[31]
     };
     c.reset();
+    // A renderer that outlines the finished silhouette can omit the borders
+    // of overlapping parts. The user's outline switch controls the final rim.
+    c.singleOutline = b[37] === 1;
     c.translate(110, 145 - (still ? 0 : 2.3 * lift));
     c.scale(2.36 * (1 + squash * .5), 2.36 * (1 - squash));
     mossArt.drawCompanion(c, pose, pet, style);

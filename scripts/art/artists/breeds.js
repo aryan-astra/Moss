@@ -1,4 +1,4 @@
-import { luma, tint } from './look.js';
+import { border, luma, tint } from './look.js';
 
 // The same walking rig supports stocky, long-haired and hairless cats.
 // Leg and body offsets affect the skeleton, separate from the coat artwork.
@@ -82,10 +82,7 @@ export function fill(c, color, width = 0) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.lineWidth = width;
-    c.stroke();
-  }
+  border(c, width);
 }
 
 export function oval(c, x, y, w, h, color, width, rotation = 0) {

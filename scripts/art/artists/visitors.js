@@ -33,11 +33,11 @@ function harvest(c, v) {
   c.moveTo(-2,0);
   c.bezierCurveTo(-9,4.1, tx-4.7,6.7, tx-3,-.15);
   c.quadraticCurveTo(tx-2.2,ty-2.41,tx+2.13,ty-1.28);
-  paint(c,null,2.55);
+  if (!c.singleOutline) paint(c,null,2.55);
   paint(c,null,1.14,'#ffada9');
   c.translate(tx,ty);
   c.rotate(-.22 - .06*wag - .21*p.climb - .16*v.rest + .09*beat + .14*p.turn);
-  arc(c,ink,1.2, 0,3, -.34,-6, .81,-19.43);
+  if (!c.singleOutline) arc(c,ink,1.2, 0,3, -.34,-6, .81,-19.43);
   arc(c,honey,.57, 0,3, -.34,-6, .81,-19.43);
   for (let i = 0; i < 6; i++) {
     const s = i%2 === 0 ? 1 : -1;
@@ -46,7 +46,7 @@ function harvest(c, v) {
     arc(c,cream,.43,.41+s*1.96,y-.65,.42+s*1.45,y-.53,.44+s*1.15,y);
   }
   oval(c,.81,-19.72,1.34,2.08,'#ffe292',.64,.11);
-  arc(c,ink,2.5, 2,-1.32, 3.4,1.82, -1.6,1.85);
+  if (!c.singleOutline) arc(c,ink,2.5, 2,-1.32, 3.4,1.82, -1.6,1.85);
   arc(c,'#ffada9',1.11, 2,-1.32, 3.4,1.82, -1.6,1.85);
   c.restore();
 }
@@ -140,7 +140,7 @@ function torso(c, v) {
   const fur = wash(c,by-ry,by+ry,dye.light,dye.coat,dye.shade);
   if (pet === 'quire') {
     fold(c,fur,1.04, bx-rx,by-2, bx,by-ry, bx+rx,by-2, bx+.6*rx,by+6, bx,by+ry, bx-.6*rx,by+6);
-    fold(c,dye.light,.6, bx-rx,by-2, bx,by-ry, bx+rx,by-2, bx+3*x,by+2);
+    fold(c,dye.light,c.singleOutline ? 0 : .6, bx-rx,by-2, bx,by-ry, bx+rx,by-2, bx+3*x,by+2);
     fold(c,dye.shade,0, bx-rx+.72,by-1, bx-3,by+1.9, bx-5.31,by+4.9);
     fold(c,dye.shade,0, bx+rx-.72,by-1, bx+3,by+1.9, bx+5.31,by+4.9);
     if (z > -.16) {
@@ -195,7 +195,7 @@ function feet(c,v) {
     const knee = .5*(hip+tx) + x*(1.31+1.26*up) - p.climb*3.2*v.wall;
     const mid = .5*(by+ty)+1.81;
     const thickness = crane ? 2.89 : moth ? 2.6 : coati ? 5.84 : 4.49;
-    arc(c,ink,thickness,hip,by+2.2,knee,mid,tx,ty);
+    if (!c.singleOutline) arc(c,ink,thickness,hip,by+2.2,knee,mid,tx,ty);
     arc(c,crane ? honey : dye.shade,thickness-1.45,hip,by+2.2,knee,mid,tx,ty);
     function toe() {
       const r = crane ? 2.91 : moth ? 2.32 : 3.17;
@@ -250,7 +250,7 @@ function forelimbs(v) {
     const [reach,weight] = !p.side || s === p.side ? gripWeights(p,s) : [0,0];
     const strike = attack*reach;
     const wind = max(0,p.paw-p.attack)*reach*(1-p.climb);
-    const wave = p.action === 'wave' ? (s > 0 ? wind : .13*wind) : 0;
+    const wave = p.action === 'wave' ? wind * (s === (p.side || 1) ? .86 + .14*(p.sweep ?? 1) : .13) : 0;
     const raised = max(wave,wind*(p.action === 'wave' ? .14 : 1),p.stretch,p.jump*.6);
     const open = max(raised,strike);
     const side = s*(1-.51*x*x);

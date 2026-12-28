@@ -1,4 +1,4 @@
-import { tint } from './look.js';
+import { border, tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 import { limitReach, rise, supportWeight } from './reach.js';
@@ -27,11 +27,7 @@ function fill(c, color, width = .93) {
   c.closePath();
   c.fillStyle = color;
   c.fill();
-  if (width) {
-    c.lineWidth = width;
-    c.strokeStyle = ink;
-    c.stroke();
-  }
+  border(c, width, ink);
 }
 
 function oval(c, x, y, w, h, color, width = 0) {
@@ -170,9 +166,7 @@ export function claspWing(c, p, coat, gesture, joint) {
   c.closePath();
   c.fillStyle = down;
   c.fill();
-  c.lineWidth = .91;
-  c.strokeStyle = color;
-  c.stroke();
+  border(c, .91, color);
   arc(c, -.8 * b, .8 * a, mid * .39 - b, bow + .66, mid, bow + .78,
     song ? coat.crown : penguin ? '#8194bd' : coat.light || '#fff', 1.25);
   c.translate(len, 0);
@@ -250,8 +244,7 @@ export function featherWing(c, p, coat, ax, ay, dx, dy, bend, spread, flight, de
     c.ellipse(.42 * length, 0, 3.15, 3.41, 0, 0, 2 * PI);
     c.fillStyle = coat.wing;
     c.fill();
-    c.lineWidth = .94;
-    c.stroke();
+    border(c, .94);
   } else {
     const root = 3.32 + .37 * spread;
     const width = 3.46 + 1.07 * spread + .54 * flight;
@@ -290,8 +283,7 @@ export function featherWing(c, p, coat, ax, ay, dx, dy, bend, spread, flight, de
       c.fill();
       c.restore();
     }
-    c.lineWidth = .94;
-    c.stroke();
+    border(c, .94);
     for (const i of sides) {
       const start = i > 0 ? right : left;
       arc(c, start, sweep + i * quill, start * .86, wrist * .53 + i * 1.98,
@@ -398,7 +390,7 @@ export function pondWing(c, p, coat, motion, s, gesture, contact) {
   const penguin = coat.penguin;
   const side = s * z, hand = z < 0 ? -s : s;
   const pulse = ground * sin(2 * p.stride - .89);
-  const wave = p.action === 'wave' ? p.paw * (hand === 1 ? 1 : .16) :
+  const wave = p.action === 'wave' ? p.paw * (hand === (p.side || 1) ? .84 + .16 * (p.sweep ?? 1) : .16) :
     p.action === 'dance' ? .48 + .43 * sin(p.stride + hand * 1.57) : 0;
   const open = max(wave, jump, p.stretch);
   const sweep = x * abs(x) * (penguin ? .56 : 1.1) - side *
@@ -666,9 +658,11 @@ function crest(c, p, x, sway, coat) {
   c.bezierCurveTo(base - 3.69, -11.41, tip - 5.95, -15.76, tip - .53, -12.77);
   c.bezierCurveTo(tip - 1.61, -15.27, tip + .03, -14.68, tip + 1.82, -12.78);
   c.quadraticCurveTo(tip + 4.04, -13.69, b, top(b));
-  c.lineWidth = 1.58;
-  c.strokeStyle = ink;
-  c.stroke();
+  if (!c.singleOutline) {
+    c.lineWidth = 1.58;
+    c.strokeStyle = ink;
+    c.stroke();
+  }
   c.lineTo(base, -7.75);
   c.fillStyle = color;
   c.fill();
