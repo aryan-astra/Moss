@@ -26,6 +26,23 @@ internal static class AudioOutputChecks
         }
         if (sink.Closes != 2) throw new Exception("Leaked an idle output");
 
+        CheckWarmAndStop();
+        CheckPendingRecovery();
+        CheckInterruptedOpen(sounds => sounds.Volume = 0);
+        CheckInterruptedOpen(sounds => { sounds.Stop(); sounds.Prepare(); });
+        CheckInterruptedOpen(sounds => { sounds.Stop(); sounds.Play(Species.Dog, Act.Speak); }, failOpen: true);
+
+        sink = new Probe { FailOpens = 1 };
+        using (var sounds = new PetSounds(sink.Open))
+        {
+            sounds.Prepare();
+            Wait(() => sink.Suspends == 1, "Replacement did not settle after a silent warm-up");
+            sink.FailSubmits = 1;
+            sounds.Play(Species.Dog, SoundCue.Jump);
+            Wait(() => sink.Ends == 1, "Silent preparation exhausted the next cue's retry");
+            if (sink.Opens != 3 || !sink.Audible) throw new Exception("Unexpected warm-up recovery");
+        }
+
         sink = new Probe { FailOpens = 1 };
         using (var sounds = new PetSounds(sink.Open))
         {
@@ -74,6 +91,82 @@ internal static class AudioOutputChecks
         }
     }
 
+    private static void CheckWarmAndStop()
+    {
+        var sink = new Probe { Hold = true };
+        using var sounds = new PetSounds(sink.Open);
+        sounds.Prepare();
+        Wait(() => sink.Suspends == 1, "Unused source never suspended");
+        if (sink.Blocks != 0 || sink.Closes != 0) throw new Exception("Prepare must stay silent and warm");
+        sounds.Play(Species.BlackCat, Act.Purr);
+        Wait(() => sink.Blocks == IEffectOutput.Capacity, "No purr after silent preparation");
+        if (sink.Opens != 1 || sink.Resumes != 1) throw new Exception("Reopened a warm device");
+        sounds.Stop();
+        sink.Drain();
+        Wait(() => sink.Closes == 1, "Pause retained the device after the release");
+        // A fade is 400 frames, or two 240-frame packets after the pending FIFO.
+        if (sink.Blocks != IEffectOutput.Capacity + 2 || sink.Ends != 1 || sink.LastSample != 0)
+            throw new Exception("Stop dropped the fade or left the purr running");
+        sounds.Prepare();
+        Wait(() => sink.Opens == 2, "Could not prepare again after pause");
+        sounds.Volume = 0;
+        Wait(() => sink.Closes == 2, "Mute retained a prepared device");
+    }
+
+    private static void CheckPendingRecovery()
+    {
+        // Acknowledge the first packet, wrap the FIFO once, then lose the device.
+        // The replacement must receive packets 2 to 5 without restarting the cue.
+        const int capacity = IEffectOutput.Capacity;
+        var sink = new Probe { LoseQueue = true };
+        using (var sounds = new PetSounds(sink.Open))
+        {
+            sounds.Play(Species.Cat, Act.Purr);
+            Wait(() => sink.Ends == 1, "Unfinished purr after device replacement");
+        }
+        if (sink.Opens != 2 || sink.Packets.Count < 2 * capacity + 1)
+            throw new Exception("Did not replace a lost queue");
+        for (int i = 1; i <= capacity; i++)
+            if (!sink.Packets[i].SequenceEqual(sink.Packets[i + capacity]))
+                throw new Exception("Skipped or repeated a packet at device handoff");
+    }
+
+    private static void CheckInterruptedOpen(Action<PetSounds> interrupt, bool failOpen = false)
+    {
+        using var release = new ManualResetEventSlim();
+        var sink = new Probe { LoseQueue = true };
+        using var blocked = new PetSounds(signal =>
+        {
+            var output = sink.Open(signal);
+            if (sink.Opens == 2)
+            {
+                release.Wait(2000);
+                if (failOpen)
+                {
+                    output.Dispose();
+                    throw new IOException("Cancelled replacement failed");
+                }
+            }
+            return output;
+        }, idleMs: 150);
+        blocked.Play(Species.Cat, Act.Purr);
+        Wait(() => sink.Opens == 2, "No replacement attempted");
+        interrupt(blocked);
+        release.Set();
+        if (failOpen)
+        {
+            Wait(() => sink.Ends == 1, "Failure of a cancelled replacement discarded a new cue");
+            if (sink.Opens != 3 || sink.Blocks <= IEffectOutput.Capacity + 3)
+                throw new Exception("Only the cancelled fade survived a failed device replacement");
+        }
+        else
+        {
+            Wait(() => sink.Closes == 2, "Unused replacement was retained");
+            if (sink.Blocks != IEffectOutput.Capacity + 1)
+                throw new Exception("Replayed a cancelled queue or fade after a device switch");
+        }
+    }
+
     private static void Wait(Func<bool> ready, string error)
     {
         if (!SpinWait.SpinUntil(ready, 4000)) throw new Exception(error);
@@ -82,9 +175,11 @@ internal static class AudioOutputChecks
     private sealed class Probe : IEffectOutput
     {
         public int FailOpens, FailSubmits;
-        public bool StallFirst;
-        public volatile int Opens, Closes, Ends, Blocks;
-        public volatile bool Audible;
+        public bool StallFirst, LoseQueue;
+        public readonly List<short[]> Packets = [];
+        public volatile int Opens, Closes, Ends, Blocks, Suspends, Resumes;
+        public volatile bool Audible, Hold;
+        public short LastSample;
         private AutoResetEvent wake = null!;
         public IEffectOutput Open(AutoResetEvent signal)
         {
@@ -93,13 +188,31 @@ internal static class AudioOutputChecks
             if (FailOpens-- > 0) throw new IOException();
             return this;
         }
-        public int Pending => StallFirst && Opens == 1 && Blocks > 0 ? IEffectOutput.Capacity : 0;
-        public void Suspend() { }
-        public void Resume() { }
+        public int Pending
+        {
+            get
+            {
+                if (LoseQueue && Opens == 1)
+                {
+                    if (Blocks > IEffectOutput.Capacity) throw new IOException("Endpoint lost");
+                    if (Blocks == IEffectOutput.Capacity) return IEffectOutput.Capacity - 1;
+                }
+                return (Hold || StallFirst && Opens == 1) && Blocks > 0 ? IEffectOutput.Capacity : 0;
+            }
+        }
+        public void Drain()
+        {
+            Hold = false;
+            wake.Set();
+        }
+        public void Suspend() => Suspends++;
+        public void Resume() => Resumes++;
         public void Dispose() => Closes++;
         public void Submit(ReadOnlySpan<short> samples, bool last)
         {
             if (FailSubmits-- > 0) throw new IOException();
+            if (LoseQueue && Packets.Count < 2 * IEffectOutput.Capacity + 1) Packets.Add(samples.ToArray());
+            LastSample = samples[^1];
             Blocks++;
             foreach (var sample in samples) if (sample != 0) Audible = true;
             if (last) Ends++;

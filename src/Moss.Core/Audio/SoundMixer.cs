@@ -26,6 +26,10 @@ internal sealed class SoundMixer
 
     public void Clear() => tracks.Clear();
 
+    // A release is only meaningful on the device that played the attack.
+    // A new gesture may already have added fresh tracks during a reconnect.
+    public void DiscardFades() => tracks.RemoveAll(static track => track.Remaining <= Fade);
+
     public void FadeOut()
     {
         // A stop can arrive while the device is opening. Fading a queued

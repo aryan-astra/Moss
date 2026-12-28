@@ -14,7 +14,7 @@ internal sealed class XAudioOutput : IEffectOutput
     private readonly IXAudio2MasteringVoice master;
     private readonly IXAudio2SourceVoice voice;
     private volatile bool failed;
-    private bool disposed;
+    private bool playing, disposed;
     private int next;
 
     public XAudioOutput(AutoResetEvent wake)
@@ -24,6 +24,8 @@ internal sealed class XAudioOutput : IEffectOutput
         try
         {
             engine.CriticalError += (_, _) => Fail();
+            // Leave the endpoint unspecified so Windows follows speaker/headset
+            // changes. A pet effect never opens a communications stream.
             master = engine.CreateMasteringVoice(category: AudioStreamCategory.SoundEffects);
             voice = engine.CreateSourceVoice(new WaveFormat(SoundMixer.Rate, 16, 1),
                 VoiceFlags.NoPitch, enableCallbackEvents: true);
@@ -31,7 +33,6 @@ internal sealed class XAudioOutput : IEffectOutput
             voice.BufferEnd += _ => wake.Set();
             for (int i = 0; i < ring.Length; i++)
                 ring[i] = new AudioBuffer(IEffectOutput.Frames * sizeof(short), BufferFlags.None);
-            voice.Start().CheckError();
         }
         catch
         {
@@ -49,8 +50,18 @@ internal sealed class XAudioOutput : IEffectOutput
     public int Pending => failed ? throw new IOException("Audio endpoint lost.") :
         (int)voice.StateNoSamplesPlayed.BuffersQueued;
 
-    public void Suspend() => engine.StopEngine();
-    public void Resume() => engine.StartEngine();
+    // Stop just the drained source. Restarting the engine between gestures
+    // can put Bluetooth back through a device wake-up for each short sound.
+    public void Suspend()
+    {
+        if (!playing) return;
+        voice.Stop().CheckError();
+        playing = false;
+    }
+
+    // The default endpoint stays warm until disposal. Delay the source start
+    // until Submit has queued actual PCM, including on a cold open.
+    public void Resume() { }
 
     public void Submit(ReadOnlySpan<short> samples, bool last)
     {
@@ -61,6 +72,11 @@ internal sealed class XAudioOutput : IEffectOutput
         buffer.Flags = last ? BufferFlags.EndOfStream : BufferFlags.None;
         voice.SubmitSourceBuffer(buffer).CheckError();
         next = (next + 1) % ring.Length;
+        if (!playing)
+        {
+            voice.Start().CheckError();
+            playing = true;
+        }
     }
 
     public void Dispose()

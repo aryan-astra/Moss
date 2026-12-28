@@ -11,7 +11,7 @@ internal sealed class PetSounds : IDisposable
     private readonly int idleMs;
     private Thread? worker;
     private int generation;
-    private bool rendering, prepare, disposed;
+    private bool rendering, prepare, releaseAfterDrain, disposed;
     private int volume = 45;
 
     internal PetSounds(Func<AutoResetEvent, IEffectOutput> open, int idleMs = 12000)
@@ -44,6 +44,7 @@ internal sealed class PetSounds : IDisposable
 
     private void WakeOutput()
     {
+        releaseAfterDrain = false;
         prepare = true;
         if (worker == null)
         {
@@ -120,59 +121,110 @@ internal sealed class PetSounds : IDisposable
 
     private void PlaySession()
     {
-        Span<short> block = stackalloc short[IEffectOutput.Frames];
-        bool staged = false, last = false;
-        int ticket = 0;
+        // Retain the small in-flight FIFO until the endpoint reports consumption.
+        // A disconnect can otherwise swallow the entire attack of a short cue
+        // even though every Submit succeeded. Never replay an acknowledged block.
+        const int capacity = IEffectOutput.Capacity, frames = IEffectOutput.Frames;
+        Span<short> samples = stackalloc short[capacity * frames];
+        Span<(int Generation, bool Last)> packets = stackalloc (int, bool)[capacity];
+        int first = 0, retained = 0;
+        int operationGeneration = 0;
         for (int attempt = 0; ; attempt++)
         {
             try
             {
                 lock (gate)
-                    if (disposed || (!prepare && !mixer.Active && (!staged || ticket != generation))) return;
+                {
+                    if (disposed || releaseAfterDrain)
+                    {
+                        // Never reconnect a device just to play a cancelled fade.
+                        mixer.Clear();
+                        return;
+                    }
+                    while (retained > 0 && packets[first].Generation != generation)
+                    {
+                        first = (first + 1) % capacity;
+                        retained--;
+                    }
+                    if (!prepare && !mixer.Active && retained == 0) return;
+                    if (operationGeneration != generation) attempt = 0;
+                    operationGeneration = generation;
+                }
                 using var output = open(wake);
                 long lastProgress = Environment.TickCount64;
-                bool draining = false, sleeping = false;
+                bool sleeping = false;
+                int submitted = 0;
                 while (true)
                 {
                     int pending = output.Pending;
+                    int completed = submitted - pending;
+                    if (completed > 0)
+                    {
+                        lastProgress = Environment.TickCount64;
+                        for (int i = 0; i < completed; i++)
+                        {
+                            if (packets[first].Last) attempt = 0;
+                            first = (first + 1) % capacity;
+                            retained--;
+                        }
+                    }
                     bool warm;
                     lock (gate)
                     {
                         if (disposed) return;
+                        if (releaseAfterDrain && pending == 0)
+                        {
+                            // A device opened during Stop has no audible tail.
+                            if (submitted == 0) mixer.Clear();
+                            if (!mixer.Active) return;
+                        }
+                        // A successful silent warm-up has no final packet to
+                        // acknowledge. The next real gesture gets its own retry.
+                        if (retained == 0 && pending == 0 && !mixer.Active && !rendering && requests.Count == 0)
+                            attempt = 0;
                         warm = prepare;
                         prepare = false;
                     }
-                    if ((warm || draining) && pending == 0)
+                    if (warm && pending == 0)
                         lastProgress = Environment.TickCount64;
                     if (warm && sleeping)
                     {
                         output.Resume();
                         sleeping = false;
                     }
-                    while (pending < IEffectOutput.Capacity)
+                    while (pending < capacity)
                     {
+                        int slot = (first + pending) % capacity;
+                        Span<short> block = samples.Slice(slot * frames, frames);
                         lock (gate)
                         {
                             if (disposed) return;
-                            if (!staged || ticket != generation)
+                            if (operationGeneration != generation)
                             {
-                                staged = mixer.Read(block, volume);
-                                if (!staged) break;
-                                ticket = generation;
-                                last = !mixer.Active;
+                                attempt = 0;
+                                operationGeneration = generation;
+                            }
+                            if (submitted == 0 && pending == 0) mixer.DiscardFades();
+                            // Stop may have arrived while opening the replacement.
+                            if (pending < retained && packets[slot].Generation != generation)
+                                retained = pending;
+                            if (pending == retained)
+                            {
+                                if (!mixer.Read(block, volume)) break;
+                                packets[slot] = (generation, !mixer.Active);
+                                retained++;
                             }
                         }
                         if (sleeping) output.Resume();
                         sleeping = false;
-                        output.Submit(block, last);
-                        staged = false;
+                        output.Submit(block, packets[slot].Last);
                         pending++;
                         lastProgress = Environment.TickCount64;
                     }
 
-                    draining = pending > 0;
+                    submitted = pending;
                     int elapsed = (int)Math.Min(int.MaxValue, Environment.TickCount64 - lastProgress);
-                    if (draining)
+                    if (pending > 0)
                     {
                         // A driver that loses its endpoint may never report BufferEnd.
                         if (elapsed >= 500) throw new IOException("Audio queue stalled.");
@@ -192,11 +244,13 @@ internal sealed class PetSounds : IDisposable
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                // Reopen the default endpoint once, retaining an unsubmitted block.
+                // Reopen the default endpoint once per undrained burst.
                 // A later gesture can always start a new session after a disconnect.
                 lock (gate)
                 {
-                    if (disposed) return;
+                    // An old open or submit can fail after Stop queued a new
+                    // gesture. Only cancel the generation that actually failed.
+                    if (disposed || operationGeneration != generation) return;
                     if (attempt != 0)
                     {
                         Silence();
@@ -213,6 +267,7 @@ internal sealed class PetSounds : IDisposable
     {
         generation++;
         prepare = false;
+        releaseAfterDrain = true;
         requests.Clear();
         cooldown.Clear();
         mixer.FadeOut();
