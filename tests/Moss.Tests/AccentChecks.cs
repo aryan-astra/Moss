@@ -48,5 +48,26 @@ internal static class AccentChecks
         var sleep = Marks(new(Act.Sleep, Time: MathF.PI / 4), head);
         if (sleep.Length == 0 || sleep.Any(m => m.Y >= body.Top))
             throw new Exception("Sleeping letters touched the top of the silhouette");
+
+        foreach (bool anime in new[] { false, true })
+        {
+            settings = settings with { Anime = anime, Outline = true };
+            foreach (float crown in new[] { 24.5f, 33, 41, 58, 74 })
+            {
+                body = RectangleF.FromLTRB(70, crown, 150, 148);
+                var call = Marks(new(Act.Speak, Progress: .46f), head);
+                if (call.Length < 350 || call.Any(m => m.Y < 1 || m.Y >= crown - 4))
+                    throw new Exception($"A callout hit the frame or covered the ears at {crown}");
+            }
+            // Bounds exclude the outer sticker rim. Include it in the clearance
+            // check throughout the beat, including the notes' widest swing.
+            body = RectangleF.FromLTRB(48, 60, 170, 148);
+            for (int i = 0; i < 24; i++)
+            {
+                var marks = Marks(new(Act.Dance, Time: i / 12f, Progress: i / 24f), head);
+                if (marks.Length == 0 || marks.Any(m => m.X > body.Left - 5 && m.X < body.Right + 5))
+                    throw new Exception("Music notes touched a dancing paw");
+            }
+        }
     }
 }

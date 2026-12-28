@@ -86,18 +86,18 @@ internal static class Accents
                 Spark(g, head.X + 22, top, .56f * Pulse(p), -.2f);
                 break;
             case Act.Dance:
-                Note(g, Max(17, bounds.Left - 10), head.Y - 14, 5 * t, Mint);
-                Note(g, Min(203, bounds.Right + 10), head.Y - 25, 5 * t + PI, Rose);
+                Note(g, Max(17, bounds.Left - 20), head.Y - 14, 5 * t, Mint);
+                Note(g, Min(203, bounds.Right + 21), head.Y - 25, 5 * t + PI, Rose);
                 if (options.Anime)
                 {
                     // Answer the raised paw on each half beat.
                     float beat = Sin(4 * Tau * p);
-                    Spark(g, Max(16, bounds.Left - 16), head.Y + 9, -.76f * beat, -.12f);
-                    Spark(g, Min(204, bounds.Right + 16), head.Y - 2, .76f * beat, .12f);
+                    Spark(g, Max(16, bounds.Left - 19), head.Y + 9, -.76f * beat, -.12f);
+                    Spark(g, Min(204, bounds.Right + 19), head.Y - 2, .76f * beat, .12f);
                 }
                 break;
             case Act.Speak:
-                Speak(g, head.X, Max(18, bounds.Top - 24 - 3 * Sin(PI * p)), Roster.Voice(options.Pet), options.Anime);
+                Speak(g, head.X, bounds.Top - (options.Outline ? 3 : 0), p, Roster.Voice(options.Pet), options.Anime);
                 break;
             case Act.Groom:
                 Spark(g, head.X - 38, head.Y - 11, .79f * Pulse(p), .16f);
@@ -467,7 +467,7 @@ internal static class Accents
         }
     }
 
-    static void Speak(Graphics g, float x, float y, string voice, bool anime)
+    static void Speak(Graphics g, float x, float crown, float progress, string voice, bool anime)
     {
         // Outline the glyphs so they antialias cleanly on the transparent overlay.
         using var family = new FontFamily("Segoe UI");
@@ -475,7 +475,17 @@ internal static class Accents
         text.AddString(voice, family, (int)FontStyle.Bold, 17, PointF.Empty, null);
         RectangleF b = text.GetBounds();
         float w = Max(28, b.Width / 2 + 13);
-        x = Math.Clamp(x, w + 4, 216 - w);
+        // Reserve two pixels above and three below the balloon. Tuck the
+        // pointer away first, then compress the paper on tall-eared pets.
+        // Preserve the glyphs' proportions even in a very shallow space.
+        float room = Max(1, crown - 5);
+        float tail = Math.Clamp((room - 30) / 12, 0, 1);
+        float sy = Min(1, room / (34 + 8 * tail));
+        float zoom = Min(1, 1.32f * sy);
+        float inset = (w + (anime ? 9 : 3)) * zoom + 2;
+        x = Math.Clamp(x, inset, 220 - inset);
+        float lift = Min(3 * Sin(PI * progress), Max(0, room - 42));
+        float y = crown - 3 - lift - (17 + 8 * tail) * sy;
         using var balloon = new GraphicsPath();
         if (anime)
         {
@@ -492,12 +502,18 @@ internal static class Accents
             balloon.AddArc(-w, -14, 28, 28, 90, 180);
             balloon.AddArc(w - 28, -14, 28, 28, -90, 180);
         }
-        balloon.AddBezier(6, 14, 4, 18, -1, 21, -7, 22);
-        balloon.AddBezier(-7, 22, -4, 18, -4, 16, -5, 14);
+        if (tail > 0)
+        {
+            balloon.AddBezier(6, 14, 4, 14 + 4 * tail, -1, 14 + 7 * tail, -7, 14 + 8 * tail);
+            balloon.AddBezier(-7, 14 + 8 * tail, -4, 14 + 4 * tail, -4, 14 + 2 * tail, -5, 14);
+        }
         balloon.CloseFigure();
-        Place(balloon, x, y, 1);
+        var state = g.Save();
+        g.TranslateTransform(x, y);
+        g.ScaleTransform(zoom, sy);
         Sticker(g, balloon, Paper);
-        Place(text, x - b.Left - b.Width / 2, y - b.Top - b.Height / 2, 1);
+        g.Restore(state);
+        Place(text, x - (b.Left + b.Width / 2) * zoom, y - (b.Top + b.Height / 2) * zoom, zoom);
         using var ink = new SolidBrush(Ink);
         g.FillPath(ink, text);
     }
