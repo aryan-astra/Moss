@@ -5606,13 +5606,16 @@ var mossArt = (function () {
             fill(c, pet === 'dachshund' ? tan : pet === 'retriever' ? '#ffe197' : milk, pet === 'wolf' || pet === 'collie' || pet === 'spitz' || pet === 'retriever' ? .76 : 0);
             c.restore();
         }
+        var scarf = p.outfit === 3;
+        if (scarf)
+            paws(1);
         if (p.outfit) {
             var spineX = chest[0] - hip[0], spineY = chest[1] - hip[1];
-            var scarf = p.outfit === 3;
             var mid = scarf ? .95 : .57;
             (0, wardrobe_js_1.garment)(c, p, hip[0] + spineX * mid, hip[1] + spineY * mid + (scarf ? 4.07 : .86 * sit), fur.chest + (scarf ? .15 : abs(spineX) * .46), fur.chest + (scarf ? 0 : abs(spineY) * .46), .13 * x * (1 - sit), z);
         }
-        paws(1);
+        if (!scarf)
+            paws(1);
         var neck = [chest[0] + .53 * (head[0] - chest[0]), chest[1] - 1.2 - sit];
         if (!p.outfit)
             collar(c, fur, eyes, neck, x, z, swing);
@@ -6185,9 +6188,12 @@ var mossArt = (function () {
             oval(c, 0, 0, 5.07 + 6.28 * front * front, 4.6, '#3a3047');
             c.restore();
         }
+        if (p.outfit === 3)
+            limbs(true);
         if (p.outfit)
             (0, wardrobe_js_1.garment)(c, p, bx, by + .46, w, h, .048 * lean, front);
-        limbs(true);
+        if (p.outfit !== 3)
+            limbs(true);
         (_b = c.anchor) === null || _b === void 0 ? void 0 : _b.call(c, 'paw', touchX / contacts, touchY / contacts, 0);
         if (front < 0) {
             c.save();

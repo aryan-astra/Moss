@@ -884,15 +884,17 @@ export function drawCanid(c, p, eyes, pet) {
       pet === 'wolf' || pet === 'collie' || pet === 'spitz' || pet === 'retriever' ? .76 : 0);
     c.restore();
   }
+  // The scarf hangs over resting legs. Reaching paws pass in front of it.
+  const scarf = p.outfit === 3;
+  if (scarf) paws(1);
   if (p.outfit) {
     const spineX = chest[0] - hip[0], spineY = chest[1] - hip[1];
-    const scarf = p.outfit === 3;
     const mid = scarf ? .95 : .57;
     garment(c, p, hip[0] + spineX * mid, hip[1] + spineY * mid + (scarf ? 4.07 : .86 * sit),
       fur.chest + (scarf ? .15 : abs(spineX) * .46), fur.chest + (scarf ? 0 : abs(spineY) * .46),
       .13 * x * (1 - sit), z);
   }
-  paws(1);
+  if (!scarf) paws(1);
   const neck = [chest[0] + .53 * (head[0] - chest[0]), chest[1] - 1.2 - sit];
   if (!p.outfit) collar(c, fur, eyes, neck, x, z, swing);
   if (z < -.31) {

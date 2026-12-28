@@ -548,8 +548,9 @@ export function drawBear(c, p, eyes, pet) {
     oval(c, 0, 0, 5.07 + 6.28 * front * front, 4.6, '#3a3047');
     c.restore();
   }
+  if (p.outfit === 3) limbs(true);
   if (p.outfit) garment(c, p, bx, by + .46, w, h, .048 * lean, front);
-  limbs(true);
+  if (p.outfit !== 3) limbs(true);
   c.anchor?.('paw', touchX / contacts, touchY / contacts, 0);
   if (front < 0) {
     c.save();
