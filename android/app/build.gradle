@@ -32,21 +32,35 @@ dependencies {
 // Track only the shipped files, even when developing from a full checkout.
 abstract class StagePetAssets extends DefaultTask {
     @Internal abstract DirectoryProperty getPackageDir()
+    @Input abstract Property<Boolean> getUseCheckout()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    @Optional abstract DirectoryProperty getArtistDir()
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    @Optional abstract DirectoryProperty getBrowserDir()
     @OutputDirectory abstract DirectoryProperty getOutputDirectory()
     @Inject abstract FileSystemOperations getFileSystem()
 
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     FileTree getPetFiles() {
+        boolean checkout = useCheckout.get()
         packageDir.get().asFileTree.matching {
-            include 'moss-pet.js', 'art/**/*.js', 'sounds/*.mp3', 'LICENSE'
+            include 'sounds/*.mp3', 'LICENSE'
+            if (checkout) include 'art/yarn.js'
+            else {
+                include 'moss-pet.js', 'art/**/*.js'
+                exclude 'art/sound.js'
+            }
         }
     }
 
     @TaskAction
     void stage() {
         def root = packageDir.get()
-        def missing = ['moss-pet.js', 'art/companions.js', 'LICENSE'].findAll { !root.file(it).asFile.isFile() }
+        boolean checkout = useCheckout.get()
+        def required = checkout ? ['art/yarn.js', 'LICENSE'] :
+            ['moss-pet.js', 'art/companions.js', 'art/headphones.js', 'art/riverside.js', 'LICENSE']
+        def missing = required.findAll { !root.file(it).asFile.isFile() }
         if (petFiles.matching { include 'sounds/*.mp3' }.isEmpty()) missing.add('sounds/*.mp3')
         if (missing) {
             throw new GradleException("Incomplete Moss package at ${root.asFile} (missing ${missing.join(', ')}). " +
@@ -55,16 +69,30 @@ abstract class StagePetAssets extends DefaultTask {
         fileSystem.sync {
             into outputDirectory
             from(petFiles) { into 'pet' }
+            if (checkout) {
+                from(artistDir) { include '*.js'; into 'pet/art' }
+                from(browserDir) { include 'moss-pet.js', 'art/*.js'; into 'pet' }
+            }
+            duplicatesStrategy = DuplicatesStrategy.FAIL
             includeEmptyDirs = false
         }
     }
 }
 
-def petDir = rootProject.file(providers.gradleProperty('mossPetDir')
-    .getOrElse('node_modules/getmoss'))
+// Local art and the web adapter advance together before the npm release.
+// The lockfile still pins yarn, audio and the license. An explicit checkout
+// override tests a complete candidate package in place of these sources.
+def externalPet = providers.gradleProperty('mossPetDir')
+def petDir = rootProject.file(externalPet.getOrElse('node_modules/getmoss'))
+def art = rootProject.layout.projectDirectory.dir('../scripts/art')
 androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     def stage = tasks.register("stage${variant.name.capitalize()}PetAssets", StagePetAssets) {
         packageDir.set(petDir)
+        useCheckout.set(!externalPet.isPresent())
+        if (!externalPet.isPresent()) {
+            artistDir.set(art.dir('artists'))
+            browserDir.set(art.dir('browser'))
+        }
     }
     variant.sources.assets.addGeneratedSourceDirectory(stage) { it.outputDirectory }
 }

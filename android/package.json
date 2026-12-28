@@ -1,6 +1,7 @@
 {
   "name": "moss-android-assets",
   "private": true,
+  "type": "module",
   "description": "Pins the offline artwork and audio bundled into the Moss Android app.",
   "dependencies": {
     "getmoss": "0.5.0"

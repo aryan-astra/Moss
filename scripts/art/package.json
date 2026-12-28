@@ -5,6 +5,7 @@
   "scripts": {
     "sync": "node sync.mjs",
     "check": "node sync.mjs --check",
+    "check:package": "node verify-package.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs"
   },
   "devDependencies": { "typescript": "5.9.3" }
