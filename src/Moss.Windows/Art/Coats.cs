@@ -58,7 +58,11 @@ internal sealed partial class Canvas3D
         if (mark is Mark.PlainHead or Mark.PlainBody || pet == Species.Finch) return color;
         if (mark is Mark.Head or Mark.Body or Mark.Haunch)
         {
-            if (family == Family.Cat) return CatPattern(n, color, mark);
+            if (family == Family.Cat)
+            {
+                int coat = CatPattern(n, color, mark);
+                return mark == Mark.Head && !anime ? CatFeatures(n, coat) : coat;
+            }
             if (family == Family.Dog) return DogPattern(n, color, mark);
         }
         float x = Abs(n.X), y = n.Y, z = n.Z;

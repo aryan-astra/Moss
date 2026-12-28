@@ -175,7 +175,7 @@ internal sealed partial class Canvas3D
             else Tail(rig);
             Torso(rig);
             for (int i = 0; i < 4; i++) Paw(rig, pose, i);
-            if (outfit == Outfit.None && (pet == Species.Dog || Feline && !guest)) Collar(rig);
+            if (anime && outfit == Outfit.None && (pet == Species.Dog || Feline && !guest)) Collar(rig);
         }
         Neckwear(rig);
         if (family == Family.Cat) CatFace(rig, pose);
@@ -231,6 +231,7 @@ internal sealed partial class Canvas3D
             Species.Bear or Species.Panda => (25, 22),
             Species.Mouse => (15, 15),
             Species.Hedgehog => (23, 22),
+            Species.Cat or Species.BlackCat when !anime && ShortCoat => (17.7f, 17),
             Species.BlackCat when breed is "tiger" or "lion" => (23, 21),
             Species.BlackCat => guest ? (16, 17) : (18, 18),
             Species.Cat when breed is "persian" or "shorthair" or "fold" => (24, 21),
@@ -256,9 +257,18 @@ internal sealed partial class Canvas3D
             if (pet == Species.Hedgehog)
                 Quills(body, new(breadth, height, length), rot);
         }
+        // When seated, the belly settles onto the same patch as the
+        // haunches. This joins the forelegs without drawing an extra foot.
+        if (!anime && Feline && rig.Seat > 0)
+        {
+            float settle = rig.Seat;
+            var seat = Lerp(rig.Hip, rig.Chest, .48f) - UnitY * (10 * settle);
+            var cushion = new Vector3(breadth * 1.04f, 15.5f, 20.5f);
+            Oval(seat, cushion * (.35f + .65f * settle), q, fur);
+        }
         // Rounded haunches and a narrower neck preserve the leg silhouette.
         Oval(rig.Hip, new(breadth, height, height), q, fur, Mark.Haunch);
-        float neck = breadth * (pet is Species.Bear or Species.Panda ? .60f : .77f);
+        float neck = breadth * (pet is Species.Bear or Species.Panda ? .60f : Feline && !anime ? .89f : .77f);
         int bib = pet switch
         {
             Species.Hedgehog or Species.Fox or Species.Dog => dye.Cream,
@@ -300,6 +310,11 @@ internal sealed partial class Canvas3D
             Species.BlackCat => 6.3f,
             _ => 7.4f
         };
+        if (!anime)
+        {
+            RoundedPaw(rig, i, !Feline ? width : Min(7.75f, width), leg, sock);
+            return;
+        }
         float stroke = rig.HandReach(i);
         float socket = width + (fore ? 1.25f : 3.7f);
         Stroke(root, knee, socket, width, leg);
@@ -354,6 +369,40 @@ internal sealed partial class Canvas3D
             if (pads)
                 Oval(toe - Transform(UnitY * tip, q), new(width * .22f, .85f, tip * .47f), q, pad);
         }
+    }
+
+    // A single taper follows the bend. Its end cap is the fingertip the
+    // input code tracks. No independent pads can flip toward the camera.
+    void RoundedPaw(Skeleton rig, int index, float width, int coat, int sock)
+    {
+        bool fore = index < 2;
+        var root = rig.Roots[index];
+        var joint = rig.Knees[index];
+        var tip = rig.Feet[index];
+        float reach = rig.HandReach(index);
+        var straight = (root + tip) * .5f;
+        var bow = (joint - straight) * (fore ? .63f + .25f * reach : .68f);
+        if (Feline) bow *= 1 - .84f * rig.Seat;
+        var mid = straight + bow;
+        var upper = Lerp(root, straight, .5f) + .75f * bow;
+        var lower = Lerp(straight, tip, .5f) + .75f * bow;
+        float shoulder = width * (fore ? 1.42f : 1.72f);
+        float cuff = width * (.92f - reach * .11f);
+        float end = Min(6.4f, width * .86f) + .45f * reach;
+        if (Feline)
+        {
+            if (ShortCoat || catKind is CatKind.Sphynx or CatKind.Bengal or CatKind.Fold)
+                sock = coat;
+            else if (catKind != CatKind.Munchkin) sock = Blend(coat, sock, .56f);
+        }
+        Stroke(root, upper, shoulder, width * (fore ? 1.23f : 1.43f), coat);
+        Stroke(upper, mid, width * (fore ? 1.23f : 1.43f), width * 1.05f, coat);
+        if (fore && Shirt) Sleeve(root, mid, width);
+        Stroke(mid, lower, width * 1.05f, cuff, pet == Species.Fox ? sock : coat);
+        Stroke(lower, tip, cuff, end, sock);
+        if (fore && mittens) Mitten(mid, tip, width + 1.2f);
+        else if (!fore && pet == Species.Rabbit)
+            Oval(tip + Transform(UnitZ * 4, rig.BodyRotation), new(width, 5.7f, 11), rig.BodyRotation, sock);
     }
 
     void Collar(Skeleton rig)

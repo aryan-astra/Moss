@@ -34,8 +34,8 @@ internal sealed partial class Canvas3D
 
     Palette CatPalette() => catKind switch
     {
-        CatKind.Soot => new(0x29283e, 0x171529, 0x47435d, 0xffbf39),
-        CatKind.Midnight => new(0x11111d, 0x090914, 0x242334, 0xffde54),
+        CatKind.Soot => new(0x15151b, 0x101016, 0x26242e, 0xffc044),
+        CatKind.Midnight => new(0x0c0c12, 0x09090f, 0x181820, 0xffcc44),
         CatKind.Tiger => new(0xff933d, 0x49252a, 0xfff6db, 0x54cbd2),
         CatKind.Lion => new(0xf6b44f, 0x923b2b, 0xfff0b7, 0xdd7a29),
         CatKind.Persian => new(0xfff8ec, 0xab93bf, 0xfffcf4, 0x43bcae),
@@ -45,12 +45,19 @@ internal sealed partial class Canvas3D
         CatKind.Munchkin => new(0x414361, 0x292743, 0xfffbeb, 0xa9ed73),
         CatKind.British => new(0x889ec5, 0x49547a, 0xbed0ed, 0xffac32),
         CatKind.Bobtail => new(0xfffbef, 0xdf713c, 0xffffff, 0x74cfaa),
-        CatKind.Fold => new(0xdec0a0, 0x825346, 0xfff2cf, 0xe9ad58),
-        _ => new(0xffa957, 0xb84f29, 0xfff4d9, 0x57d6ac)
+        CatKind.Fold => new(0x9da5b4, 0x525b70, 0xe7e8ee, 0xd4f587),
+        _ => new(0xfa973f, 0xb65523, 0xffce8f, 0xfff4dc)
     };
+
+    bool ShortCoat => catKind is CatKind.Tabby or CatKind.Soot or CatKind.Midnight;
 
     void CatFace(Skeleton rig, Pose pose)
     {
+        if (!anime)
+        {
+            SoftCatFace(rig, pose);
+            return;
+        }
         Vector3 radii = catKind switch
         {
             CatKind.Sphynx => new(26, 24, 23),
@@ -160,15 +167,16 @@ internal sealed partial class Canvas3D
     {
         var q = rig.HeadRotation;
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
-        // Keep both lobes almost flush with the face. Trace the smile on
-        // their actual surface so the mouth stays attached in profile.
-        float depth = r.Z * .81f;
+        // Set the pads into the skull, leaving a short snout beyond the
+        // eyes in profile. Keep the Persian's flatter face.
+        float depth = r.Z - 3.6f;
+        float padDepth = catKind == CatKind.Persian ? 4.5f : 6.4f;
         for (int side = -1; side <= 1; side += 2)
-            Oval(At(side * 3.55f, -8.7f, depth), new(7.3f, 5.9f, 4.9f), q, dye.Cream);
+            Oval(At(side * 3.55f, -8.7f, depth), new(7.3f, 5.9f, padDepth), q, dye.Cream);
         Vector3 On(float x, float y, float offset = .4f)
         {
             float u = (Abs(x) - 3.55f) / 7.3f, v = (y + 8.7f) / 5.9f;
-            float cheek = depth + 4.9f * Sqrt(Max(0, 1 - u * u - v * v));
+            float cheek = depth + padDepth * Sqrt(Max(0, 1 - u * u - v * v));
             float face = r.Z * Sqrt(Max(0, 1 - x * x / (r.X * r.X) - y * y / (r.Y * r.Y)));
             return At(x, y, Max(face, cheek) + offset);
         }
@@ -177,9 +185,12 @@ internal sealed partial class Canvas3D
         float open = Max(rig.Mouth, .5f * Max(rig.HandReach(0), rig.HandReach(1)));
         if (open > .12f)
         {
-            var smile = On(0, -8.8f - 2.7f * open);
-            Oval(smile, new(3.5f, 4.2f * open, 1.25f), q, 0x69253c);
-            Oval(smile + Transform(new Vector3(0, -1.7f * open, 1), q), new(2.45f, 1.8f * open, .57f), q, 0xff8290);
+            // Seat the lip and tongue on the chin as it drops below the pads.
+            Oval(At(0, -10 - 3.5f * open, depth + .8f), new(4.3f, 3.2f, padDepth * .5f), q, dye.Cream);
+            var smile = On(0, -8.8f - 3 * open);
+            var jaw = q * Quaternion.CreateFromAxisAngle(UnitX, .54f * open);
+            Oval(smile, new(3.5f, 4.2f * open, 1.25f), jaw, 0x69253c);
+            Oval(smile + Transform(new Vector3(0, -1.7f * open, 1), jaw), new(2.45f, 1.8f * open, .57f), jaw, 0xff8290);
         }
         for (int side = -1; side <= 1; side += 2)
         {
@@ -188,9 +199,10 @@ internal sealed partial class Canvas3D
             Stroke(dip, On(side * 4.45f, -8.15f), .79f, .56f, ink);
         }
         Stroke(On(0, -5.6f), On(0, -7.9f), .94f, .74f, ink);
-        Oval(On(0, -5.15f, .65f), new(2.95f, 1.81f, 1.54f), q, nose);
+        var bridge = On(0, -5.15f, 1.05f);
+        Oval(bridge, new(2.95f, 1.81f, 1.54f), q, nose);
         Stroke(On(0, -5.5f, .94f), On(0, -6.85f, .8f), 1.7f, .75f, nose);
-        Oval(On(-.84f, -4.58f, 2.03f), new(.68f, .46f, .38f), q, 0xffe9dc | Shine);
+        Oval(bridge + Transform(new Vector3(-.84f, .57f, 1.38f), q), new(.68f, .46f, .38f), q, 0xffe9dc | Shine);
     }
 
     int CatPattern(Vector3 n, int color, Mark mark)
@@ -230,7 +242,7 @@ internal sealed partial class Canvas3D
             float bib = -.43f - y;
             if (mark == Mark.Body)
                 bib = Max(bib, z - .7f - .23f * y - .39f * x * x);
-            return Blend(color, dye.Cream, 14 * bib);
+            return Blend(color, dye.Cream, !anime ? ShortCoat ? 0 : 3 * bib : 14 * bib);
         }
 
         float white = -.51f - y + .14f * z;
@@ -242,16 +254,20 @@ internal sealed partial class Canvas3D
                 float side = Abs(x - .29f + .085f * z);
                 float stripe = Min(x + .018f, side);
                 float end = y - .31f - .35f * x;
-                if (end > 0 && z > -.43f)
+                float rear = z + .74f - .32f * x;
+                if (end > 0 && rear > 0)
                 {
                     float width = Min(tiger ? .113f : .098f, .039f + .24f * end);
+                    width = Min(width, .015f + .32f * rear);
                     color = Blend(color, dye.Stripe, (width - stripe) * 46 * Min(1, end * 15));
                 }
-                if (x > .65f && z > -.51f && z < .64f)
+                if (x > .45f && z > -.76f && z < .72f)
                 {
-                    float h = y - .21f * z + .22f;
+                    float h = y - .21f * z + .22f - .11f * z * z;
                     float band = Min(Abs(h), Abs(h - .25f));
-                    color = Blend(color, dye.Stripe, ((tiger ? .118f : .096f) - .12f * Max(0, z) - band) * 37);
+                    float width = (tiger ? .118f : .096f) - .12f * Max(0, z);
+                    width = Min(width, .33f * Min(z + .76f, .72f - z));
+                    color = Blend(color, dye.Stripe, (width - band) * 37);
                 }
                 if (tiger && z > .3f)
                 {
@@ -288,13 +304,14 @@ internal sealed partial class Canvas3D
         if (z > .3f)
         {
             white = Max(white, -.09f - y - .96f * x);
-            color = Blend(color, dye.Cream, white * 22);
+            color = Blend(color, dye.Cream, anime ? white * 22 :
+                ShortCoat ? 0 : 5 * white * Math.Clamp((z - .3f) * 6, 0, 1));
             float cx = x - .615f, cy = y + .268f;
             float warmth = 1 - 36 * cx * cx - 106 * cy * cy;
-            color = Blend(color, 0xff8082, warmth * ((anime ? .65f : .36f) + .6f * affection));
+            color = Blend(color, 0xff8082, warmth * ((anime ? .65f : 0) + .6f * affection));
             // Two little tapered cheek dashes lie on the face itself.
             // They naturally disappear behind the contour in a turn.
-            if (catKind != CatKind.Sphynx && x is > .34f and < .77f)
+            if (anime && catKind != CatKind.Sphynx && x is > .34f and < .77f)
             {
                 float u = x - .34f;
                 float line = Min(Abs(y + .34f - .065f * u), Abs(y + .398f + .14f * u));
@@ -319,7 +336,7 @@ internal sealed partial class Canvas3D
         }
         bool plume = catKind is CatKind.Persian or CatKind.Ragdoll;
         float speed = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 420, 0, 1);
-        float Radius(float t) => catKind switch
+        float Radius(float t) => !anime && ShortCoat ? 4.55f - 2.22f * t : catKind switch
         {
             CatKind.Persian or CatKind.Ragdoll => 6.7f + (4.2f - speed) * Sin(PI * t) - 1.1f * t,
             CatKind.Lion => 4.3f - 1.7f * t,
@@ -338,8 +355,8 @@ internal sealed partial class Canvas3D
             if (i + 1 < spine.Length) point += (spine[i - 1] + spine[i + 1] - 2 * point) * .125f;
             int band = catKind switch
             {
-                CatKind.Tabby when i is 4 or 5 or 9 or 10 => dye.Stripe,
-                CatKind.Tabby or CatKind.Munchkin when i >= 13 => dye.Cream,
+                CatKind.Tabby when i is 4 or 5 or 9 or 10 => anime ? dye.Stripe : Blend(dye.Fur, dye.Stripe, .72f),
+                CatKind.Tabby or CatKind.Munchkin when i >= 13 && (anime || catKind == CatKind.Munchkin) => dye.Cream,
                 CatKind.Tiger or CatKind.Bengal when i is 3 or 6 or 7 or 10 or >= 13 => dye.Stripe,
                 CatKind.Fold when i is 5 or 10 or 14 => Blend(dye.Fur, dye.Stripe, .69f),
                 _ when plume => Blend(dye.Fur, dye.Stripe, catKind == CatKind.Ragdoll ? .6f + .4f * t : .42f),
