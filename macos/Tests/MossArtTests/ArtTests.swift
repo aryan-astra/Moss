@@ -58,6 +58,45 @@ struct ArtTests {
         #expect(try stream(PetLook()) == plain)
     }
 
+    @Test func wardrobeChangesTheDrawingAndClearsBetweenFrames() throws {
+        let engine = try Art.engine()
+        func stream(_ look: PetLook) throws -> [Double] {
+            Array(try engine.record(pet: "moss", variant: .original, look: look, pose: .still(.wave)).main)
+        }
+        let plain = try stream(PetLook())
+        for outfit in Outfit.allCases {
+            let clothed = try stream(PetLook(outfit: outfit))
+            if outfit != .none { #expect(clothed != plain) }
+            let dressed = try ThreadColor.allCases.map {
+                try stream(PetLook(outfit: outfit, mittens: true, thread: $0))
+            }
+            #expect(Set(dressed).count == ThreadColor.allCases.count)
+            #expect(!dressed.contains(clothed))
+            #expect(try stream(PetLook()) == plain)
+        }
+    }
+
+    @Test func inkysExtendedArmsStayInsideTheSticker() throws {
+        let engine = try Art.engine(), page = try Page()
+        for side in [-1.0, 0.0, 1.0] {
+            for step in 0..<24 {
+                let angle = Double(step) * .pi / 12
+                var motion = Motion(), state = MotionState()
+                state.pet = "inky"
+                state.dx = 1000 * cos(angle)
+                state.dy = 1000 * sin(angle)
+                motion.swat(side: side)
+                for _ in 0..<45 { motion.step(dt: 1.0 / 120, state: state) }
+                #expect(motion.pose.attack == 1)
+                let drawing = try engine.record(
+                    pet: "inky", variant: .original, look: PetLook(mittens: true), pose: motion.pose)
+                try page.painter.paint(drawing.main, in: page.sticker.context, height: 69, scale: 1)
+                let tip = try #require(page.painter.anchors.contact)
+                #expect(max(abs(tip.x), abs(tip.y)) <= Artboard.units / 2 - 4)
+            }
+        }
+    }
+
     @Test func reactionsAppearAboveTheDrawing() throws {
         let engine = try Art.engine()
         let cases: [(PetAction?, Bool)] = [

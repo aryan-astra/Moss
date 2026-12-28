@@ -144,9 +144,10 @@ public final class ArtEngine {
     ) throws -> Drawing {
         guard let artist = artists[pet] else { throw ArtError.missing(pet) }
         let action = pose.action.flatMap { PetAction.allCases.firstIndex(of: $0) } ?? -1
+        let reach = pose.reach.flatMap { PetPose.Reach.allCases.firstIndex(of: $0) }
         input[0] = artist
         input[1] = variant == .anime ? 1 : 0
-        input[2] = Double(action)
+        input[2] = Double(reach.map { PetAction.allCases.count + $0 } ?? action)
         input[3] = Double(slot)
         input[4] = fresh ? 1 : 0
         input[5] = plant.x
@@ -162,6 +163,11 @@ public final class ArtEngine {
         write(20, pose.turn, pose.jump, pose.squash, pose.gazeX, pose.gazeY, pose.sleep, pose.blink)
         write(27, pose.tilt, pose.paw, pose.side, pose.sit, pose.stretch, pose.curl, pose.spin)
         write(34, pose.purr, pose.dizzy, pose.drag, pose.attack, pose.aimX, pose.aimY, pose.lift)
+        input[41] = pose.sweep
+        input[42] = pose.supportPaw
+        input[43] = Double(look.outfit.rawValue)
+        input[44] = look.mittens ? 1 : 0
+        input[45] = Double(look.thread.rawValue)
 
         var failure: JSValueRef?
         let result = JSObjectCallAsFunction(context, render, nil, 0, nil, &failure)

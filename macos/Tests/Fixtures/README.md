@@ -1,8 +1,9 @@
 # Behaviour fixtures
 
-Traces from the web component, getmoss 0.5.0. The Swift port should match them.
+Traces from the web component, originally captured with getmoss 0.5.0.
+The wave, grip, pat and dance samples use the revised shared motion.
 Positions are in points with y down. Numbers are rounded to six decimals, so allow about 2e-6.
-Thread points have five decimals. `brain.json` has at most four, and its test allows 0.01 points.
+Thread points have five decimals. The `brain.json` test allows 0.01 points.
 
 `fields` names the columns of each sample. `constant` holds columns that never change.
 
@@ -26,6 +27,9 @@ Thread points have five decimals. `brain.json` has at most four, and its test al
   only recorded in some samples. The thread advances once per redraw: on each moving step and drag.
 - `brain.json`: steps from the original element. `['e', ms, op, ...]` is input, `['t', ms, x, y]` a redraw
   with the drawn centre in points (often without x and y), `['s', clip]` a sound.
+  During a strike, `['t', ms, x, y, targetX, targetY, attack]` records the body centre before
+  leaning, its target and the stroke strength. Measure the paw on the current drawing. Its gap
+  to the target should shrink by the smaller of that gap and 17 drawing units, times attack squared.
 
 The files are data only. To regenerate, run the original `moss-pet.js` and its `art` modules
 from the npm package through the same inputs.

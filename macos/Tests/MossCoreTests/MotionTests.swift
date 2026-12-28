@@ -8,6 +8,66 @@ struct MotionTests {
     /// The traces are rounded to six decimals.
     private let tolerance = 2e-6
 
+    @Test(arguments: [-1.0, 0.0, 1.0])
+    func waveKeepsOnePawRaisedForThreeSweeps(side: Double) {
+        var motion = Motion()
+        var state = MotionState(action: .wave, age: 0)
+        state.side = side
+        let duration = PetAction.wave.duration
+        var crossings = 0, previous = 1.0
+        for step in 0...240 {
+            let progress = Double(step) / 240
+            state.age = duration * progress
+            motion.step(dt: duration / 240, state: state)
+            let pose = motion.pose
+            #expect(pose.side == (side < 0 ? -1.0 : 1.0))
+            #expect(pose.attack == 0 && abs(pose.sweep) <= 1)
+            if progress < 0.07 || progress > 0.94 { #expect(pose.paw == 0) }
+            if (0.25...0.77).contains(progress) { #expect(pose.paw == 1) }
+            if pose.sweep * previous < 0 { crossings += 1 }
+            previous = pose.sweep
+        }
+        #expect(crossings == 6)
+        #expect(abs(previous - 0.64) < tolerance)
+        motion.step(dt: 0.01, state: MotionState())
+        #expect(motion.pose.paw == 0 && motion.pose.sweep == 0)
+    }
+
+    @Test func releasingADragMidGripKeepsTheOriginalPawLoaded() {
+        var motion = Motion(), state = MotionState()
+        state.dx = 32
+        state.side = -1
+        state.pressed = true
+        for _ in 0..<20 { motion.step(dt: 1.0 / 120, state: state) }
+        #expect(motion.pose.reach == .left && motion.pose.attack == 1)
+        state.dragging = true
+        motion.step(dt: 0.04, state: state)
+        let first = motion.pose.supportPaw
+        #expect(motion.pose.reach == .drag && first > -1 && first < 0)
+        state.pressed = false
+        state.dragging = false
+        motion.step(dt: 0.04, state: state)
+        #expect(motion.pose.supportPaw == first && motion.pose.reach == .both)
+        for _ in 0..<30 { motion.step(dt: 1.0 / 120, state: state) }
+        #expect(motion.pose.reach == nil && motion.pose.drag == 0 && motion.pose.supportPaw == 0)
+    }
+
+    @Test func onlyInkyHasAnExtendedReach() {
+        for pet in PetCatalog.all {
+            var motion = Motion(), state = MotionState()
+            state.pet = pet.id
+            state.dx = 1000
+            motion.swat(side: 1)
+            motion.step(dt: 0.05, state: state)
+            let reach = hypot(motion.pose.aimX, motion.pose.aimY)
+            #expect(abs(reach - (pet.id == "inky" ? 31 : 23)) < tolerance)
+            state.dx = 0
+            state.dy = 1000
+            motion.step(dt: 0.05, state: state)
+            #expect(abs(motion.pose.aimY - (pet.id == "inky" ? 27 : 23)) < tolerance)
+        }
+    }
+
     @Test func posesMatchTheOriginal() throws {
         let root = try T.load("motion")
         let scenarios = T.objects(root["scenarios"])
@@ -170,7 +230,7 @@ struct MotionTests {
         for child in Mirror(reflecting: pose).children { got[child.label ?? ""] = child.value as? Double }
         for (key, value) in row where !["step", "attacking"].contains(key) {
             if key == "action" {
-                guard (value as? String) == pose.action?.rawValue else {
+                guard (value as? String) == (pose.reach?.rawValue ?? pose.action?.rawValue) else {
                     Issue.record("\(label) action")
                     return false
                 }

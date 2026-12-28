@@ -169,6 +169,12 @@ struct PetBrainTests {
         brain.play(.pat)
         #expect(brain.advance(to: 1).nextFrame == .after(1.2))
         #expect(brain.advance(to: 2.3).nextFrame == .idle)
+        brain.play(.wave)
+        let wave = brain.advance(to: 3)
+        #expect(wave.pose.paw == 1 && wave.pose.side == 1 && wave.pose.sweep == 0)
+        #expect(wave.pose.squash == 0 && wave.pose.turn == 0)
+        #expect(wave.pose == brain.advance(to: 3.5).pose)
+        #expect(brain.advance(to: 4.5).nextFrame == .idle)
     }
 
     @Test func survivesATinySpace() {

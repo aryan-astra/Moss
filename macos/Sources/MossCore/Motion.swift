@@ -13,6 +13,8 @@ public struct MotionState: Sendable {
     public var age = 0.0
     public var pressed = false
     public var dragging = false
+    public var reducedMotion = false
+    public var pet = PetCatalog.defaultPet
     public var side = 1.0
 
     public init() {}
@@ -36,7 +38,8 @@ public struct Motion: Sendable {
     private var wake = 0.0
     private var strike: Double?
     private var wait = 0.0
-    private var held = false
+    private var held = 0.0
+    private var support = 0.0
     private var pace = 0.0
     private var flank = 1.0
 
@@ -66,6 +69,8 @@ public struct Motion: Sendable {
     private mutating func begin(_ side: Double) {
         strike = 0
         wait = 0
+        held = 0
+        support = 0
         pose.side = side
     }
 
@@ -96,19 +101,26 @@ public struct Motion: Sendable {
         let rolling = action == .roll
         let jumping = action == .jump
         let speaking = action == .speak
-        let beat = Self.tau * age / 1.05
+        let phase = 8 * Self.tau * clamp(age / PetAction.dance.duration, 0, 1)
         let distance = hypot(dx, dy)
         let watching = action == nil && !sleeping && distance > 1
 
-        if state.pressed && !held && strike == nil { begin(state.side) }
-        held = state.pressed
-        if (action != nil || dragging) && !repeats.isEmpty { repeats.removeAll() }
+        if state.pressed && held == 0 && strike == nil && action == nil { begin(state.side) }
+        held = state.pressed ? held + dt : 0
+        let gripping = state.pressed && (dragging || held >= 0.22 || state.side == 0)
+        if (action != nil || gripping) && !repeats.isEmpty { repeats.removeAll() }
         if action != nil { strike = nil }
         if var now = strike {
-            if dragging { pose.side = 0 }
+            // Keep the original paw on the target as its partner closes the grip.
+            // A quick release freezes that transfer until both paws settle.
+            if gripping && pose.side != 0 {
+                support = pose.side
+                pose.side = 0
+            }
+            if state.pressed { support = sign(support) * max(0, abs(support) - dt / 0.135) }
             now += dt
             // A moving pet can wind up for longer than one blocked at the edge.
-            if now > 0.08 && now < 0.14 && distance > size * 0.84 && !dragging {
+            if now > 0.08 && now < 0.14 && distance > size * 0.84 && !gripping {
                 let hold = min(now - 0.08, max(0, (moving ? 0.65 : 0.22) - wait))
                 wait += hold
                 now -= hold
@@ -121,7 +133,13 @@ public struct Motion: Sendable {
             strike = now >= 0.45 ? nil : now
         }
         let swiping = strike != nil
-        if !swiping { pose.side = waving || dancing ? 0 : state.side }
+        if swiping {
+            pose.reach = pose.side < 0 ? .left : pose.side > 0 ? .right : gripping && dragging ? .drag : .both
+        } else {
+            pose.reach = nil
+            pose.side = dancing ? 0 : waving && state.side == 0 ? flank : state.side
+        }
+        pose.supportPaw = swiping ? sign(support) * ease(abs(support)) : 0
         let recover = strike.map { ease((0.45 - $0) / 0.22) } ?? 0
         pose.paw = strike.map { ease($0 / 0.08) * recover } ?? 0
         pose.attack = strike.map { ease(($0 - 0.07) / 0.07) * recover } ?? 0
@@ -129,7 +147,10 @@ public struct Motion: Sendable {
         // The 69-unit canvas is 1.65 pet sizes wide. Its visual center sits
         // 2.7 drawing units above the rig pivot at (0, -18).
         let ax = dx * units, ay = dy * units - 2.7
-        let reachLimit = max(1, hypot(ax, ay) / 23)
+        // Inky can extend farther. Leave room for the suction cup or mitten
+        // on the square sticker, whose pivot sits below the centre.
+        let radius = hypot(ax, ay)
+        let reachLimit = state.pet == "inky" ? max(1, radius / 31, ay / 27) : max(1, radius / 23)
         pose.aimX = swiping ? ax / reachLimit : 0
         pose.aimY = swiping ? ay / reachLimit : 0
 
@@ -147,7 +168,7 @@ public struct Motion: Sendable {
         } else if moving {
             heading = atan2(state.vy / Self.depth, state.vx)
         } else if dancing {
-            heading = .pi / 2 + 0.55 * sin(beat)
+            heading = .pi / 2 + 0.5 * sin(phase / 2)
         } else if watching && age < 0.4 && distance >= size * 0.35 {
             heading = atan2(dy / Self.depth, dx)
         }
@@ -165,9 +186,13 @@ public struct Motion: Sendable {
         pose.gazeX = smooth(pose.gazeX, lookX * (0.65 + pose.travel * 0.35), 22, dt)
         pose.gazeY = smooth(pose.gazeY, lookY * 0.35, 22, dt)
         pose.tilt = clamp(turn * 0.019, -0.24, 0.24) + 0.05 * sin(pose.time * 2)
-        pose.tilt += 0.16 * (pose.side != 0 ? pose.side : cos(pose.facing)) * (pose.attack - pose.lift)
-        if dancing { pose.tilt += 0.18 * cos(beat) }
-        if waving { pose.tilt += 0.13 * sin(age * 9) }
+        if swiping {
+            let hand = pose.side != 0 ? pose.side : pose.supportPaw
+            let shoulder = hand * sin(pose.facing) + (1 - abs(hand)) * cos(pose.facing)
+            let intent = distance > 0 ? dx / distance : shoulder
+            pose.tilt += 0.15 * (intent * pose.attack - shoulder * (pose.paw - pose.attack))
+        }
+        if dancing { pose.tilt += 0.17 * cos(phase / 2) * sin(pose.facing) }
         if speaking { pose.tilt += 0.17 * sin(.pi * age) }
 
         let travel = dancing ? 1 : moving ? min(1, velocity / 16) : 0
@@ -180,14 +205,14 @@ public struct Motion: Sendable {
         // Advance by measured distance, even through acceleration and braking.
         // A long pointer warp may outpace the fastest readable gallop.
         let distanceRun = state.distance ?? velocity * speed * dt
-        let cycles = dancing ? 2 * dt / 1.05 : min(5.5 * speed * dt, distanceRun / pose.strideDistance)
-        pose.stride = (pose.stride + Self.tau * cycles).truncatingRemainder(dividingBy: Self.tau)
-        pose.drag = smooth(pose.drag, dragging ? 1 : 0, 23, dt)
+        let cycles = min(5.5 * speed * dt, distanceRun / pose.strideDistance)
+        // A dance alternates sides at half the phase. Wrapping would skip every other step.
+        pose.stride = dancing ? phase : (pose.stride + Self.tau * cycles).truncatingRemainder(dividingBy: Self.tau)
+        pose.drag = swiping && pose.side == 0 ? pose.attack * (1 - abs(pose.supportPaw)) : 0
         let sitting = travel == 0 && !swiping && !dragging && !rolling && !jumping && (!watching || age > 2)
         pose.sit = smooth(pose.sit, sitting ? 1 : 0, 8, dt)
 
-        if waving { pose.paw = ease(age / 0.18) * ease((1.45 - age) / 0.2) * (0.72 + 0.28 * sin(age * 15)) }
-        if dancing { pose.paw = 0.5 - 0.5 * cos(2 * beat) }
+        if dancing { pose.paw = 0.5 - 0.5 * cos(phase) }
         pose.purr = action == .pat ? sin(.pi * clamp(age / 1.2, 0, 1)) : 0
         pose.dizzy = action == .dizzy ? max(0, 2.5 - age) : 0
         pose.curl = rolling ? ease(age / 0.14) * ease((0.65 - age) / 0.14) : smooth(pose.curl, 0, 13, dt)
@@ -200,6 +225,13 @@ public struct Motion: Sendable {
         let compression = age < 0.1 ? age / 0.1 : (age - 0.46) / 0.12
         pose.squash = jumping ? 0.14 * sin(.pi * clamp(compression, 0, 1)) : 0
         if speaking { pose.squash = 0.075 * sin(.pi * 4 * age) * sin(.pi * age) }
+        if swiping { pose.squash = 0.054 * (pose.paw - pose.attack) - 0.024 * pose.attack }
+        if pose.purr > 0 {
+            pose.tilt += 0.17 * (state.side == 0 ? flank : state.side) * pose.purr
+            pose.squash = 0.1 * pose.purr
+        }
+        pose.sweep = 0
+        if waving { wave(progress: age / PetAction.wave.duration, still: state.reducedMotion) }
 
         pose.sleep = smooth(pose.sleep, sleeping ? 1 : 0, 6, dt)
         let stretch = action == nil && !moving && !state.pressed && !dragging && age > 12 && age < 13.3
@@ -207,6 +239,24 @@ public struct Motion: Sendable {
                            stretch ? sin(.pi * (age - 12) / 1.3) : 0)
         pose.blink = max(0, 1 - abs(pose.time - nextBlink) / 0.09)
         if pose.time > nextBlink + 0.09 { nextBlink += 3.6 + sin(pose.time * 0.82) }
+    }
+
+    // Shift the weight before lifting one paw, then keep it aloft through
+    // three gradually smaller strokes. Wings use the same sweep to open.
+    private mutating func wave(progress u: Double, still: Bool) {
+        pose.paw = ease((u - 0.07) / 0.17) * ease((0.94 - u) / 0.16)
+        let lean = ease(u / 0.21) * ease((1 - u) / 0.15)
+        if !still {
+            let stroke = clamp((u - 0.24) / 0.54, 0, 1)
+            let phase = 3 * Self.tau * stroke * (1 + 0.14 * (1 - stroke))
+            pose.sweep = cos(phase) * (1 - 0.36 * ease(stroke))
+            let dip = ease(u / 0.085) * ease((0.19 - u) / 0.105)
+                + 0.48 * ease((u - 0.86) / 0.08) * ease((1 - u) / 0.06)
+            let nod = ease((u - 0.12) / 0.15) * ease((0.48 - u) / 0.21)
+            pose.squash = 0.046 * dip - 0.027 * nod
+            pose.turn += pose.side * 0.15 * lean
+        }
+        pose.tilt -= pose.side * sin(pose.facing) * lean * (0.14 + 0.035 * pose.sweep)
     }
 }
 

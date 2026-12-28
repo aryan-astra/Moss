@@ -329,6 +329,8 @@ public final class PetBrain {
         state.size = size
         state.speed = settings.speed
         state.dragging = primary?.dragging ?? false
+        state.reducedMotion = reduced
+        state.pet = settings.pet
         state.pressed = state.dragging || primary?.pat == false || !otherButtons.isEmpty
         state.side = side
         motion.step(dt: dt, state: state)
@@ -427,7 +429,7 @@ public final class PetBrain {
             let dx = target.x - x - contact.x * unit
             let dy = target.y - y - contact.y * unit
             let attack = motion.pose.attack
-            let lean = attack * attack * min(1, 13 * unit / max(0.01, hypot(dx, dy)))
+            let lean = attack * attack * min(1, 17 * unit / max(0.01, hypot(dx, dy)))
             x = clamp(x + lean * dx, size * 0.74, width - size * 0.74)
             y = clamp(y + lean * dy, size * 0.68, height - size * 0.65)
         }

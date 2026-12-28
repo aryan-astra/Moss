@@ -92,6 +92,22 @@ struct BrainTraceTests {
             let corner = brain.painted(anchors), half = frame.size * Artboard.extent / 2
             guard step.count > 3 else { continue }
             checked += 1
+            if step.count == 7 {
+                // Different arm lengths change the painted centre. Check the
+                // pursuit path and where the painted paw reaches independently.
+                let x = number(step[2]), y = number(step[3]), attack = number(step[6])
+                #expect(hypot(frame.position.x - x, frame.position.y - y) < 0.01)
+                #expect(abs(frame.pose.attack - attack) < 2e-6)
+                let paw = try #require(anchors.contact)
+                let unit = 2 * half / Artboard.units
+                let tx = number(step[4]) - paw.x * unit, ty = number(step[5]) - paw.y * unit
+                let distance = hypot(tx - x, ty - y)
+                let reach = min(17 * unit, distance) * attack * attack
+                let cx = corner.x + half, cy = corner.y + half
+                #expect(abs(hypot(cx - x, cy - y) - reach) < 0.01)
+                #expect(abs(hypot(cx - tx, cy - ty) - (distance - reach)) < 0.01)
+                continue
+            }
             let gap = hypot(corner.x + half - number(step[2]), corner.y + half - number(step[3]))
             guard gap < 0.01 else {
                 Issue.record("\(name): \(gap) points off at \(corner.x + half), \(corner.y + half), expected \(step)")

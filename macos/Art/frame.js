@@ -5,11 +5,15 @@
 var mossFrame = (function () {
   var c = createRecorder(mossBuffer), r = createRecorder(mossExtra);
   var names = mossArt.petNames, sparkle = mossArt.sparkle;
-  var actions = ['pat', 'dizzy', 'wave', 'dance', 'jump', 'speak', 'roll', 'sleep', 'busy', 'idle'];
+  // PetAction followed by PetPose.Reach.
+  var actions = ['pat', 'dizzy', 'wave', 'dance', 'jump', 'speak', 'roll', 'sleep', 'busy', 'idle',
+    'left', 'right', 'both', 'drag'];
   var fields = ['time', 'facing', 'stride', 'strideDistance', 'travel', 'sprint', 'push', 'turn',
     'jump', 'squash', 'gazeX', 'gazeY', 'sleep', 'blink', 'tilt', 'paw', 'side', 'sit', 'stretch',
-    'curl', 'spin', 'purr', 'dizzy', 'drag', 'attack', 'aimX', 'aimY', 'lift'];
-  var pose = {}, look = {}, footing = [], PI = Math.PI, tau = 2 * PI, sin = Math.sin, cos = Math.cos;
+    'curl', 'spin', 'purr', 'dizzy', 'drag', 'attack', 'aimX', 'aimY', 'lift', 'sweep', 'supportPaw'];
+  // The Mac follower stays on the ground. Other hosts supply flight and wall poses.
+  var pose = { climb: 0, flying: 0, wallSide: 1, beat: 0, planned: false };
+  var look = {}, footing = [], PI = Math.PI, tau = 2 * PI, sin = Math.sin, cos = Math.cos;
   var rim = '#fffcf6';
 
   function hex(rgb) { return rgb < 0 ? undefined : '#' + (0x1000000 + rgb).toString(16).slice(1); }
@@ -81,6 +85,9 @@ var mossFrame = (function () {
     var b = mossInput, pet = names[b[0]], slot = b[3], i = 0;
     pose.action = b[2] < 0 ? null : actions[b[2]];
     for (; i < fields.length; i++) pose[fields[i]] = b[13 + i];
+    pose.outfit = b[43];
+    pose.mittens = b[44] === 1;
+    pose.thread = b[45];
     pose.look = undefined;
     if (b[7]) {
       if (look.coat !== b[8] || look.eye !== b[9] || look.ear !== b[10] ||
@@ -97,6 +104,8 @@ var mossFrame = (function () {
       pose.plant = footing[slot](pet, pose, b[5], b[6]);
     }
     c.reset();
+    // Sticker adds a single paper edge after the whole silhouette is painted.
+    c.singleOutline = true;
     c.translate(34.5, 55.2);
     c.scale(1 + .5 * pose.squash, 1 - pose.squash);
     mossArt.drawCompanion(c, pose, pet, b[1] ? 'anime' : 'original');
