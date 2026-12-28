@@ -91,23 +91,35 @@ internal sealed partial class Canvas3D
             Stroke(end, end + Transform(new Vector3(4 + j * 2, -4 + j * 2, 1), q), 1.65f, 1.35f, rib);
     }
 
+    // A folded cuff is a thin disk across the limb. Either direction of
+    // its axis gives the same oval, so use the nearer pole for the rotation.
+    static Quaternion CuffRotation(Vector3 axis)
+    {
+        if (axis.Y < 0) axis = -axis;
+        return Quaternion.Normalize(new Quaternion(Cross(UnitY, axis), 1 + axis.Y));
+    }
+
     void Sleeve(Vector3 root, Vector3 elbow, float radius)
     {
         float length = outfit == Outfit.Sweater ? .93f : .52f;
         var cuff = Lerp(root, elbow, length);
-        Stroke(root, cuff, radius + 1.7f, radius + .7f, wool);
-        Stroke(Lerp(cuff, root, .13f), cuff, radius + 1, radius + .99f, rib);
+        Stroke(root, cuff, radius + 2.2f, radius + .7f, wool);
+        var axis = elbow - root;
+        if (axis.LengthSquared() < .01f) return;
+        axis = Normalize(axis);
+        Oval(cuff + axis * (.17f * radius), new(radius + 1.8f, 3.4f, radius + 1.8f), CuffRotation(axis), rib);
     }
 
     void Mitten(Vector3 wrist, Vector3 tip, float radius)
     {
-        var axis = tip - wrist;
-        axis = axis.LengthSquared() < .01f ? UnitZ : Normalize(axis);
-        var side = Cross(Abs(axis.Y) < .95f ? UnitY : UnitZ, axis);
-        var cuff = tip - axis * radius;
-        Stroke(cuff - axis * 1.5f, cuff + axis, radius, radius, Linen);
-        Stroke(tip - axis * (radius * .48f), tip + axis * (radius * .26f), radius * .96f, radius, wool);
-        var thumb = tip + Normalize(side) * radius * .8f;
-        Stroke(Lerp(cuff, thumb, .6f), thumb + axis * 2, radius * .52f, radius * .44f, wool);
+        var arm = tip - wrist;
+        float length = arm.Length();
+        var axis = length < .1f ? UnitZ : arm / length;
+        var q = CuffRotation(axis);
+        // A rounded paw has no world-space thumb to jump sides when the
+        // wrist turns upright. Keep even a folded cuff on its own forearm.
+        var cuff = tip - axis * Min(.77f * radius, .8f * length);
+        Oval(tip - axis * (.12f * radius), new(radius, .91f * radius, radius), q, wool);
+        Oval(cuff, new(radius, .41f * radius, radius), q, Linen);
     }
 }
