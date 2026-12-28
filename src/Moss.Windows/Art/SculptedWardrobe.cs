@@ -12,6 +12,7 @@ internal sealed partial class Canvas3D
     bool mittens;
     int wool, rib, trim;
     Vector3 sleeveAcross;
+    float drapeSin, drapeCos;
     bool Shirt => outfit is Outfit.Sweater or Outfit.Tee;
 
     void Dress(Preferences options, Skeleton rig)
@@ -19,6 +20,9 @@ internal sealed partial class Canvas3D
         outfit = options.Outfit;
         mittens = options.Mittens;
         sleeveAcross = Transform(Wings ? UnitY : UnitX, rig.BodyRotation);
+        // The front of a shirt folds toward the chest in a sit. Rotate
+        // its weave once per pose so the pattern stays below the collar.
+        (drapeSin, drapeCos) = Shirt && rig.Seat > 0 ? SinCos(.92f * rig.Seat) : (0f, 1f);
         // Share the base, ribbing and embroidery colors with wardrobe.js.
         (wool, rib, trim) = options.Thread switch
         {
@@ -40,7 +44,10 @@ internal sealed partial class Canvas3D
     {
         bool upright = wrap || Wings;
         float front = upright ? n.Z : -n.Y;
-        float v = (upright ? n.Y : n.Z) + .046f * front;
+        float along = upright ? n.Y : n.Z;
+        if (!upright && drapeSin != 0)
+            (front, along) = (front * drapeCos + along * drapeSin, along * drapeCos - front * drapeSin);
+        float v = along + .046f * front;
         float u = Atan2(n.X, front) / MathF.Tau;
         if (outfit == Outfit.Tee) return Jersey(u, v);
 

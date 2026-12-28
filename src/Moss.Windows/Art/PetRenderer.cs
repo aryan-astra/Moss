@@ -252,7 +252,16 @@ internal sealed partial class Canvas3D
                 side.X, side.Y, side.Z, 0, normal.X, normal.Y, normal.Z, 0,
                 axis.X, axis.Y, axis.Z, 0, 0, 0, 0, 1));
             float length = Distance(rig.Hip, rig.Chest) * .5f + height;
-            Oval(body, new(breadth, height, length), rot, fur, Mark.Body);
+            // Ease the fabric over the neck and the rounded belly, keeping
+            // the knitted rows in the same moving frame as the spine.
+            var radii = new Vector3(breadth, height, length);
+            if (Shirt)
+            {
+                float drape = Feline ? 2 + 2.5f * rig.Seat : 1.4f;
+                radii += new Vector3(1.65f, drape, 1.25f);
+                body -= normal * (drape * .64f);
+            }
+            Oval(body, radii, rot, fur, Mark.Body);
             if (pet == Species.Hedgehog)
                 Quills(body, new(breadth, height, length), rot);
         }
@@ -263,7 +272,7 @@ internal sealed partial class Canvas3D
             float settle = rig.Seat;
             var seat = Lerp(rig.Hip, rig.Chest, .48f) - UnitY * (10 * settle);
             var cushion = new Vector3(breadth * 1.04f, 15.5f, 20.5f);
-            Oval(seat, cushion * (.35f + .65f * settle), q, fur);
+            Oval(seat, cushion * ((.35f + .65f * settle) * (Shirt ? .78f : 1)), q, fur);
         }
         // Rounded haunches and a narrower neck preserve the leg silhouette.
         Oval(rig.Hip, new(breadth, height, height), q, fur, Mark.Haunch);
@@ -274,6 +283,7 @@ internal sealed partial class Canvas3D
             Species.Panda => dye.Stripe,
             _ => fur
         };
+        if (Shirt) neck *= .72f;
         Stroke(rig.Chest, rig.Head, neck + 1, neck - 1, bib);
     }
 

@@ -9,6 +9,7 @@ internal static class PortraitChecks
     {
         SculptedChecks.Run();
         using var art = new PetRenderer();
+        CheckSeatedOutfits(art);
         foreach (var pet in new[] { Species.Cat, Species.BlackCat })
         foreach (float angle in new[] { -.52f, 0, .52f })
         {
@@ -66,6 +67,42 @@ internal static class PortraitChecks
     }
 
     // The renderer reuses the same surface on consecutive frames.
+    static void CheckSeatedOutfits(PetRenderer art)
+    {
+        // Cuffs alone used to pass a whole-frame tint check when the
+        // chest clipped through a shirt or both legs hid the scarf.
+        foreach (bool sculpted in new[] { false, true })
+        {
+            string[] pets = sculpted
+                ? ["snorlax", "tiger", "ragdoll", "shorthair", "bobtail", "lion", "midnight"]
+                : ["pip", "pug", "retriever", "collie", "ember", "maple", "boba"];
+            foreach (var id in pets)
+            {
+                var options = Roster.Companions.First(p => p.Id == id).Select(new Preferences
+                {
+                    Sculpted = sculpted, Anime = false, Outline = false, Effects = false,
+                    Outfit = sculpted ? Outfit.Sweater : Outfit.Scarf, Thread = ThreadColor.Pine
+                });
+                var pose = Choreography.Preview(options, Act.Sit, .84f, 0);
+                var frame = art.Render(options, pose, 1);
+                var pine = Copy(frame);
+                var berry = Copy(art.Render(options with { Thread = ThreadColor.Berry }, pose, 1));
+                int cloth = 0;
+                const int strip = 12;
+                for (int y = 0; y < frame.Height; y++)
+                for (int x = (frame.Width - strip) / 2; x < (frame.Width + strip) / 2; x++)
+                {
+                    int i = y * frame.Width + x;
+                    var a = Color.FromArgb(pine[i]);
+                    var b = Color.FromArgb(berry[i]);
+                    if (b.R - a.R > 25 && a.G > b.G) cloth++;
+                }
+                if (cloth < strip * (sculpted ? 16 : 8))
+                    throw new Exception($"{id} hid the front of its {options.Outfit} when seated ({cloth} pixels)");
+            }
+        }
+    }
+
     internal static int[] Copy(Bitmap bitmap)
     {
         int[] pixels = new int[bitmap.Width * bitmap.Height];
