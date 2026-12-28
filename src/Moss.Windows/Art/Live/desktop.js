@@ -53,8 +53,12 @@ var mossFrame = (function () {
         paw = grip ? ease(u / (following ? .58 : .17)) : ease(u / .24) * release;
         attack = grip ? ease(u / (following ? .82 : .28)) : ease((u - .11) / .275) * release;
         if (!still) {
-          var shoulder = side || support + (1 - Math.abs(support)) * cos(yaw);
-          tilt += .15 * shoulder * (2 * attack - paw);
+          // Buttons select a shoulder, even when viewed from behind. Wind
+          // up on that side, then lean into the actual pointer at impact.
+          var hand = side || support;
+          var shoulder = hand * sin(yaw) + (1 - Math.abs(hand)) * cos(yaw);
+          var intent = radius > 0 ? b[17] / Math.max(1, radius) : shoulder;
+          tilt += .15 * (intent * attack - shoulder * (paw - attack));
           squash = .054 * (paw - attack) - .024 * attack;
         }
         break;
@@ -67,13 +71,14 @@ var mossFrame = (function () {
         var stroke = clamp((u - .24) / .54);
         var sweep = still ? 0 : cos(6 * pi * stroke * (1 + .14 * (1 - stroke))) * (1 - .36 * ease(stroke));
         paw = raise;
-        tilt -= side * lean * (.14 + .035 * sweep);
+        var lateral = side * sin(yaw);
+        tilt -= lateral * lean * (.14 + .035 * sweep);
         if (!still) {
           var dip = ease(u / .085) * ease((.19 - u) / .105) + .48 * ease((u - .86) / .08) * ease((1 - u) / .06);
           var nod = ease((u - .12) / .15) * ease((.48 - u) / .21);
           squash = .046 * dip - .027 * nod;
           turn += side * .15 * lean;
-          gaze += side * .21 * dip;
+          gaze += lateral * .21 * dip;
         }
         break;
       case 'jump':
@@ -89,7 +94,7 @@ var mossFrame = (function () {
         lift = act === 'pounce' && !following ? 4 * pulse : 0; break;
       case 'land': squash = .25 * pulse; break;
       case 'dance':
-        phase = 16 * pi * u; yaw += .5 * sin(phase * .5); tilt += .17 * cos(phase * .5);
+        phase = 16 * pi * u; yaw += .5 * sin(phase * .5); tilt += .17 * cos(phase * .5) * sin(yaw);
         side = 0; paw = .5 - .5 * cos(phase); travel = still ? 0 : 1; break;
       case 'sleep': sleep = 1; break;
       case 'wake': sleep = 1 - ease(u * 2); stretch = pulse; break;
@@ -111,11 +116,12 @@ var mossFrame = (function () {
       paw = Math.max(paw, climb * (.6 + .4 * cos(phase)));
       tilt += .1 * climb * sin(phase);
     }
-    if (radius > 0 && (swipe || grip)) {
-      // A high target still needs a three-quarter view for the reaching paw.
+    if (following && !still && radius > 0 && (swipe || grip)) {
+      // A live follower can turn into a catch. Use the lateral component
+      // so a pointer passing behind it cannot flip the turn by 39 degrees.
+      // Studio supplies the viewing angle independently of its target.
       var look = Math.atan2(Math.max(ay, .45 * Math.min(radius, 23)), ax);
-      var arc = Math.atan2(sin(look - yaw), cos(look - yaw));
-      if (!still) yaw += Math.max(-.34, Math.min(.34, arc)) * attack;
+      yaw += .34 * sin(look - yaw) * attack;
     }
     var sit = act === 'sit' || act === 'idle' || act === 'pat' || act === 'wave' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0;
     if (following && b[22] >= 0) sit = clamp(b[22]);
