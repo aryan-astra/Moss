@@ -9,7 +9,16 @@ internal static class PortraitChecks
     {
         SculptedChecks.Run();
         using var art = new PetRenderer();
-        var canary = new Preferences { Sculpted = true, Pet = Species.Finch, Effects = false, Outline = false };
+        foreach (var pet in new[] { Species.Cat, Species.BlackCat })
+        foreach (float angle in new[] { -.52f, 0, .52f })
+        {
+            var cat = new Preferences { Pet = pet, Sculpted = true, Softness = 90, Outline = false, Effects = false };
+            int mouth = pet == Species.Cat ? 0x582935 : 0xd49993;
+            int[] portrait = Copy(art.Render(cat, new Pose(Heading: angle), 2));
+            if (portrait.Count(pixel => pixel == (int)(0xff000000u | (uint)mouth)) < 8)
+                throw new Exception($"The sculpted {pet} lost its smile at {angle} radians");
+        }
+        var canary = new Preferences { Sculpted = true, Softness = 0, Pet = Species.Finch, Effects = false, Outline = false };
         var flight = new Pose(Act.Run, Speed: 350, Phase: .45f, Travel: TravelMode.Fly, Lift: 1);
         foreach (float scale in new[] { .56f, 1.6f })
         {

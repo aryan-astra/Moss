@@ -167,6 +167,7 @@ internal sealed class PreferenceStore
         var look = Normalize(PersonalLooks.Capture(value));
         return PersonalLooks.Apply(Roster.Current(value).Select(value), look) with
         {
+            Softness = Math.Clamp(value.Softness, 0, 100),
             Size = Math.Clamp(value.Size, 36, 160),
             Tempo = Math.Clamp(value.Tempo, 50, 150),
             Volume = Math.Clamp(value.Volume, 0, 100),

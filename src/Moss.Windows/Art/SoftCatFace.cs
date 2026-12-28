@@ -76,16 +76,33 @@ internal sealed partial class Canvas3D
     {
         if (n.Z < .35f) return baseColor;
         float x = Abs(n.X), y = n.Y + .108f;
-        if (x < .15f && y < -.11f)
+        if (x < .38f && y < -.09f)
         {
+            // A pair of soft cheek patches meet under the nose. Their edges
+            // fade into the head instead of ending in a separate muzzle mesh.
+            bool dark = catKind is CatKind.Soot or CatKind.Midnight;
+            float cheek = x - .12f;
+            float chin = y + .30f;
+            float pad = 1 - 20 * cheek * cheek - 26 * chin * chin;
+            if (pad > 0)
+                baseColor = Blend(baseColor, dark ? 0x645568 : 0xfff5d9, pad * (dark ? .21f : .64f));
+            int lip = dark ? 0xd49993 : 0x582935;
+            float nose = y + .185f;
+            if (Abs(nose) < .063f && x < .084f + .65f * nose && x * x + nose * nose < .012f)
+            {
+                int pigment = catKind is CatKind.Tiger or CatKind.Lion ? 0x361f1c : dark ? 0xe6a398 : 0xb95360;
+                return Blend(pigment, 0xffddd3, MathF.Max(0, nose * 5)) | Shine;
+            }
+            float curve = (x - .082f) / .096f;
+            if (x < .18f && Abs(y + .318f - .064f * curve * curve) < .024f ||
+                x < .022f && y < -.217f && y > -.29f)
+                return lip | Shine;
             if (catMouth > .12f)
             {
                 float height = .216f * catMouth;
-                float h = (y + .22f + height * .78f) / height;
-                if (x * x * 40 + h * h < 1) return h < -.28f ? 0xed8591 : 0x511f28;
+                float h = (y + .285f + height * .78f) / height;
+                if (x * x * 40 + h * h < 1) return (h < -.28f ? 0xed8591 : 0x511f28) | Solid;
             }
-            if (!ShortCoat && Abs(y + .184f) < .054f && x < .073f + .63f * (y + .184f))
-                return catKind is CatKind.Tiger or CatKind.Lion ? 0x361f1c : 0xe07e89;
         }
         // Distances on the tangent plane keep the colored iris circular.
         float u = (x - .425f) / (.207f * eyeScale);
@@ -112,9 +129,16 @@ internal sealed partial class Canvas3D
         }
         float pupilX = CopySign(1, n.X) * u - catLookX / (.207f * eyeScale);
         float pupilY = v - catLookY / (.248f * eyeScale);
-        if (pupilX * pupilX + pupilY * pupilY > .56f) return dye.Iris | Shine;
-        float glintX = pupilX + .24f, glintY = pupilY - .36f;
-        if (glintX * glintX + glintY * glintY < .026f) return 0xfffffa | Shine;
-        return (pet == Species.BlackCat ? 0x060508 : 0x20120b) | Shine;
+        int pupil = pet == Species.BlackCat ? 0x090810 : 0x291b23;
+        if (pupilX * pupilX + pupilY * pupilY > .56f)
+        {
+            float iris = Math.Clamp(.82f - .37f * v, .38f, 1) * Math.Clamp((1 - rr) * 9, 0, 1);
+            return Blend(pupil, dye.Iris, iris) | Shine;
+        }
+        float glintX = pupilX + .24f, glintY = pupilY - .32f;
+        if (glintX * glintX + glintY * glintY < .046f) return 0xfffffa | Shine;
+        if ((pupilX - .28f) * (pupilX - .28f) + (pupilY + .32f) * (pupilY + .32f) < .012f)
+            return 0xffedcf | Shine;
+        return pupil | Shine;
     }
 }

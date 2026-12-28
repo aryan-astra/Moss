@@ -76,6 +76,7 @@ public sealed record Preferences
     public float EarSize { get; init; } = 1f;
     public bool Anime { get; init; }
     public bool Sculpted { get; init; }
+    public int Softness { get; init; } = 55;
     public int Size { get; init; } = 56;     // logical pixels per 100 model units
     public int Gap { get; init; } = 18;      // logical pixels beyond the silhouette
     public int Speed { get; init; } = 100;   // response percentage

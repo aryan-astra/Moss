@@ -117,11 +117,11 @@ internal sealed partial class Canvas3D
     {
         var q = rig.HeadRotation;
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
-        Stroke(At(-6, 15, 24), At(6, 15, 24), 2.6f, 2.6f, Leather);
+        Stroke(At(-6, 15, 24), At(6, 15, 24), 2.6f, 2.6f, Leather | Solid);
         for (int s = -1; s <= 1; s += 2)
         {
             var lens = At(s * 11.8f, 15.7f, 19);
-            int leather = earInk >= 0 ? earInk : Leather;
+            int leather = (earInk >= 0 ? earInk : Leather) | Solid;
             var plane = q * Quaternion.CreateFromYawPitchRoll(.41f * s, -.57f, 0);
             Vector3 Glass(float x, float y, float z) => lens + Transform(new Vector3(x, y, z), plane);
             Oval(lens, new Vector3(10.8f, 10.6f, 4.3f) * (.55f + .45f * earScale), plane, leather);

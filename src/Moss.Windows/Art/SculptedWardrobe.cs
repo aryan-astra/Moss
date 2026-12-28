@@ -7,24 +7,29 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    const int Linen = 0xfff2d5;
+    const int Linen = 0xfff2d5 | Solid;
     Outfit outfit;
     bool mittens;
-    int wool, rib;
+    int wool, rib, trim;
     bool Shirt => outfit is Outfit.Sweater or Outfit.Tee;
 
     void Dress(Preferences options)
     {
         outfit = options.Outfit;
         mittens = options.Mittens;
-        (wool, rib) = options.Thread switch
+        // Share the base, ribbing and embroidery colors with wardrobe.js.
+        (wool, rib, trim) = options.Thread switch
         {
-            ThreadColor.Berry => (0xde4a68, 0x9d304f),
-            ThreadColor.Honey => (0xee912a, 0xad541d),
-            ThreadColor.Sky => (0x488eda, 0x315c9d),
-            ThreadColor.Plum => (0x9861bf, 0x613985),
-            _ => (0x278772, 0x15564e)
+            ThreadColor.Berry => (0xde4a68, 0x9d304f, 0xffbc43),
+            ThreadColor.Honey => (0xee912a, 0xad541d, 0xb84637),
+            ThreadColor.Sky => (0x488eda, 0x315c9d, 0xff9f38),
+            ThreadColor.Plum => (0x9861bf, 0x613985, 0xffad58),
+            _ => (0x278772, 0x15564e, 0xffab36)
         };
+        // A custom coat can use exactly the same RGB as any thread.
+        wool |= Solid;
+        rib |= Solid;
+        trim |= Solid;
     }
 
     // The garment follows the same moving axes as the coat. Repeat a
@@ -36,18 +41,22 @@ internal sealed partial class Canvas3D
         float u = Atan2(n.X, upright ? n.Z : -n.Y) / MathF.Tau;
         if (outfit == Outfit.Tee)
         {
-            if (Abs(v + .43f) < .09f || Abs(v + .15f) < .05f) return Linen;
-            float x = Abs((u - .063f) * 25), y = (v - .19f) * 4;
-            if (x < 1 && y > x - 1 && (x - .45f) * (x - .45f) + y * y < .49f)
-                return Linen;
+            // Sew the heart across the first stripe. Two rounded lobes
+            // meet at the notch above the point.
+            float x = Abs((u - .063f) * 25), y = (v + .12f) * 5.5f;
+            if (x < 1 && y > 1.25f * x - 1 &&
+                (y <= .25f || (x - .5f) * (x - .5f) + (y - .25f) * (y - .25f) < .25f))
+                return trim;
+            if (Abs(v + .43f) < .09f || Abs(v + .15f) < .09f) return Linen;
             return v > .67f ? rib : wool;
         }
         float angle = u * 14;
         if (Abs(v) > .61f)
             return Blend(rib, wool, .3f + .25f * Cos(3 * MathF.Tau * angle));
         if (Abs(Abs(v) - .42f) < .045f) return Linen;
-        float diamond = Abs(angle - Round(angle)) * 2.4f + Abs(v) * 3.5f;
-        if (diamond < 1) return diamond < .25f ? rib : Linen;
+        float column = Round(angle);
+        float diamond = Abs(angle - column) * 2.4f + Abs(v) * 3.5f;
+        if (diamond < 1) return diamond < .5f && ((int)column & 1) == 0 ? trim : Linen;
         return Blend(wool, rib, .06f + .055f * Cos(4 * MathF.Tau * angle));
     }
 
@@ -75,7 +84,7 @@ internal sealed partial class Canvas3D
         float height = soft ? -17 : Wings ? -2 : -4;
         if (Shirt)
         {
-            Oval(At(0, height, 0), new(breadth, 3, front), q, rib);
+            Oval(At(0, height, 0), new(breadth, 3, front), q, outfit == Outfit.Tee ? Linen : rib);
             return;
         }
         var loop = At(0, height, 0);
@@ -86,7 +95,9 @@ internal sealed partial class Canvas3D
         Stroke(knot, end, 5, 4, wool);
         Stroke(Lerp(knot, end, .69f), Lerp(knot, end, .78f), 4.9f, 4.8f, Linen);
         Oval(knot, new(6, 6, 5), q, rib);
-        Oval(knot + Transform(UnitZ, q) * 2, new(5, 5, 4), q, wool);
+        var outward = Transform(UnitZ, q);
+        Oval(knot + outward * 2, new(5, 5, 4), q, wool);
+        Oval(knot + outward * 5.5f, new(2.55f, 2.35f, 1.5f), q, trim | Enamel);
         for (int j = -1; j <= 1; j++)
             Stroke(end, end + Transform(new Vector3(4 + j * 2, -4 + j * 2, 1), q), 1.65f, 1.35f, rib);
     }
@@ -107,7 +118,8 @@ internal sealed partial class Canvas3D
         var axis = elbow - root;
         if (axis.LengthSquared() < .01f) return;
         axis = Normalize(axis);
-        Oval(cuff + axis * (.17f * radius), new(radius + 1.8f, 3.4f, radius + 1.8f), CuffRotation(axis), rib);
+        Oval(cuff + axis * (.17f * radius), new(radius + 1.8f, 3.4f, radius + 1.8f), CuffRotation(axis),
+            outfit == Outfit.Tee ? Linen : rib);
     }
 
     void Mitten(Vector3 wrist, Vector3 tip, float radius)

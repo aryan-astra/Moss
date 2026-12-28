@@ -46,7 +46,7 @@ internal sealed partial class Canvas3D
         CatKind.British => new(0x889ec5, 0x49547a, 0xbed0ed, 0xffac32),
         CatKind.Bobtail => new(0xfffbef, 0xdf713c, 0xffffff, 0x74cfaa),
         CatKind.Fold => new(0x9da5b4, 0x525b70, 0xe7e8ee, 0xd4f587),
-        _ => new(0xfa973f, 0xb65523, 0xffce8f, 0xfff4dc)
+        _ => new(0xfa973f, 0xb65523, 0xffce8f, anime ? 0xfff4dc : 0x4cc2a5)
     };
 
     bool ShortCoat => catKind is CatKind.Tabby or CatKind.Soot or CatKind.Midnight;

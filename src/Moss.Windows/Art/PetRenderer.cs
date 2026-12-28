@@ -72,8 +72,9 @@ internal sealed class PetRenderer : IDisposable
             // Keep the original 3D style available, including on Windows
             // installations where the system script engine is unavailable.
             rig.Solve(options.Pet, pose, options.Guest ? options.Breed : null);
-            Head = Canvas3D.Project(rig.Head);
             canvas.Begin(size, inside);
+            canvas.Material(options, pose);
+            Head = canvas.ProjectHead(rig.Head);
             canvas.Paint(rig, body, pose);
             Headphones = pose.Listening ? canvas.DrawHeadphones(rig, pose, mask) : RectangleF.Empty;
             canvas.Finish(frame, options.Outline);
@@ -411,7 +412,7 @@ internal sealed partial class Canvas3D
         var collar = Lerp(rig.Chest, rig.Head, .27f);
         bool cat = pet == Species.BlackCat;
         float radius = cat ? 18 : 21;
-        Oval(collar, new(radius, 4, radius), q, cat ? 0xbe4951 : 0x207d71);
+        Oval(collar, new(radius, 4, radius), q, Solid | (cat ? 0xbe4951 : 0x207d71));
         var tag = collar + Transform(new Vector3(0, -5, radius + 1), q);
         Oval(tag, new(4.3f, 4.5f, 2), q, 0xffbf43);
         if (pet == Species.Cat)
@@ -421,6 +422,6 @@ internal sealed partial class Canvas3D
             Stroke(tag + z * 2, tag + Transform(new Vector3(0, -3.6f, 1.6f), q), .6f, .36f, 0x8e5022);
         }
         if (cat)
-            Oval(tag + Transform(new Vector3(1.5f, 1.3f, 1), q), new(3.1f, 3.4f, 1.4f), q, dye.Stripe);
+            Oval(tag + Transform(new Vector3(1.5f, 1.3f, 1), q), new(3.1f, 3.4f, 1.4f), q, Solid | dye.Stripe);
     }
 }

@@ -21,20 +21,23 @@ internal sealed partial class Canvas3D
     const int Shine = 2 << 24;
     const int HeadsetPart = 4 << 24;
     int layer;
-    int width, samples;
-    float scale, shelter;
+    int width, samples, normalRadius;
+    float scale, shelter, normalScale;
     float[] depth = [], shade = [], distance = [];
     int[] paint = [];
     readonly BitmapData bitmapData = new();
     int left, top, right, bottom;
     int shadowLeft, shadowTop, shadowRight, shadowBottom;
-    public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, right / scale, bottom / scale);
+    public RectangleF Bounds => RectangleF.FromLTRB(left / scale, top / scale, (right + 1) / scale, (bottom + 1) / scale);
     public RectangleF HeadBounds { get; private set; }
     public static PointF Project(Vector3 p) => new(110 + p.X, 145 + Dot(p, Down));
 
     public void Begin(int size, float inside = 0)
     {
         layer = 0;
+        softness = 0;
+        coatAlpha = 255;
+        stretch = One;
         HeadBounds = RectangleF.Empty;
         shelter = float.IsFinite(inside) ? Math.Clamp(inside, 0, 1) : 0;
         // Resolve whiskers and glints at desktop size through 200% DPI.
@@ -42,6 +45,8 @@ internal sealed partial class Canvas3D
         samples = size <= 286 ? 2 : 1;
         width = size * samples;
         scale = width / 220f;
+        normalRadius = Math.Max(1, (int)(4.6f * scale + .5f));
+        normalScale = .5f * scale / normalRadius;
         int n = width * width;
         // Moving between displays or settling into the cottage can change
         // the scale every frame. Keep capacity and clear only active pixels.
@@ -60,12 +65,18 @@ internal sealed partial class Canvas3D
     void Oval(Vector3 center, Vector3 radii, Quaternion rotation, int color, Mark mark = Mark.None)
     {
         color |= layer;
+        if (mark == Mark.None) color = PlainSurface(color, Max(radii.X, radii.Y));
+        var amount = StretchAt(center.Y);
+        center = Deform(center, amount);
         var inv = Quaternion.Conjugate(rotation);
         var x = Transform(Right, inv);
-        var y = Transform(Down, inv);
-        var z = Transform(Toward, inv) / radii;
+        // The projected extents use the forward scale, while the rays
+        // return to local coat space through its inverse.
+        var y = Transform(Down / amount, inv);
+        var z = Transform(Toward / amount, inv) / radii;
         var p = Project(center);
-        float rx = (x * radii).Length(), ry = (y * radii).Length();
+        float rx = (x * radii).Length() * amount.X;
+        float ry = ((amount == One ? y : Transform(Down * amount, inv)) * radii).Length();
         // Project the cranium before rasterization. Its radii already include
         // the soft bodies' squash, and the view axes account for head turns.
         if (mark is Mark.Head or Mark.PlainHead or Mark.Hood)
@@ -74,7 +85,7 @@ internal sealed partial class Canvas3D
         int y0 = Math.Max(1, (int)((p.Y - ry) * scale)), y1 = Math.Min(width - 2, (int)((p.Y + ry) * scale));
         float bias = Dot(center, Toward);
         float invZZ = 1 / Dot(z, z);
-        x /= radii;
+        x /= radii * amount.X;
         y /= radii;
         var step = x / scale;
         for (int row = y0; row <= y1; row++)
@@ -103,7 +114,16 @@ internal sealed partial class Canvas3D
     // the nearest surface on the continuous side, or either rounded end.
     void Stroke(Vector3 a, Vector3 b, float start, float end, int color)
     {
-        color |= layer;
+        color = PlainSurface(color | layer, Max(start, end));
+        if (stretch != One)
+        {
+            var from = StretchAt(a.Y);
+            var to = StretchAt(b.Y);
+            a = Deform(a, from);
+            b = Deform(b, to);
+            start *= from.X;
+            end *= to.X;
+        }
         PointF p = Project(a), q = Project(b);
         int x0 = Math.Max(1, (int)(Math.Min(p.X - start, q.X - end) * scale));
         int x1 = Math.Min(width - 2, (int)(Math.Max(p.X + start, q.X + end) * scale));
@@ -292,33 +312,44 @@ internal sealed partial class Canvas3D
         return local + blend * ((front + back) * extent - local);
     }
 
-    int Light(int i, float d)
+    int Light(int i, float d, int c, float softness)
     {
-        int c = paint[i] & ~HeadsetPart;
+        c &= ~(HeadsetPart | Solid);
         if ((c & Shine) != 0) return c & 0xffffff;
         float dx = Slope(i, 1, d) * scale, dy = Slope(i, width, d) * scale;
         float occlusion = 0;
         bool smooth = !anime && (c & Enamel) == 0;
         if (smooth)
         {
-            int r = Math.Max(1, (int)(4.6f * scale + .5f)), up = r * width;
+            int r = normalRadius, up = r * width;
             if (i > up + r && i < width * width - up - r)
             {
                 float l = d - depth[i - r], h = depth[i + r] - d;
                 float t = d - depth[i - up], b = depth[i + up] - d;
-                float extent = .5f * scale / r;
-                dx = SoftSlope(dx, l, h, extent);
-                dy = SoftSlope(dy, t, b, extent);
+                dx = SoftSlope(dx, l, h, normalScale);
+                dy = SoftSlope(dy, t, b, normalScale);
                 occlusion = Min(.068f, (Max(0, -t - 4) + .6f * Max(0, -l - 5) + .25f * Max(0, h - 5)
                     + .2f * Max(0, b - 5)) * .003f);
             }
         }
         float nz = 1 / Sqrt(1 + dx * dx + dy * dy);
         float light = (.37f * dx + .64f * dy + .68f) * nz;
-        if (anime) return CelShade(i, d, c, light, nz);
         float rim = 1 - nz;
-        float value = .864f + .156f * light - occlusion;
         float edge = rim * rim;
+        // Use the same curved surface for a soft rim and a smaller, brighter
+        // reflection. A turned cheek carries its highlight through the light.
+        float gloss = 0;
+        if (softness > 0)
+        {
+            float spot = Max(0, (light - .91f) * 11);
+            gloss = softness * (.115f * edge + .25f * spot * spot);
+        }
+        if (anime)
+        {
+            int cel = CelShade(i, d, c, light, nz);
+            return gloss > 0 ? Blend(cel, 0xfff9e5, gloss) : cel;
+        }
+        float value = .864f + .156f * light - occlusion;
         float sheen = Max(0, (light - .76f) * 4.16f);
         float specular = edge * 7 + 5 * sheen;
         if ((c & Enamel) != 0)
@@ -330,6 +361,7 @@ internal sealed partial class Canvas3D
         {
             if (pet == Species.Octopus) specular += 17 * sheen * sheen * sheen;
             if ((c & 0xff00) < 0x4200) specular *= .58f;
+            specular += gloss * 180;
             if (shelter > 0)
             {
                 // The front lip shades more of the lower body than the face.
@@ -355,7 +387,13 @@ internal sealed partial class Canvas3D
     uint Pixel(int i, bool outline)
     {
         float d = depth[i];
-        if (d != Far) return 0xff000000u | (uint)Light(i, d);
+        if (d != Far)
+        {
+            int color = paint[i];
+            float amount = (color & Detail) == 0 ? softness : 0;
+            uint lit = (uint)Light(i, d, color, amount);
+            return amount > 0 ? Transmit(lit) : 0xff000000u | lit;
+        }
         float opacity = Math.Min(.42f + .21f * shelter, shade[i]);
         float paper = 0;
         if (outline)

@@ -54,7 +54,7 @@ internal sealed partial class Canvas3D
     {
         if (mark == Mark.Iris) return Iris(n) | Shine;
         if (mark == Mark.Wrap || mark is Mark.Body or Mark.PlainBody && Shirt && (Wings ? n.Y : n.Z) > -.75f)
-            return Fabric(n, mark == Mark.Wrap);
+            return Fabric(n, mark == Mark.Wrap) | Solid;
         if (mark is Mark.PlainHead or Mark.PlainBody || pet == Species.Finch) return color;
         if (mark is Mark.Head or Mark.Body or Mark.Haunch)
         {
@@ -89,7 +89,7 @@ internal sealed partial class Canvas3D
             else if (pet == Species.Fox)
                 t = (-y - .26f + .38f * x * x + edge) * 25;
             else if (pet == Species.Aviator && Abs(y - .55f) < .114f && z < .65f)
-                color = Leather;
+                return Texture(Leather) | Solid;
             else if (pet == Species.Mouse)
                 t = (-y + .4f * z - .54f + .15f * x + edge) * 16;
             else if (pet == Species.Hedgehog)
@@ -138,7 +138,12 @@ internal sealed partial class Canvas3D
             float cheek = 1 - (x - .51f) * (x - .51f) * 16 - (y + .25f) * (y + .25f) * 51;
             color = Blend(color, 0xff817d, cheek * affection * .90f);
         }
-        float ink = pet == Species.Bean ? .12f : fur ? .075f : .037f;
-        return Blend(color, noise < 0 ? 0x301919 : 0xfff8de, Abs(noise) * ink);
+        return Texture(color);
+
+        int Texture(int pigment)
+        {
+            float ink = pet == Species.Bean ? .12f : fur ? .075f : .037f;
+            return Blend(pigment, noise < 0 ? 0x301919 : 0xfff8de, Abs(noise) * ink);
+        }
     }
 }

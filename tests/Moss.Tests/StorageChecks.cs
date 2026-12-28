@@ -22,6 +22,7 @@ public static class StorageChecks
                 Coat = Coat.Mist,
                 Anime = true,
                 Size = 160,
+                Softness = 26,
                 Speed = 40,
                 Gap = 80,
                 Outline = false,
@@ -38,17 +39,17 @@ public static class StorageChecks
             string original = File.ReadAllText(path);
             File.WriteAllText(legacy, "legacy");
 
-            var invalid = first with { Pet = (Species)100, Coat = (Coat)(-1), Size = 0, Speed = 999, Gap = -1 };
-            var safe = first with { Pet = Species.Cat, Coat = Coat.Natural, Size = 36, Speed = 200, Gap = 0 };
+            var invalid = first with { Pet = (Species)100, Coat = (Coat)(-1), Size = 0, Speed = 999, Gap = -1, Softness = -1 };
+            var safe = first with { Pet = Species.Cat, Coat = Coat.Natural, Size = 36, Speed = 200, Gap = 0, Softness = 0 };
             Check(store.Save(invalid) && store.Load() == safe, "Save validation");
             Check(File.ReadAllText(path + ".bak") == original, "Backup contains previous version");
 
             File.WriteAllText(path, """{"Pet":"Axolotl","Size":74,"FadeTyping":true,"Sound":true}""");
             Check(store.Load() == new Preferences { Pet = Species.Cat, Size = 74, Sound = true },
                 "Retired pet preserves other preferences");
-            File.WriteAllText(path, """{"Volume":130,"Tempo":-1}""");
-            Check(store.Load() == new Preferences { Volume = 100, Tempo = 50 }, "Playback ranges");
-            Check(new Preferences() is { Size: 56, Tempo: 80, Sound: true, Media: true, Anime: false }, "Startup defaults");
+            File.WriteAllText(path, """{"Volume":130,"Tempo":-1,"Softness":120}""");
+            Check(store.Load() == new Preferences { Volume = 100, Tempo = 50, Softness = 100 }, "Playback ranges");
+            Check(new Preferences() is { Size: 56, Softness: 55, Tempo: 80, Sound: true, Media: true, Anime: false }, "Startup defaults");
             File.WriteAllText(path, """{"Pet":"Finch","Coat":"Midnight","Sound":false}""");
             var migrated = store.Load();
             Check(migrated is { Pet: Species.Finch, Coat: Coat.Midnight, Sound: false, Media: true, Anime: false }

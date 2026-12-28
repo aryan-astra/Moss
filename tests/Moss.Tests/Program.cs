@@ -92,6 +92,11 @@ internal static class Program
         ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
+        FlightPreviewChecks.Run();
+        StanceChecks.Run();
+        WaveChecks.Run();
+        SilhouetteChecks.Run();
+        JellyChecks.Run();
         // Retain the sculpted renderer’s projection, palette and material checks.
         HeadphoneChecks.Run();
         PortraitChecks.Run();

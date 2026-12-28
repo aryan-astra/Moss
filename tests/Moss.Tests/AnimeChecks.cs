@@ -10,7 +10,7 @@ internal static class AnimeChecks
         var residents = new List<int[]>();
         foreach (var pet in Enum.GetValues<Species>())
         {
-            var original = new Preferences { Sculpted = true, Pet = pet, Outline = false, Effects = false };
+            var original = new Preferences { Sculpted = true, Softness = 0, Pet = pet, Outline = false, Effects = false };
             var anime = original with { Anime = true };
             var front = new Pose();
             var before = Copy(art.Render(original, front, .56f));
@@ -48,11 +48,25 @@ internal static class AnimeChecks
             {
                 var pose = Choreography.Preview(act, .43f * Choreography.Duration(act), -.75f);
                 art.Render(original, pose, .56f);
-                var anchors = (art.Head, art.HeadBounds, art.Contact);
+                var anchors = (art.Head, art.Contact);
+                var originalBounds = art.HeadBounds;
+                CheckCranium();
                 art.Render(anime with { Outline = true, Effects = true }, pose, .56f);
-                if (anchors != (art.Head, art.HeadBounds, art.Contact) || art.HeadBounds.IsEmpty ||
-                    !RectangleF.Inflate(art.Bounds, 2, 2).Contains(art.HeadBounds))
+                CheckCranium();
+                // SoftCatFace and CatFace have different skull radii, but the
+                // projected center and the reaching paw must stay registered.
+                if (anchors != (art.Head, art.Contact) ||
+                    (pet is Species.Cat or Species.BlackCat ? art.HeadBounds.Width <= originalBounds.Width
+                        : originalBounds != art.HeadBounds))
                     throw new Exception($"Anime head or paw shifted for {pet} during {act}");
+
+                void CheckCranium()
+                {
+                    var skull = art.HeadBounds;
+                    if (skull.IsEmpty || !RectangleF.Inflate(art.Bounds, 2, 2).Contains(skull) ||
+                        !skull.Contains(art.Head))
+                        throw new Exception($"Misaligned head target for {pet} during {act}");
+                }
             }
 
             CheckHeadset(art, anime);
@@ -76,9 +90,9 @@ internal static class AnimeChecks
         // only ground shadows have partial alpha. A jump must clear them.
         foreach (var pet in Enum.GetValues<Species>())
         {
-            var anime = new Preferences { Sculpted = true, Pet = pet, Anime = true, Effects = false, Outline = false };
-            var ground = Copy(art.Render(anime, new Pose(), 1.25f));
-            var jump = Copy(art.Render(anime, new Pose(Act.Jump, Progress: .58f, Lift: 1), 1.25f));
+            var anime = new Preferences { Sculpted = true, Softness = 0, Pet = pet, Anime = true, Effects = false, Outline = false };
+            var ground = Copy(art.Render(anime, new Pose(), 1.5f));
+            var jump = Copy(art.Render(anime, new Pose(Act.Jump, Progress: .58f, Lift: 1), 1.5f));
             if (!ground.Any(Shadow) || jump.Any(Shadow) || !jump.Any(p => p >>> 24 == 255))
                 throw new Exception($"Anime shadow missing or stayed airborne for {pet}");
         }
