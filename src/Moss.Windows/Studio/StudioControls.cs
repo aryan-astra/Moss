@@ -368,6 +368,7 @@ internal sealed class ChoiceTile : StudioChoice
     private readonly Dictionary<(bool Anime, bool Sculpted), Bitmap> portraits = [];
     private readonly Func<Bitmap>? render;
     private (bool Anime, bool Sculpted) style;
+    private int softness;
     private readonly Coat coat;
     private readonly int cardWidth, cardHeight;
 
@@ -402,7 +403,7 @@ internal sealed class ChoiceTile : StudioChoice
             _ => Choreography.Preview(Act.Idle, .35f, .44f)
         };
         // Gallery cards always show each pet's own palette. Custom looks are
-        // previewed in the meadow and should never enter the style cache.
+        // rendered on the stage and should never enter the style cache.
         var frame = renderer.Render(options with { Coat = Coat.Natural, CoatColor = null, EyeColor = null,
             EarColor = null, EarSize = 1, EyeSize = 1, Outfit = Outfit.None, Mittens = false,
             Thread = ThreadColor.Pine, ReducedMotion = false, Effects = false, Outline = false },
@@ -421,8 +422,16 @@ internal sealed class ChoiceTile : StudioChoice
 
     public void SetStyle(Preferences value)
     {
+        if (render == null) return;
         var next = (value.Anime, value.Sculpted);
-        if (render == null || style == next) return;
+        if (value.Sculpted && softness != value.Softness)
+        {
+            // Keep one crop per style, even after dragging through every slider value.
+            softness = value.Softness;
+            if (portraits.Remove((false, true), out var original)) original.Dispose();
+            if (portraits.Remove((true, true), out var anime)) anime.Dispose();
+        }
+        else if (style == next) return;
         style = next;
         Invalidate();
     }

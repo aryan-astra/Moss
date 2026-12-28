@@ -21,10 +21,10 @@ internal sealed class StudioMore : Button
         help.Click += (_, _) => MessageBox.Show(this,
             "Ctrl+Tab or Ctrl+1–4    Switch sections\nEscape    Close Studio\n" +
             "Ctrl+Alt+Shift+M    Pause or resume when available\n\n" +
-            "In the meadow\n" +
+            "In the preview\n" +
             "Left and right arrows    Turn the pet\nHome    Face forward\nSpace    Tap a paw\n" +
             "Click or rub the head to pet. Wiggle to make your pet dizzy.\n" +
-            "Hold still to reach, then move to guide the paws.\nDrag the meadow to turn.",
+            "Hold still to reach, then move to guide the paws.\nDrag the preview to turn.",
             "Moss controls", MessageBoxButtons.OK, MessageBoxIcon.Information);
         menu.Items.Add(help);
         menu.Items.Add(new ToolStripSeparator());

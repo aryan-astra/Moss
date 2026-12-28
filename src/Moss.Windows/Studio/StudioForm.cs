@@ -62,6 +62,16 @@ internal sealed partial class StudioForm : Form
         AddLooks();
         SelectPage(0);
 
+        var backgrounds = new Panel { AccessibleName = "Preview backgrounds", AccessibleRole = AccessibleRole.Grouping };
+        Place(this, backgrounds, 42, 10, 240, 40);
+        foreach (var (name, tint) in PreviewBackground.Choices)
+        {
+            int index = backgrounds.Controls.Count;
+            var choice = new PreviewBackground(name, tint) { Checked = index == 0, TabStop = index == 0 };
+            choice.Click += (_, _) => scene.SetBackground(tint);
+            hints.SetToolTip(choice, $"Preview on {name.ToLowerInvariant()}");
+            Place(backgrounds, choice, index * 40, 0, 40, 40);
+        }
         Place(this, scene, 0, 53, LeftPane, 363);
         scene.Gesture += Sound;
         scene.Rub += () => { if (options.Sound) rub?.Invoke(); };
@@ -84,7 +94,7 @@ internal sealed partial class StudioForm : Form
         Place(this, headphones, 254, 445, 42, 42);
         send.Click += (_, _) => { if (!scene.WorkPreview) play(scene.Action); };
         Place(this, send, 28, 499, 268, 46);
-        AccessibleDescription = "Choose your companion and try an action in the meadow. " +
+        AccessibleDescription = "Choose your companion and try an action in the preview. " +
             "Press Ctrl+Tab to switch pages or Escape to close the studio.";
         hints.SetToolTip(actions, actions.AccessibleDescription);
         hints.SetToolTip(send, "Play the selected action on your desktop.");

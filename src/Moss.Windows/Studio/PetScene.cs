@@ -24,6 +24,15 @@ internal sealed class PetScene : Control
     private Form? host;
     private bool minimized;
     private Bitmap? backdrop, sky;
+    private Color background = PreviewBackground.Choices[0].Tint;
+    internal void SetBackground(Color tint)
+    {
+        if (background == tint) return;
+        background = tint;
+        ForgetBackdrop();
+        Invalidate();
+    }
+
     private long headerTime;
     private float titleCover, captionCover;
     private int backdropMinute;
@@ -62,7 +71,7 @@ internal sealed class PetScene : Control
         Cursor = Cursors.SizeWE;
         AccessibleRole = AccessibleRole.Graphic;
         AccessibleDescription = "Click or rub the head to pat. Wiggle quickly for Dizzy. " +
-            "Click the meadow to lift the left paw, right-click for the right paw or middle-click for both. " +
+            "Click the preview to lift the left paw, right-click for the right paw or middle-click for both. " +
             "Hold still to reach, then move to guide the paws. Drag immediately to rotate. " +
             "Use Space for a paw, Left or Right to rotate and Home to face forward.";
         timer.Tick += (_, _) => NextFrame();
@@ -92,7 +101,7 @@ internal sealed class PetScene : Control
             if (newLook) restBounds = RectangleF.Empty;
             bool redraw = newLook || options.Coat != value.Coat || options.Thread != value.Thread ||
                 options.CoatColor != value.CoatColor || options.EyeColor != value.EyeColor ||
-                options.EarColor != value.EarColor ||
+                options.EarColor != value.EarColor || options.Softness != value.Softness ||
                 options.ReducedMotion != value.ReducedMotion || options.Outline != value.Outline ||
                 options.Effects != value.Effects;
             options = value;
@@ -141,7 +150,7 @@ internal sealed class PetScene : Control
         AccessibleName = $"{pet.Name}, {pet.Kind}, {pet.Trait}, {look}, " +
             $"{(options.Anime ? "Anime" : "Original")} style, {(WorkPreview ? "Work along" : action.ToString())} preview";
         if (WorkPreview && !options.ReducedMotion)
-            AccessibleName += ". Focus the meadow to try the letter keys and space bar.";
+            AccessibleName += ". Focus the preview to try the letter keys and space bar.";
         UpdateTimer();
         frame = null;
         stale = true;
@@ -214,7 +223,7 @@ internal sealed class PetScene : Control
             : (float)(PreviewTime - (paw.HasValue ? pawStart : 0));
         var pose = reaction is Pose live
             ? live with { Heading = heading, Progress = options.ReducedMotion ? .38f : live.Progress }
-            : Choreography.Preview(preview, time, heading);
+            : Choreography.Preview(options, preview, time, heading);
         if (WorkPreview && pose.Action == Act.Sit) pose = pose with { Seated = 1, Heading = 0 };
         if (paw.HasValue)
         {
@@ -232,7 +241,7 @@ internal sealed class PetScene : Control
     }
 
     // Draw touch effects separately so the camera can stay fixed while the
-    // stars and hearts clear the name above the meadow.
+    // stars and hearts clear the name above the preview.
     private static bool TouchEffects(Preferences settings, Pose pose) =>
         settings.Effects && pose.Action is Act.Pat or Act.Dizzy;
 
@@ -330,7 +339,7 @@ internal sealed class PetScene : Control
                 _ => Math.Max(height, 120)
             };
         }
-        return (165f / height) * (.84f + .16f * (options.Size - 36) / 124);
+        return (172f / height) * (.92f + .08f * (options.Size - 36) / 124);
     }
 
     // WinForms keeps its child controls Visible when the window is minimized.
@@ -636,7 +645,7 @@ internal sealed class PetScene : Control
         if (Width == 0 || Height == 0) return;
         // A still preview keeps the light from when Studio opened. Repainting
         // a pet or switching styles must not advance its sky at a minute boundary.
-        int minute = HighContrast ? -1 : options.ReducedMotion ? stillMinute : (int)DateTime.Now.TimeOfDay.TotalMinutes;
+        int minute = HighContrast || !background.IsEmpty ? -1 : options.ReducedMotion ? stillMinute : (int)DateTime.Now.TimeOfDay.TotalMinutes;
         if (backdrop?.Size != ClientSize || backdropMinute != minute)
         {
             ForgetBackdrop();
@@ -646,7 +655,8 @@ internal sealed class PetScene : Control
             Prepare(art, ClientSize, SceneWidth, SceneHeight);
             var pet = Roster.Current(options);
             if (HighContrast) art.Clear(Linen);
-            else Meadow.Draw(art, pet, minute);
+            else if (background.IsEmpty) Meadow.Draw(art, pet, minute);
+            else PreviewBackground.PaintStage(art, background);
             // Keep a small clean strip so a reaching paw can uncover the
             // sky behind the lettering without moving the feet or camera.
             sky = backdrop.Clone(new Rectangle(0, 0, Width, (int)Math.Ceiling(Height * 76d / SceneHeight)),
@@ -657,7 +667,7 @@ internal sealed class PetScene : Control
             Label(art, description, new(0, 52, SceneWidth, 22), Ink, 14.5f, Face.Strong, StringAlignment.Center);
         }
         g.DrawImageUnscaled(backdrop, 0, 0);
-        if (!HighContrast && !options.ReducedMotion)
+        if (background.IsEmpty && !HighContrast && !options.ReducedMotion)
         {
             var state = g.Save();
             Prepare(g, ClientSize, SceneWidth, SceneHeight);
@@ -723,7 +733,7 @@ internal sealed class PetScene : Control
         bool keyboard = Focused && ShowFocusCues;
         if (keyboard) FocusRing(g, new(24, 316, 276, 30), 10, Pine);
         string hint = WorkPreview && !options.ReducedMotion
-            ? Focused ? "Try letters, Space or a click" : "Click the meadow, then try typing"
+            ? Focused ? "Try letters, Space or a click" : "Click the preview, then try typing"
             : keyboard ? "Space to paw  ·  Arrows to rotate"
             : Holding ? "Guide the paws  ·  Release to settle"
             : options.ReducedMotion ? "Click to paw  ·  Drag to rotate" : "Tap to paw  ·  Hold to reach  ·  Drag to turn";

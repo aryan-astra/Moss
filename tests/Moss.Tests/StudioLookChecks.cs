@@ -17,12 +17,23 @@ internal static class StudioLookChecks
             "https://buymeacoffee.com/ryanlovescaffeine"]), "Unexpected Studio link targets");
         var looks = studio.Controls.OfType<LookPage>().Single();
         var scene = studio.Controls.OfType<PetScene>().Single();
+        var backgrounds = studio.Controls.OfType<Panel>().Single(p => p.AccessibleName == "Preview backgrounds")
+            .Controls.OfType<PreviewBackground>().ToArray();
+        var light = Pixels(scene);
+        StudioKey.Press(backgrounds[0], Keys.End);
+        Check(backgrounds.Length == 6 && backgrounds[^1].Checked && Pixels(scene) != light,
+            "Could not switch to the meadow");
+        StudioKey.Press(backgrounds[^1], Keys.Home);
+        Check(backgrounds[0].Checked && Pixels(scene) == light && changes.Count == 0,
+            "Preview background changed the saved appearance");
         StudioKey.Press(studio, Keys.Control | Keys.D4);
         Check(looks.Visible && changes.Count == 0, "Opening Looks changed preferences");
         Check(looks.Controls.Cast<Control>().All(c => looks.ClientRectangle.Contains(c.Bounds)),
             "Appearance controls exceed page bounds");
         var eyes = looks.Controls.OfType<StudioSlider>().Single(s => s.Text == "Eye size");
         var ears = looks.Controls.OfType<StudioSlider>().Single(s => s.Text == "Ear size");
+        var softness = looks.Controls.OfType<StudioSlider>().Single(s => s.Text == "Softness");
+        Check(!softness.Visible, "Live 2D exposed a sculpted material setting");
         var reset = looks.Controls.OfType<LookButton>().Single(b => b.Text == "Reset look");
         LookSwatch[] Row(string title) => looks.Controls.OfType<Panel>().Single(p => p.AccessibleName == title)
             .Controls.OfType<LookSwatch>().ToArray();
@@ -88,6 +99,27 @@ internal static class StudioLookChecks
             Check(Pixels(scene) == before, "Reset did not restore the original appearance");
         }
 
+        // A slider edit must refresh both the still meadow and the hidden gallery.
+        var solid = saved with { Softness = 0 };
+        studio.Sync(solid);
+        Check(softness.Visible && softness.Value == 0, "Sculpted softness did not follow saved settings");
+        int solidScene = Pixels(scene), solidPortrait = GalleryPixels();
+        StudioKey.Press(softness, Keys.End);
+        Check(changes.Last() == solid with { Softness = 100 } && softness.Value == 100,
+            "Softness changed unrelated preferences or missed its upper limit");
+        Check(Pixels(scene) != solidScene, "Reduced motion kept the previous material in the meadow");
+        Check(GalleryPixels() != solidPortrait, "The gallery reused a portrait with the previous softness");
+
+        int GalleryPixels()
+        {
+            StudioKey.Press(studio, Keys.Control | Keys.D1);
+            var tile = studio.Controls.OfType<StudioPage>().Single(p => p.Visible).Controls.OfType<Panel>()
+                .SelectMany(group => group.Controls.OfType<ChoiceTile>()).Single(t => t.Checked);
+            int pixels = Pixels(tile);
+            StudioKey.Press(studio, Keys.Control | Keys.D4);
+            return pixels;
+        }
+
         var sections = looks.Controls.OfType<Panel>().Single(c => c.AccessibleName == "Look categories")
             .Controls.OfType<LookSection>().ToArray();
         var wardrobe = looks.Controls.OfType<WardrobePage>().Single();
@@ -104,7 +136,7 @@ internal static class StudioLookChecks
             studio.Sync(plain);
             int count = changes.Count;
             StudioKey.Press(sections[0], Keys.Right);
-            Check(wardrobe.Visible && !eyes.Visible && reset.Enabled && changes.Count == count &&
+            Check(wardrobe.Visible && !eyes.Visible && !softness.Visible && reset.Enabled && changes.Count == count &&
                 sections[1].TabStop && !sections[0].TabStop, "Opening outfits edited or locked the wardrobe");
             Check(wardrobe.Controls.Cast<Control>().All(c => wardrobe.ClientRectangle.Contains(c.Bounds)),
                 "Wardrobe controls exceed the Looks page");
@@ -134,7 +166,7 @@ internal static class StudioLookChecks
             Check(changes.Last() == plain && !mittens.Checked && homes[0].Checked && threads[0].Checked &&
                 Pixels(scene) == undressed, "Wardrobe reset affected the face, coat or other preferences");
             StudioKey.Press(sections[1], Keys.Left);
-            Check(!wardrobe.Visible && eyes.Visible && reset.Enabled,
+            Check(!wardrobe.Visible && eyes.Visible && softness.Visible == sculpted && reset.Enabled,
                 "Returning to Face and coat lost the customization state");
         }
     }

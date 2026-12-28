@@ -55,7 +55,7 @@ internal sealed class ActionPicker : StudioButton
     private readonly ToolStripMenuItem work = new("Work along")
     {
         ShortcutKeyDisplayString = "Preview only",
-        AccessibleDescription = "Watch your companion type and use a mouse in the meadow."
+        AccessibleDescription = "Watch your companion type and use a mouse in the preview."
     };
     private readonly Action<Act?> choose;
     private Act? current;

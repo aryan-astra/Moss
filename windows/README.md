@@ -12,17 +12,19 @@ On Windows 10 (1809 or later) or Windows 11 x64, download the file ending in **-
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
 - **Ctrl + Alt + Shift + M** pauses and resumes Moss when the shortcut is available.
 
-The studio opens on **Companions**. Pick a pet and coat, drag the meadow to turn the preview, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 4**.
+The studio opens on **Companions**. Pick a pet and coat, drag the preview to turn the pet, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 4**.
 
 Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% to 125%. A bird’s crest or an axolotl’s gills can take the place of ears. Under **Outfits and home**, choose a sweater, T-shirt or scarf, five thread colors, matching mittens and home decorations. Turn on **Only this pet** to save a separate look. Turn it off to use the shared look again. Moss remembers the individual look for next time.
 
-**Try a swat.** Click the grass beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the meadow has focus. On the desktop, quick double-clicks produce two swats.
+**Try a swat.** Click beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the preview has focus. On the desktop, quick double-clicks produce two swats.
 
-**Try a high reach.** Press the sky above your companion and hold still for a moment. Once the first paw lifts, move across the meadow to guide both paws. Release to let your pet settle. Drag straight away to rotate the view instead. On the desktop, hold and move the pointer to pull your companion along.
+**Try a high reach.** Press above your companion and hold still for a moment. Once the first paw lifts, move across the preview to guide both paws. Release to let your pet settle. Drag straight away to rotate the view instead. On the desktop, hold and move the pointer to pull your companion along.
 
-**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 44 pets, in the meadow and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
+**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 44 pets, in the preview and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
 [Watch Inky climb, Waffle lean into a pat and Moss see stars](https://github.com/aryan-astra/Moss/blob/main/assets/reactions.gif)
+
+Use the six swatches above the pet to compare its edges against different colors or return to the animated meadow. This changes only the Studio preview. For sculpted pets, adjust **Looks → Face and coat → Softness** to change translucency and spring. Zero keeps the material solid. Softness applies across the collection.
 
 ## Try the Anime style
 
@@ -42,9 +44,8 @@ Open **Play** and pick an activity. The studio minimizes so you can watch. Choos
 | --- | --- |
 | Yarn | Hold the ball and swing it to see the thread trail behind. Toss it onto a window ledge, then move the window to let it fall. |
 | Football | Tap to kick or drag and release to throw. The goal switches sides after a score. A match lasts three goals. |
-| Bubble | Aim to steady the bubble, then click to pop it. Leave it alone and your pet will pounce. |
+| Bubble | Up to four bubbles drift independently. Aim at one to steady it. Click it to pop it, or let your pet pounce. |
 | Butterfly | Approach to slow its flight. Hold to catch it, carry it across the screen and release to let it fly away. |
-| Villain ball | Toss the purple ball. It tries to dodge twice before your pet pins it. |
 | Explore desktop | Tour the four corners or send the pet to one corner to settle down. |
 | Visit a window | Climb, hop or fly to a clear ledge. If none is available, the pet heads to the top of the display. |
 | Home | Build a home, go back for a nap, or pack it up. Your companion gathers and arranges its own materials. |
@@ -71,11 +72,11 @@ Start a song or video in a Windows player or browser. Your companion puts on hea
 - For audio without a media session, the pet can respond to sound on the default output. If a player withholds the track name, Moss shows just the available controls. With neither a title nor controls, the headphones stay decorative.
 - Aim at an earcup or the band for controls. Pat the visible cheek, especially when your pet turns sideways. **Settings → Headphones** turns media monitoring off. Full-screen hiding still applies.
 - Moss lowers its own effects during playback and restores them when you pause, even while the headphones are still visible. Your Windows volume stays unchanged.
-- Pet sounds follow the default Windows output. Moss reuses it between footsteps, pauses the audio engine after 1.2 seconds of quiet and releases the device after 12 seconds. If the output stalls or disconnects, Moss retries once. Your next interaction can start playback again.
+- Pet sounds follow the default Windows output. Moss reuses it between footsteps, pauses just the effects voice after 1.2 seconds of quiet and keeps the output warm for up to 12 seconds. Muting or pausing releases the output after the fade. If the output stalls or disconnects, Moss retries once. Your next interaction can start playback again.
 
 ## Work along
 
-Choose **Work along** in the meadow’s preview menu to see the keyboard fold open. Click the meadow, then press letters or Space to try the miniature QWERTY layout. This direct demonstration only responds to keys delivered to the focused preview. Click another control to resume the demo loop.
+Choose **Work along** in the action menu to see the keyboard fold open. Click the preview, then press letters or Space to try the miniature QWERTY layout. This direct demonstration only responds to keys delivered to the focused preview. Click another control to resume the demo loop.
 
 On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
 

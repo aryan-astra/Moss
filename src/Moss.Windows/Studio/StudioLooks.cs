@@ -71,6 +71,11 @@ internal sealed partial class StudioForm
         SizeControl("Eye size", 354, p => p.EyeSize, size => options with { EyeSize = size });
         SizeControl("Ear size", 407, p => p.EarSize, size => options with { EarSize = size });
 
+        var jelly = new StudioSlider("Softness", 0, 100, "%", n => Apply(options with { Softness = n }));
+        Place(looks, jelly, 0, 456, Content, 40);
+        hints.SetToolTip(jelly, "Softness applies to all sculpted pets. Choose zero for a solid finish.");
+        bindings.Add(value => jelly.Value = value.Softness);
+
         var details = looks.Controls.Cast<Control>().Where(control =>
             control != sections && control != reset && control != personal).ToArray();
         var wardrobe = AddWardrobe();
@@ -95,6 +100,7 @@ internal sealed partial class StudioForm
 
         void ShowMode(Preferences value)
         {
+            jelly.Visible = !styles.Checked && value.Sculpted;
             personal.Checked = value.SharedLook != null;
             looks.SetMode(styles.Checked, personal.Checked ? Roster.Current(value).Name : null);
         }
@@ -143,6 +149,7 @@ internal sealed partial class StudioForm
         void SizeControl(string name, int y, Func<Preferences, float> read, Func<float, Preferences> write)
         {
             var slider = new StudioSlider(name, 75, 125, "%", n => Apply(write(n / 100f)));
+            if (name == "Ear size") hints.SetToolTip(slider, "Also adjusts tufts, crests and fins on other pets.");
             Place(looks, slider, 0, y, Content, 40);
             bindings.Add(value => slider.Value = (int)MathF.Round(100 * read(value)));
         }
@@ -182,8 +189,8 @@ internal sealed class LookPage : Panel
         Label(g, "Coat", new(0, 168, 65, 42), Ink, 16);
         Label(g, "Eyes", new(0, 218, 65, 42), Ink, 16);
         Label(g, "Ears", new(0, 268, 65, 42), Ink, 16);
-        Label(g, "Proportions", new(0, 317, 140, 26), Ink, 17, Face.Strong);
-        g.DrawLine(line, 111, 331, 500, 331);
+        Label(g, "Shape", new(0, 317, 140, 26), Ink, 17, Face.Strong);
+        g.DrawLine(line, 67, 331, 500, 331);
         Label(g, "Ear settings also adjust tufts, crests and fins on other pets.",
             new(0, 464, 500, 26), Muted, 14);
     }
