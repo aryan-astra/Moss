@@ -6,7 +6,8 @@ namespace Moss.Windows;
 // pair and an unrelated pointer move arrive between animation frames.
 internal sealed class DirectPlay : IDisposable
 {
-    readonly PlayTarget toy, face;
+    readonly PlayTarget?[] targets = new PlayTarget?[ToyAreas.Capacity];
+    readonly PlayTarget face;
     readonly Affection affection = new();
     readonly Toys toys;
     readonly Action<SoundCue> cue;
@@ -20,7 +21,6 @@ internal sealed class DirectPlay : IDisposable
     {
         this.toys = toys;
         this.cue = cue;
-        toy = new(ToyButton, toys.CancelGrab);
         face = new((point, down) =>
         {
             if (!down) return;
@@ -38,30 +38,45 @@ internal sealed class DirectPlay : IDisposable
     public bool Touching => affection.Touching;
     public bool PatPressed => pressedHere && !ear;
 
-    void ToyButton(Point point, bool down)
+    bool HoldingToy
+    {
+        get
+        {
+            foreach (var target in targets)
+                if (target?.Held == true) return true;
+            return false;
+        }
+    }
+
+    PlayTarget CreateTarget(int index) =>
+        new((point, down) => ToyButton(index, point, down), toys.CancelGrab);
+
+    void ToyButton(int index, Point point, bool down)
     {
         if (!down)
         {
             toys.Release(point);
             return;
         }
-        toys.Press(point);
+        // Windows already chose the topmost film at an overlap. Keep that
+        // slot instead of searching for the first circle under the cursor.
+        toys.Press(point, index);
         // A bubble pops synchronously on down. Stop hit-testing the
         // transparent spot now, retaining capture only for the matching up.
-        if (!toys.CanGrab) toy.Show(Rectangle.Empty);
+        if (toys.Kind == Activity.Bubble) targets[index]?.Show(Rectangle.Empty);
     }
 
     public PointerSample Read(PointerSample sample)
     {
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         bool down = (sample.Held & Buttons.Left) != 0;
-        toy.Reconcile(point, down);
+        foreach (var target in targets) target?.Reconcile(point, down);
         face.Reconcile(point, down);
         pressedHere = press.HasValue;
         foreignPress = !pressedHere && !face.Held && ((sample.Pressed | sample.Held) & Buttons.Left) != 0;
         // A bubble can disappear before the player releases its click.
         // Never turn the remainder of that hold into a new paw drag.
-        if (toy.Held && !toys.Active)
+        if (HoldingToy && !toys.Active)
             sample = sample with { Held = sample.Held & ~Buttons.Left, Pressed = sample.Pressed & ~Buttons.Left };
         if (press is not Point location) return sample;
         press = null;
@@ -71,21 +86,31 @@ internal sealed class DirectPlay : IDisposable
     public bool OverHeadphones(Point point)
     {
         if (pressedHere || face.Held) return ear;
-        return !foreignPress && !affection.Touching && !toy.Held && face.HitTest(point) && headset.Contains(point);
+        return !foreignPress && !affection.Touching && !HoldingToy && face.HitTest(point) && headset.Contains(point);
     }
 
-    public bool HasPriority(Point point) => toy.Held || toys.Held || toy.HitTest(point) ||
-        !OverHeadphones(point) && (PatPressed || face.Held || affection.Touching || face.HitTest(point));
+    public bool HasPriority(Point point)
+    {
+        foreach (var target in targets)
+            if (target != null && (target.Held || target.HitTest(point))) return true;
+        return toys.Held || !OverHeadphones(point) && (PatPressed || face.Held || affection.Touching || face.HitTest(point));
+    }
 
     public void Show(Rectangle head, PointerSample sample, bool canPet, bool panelOpen,
         HeadsetTarget phones = default, CottageLip foreground = default)
     {
         bool clear = sample.Held == Buttons.None && !sample.Busy;
-        toy.Show(clear && !panelOpen || toy.Held ? toys.HitBounds : Rectangle.Empty);
+        var areas = clear && !panelOpen || HoldingToy ? toys.Targets : default;
+        for (int i = 0; i < targets.Length; ++i)
+        {
+            var bounds = areas[i];
+            if (!bounds.IsEmpty) targets[i] ??= CreateTarget(i);
+            targets[i]?.Show(bounds);
+        }
         headset = clear || face.Held ? phones : default;
         lip = foreground;
-        bool pet = !toys.Active && !toy.Held && (canPet && clear || face.Held);
-        face.Show(pet ? head : Rectangle.Empty, headset, toy.Bounds, lip);
+        bool pet = !toys.Active && !HoldingToy && (canPet && clear || face.Held);
+        face.Show(pet ? head : Rectangle.Empty, headset, areas, lip);
     }
 
     public bool TryPet(PointerSample sample, Rectangle head, FollowerFrame previous, Preferences options,
@@ -111,7 +136,7 @@ internal sealed class DirectPlay : IDisposable
 
     public void Reset()
     {
-        toy.Hide();
+        foreach (var target in targets) target?.Hide();
         face.Hide();
         press = null;
         ear = pressedHere = foreignPress = false;
@@ -123,7 +148,7 @@ internal sealed class DirectPlay : IDisposable
     public void Dispose()
     {
         Reset();
-        toy.Dispose();
+        foreach (var target in targets) target?.Dispose();
         face.Dispose();
     }
 }

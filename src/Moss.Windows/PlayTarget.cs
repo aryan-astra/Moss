@@ -2,6 +2,39 @@ using System.Runtime.InteropServices;
 
 namespace Moss.Windows;
 
+// Keep the four painted circles separate. A single enclosing rectangle
+// would intercept clicks on the desktop between drifting bubbles.
+internal readonly record struct ToyAreas(Rectangle First, Rectangle Second = default,
+    Rectangle Third = default, Rectangle Fourth = default)
+{
+    public const int Capacity = 4;
+    public Rectangle this[int index] => index switch
+    {
+        0 => First, 1 => Second, 2 => Third, 3 => Fourth,
+        _ => throw new ArgumentOutOfRangeException(nameof(index))
+    };
+
+    public bool IsEmpty => First.IsEmpty && Second.IsEmpty && Third.IsEmpty && Fourth.IsEmpty;
+
+    public int HitIndex(Point point)
+    {
+        for (int i = 0; i < Capacity; ++i)
+            if (Inside(this[i], point)) return i;
+        return -1;
+    }
+
+    public static bool Inside(Rectangle box, Point p)
+    {
+        if (!box.Contains(p)) return false;
+        float u = (2f * (p.X - box.X) + 1 - box.Width) / box.Width;
+        float v = (2f * (p.Y - box.Y) + 1 - box.Height) / box.Height;
+        return u * u + v * v <= 1;
+    }
+
+    public bool Intersects(Rectangle bounds) => bounds.IntersectsWith(First) || bounds.IntersectsWith(Second)
+        || bounds.IntersectsWith(Third) || bounds.IntersectsWith(Fourth);
+}
+
 // One transparent hit surface per toy or head. Hook only this HWND so a
 // press elsewhere on the desktop can never turn into a grab on the way past.
 internal sealed class PlayTarget : Overlay
@@ -26,22 +59,15 @@ internal sealed class PlayTarget : Overlay
 
     // One surface covers both the cheek and the visible earcups. Punch
     // through it where a toy overlaps, independent of window z-order.
-    readonly record struct Shape(Rectangle Ellipse, HeadsetTarget Headset, Rectangle Exclude, CottageLip Lip) : IHitMask
+    readonly record struct Shape(Rectangle Ellipse, HeadsetTarget Headset, ToyAreas Exclude, CottageLip Lip) : IHitMask
     {
         public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default;
         public bool Contains(Point p) =>
-            (Inside(Ellipse, p) || Headset.Contains(p)) && !Inside(Exclude, p) && !Lip.Contains(p);
-
-        static bool Inside(Rectangle box, Point p)
-        {
-            if (!box.Contains(p)) return false;
-            float u = (2f * (p.X - box.X) + 1 - box.Width) / box.Width;
-            float v = (2f * (p.Y - box.Y) + 1 - box.Height) / box.Height;
-            return u * u + v * v <= 1;
-        }
+            (ToyAreas.Inside(Ellipse, p) || Headset.Contains(p)) &&
+            (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
     }
 
-    public void Show(Rectangle ellipse, HeadsetTarget headset = default, Rectangle exclude = default,
+    public void Show(Rectangle ellipse, HeadsetTarget headset = default, ToyAreas exclude = default,
         CottageLip lip = default)
     {
         ObjectDisposedException.ThrowIf(Handle == 0, this);
@@ -51,13 +77,22 @@ internal sealed class PlayTarget : Overlay
         {
             // A bubble can pop inside the down callback. Retire its hit area,
             // but keep the original HWND until Windows delivers the matching up.
-            if (Held) retiring = true;
-            else Hide();
+            if (!Held) Hide();
+            else if (!retiring)
+            {
+                retiring = true;
+                // Zero the layered window too, so other processes can hit
+                // the old spot even before we receive the matching release.
+                ShowMask(new Rectangle(shown.Location, new Size(1, 1)), default(Shape));
+            }
             return;
         }
 
+        // A retired target has a transparent one-pixel DIB. Restore the
+        // full mask even if a new toy appears at the previous coordinates.
+        if (retiring) shown = Rectangle.Empty;
         retiring = false;
-        var next = new Shape(ellipse, headset, bounds.IntersectsWith(exclude) ? exclude : Rectangle.Empty, lip);
+        var next = new Shape(ellipse, headset, exclude.Intersects(bounds) ? exclude : default, lip);
         if (bounds == shown && next == shape) return;
         if (bounds.Size == shown.Size && next.Plain && shape.Plain) Move(bounds.Location);
         else ShowMask(bounds, next);

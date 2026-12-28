@@ -103,7 +103,7 @@ internal sealed class CompanionApp : ApplicationContext
         }
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Follow pointer", null, (_, _) => Begin(Activity.Follow));
-        AddGroup("Toys", Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall);
+        AddGroup("Toys", Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly);
         AddGroup("Explore", Activity.Roam, Activity.Perch, Activity.TopLeft, Activity.TopRight,
             Activity.BottomLeft, Activity.BottomRight);
         AddGroup("Home", Activity.Build, Activity.Home, Activity.ClearHouse);
@@ -290,7 +290,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (activity is Activity.Follow or Activity.ClearHouse) return;
 
         var from = ground ?? pointer;
-        if (activity is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly or Activity.VillainBall)
+        if (activity is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly)
         {
             toys.Toss(activity, new((int)pointer.X, (int)pointer.Y), work, input.DpiScale, automatic: byItself);
             if (activity == Activity.Yarn) RefreshSurfaces(lastTick);

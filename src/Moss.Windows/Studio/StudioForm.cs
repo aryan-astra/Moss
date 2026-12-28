@@ -193,7 +193,7 @@ internal sealed partial class StudioForm : Form
         page.Section("Movement", 0, () => "Plays on the desktop");
         Row(36, 76, Activity.Follow, Activity.Roam, Activity.Perch);
         page.Section("Toys", 132);
-        Row(164, 82, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall);
+        Row(164, 82, Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly);
         page.Section("Visit a corner", 266);
         Row(300, 44, Activity.TopLeft, Activity.TopRight, Activity.BottomLeft, Activity.BottomRight);
         page.Section("Home", 371, () => Roster.Home(options.Pet));
@@ -210,16 +210,14 @@ internal sealed partial class StudioForm : Form
                 string title = kind switch
                 {
                     Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly => kind.ToString(),
-                    Activity.VillainBall => "Villain ball",
                     _ => Roster.Label(kind)
                 };
                 var button = new ActivityButton(kind, title, width, h);
                 hints.SetToolTip(button, kind switch
                 {
                     Activity.Yarn or Activity.Football => "Click to tap. Drag and release to toss.",
-                    Activity.Bubble => "Click to pop. Leave it alone and your pet will pounce.",
+                    Activity.Bubble => "Click any bubble to pop it, or let your pet chase the bubbles.",
                     Activity.Butterfly => "Hold to catch the butterfly. Release to let it fly.",
-                    Activity.VillainBall => "Tap or toss the ball. Watch it dodge twice before your pet pins it.",
                     _ => Roster.Label(kind)
                 });
                 button.Click += (_, _) => trigger(kind);

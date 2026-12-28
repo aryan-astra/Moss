@@ -92,7 +92,7 @@ internal static class SmokeCheck
     private static bool ToysVisible()
     {
         using var frame = new Bitmap(96, 96, PixelFormat.Format32bppPArgb);
-        foreach (var kind in new[] { Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly, Activity.VillainBall })
+        foreach (var kind in new[] { Activity.Yarn, Activity.Football, Activity.Bubble, Activity.Butterfly })
         {
             using (var g = Graphics.FromImage(frame))
             {

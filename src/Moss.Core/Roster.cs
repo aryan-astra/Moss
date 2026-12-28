@@ -126,7 +126,6 @@ public static class Roster
         Activity.Football => "Play football",
         Activity.Bubble => "Blow a bubble",
         Activity.Butterfly => "Chase a butterfly",
-        Activity.VillainBall => "Catch the villain ball",
         _ => throw new ArgumentOutOfRangeException(nameof(activity))
     };
 }

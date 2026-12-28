@@ -9,7 +9,7 @@ namespace Moss.Windows;
 internal readonly record struct ToyPose(Activity Kind, float Time, float Rotation, int Side,
     float Flight, float Celebration, float Height, bool ReducedMotion, bool Effects,
     bool Held = false, float Hover = 0, PointF[]? Strand = null,
-    Vector2 Velocity = default, Vector2 Impact = default, float Feint = 0, float WingOpenness = 1);
+    Vector2 Velocity = default, Vector2 Impact = default, float WingOpenness = 1);
 
 internal sealed partial class ToyArt : IDisposable
 {
@@ -89,9 +89,9 @@ internal sealed partial class ToyArt : IDisposable
         var state = g.Save();
         float t = pose.ReducedMotion ? 0 : pose.Time;
         float focus = pose.ReducedMotion ? 1 : pose.Held ? 1.12f : 1 + .07f * Min(1, pose.Hover * 5);
-        if (pose.Kind is Activity.Yarn or Activity.Football or Activity.VillainBall)
+        if (pose.Kind is Activity.Yarn or Activity.Football)
             Shadow(g, pose);
-        if (pose.Kind is Activity.Football or Activity.VillainBall &&
+        if (pose.Kind == Activity.Football &&
             pose.Celebration > 0 && pose.Effects && !pose.ReducedMotion)
             Burst(g, 1 - pose.Celebration / 1.25f, true);
         switch (pose.Kind)
@@ -102,9 +102,6 @@ internal sealed partial class ToyArt : IDisposable
             case Activity.Football:
                 Compress(g, pose, focus, 12);
                 Football(g, pose.Rotation);
-                break;
-            case Activity.VillainBall:
-                Villain(g, pose, focus, t);
                 break;
             case Activity.Bubble:
                 if (pose.Celebration <= 0) Bubble(g, pose, t);
@@ -140,7 +137,7 @@ internal sealed partial class ToyArt : IDisposable
         if (pose.ReducedMotion) return;
         float softness = pose.Kind == Activity.Football ? .13f : .21f;
         float across = Abs(pose.Impact.X) * softness;
-        float down = Abs(pose.Impact.Y) * softness + .21f * pose.Feint;
+        float down = Abs(pose.Impact.Y) * softness;
         g.TranslateTransform(radius * CopySign(across, pose.Impact.X), radius * CopySign(down, pose.Impact.Y));
         float ratio = (1 - across) / (1 - down);
         g.ScaleTransform(focus * ratio, focus / ratio);
@@ -148,9 +145,9 @@ internal sealed partial class ToyArt : IDisposable
 
     static void Yarn(Graphics g, ToyPose pose, float focus)
     {
-        using var edge = Line(Paper, 4.4f);
-        using var ink = Line(Color.FromArgb(84, 49, 40), 2.85f);
-        using var gold = Line(Color.FromArgb(255, 181, 47), 1.55f);
+        using var edge = Line(Paper, 4.6f);
+        using var ink = Line(Color.FromArgb(112, 47, 27), 3.05f);
+        using var gold = Line(Color.FromArgb(251, 158, 56), 1.95f);
         if (pose.Strand is { Length: > 2 } threadPoints)
         {
             using var path = new GraphicsPath();
@@ -180,174 +177,73 @@ internal sealed partial class ToyArt : IDisposable
         Compress(g, pose, focus, 14);
 
         var ball = new RectangleF(-14, -14, 28, 28);
-        using var wool = new LinearGradientBrush(ball, Color.FromArgb(255, 228, 118),
-            Color.FromArgb(236, 125, 25), 60);
-        edge.Width = 5.5f;
+        using var wool = new SolidBrush(Color.FromArgb(174, 65, 25));
+        edge.Width = 4.9f;
         g.DrawEllipse(edge, ball);
         g.FillEllipse(wool, ball);
         using var circle = new GraphicsPath();
         circle.AddEllipse(ball);
         var winding = g.Save();
         g.SetClip(circle, CombineMode.Intersect);
-        g.RotateTransform(-24 + pose.Rotation * (180 / PI));
-        using var thread = new Pen(wool, 3.6f);
-        using var groove = new Pen(Color.FromArgb(186, 93, 23), 1.15f);
-        using var sheen = new Pen(Color.FromArgb(255, 231, 138), 1.15f);
-        // Each winding covers the ends of the threads beneath it.
-        for (int i = 0; i < 3; ++i)
-        {
-            g.RotateTransform(120);
-            for (int j = -1; j < 4; ++j)
-            {
-                float y = 3.6f * j + (i == 2 ? 5 : 0);
-                g.DrawBezier(thread, -19, y + 7, -12, y - 3, 1, y - 3, 19, y + 6);
-                g.DrawBezier(groove, -19, y + 5, -12, y - 5, 1, y - 5, 19, y + 4);
-                g.DrawBezier(sheen, -19, y + 6, -12, y - 4, 1, y - 4, 19, y + 5);
-            }
-        }
+        g.RotateTransform(-33 + pose.Rotation * (180 / PI));
+        using var turns = new GraphicsPath();
+        using var groove = Line(Color.FromArgb(136, 52, 20), 3.8f);
+        using var twist = Line(Color.FromArgb(244, 119, 36), 2.75f);
+        using var sheen = Line(Color.FromArgb(255, 229, 149), .8f);
+        sheen.DashPattern = [2.3f, .78f];
+        Wind(.24f, -12, 9);
+        g.RotateTransform(74);
+        Wind(.45f, -3, 5);
+        g.RotateTransform(117);
+        Wind(.34f, -3, 5);
+        g.RotateTransform(124);
+        Wind(.42f, 2, 4);
         g.Restore(winding);
         // The threads rotate under a stationary light source, even during
         // a fast throw. Keep the unspun fuzz attached to the ball.
         using var depth = new PathGradientBrush(circle)
         {
             CenterPoint = new(-5, -6),
-            CenterColor = Color.FromArgb(105, 255, 245, 185),
-            SurroundColors = [Color.FromArgb(90, 110, 37, 13)]
+            CenterColor = Color.FromArgb(109, 255, 241, 170),
+            SurroundColors = [Color.FromArgb(134, 100, 24, 28)]
         };
         g.FillEllipse(depth, ball);
-        ink.Width = 1.6f;
+        ink.Width = 1.2f;
         g.DrawEllipse(ink, ball);
-        gold.Width = .76f;
+        gold.Width = .56f;
         g.RotateTransform(pose.Rotation * (180 / PI));
-        for (int i = 0; i < 15; ++i)
+        for (int i = 0; i < 18; ++i)
         {
-            g.RotateTransform(24);
-            float y = 2.5f * Sin(i * 8);
-            g.DrawBezier(gold, 13.5f, 0, 15.4f, y, 15.7f, y + 1.5f, 14, y + 2.4f);
-        }
-    }
-
-    static void Villain(Graphics g, ToyPose pose, float focus, float t)
-    {
-        bool pinned = pose.Celebration > 0;
-        bool caught = pinned || pose.Held;
-        Compress(g, pose, focus, 14);
-        if (pinned)
-        {
-            g.TranslateTransform(0, 2.8f);
-            g.ScaleTransform(1.2f, .8f);
-        }
-        if (!pose.ReducedMotion)
-        {
-            float lean = Math.Clamp(pose.Velocity.X * .035f, -21, 21);
-            g.RotateTransform(caught ? lean * -.35f : lean - 9 * pose.Feint * pose.Side);
+            g.RotateTransform(20 + 5 * Sin(2 * i));
+            float y = 2.2f * Sin(i * 8);
+            g.DrawBezier(gold, 13.1f, 0, 15.3f, y, 16 + .8f * Cos(i * 4), y + 1.5f, 14, y + 2.4f);
         }
 
-        var ball = new RectangleF(-14, -14, 28, 28);
-        using var edge = Line(Paper, 5);
-        using var outline = Line(Ink, 1.7f);
-        using var dark = new SolidBrush(Ink);
-        using var pearl = new SolidBrush(Paper);
-        using var horn = new LinearGradientBrush(new PointF(0, -19), new PointF(0, -7), Gold, Rose);
-        using var shape = new GraphicsPath();
-        shape.AddEllipse(ball);
-        using var shell = new PathGradientBrush(shape)
+        // Each turn is a small circle on the sphere, seen at an angle.
+        // Draw its visible arc in two halves, from rim to crown and back.
+        void Wind(float tilt, float start, int count)
         {
-            CenterPoint = new(-5, -7),
-            CenterColor = Color.FromArgb(191, 130, 241),
-            SurroundColors = [Color.FromArgb(76, 35, 114)]
-        };
-        using var shine = Line(Color.FromArgb(198, 250, 210, 255), 1.6f);
-        using var hornShape = new GraphicsPath();
-        float tip = caught ? -13 : -19 + .55f * Sin(6 * t);
-        for (int s = -1; s <= 1; s += 2)
-        {
-            hornShape.StartFigure();
-            hornShape.AddBezier(4 * s, -12, 7 * s, -12, 11 * s, tip + 2, 12.5f * s, tip);
-            hornShape.AddBezier(12.5f * s, tip, 15 * s, -15, 14 * s, -10, 12 * s, -6);
-            hornShape.CloseFigure();
-        }
-        g.DrawPath(edge, hornShape);
-        g.DrawEllipse(edge, ball);
-        g.FillPath(horn, hornShape);
-        g.DrawPath(outline, hornShape);
-        g.FillEllipse(shell, ball);
-        g.DrawEllipse(outline, ball);
-        g.DrawArc(shine, -10, -11, 21, 21, 224, 34);
-        g.FillEllipse(pearl, -2, -12, 2, 2);
-
-        // A glance anticipates the dodge. When pinned, the scowl gives
-        // way to squeezed-shut eyes, even with particle effects disabled.
-        float glance = pose.Feint > 0 ? pose.Side * 1.6f : Math.Clamp(pose.Velocity.X / 300, -1, 1);
-        using var cheek = Line(Rose, 1.4f);
-        using var wink = Line(Paper, 1.8f);
-        for (int s = -1; s <= 1; s += 2)
-        {
-            g.DrawLine(cheek, 8 * s, 4, 10 * s, 3);
-            if (pinned)
+            turns.Reset();
+            float c = Sqrt(1 - tilt * tilt);
+            for (int i = 0; i < count; ++i)
             {
-                g.DrawLines(wink, new PointF[] { new(8 * s, -4), new(4 * s, -1), new(8 * s, 1) });
-                continue;
+                float h = start + 3 * i;
+                float radius = Sqrt(196 - h * h);
+                float y = h / c, x = Sqrt(196 - y * y);
+                float crown = h * c - radius * tilt;
+                float k = 4f / 3 * Tan(.25f * Acos(-tilt * y / radius));
+                float u = x + k * tilt * y, v = y - k * tilt * x;
+                turns.StartFigure();
+                turns.AddBezier(-x, y, -u, v, -k * radius, crown, 0, crown);
+                turns.AddBezier(0, crown, k * radius, crown, u, v, x, y);
             }
-            if (pose.Held)
-                g.FillEllipse(pearl, 5.5f * s - 3.8f, -5, 7.6f, 7.8f);
-            else
-            {
-                using var eye = new GraphicsPath();
-                eye.AddBezier(1 * s, -2, 3 * s, -3, 8 * s, -5, 10 * s, -6);
-                eye.AddBezier(10 * s, -6, 10 * s, 4, 2 * s, 4, 1 * s, -2);
-                g.FillPath(pearl, eye);
-            }
-            float x = 5.5f * s + glance;
-            g.FillEllipse(dark, x - 1.6f, -2.8f, 3.2f, 4.1f);
-            g.FillEllipse(Brushes.White, x - .95f, -2.4f, 1.15f, 1.15f);
+            g.DrawPath(groove, turns);
+            g.DrawPath(twist, turns);
+            g.DrawPath(gold, turns);
+            g.TranslateTransform(0, -.42f);
+            g.DrawPath(sheen, turns);
+            g.TranslateTransform(0, .42f);
         }
-        if (caught) g.DrawBezier(wink, -3, 7, -2, 4, 2, 4, 3, 7);
-        else
-        {
-            g.DrawBezier(wink, -5, 5, -2, 8, 3, 8, 5, 4);
-            g.FillPolygon(pearl, new PointF[] { new(1, 6), new(4, 5), new(3.4f, 9) });
-        }
-    }
-
-    static void Football(Graphics g, float angle)
-    {
-        var ball = new RectangleF(-12, -12, 24, 24);
-        using var edge = Line(Paper, 5.6f);
-        using var ink = Line(Ink, 1.45f);
-        using var dark = new SolidBrush(Ink);
-        using var leather = new LinearGradientBrush(ball, Color.White, Color.FromArgb(184, 206, 226), 72);
-        g.DrawEllipse(edge, ball);
-        g.FillEllipse(leather, ball);
-        var state = g.Save();
-        g.RotateTransform(angle * 180 / PI);
-        PointF[] patch = [new(0, -5), new(4.76f, -1.55f), new(2.94f, 4.05f),
-            new(-2.94f, 4.05f), new(-4.76f, -1.55f)];
-        PointF[] outer = [new(-3.8f, -10.6f), new(0, -8), new(3.8f, -10.6f), new(0, -12)];
-        using var seam = Line(Color.FromArgb(137, 79, 96, 121), .65f);
-        using var stitch = Line(Color.FromArgb(210, Color.White), .7f);
-        for (int i = 0; i < 5; ++i)
-        {
-            g.DrawLine(seam, 0, -4, 0, -9);
-            g.DrawBezier(seam, 3.8f, -10.6f, 5.4f, -9.4f, 6.4f, -8.7f, 8.9f, -7.1f);
-            g.DrawLine(stitch, -.9f, -5.8f, -.9f, -7.2f);
-            g.FillPolygon(dark, outer);
-            g.RotateTransform(72);
-        }
-        g.FillPolygon(dark, patch);
-        g.Restore(state);
-        using var globe = new GraphicsPath();
-        globe.AddEllipse(ball);
-        using var shading = new PathGradientBrush(globe)
-        {
-            CenterPoint = new(-4, -5),
-            CenterColor = Color.FromArgb(62, Color.White),
-            SurroundColors = [Color.FromArgb(79, 21, 31, 64)]
-        };
-        g.FillEllipse(shading, ball);
-        g.DrawEllipse(ink, ball);
-        using var shine = Line(Color.FromArgb(140, Color.White), 2);
-        g.DrawArc(shine, -9, -9, 18, 18, 215, 27);
     }
 
     internal static void PaintGoal(Graphics g, int goals, float bend = 0)
@@ -404,41 +300,64 @@ internal sealed partial class ToyArt : IDisposable
 
     static void Bubble(Graphics g, ToyPose pose, float t)
     {
-        float breathe = .04f * Sin(t * 4);
+        float breathe = .031f * Sin(t * 4);
         float drift = pose.ReducedMotion ? 0 : Math.Clamp(pose.Velocity.X / 140, -1, 1);
-        g.RotateTransform(drift * 12);
+        float flow = Sin(2.6f * t) + .55f * drift;
+        g.RotateTransform(drift * 10);
         g.ScaleTransform(1 + breathe, 1 / (1 + breathe));
         var ball = new RectangleF(-15, -15, 30, 30);
-        using var film = new LinearGradientBrush(ball, Color.FromArgb(195, Azure), Color.FromArgb(193, Rose), 75)
+        using var circle = new GraphicsPath();
+        circle.AddEllipse(ball);
+        using var glass = new PathGradientBrush(circle)
+        {
+            CenterPoint = new(1.8f * drift, -1),
+            CenterColor = Color.FromArgb(10, 208, 249, 255),
+            SurroundColors = [Color.FromArgb(137, 145, 209, 255)],
+            Blend = new Blend { Positions = [0, .12f, .48f, 1], Factors = [0, .55f, .95f, 1] }
+        };
+        // The film is almost clear face-on. The reflected colours collect
+        // around the rim and flow past the stationary light from above.
+        using var film = new LinearGradientBrush(ball, Mint, Rose, 75 + 11 * flow)
         {
             InterpolationColors = new ColorBlend
             {
-                Colors = [Color.FromArgb(205, Mint), Color.FromArgb(90, Azure), Color.FromArgb(56, Paper),
-                    Color.FromArgb(166, 224, 172, 255), Color.FromArgb(215, Rose)],
-                Positions = [0, .26f, .48f, .78f, 1]
+                Colors = [Color.FromArgb(217, 134, 255, 209), Color.FromArgb(92, 115, 204, 252),
+                    Color.FromArgb(14, 187, 220, 255), Color.FromArgb(44, 203, 164, 253),
+                    Color.FromArgb(152, 255, 141, 204), Color.FromArgb(219, 255, 223, 108)],
+                Positions = [0, .19f, .43f, .63f, .86f, 1]
             }
         };
-        using var edge = Line(Paper, 5);
-        using var rim = Line(Color.FromArgb(52, 100, 147), 1.6f);
-        using var ray = Line(Color.White, 2.5f);
+        using var edge = Line(Color.FromArgb(214, Color.White), 3.9f);
+        using var rim = Line(Color.FromArgb(205, 47, 94, 141), 1.72f);
+        using var ray = Line(Color.White, 1);
         g.DrawEllipse(edge, ball);
+        g.FillEllipse(glass, ball);
         g.FillEllipse(film, ball);
         g.DrawEllipse(rim, ball);
-        g.DrawArc(ray, -11, -11, 22, 22, 201, 39);
-        g.FillEllipse(Brushes.White, -3, -12, 3, 3);
-        ray.Color = Color.FromArgb(255, 240, 151);
-        g.DrawArc(ray, -12, -12, 24, 24, 43 + 12 * Sin(3 * t), 55);
+        ray.Color = Color.FromArgb(211, 241, 255, 255);
+        g.DrawEllipse(ray, -13.86f, -13.86f, 27.72f, 27.72f);
+
+        ray.Color = Color.FromArgb(252, 255, 240, 151);
+        ray.Width = 1.95f;
+        g.DrawArc(ray, -12.5f, -12.5f, 25, 25, 39 + 9 * flow, 51);
         ray.Width = 1.2f;
-        ray.Color = Color.FromArgb(210, 255, 157, 213);
-        g.DrawArc(ray, -13, -13, 26, 26, 103 + 12 * Sin(3 * t), 39);
-        ray.Color = Color.FromArgb(219, 142, 255, 243);
-        g.DrawArc(ray, -12, -12, 24, 24, -28 + 14 * Cos(3 * t), 52);
-        // The second reflection slips across the film as the breeze turns.
-        ray.Color = Color.FromArgb(125, Color.White);
-        ray.Width = .95f;
-        g.DrawBezier(ray, -12, 4, -8, 8 + drift, 4, 7 - drift, 12, 2);
-        g.DrawArc(ray, -9, -9, 18, 18, 199, 23);
-        if (pose.Effects) Spark(g, 10 - drift, -10, 4.1f + Sin(t * 5), Color.White);
+        ray.Color = Color.FromArgb(232, 255, 156, 218);
+        g.DrawArc(ray, -12.8f, -12.8f, 25.6f, 25.6f, 94 + 9 * flow, 47);
+        ray.Color = Color.FromArgb(231, 142, 255, 243);
+        g.DrawArc(ray, -12.7f, -12.7f, 25.4f, 25.4f, -27 + 13 * Cos(3 * t), 48);
+        ray.Color = Color.FromArgb(126, Color.White);
+        ray.Width = .82f;
+        g.DrawBezier(ray, -12, 4 - flow, -7, 9 + drift, 5, 7 + flow, 12, 2);
+        g.DrawArc(ray, -10, -10, 20, 20, 56 + 6 * flow, 36);
+
+        g.RotateTransform(-8 * drift);
+        using var reflection = new GraphicsPath();
+        reflection.AddBezier(-11.6f, -3, -12.4f, -6.8f, -8.4f, -11.7f, -5.3f, -11.3f);
+        reflection.AddBezier(-5.3f, -11.3f, -2, -10, -9.7f, -8.6f, -11.6f, -3);
+        g.FillPath(Brushes.White, reflection);
+        g.FillEllipse(Brushes.White, -3.3f, -12.6f, 2.7f, 2.3f);
+        g.FillEllipse(Brushes.White, -11.9f, -1.8f, 1.5f, 1.5f);
+        if (pose.Effects) Spark(g, 10 - drift, -10, 3.4f + .65f * Sin(t * 5), Color.White);
     }
 
     static void Spark(Graphics g, float x, float y, float r, Color color)

@@ -61,15 +61,24 @@ internal static class DirectPlayChecks
         }
 
         CheckHeadset(play, art, middle);
+        CheckBubbleOwnership(area.Location);
 
-        foreach (var kind in new[] { Activity.Butterfly, Activity.Bubble, Activity.Yarn, Activity.Football, Activity.VillainBall })
+        foreach (var kind in new[] { Activity.Butterfly, Activity.Bubble, Activity.Yarn, Activity.Football })
         {
             cues.Clear();
             toys.Toss(kind, middle, area, 1);
             play.Show(Rectangle.Empty, new(origin), false, false);
-            var target = VisibleTarget();
-            if (kind == Activity.Bubble && target.HitTest(new(middle.X + 20, middle.Y)))
-                throw new Exception("A clear pixel beside the bubble blocked the desktop");
+            var targets = VisibleTargets();
+            var target = targets.Single(t => t.HitTest(middle));
+            if (kind == Activity.Bubble)
+            {
+                if (targets.Count != 4 || play.HasPriority(new(middle.X + 20, middle.Y)) ||
+                    play.HasPriority(new(middle.X - 32, middle.Y - 22)))
+                    throw new Exception("A clear pixel beside a bubble blocked the desktop");
+                foreach (var t in targets)
+                    if (t.HitTest(t.Bounds.Location) || !toys.HitTest(Center(t.Bounds)))
+                        throw new Exception("A native bubble target and its film disagree");
+            }
             Button(target, middle, true);
             if (kind == Activity.Bubble && (!target.Held || !target.Bounds.IsEmpty || target.HitTest(middle)))
                 throw new Exception("A popped bubble retained a hit surface or lost the original release");
@@ -80,8 +89,19 @@ internal static class DirectPlayChecks
             play.Show(Rectangle.Empty, pressed, false, false);
             if (kind == Activity.Bubble)
             {
-                if (toys.CanGrab || cues.Count(c => c == SoundCue.Pop) != 1)
+                if (!toys.CanGrab || VisibleTargets().Count != 3 || cues.Count(c => c == SoundCue.Pop) != 1)
                     throw new Exception("A real down and raw edge must pop exactly once");
+                // Release and click the remaining targets between polling
+                // frames. The captured release belongs to its original HWND.
+                play.Read(new(origin));
+                foreach (var remaining in VisibleTargets())
+                {
+                    Button(remaining, Center(remaining.Bounds), true);
+                    target = remaining;
+                    if (toys.CanGrab) play.Read(new(origin));
+                }
+                if (toys.CanGrab || VisibleTargets().Count != 0 || cues.Count(c => c == SoundCue.Pop) != 4)
+                    throw new Exception("A native bubble click removed a neighbor or leaked a hit surface");
                 for (int i = 0; i < 8; i++)
                 {
                     var hold = play.Read(new(origin, Buttons.Left));
@@ -115,6 +135,36 @@ internal static class DirectPlayChecks
         SendMessageW(ball.Handle, 0x1F, 0, 0); // WM_CANCELMODE
         if (ball.Held || toys.Active || cues.Contains(SoundCue.Kick))
             throw new Exception("Lost capture kicked the football");
+    }
+
+    static void CheckBubbleOwnership(Point origin)
+    {
+        // On a narrow display a drifting neighbor can brush the edge of
+        // the film held under the pointer. Simulate Windows delivering the
+        // click to the fourth bubble, even where both native masks accept it.
+        var area = new Rectangle(origin, new Size(410, 400));
+        var start = new Point(origin.X + 225, origin.Y + 200);
+        using var toys = new Toys(onDesktop: false, nativeCapture: true);
+        using var play = new DirectPlay(toys, _ => { });
+        toys.Toss(Activity.Bubble, start, area, 1);
+        void Tick(Point p) => toys.Update(new(new(p.X, p.Y)), .05f, area, 1, default, 1);
+        for (int i = 0; i < 7; ++i) Tick(start);
+        var aim = Center(toys.Targets.Third);
+        for (int i = 0; i < 55; ++i) Tick(aim);
+        play.Show(Rectangle.Empty, new(new(aim.X, aim.Y)), false, false);
+        var targets = VisibleTargets();
+        var third = targets.Single(t => t.Bounds == toys.Targets.Third);
+        var fourth = targets.Single(t => t.Bounds == toys.Targets.Fourth);
+        var point = Center(fourth.Bounds);
+        var overlap = Rectangle.Intersect(third.Bounds, fourth.Bounds);
+        for (int y = overlap.Top; y < overlap.Bottom; ++y)
+        for (int x = overlap.Left; x < overlap.Right; ++x)
+            if (third.HitTest(new(x, y)) && fourth.HitTest(new(x, y))) point = new(x, y);
+        Button(fourth, point, true);
+        if (!toys.Targets.Fourth.IsEmpty || toys.Targets.Third.IsEmpty ||
+            !fourth.Bounds.IsEmpty || !third.HitTest(aim))
+            throw new Exception("A native down popped the bubble behind the window that received it");
+        play.Read(new(new(point.X, point.Y)));
     }
 
     static void CheckHeadset(DirectPlay play, PetRenderer art, Point center)
@@ -165,7 +215,11 @@ internal static class DirectPlayChecks
         play.Reset();
     }
 
-    static PlayTarget VisibleTarget()
+    static Point Center(Rectangle box) => new(box.Left + box.Width / 2, box.Top + box.Height / 2);
+
+    static PlayTarget VisibleTarget() => VisibleTargets().Single();
+
+    static List<PlayTarget> VisibleTargets()
     {
         var targets = new List<PlayTarget>();
         EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
@@ -173,7 +227,7 @@ internal static class DirectPlayChecks
             if (NativeWindow.FromHandle(window) is PlayTarget target && !target.Bounds.IsEmpty) targets.Add(target);
             return true;
         }, 0);
-        return targets.Single();
+        return targets;
     }
 
     static void Button(PlayTarget target, Point p, bool down)

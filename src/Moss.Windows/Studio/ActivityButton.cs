@@ -15,7 +15,7 @@ internal sealed class ActivityButton : Button
         this.activity = activity;
         instruction = activity switch
         {
-            Activity.Yarn or Activity.Football or Activity.VillainBall => "Drag to toss",
+            Activity.Yarn or Activity.Football => "Drag to toss",
             Activity.Butterfly => "Hold to catch",
             Activity.Bubble => "Click to pop",
             _ => null
@@ -76,7 +76,6 @@ internal sealed class ActivityButton : Button
         {
             Activity.Football => 1.3f,
             Activity.Butterfly => .88f,
-            Activity.VillainBall => .9f,
             _ => 1.05f
         };
         g.ScaleTransform(zoom, zoom);

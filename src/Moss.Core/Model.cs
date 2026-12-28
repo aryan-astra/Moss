@@ -24,7 +24,7 @@ public enum Act
 public enum Activity
 {
     Follow, Roam, Perch, TopLeft, TopRight, BottomLeft, BottomRight, Build, Home,
-    ClearHouse, Yarn, Football, Bubble, Butterfly, VillainBall
+    ClearHouse, Yarn, Football, Bubble, Butterfly
 }
 
 public enum SoundCue
