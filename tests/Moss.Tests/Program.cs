@@ -9,6 +9,14 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // A failing owner draw in a hidden test window must fail the run,
+        // never open a modal WinForms error dialog on the user's desktop.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+        {
+            Console.Error.WriteLine(e.Exception);
+            Environment.ExitCode = 1;
+        };
         if (args is ["--lamp-qa", var lampFolder])
         {
             LampChecks.Export(lampFolder);
