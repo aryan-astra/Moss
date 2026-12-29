@@ -132,7 +132,7 @@ internal sealed partial class StudioForm : Form
         Place(this, more, X + 464, 19, 36, 36);
         hints.SetToolTip(more, more.AccessibleDescription);
 
-        Sync(initial);
+        Bind(initial);
         Fit(Screen.FromPoint(Cursor.Position).WorkingArea);
         ResumeLayout();
 
@@ -322,6 +322,13 @@ internal sealed partial class StudioForm : Form
 
     public void Sync(Preferences value)
     {
+        // A local edit comes back through the desktop preference listener.
+        // Its controls already show that value, including during slider drags.
+        if (value != options) Bind(value);
+    }
+
+    private void Bind(Preferences value)
+    {
         value = PersonalLooks.Update(options, value);
         options = value;
         foreach (var update in bindings) update(value);
@@ -332,7 +339,7 @@ internal sealed partial class StudioForm : Form
     private void Apply(Preferences value)
     {
         if (options == value) return;
-        Sync(value);
+        Bind(value);
         changed(options);
     }
 

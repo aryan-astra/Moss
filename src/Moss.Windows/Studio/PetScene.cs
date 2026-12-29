@@ -67,6 +67,8 @@ internal sealed class PetScene : Control
 
     public PetScene()
     {
+        // The cached backdrop covers the whole control, including the corners.
+        SetStyle(ControlStyles.Opaque, true);
         DoubleBuffered = true;
         ResizeRedraw = true;
         Cursor = Cursors.SizeWE;
@@ -658,7 +660,7 @@ internal sealed class PetScene : Control
         {
             ForgetBackdrop();
             backdropMinute = minute;
-            backdrop = new Bitmap(Width, Height);
+            backdrop = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
             using var art = Graphics.FromImage(backdrop);
             Prepare(art, ClientSize, SceneWidth, SceneHeight);
             var pet = Roster.Current(options);

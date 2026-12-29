@@ -58,6 +58,12 @@ internal static class StudioLookChecks
         coat[3].PerformClick();
         var model = initial with { Coat = Coat.Natural, CoatColor = coat[3].Hex };
         Check(changes.Single() == model, "Custom coat did not replace the preset");
+        int repaints = 0;
+        scene.Invalidated += CountRepaint;
+        studio.Sync(model);
+        scene.Invalidated -= CountRepaint;
+        Check(repaints == 0, "A desktop echo repainted the same studio settings");
+        void CountRepaint(object? sender, InvalidateEventArgs args) => repaints++;
         StudioKey.Press(iris[0], Keys.Right);
         ear[2].PerformClick();
         StudioKey.Press(eyes, Keys.End);
