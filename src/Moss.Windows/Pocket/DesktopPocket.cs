@@ -15,7 +15,8 @@ internal sealed class DesktopPocket : IDisposable
     PocketSticker? sticker;
     PocketPanel? panel;
     PocketShare? share;
-    bool hovering, down, transferring, disposed;
+    bool hovering, transferring, disposed;
+    Rectangle? dragBox;
     double releasedAt = -1;
     float wait;
 
@@ -23,8 +24,9 @@ internal sealed class DesktopPocket : IDisposable
     internal IFileDropTarget Target => drop;
     internal bool Registered => drop.Registered;
     internal bool Receiving { get; private set; }
+    internal bool TrackingDrag => dragBox.HasValue || Receiving;
     internal bool InMenu => panel is { Visible: true } || transferring;
-    public bool Holding => Receiving || InMenu || wait > 0;
+    public bool Holding => TrackingDrag || InMenu || wait > 0;
     public bool Active => motion.Active || Receiving;
     public PocketPose Pose { get; private set; } = new(1, 0, 0, 0, 0);
 
@@ -40,7 +42,11 @@ internal sealed class DesktopPocket : IDisposable
     void Hover(bool over)
     {
         hovering = over;
-        if (over) Receiving = true;
+        if (over)
+        {
+            dragBox = null;
+            Receiving = true;
+        }
         motion.Hover(over);
     }
 
@@ -60,26 +66,37 @@ internal sealed class DesktopPocket : IDisposable
     {
         wait = Math.Max(0, wait - dt);
         bool left = (sample.Held & Buttons.Left) != 0;
-        if (tapped && !sample.Busy && !sample.Volume && !sample.Toy && sample.Wheel == 0 &&
-            ((sample.Held | sample.Pressed) & ~Buttons.Left) == 0)
+        bool other = ((sample.Held | sample.Pressed) & ~Buttons.Left) != 0;
+        if (tapped && !other && !sample.Busy && !sample.Volume && !sample.Toy && sample.Wheel == 0)
             Open(pet, area, dpi, reduced);
 
-        // Latch the origin once. If the paw followed an Explorer drag it
-        // would park itself under the pointer and steal unrelated drops.
-        if (!down && left && eligible && !Receiving && !InMenu && drop.Registered &&
-            fromShell(new Point((int)sample.Position.X, (int)sample.Position.Y)))
+        // Use the real button edge so a cancelled hold can't restart mid-drag.
+        bool pressed = (sample.Pressed & Buttons.Left) != 0;
+        if (TrackingDrag && (other || InMenu || pressed)) CancelDrag();
+        if (left && !other && !InMenu)
         {
-            Receiving = true;
-            releasedAt = -1;
+            var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
+            if (pressed && eligible && drop.Registered && fromShell(point))
+            {
+                // Hold still from the initial Explorer press, but keep the body
+                // click-through until the pointer leaves the system drag box.
+                // Both the cursor and DragSize are already in screen pixels.
+                var size = SystemInformation.DragSize;
+                dragBox = new Rectangle(point.X - size.Width / 2, point.Y - size.Height / 2,
+                    size.Width, size.Height);
+            }
+            else if (dragBox is Rectangle box && !box.Contains(point))
+            {
+                dragBox = null;
+                Receiving = true;
+            }
         }
-        down = left;
-        if (Receiving)
+        else if (TrackingDrag)
         {
-            if (left) releasedAt = -1;
+            // Only a confirmed file hover can have a synchronous OLE Drop
+            // still in flight when the mouse poll observes button-up.
+            if (!hovering || releasedAt >= 0 && now - releasedAt >= .25) CancelDrag();
             else if (releasedAt < 0) releasedAt = now;
-            // A mouse poll can beat OLE's synchronous Drop message.
-            else if (now - releasedAt >= (hovering ? .25 : .05))
-                CancelDrag();
         }
         Pose = motion.Step(dt, reduced);
     }
@@ -194,6 +211,7 @@ internal sealed class DesktopPocket : IDisposable
     public void CancelDrag()
     {
         drop.Cancel();
+        dragBox = null;
         Receiving = false;
         releasedAt = -1;
     }
@@ -201,7 +219,6 @@ internal sealed class DesktopPocket : IDisposable
     public void Hide()
     {
         CancelDrag();
-        down = false;
         wait = 0;
         sticker?.Hide();
         if (!transferring) panel?.Hide();

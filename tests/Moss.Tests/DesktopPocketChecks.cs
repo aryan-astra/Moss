@@ -37,6 +37,11 @@ internal static class DesktopPocketChecks
             hit = pocket.Show(view, work, dpi, false, true);
             play.Show(view.Head, sample, true, false, pocket: hit);
         }
+        void Poll(PointerSample input, float dt = .016f)
+        {
+            sample = input;
+            Step(dt);
+        }
         void Wait(Func<bool> ready)
         {
             for (int i = 0; i < 240 && !ready(); ++i)
@@ -49,14 +54,50 @@ internal static class DesktopPocketChecks
         Wait(() => !view.Head.IsEmpty);
         int normal = view.Head.Width;
         Point cheek = new(view.Head.Left + normal / 2, view.Head.Top + view.Head.Height / 2);
-        sample = new(center - new Vector2(250, 100), Buttons.Left, Buttons.Left);
-        Step();
-        Check(!pocket.Receiving && !play.HasPriority(cheek), "ordinary desktop drag started collecting files");
-        sample = new(center);
-        Step();
+        var origin = center - new Vector2(250, 100);
+        var size = SystemInformation.DragSize;
+        var edge = origin - new Vector2(size.Width / 2, size.Height / 2);
+        var press = new PointerSample(origin, Buttons.Left, Buttons.Left);
+        var move = new PointerSample(edge - Vector2.UnitX, Buttons.Left);
+        Poll(press);
         shell = true;
-        sample = new(center - new Vector2(250, 100), Buttons.Left, Buttons.Left);
-        Step();
+        Poll(move);
+        Check(!pocket.TrackingDrag && !play.HasPriority(cheek), "crossing Explorer changed the drag origin");
+        Poll(new(center));
+        Check(!pocket.Holding && !hit.Enabled && play.HasPriority(cheek), "ordinary cheek hover changed");
+
+        Poll(press);
+        Check(pocket.Holding && !pocket.Receiving && !hit.Enabled && !play.HasPriority(cheek),
+            "an Explorer click exposed a drop target");
+        Poll(new(edge, Buttons.Left), .5f);
+        Check(!pocket.Receiving && !pocket.Active && !hit.Enabled, "holding or jitter armed an Explorer click");
+        Poll(new(edge));
+        Check(!pocket.Holding && !hit.Enabled, "a single click retained a drop grace period");
+
+        Poll(press);
+        pocket.CancelDrag();
+        Poll(move);
+        Check(!pocket.Holding && !hit.Enabled, "cancelled Explorer press rearmed while held");
+        Poll(new(origin));
+        Poll(press);
+        pocket.Hide();
+        Poll(move);
+        Check(!pocket.Holding && !hit.Enabled, "hiding retained the Explorer press");
+        Poll(new(origin));
+        Poll(press);
+        Poll(move with { Pressed = Buttons.Right });
+        Poll(move);
+        Check(!pocket.Holding && !hit.Enabled, "a second mouse button left a drag pending");
+        Poll(new(origin));
+        Poll(press);
+        Poll(new(edge - Vector2.UnitY, Buttons.Left));
+        Check(pocket.Receiving && hit.Enabled, "vertical drag did not arm the pocket");
+        Poll(new(sample.Position));
+        Check(!pocket.Holding && !hit.Enabled, "drag without a file hover retained the drop target");
+
+        Poll(press);
+        shell = false;
+        Poll(move);
         Check(pocket.Receiving && play.HasPriority(cheek) && hit.Enabled, "Explorer drag lost the pet");
         var data = new DataObject(DataFormats.FileDrop, new[] { @"Z:\Fixture\雪.png", @"Z:\Folder", @"z:\folder" });
         uint effect = 3;
@@ -94,9 +135,9 @@ internal static class DesktopPocketChecks
         Tap(cheek);
         var bag = new Point(hit.Badge.Left + hit.Badge.Width / 2, hit.Badge.Top + hit.Badge.Height / 2);
         Mouse(0x201, bag);
-        var press = play.Read(new(new(bag.X, bag.Y), Buttons.Left, Buttons.Left));
+        var bagPress = play.Read(new(new(bag.X, bag.Y), Buttons.Left, Buttons.Left));
         Check(play.HoldingPocket, "pressing the bag would trigger a paw instead");
-        play.Show(view.Head, press, true, false, pocket: hit);
+        play.Show(view.Head, bagPress, true, false, pocket: hit);
         play.Read(new(new(bag.X, bag.Y)));
         Mouse(0x202, bag);
         Check(play.TakePocketTap() && !play.HoldingPocket, "polling just before the native up lost a tap");
@@ -111,6 +152,11 @@ internal static class DesktopPocketChecks
         Mouse(0x201, cheek);
         Mouse(0x1f, cheek);
         Check(!play.TakePocketTap(), "a cancelled press opened the pocket");
+        pocket.Target.DragEnter(data, 1, cheek, ref effect);
+        Poll(new(new(cheek.X, cheek.Y)));
+        Check(pocket.Receiving, "a confirmed hover lost the pending drop");
+        Step(.26f);
+        Check(!pocket.TrackingDrag && !hit.Receiving, "a missing OLE Drop left the pocket armed");
         pocket.Hide();
         Check(pocket.Count == 2, "hiding lost the session pocket");
     }
