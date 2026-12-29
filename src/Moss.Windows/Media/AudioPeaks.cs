@@ -149,7 +149,7 @@ internal sealed class AudioPeaks : IDisposable
 
     // Unused methods only preserve the native vtable offsets.
     [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ISessionManager
+    internal interface ISessionManager
     {
         void GetAudioSessionControl();
         void GetSimpleAudioVolume();
@@ -157,14 +157,17 @@ internal sealed class AudioPeaks : IDisposable
     }
 
     [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ISessions
+    internal interface ISessions
     {
         void GetCount(out int count);
         void GetSession(int index, out ISession control);
     }
 
     [ComImport, Guid("F4B1A599-7266-4319-A8CA-E70ACB11E8CD"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ISession { }
+    internal interface ISession
+    {
+        void GetState(out int state);
+    }
 
     [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISession2
@@ -185,13 +188,13 @@ internal sealed class AudioPeaks : IDisposable
     }
 
     [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IMeter
+    internal interface IMeter
     {
         void GetPeakValue(out float peak);
     }
 
     [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IVolume
+    internal interface IVolume
     {
         void SetMasterVolume();
         void GetMasterVolume(out float value);

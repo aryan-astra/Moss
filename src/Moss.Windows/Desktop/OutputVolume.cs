@@ -71,7 +71,7 @@ internal sealed class OutputVolume : IDisposable
 
     // Unused slots preserve the native IUnknown vtable order.
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioEndpointVolume
+    internal interface IAudioEndpointVolume
     {
         void RegisterControlChangeNotify();
         void UnregisterControlChangeNotify();
