@@ -507,6 +507,7 @@ internal sealed class CompanionApp : ApplicationContext
         var area = desk.Active ? desk.Surface.Area : work;
         dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         var contact = paw ? toys.PawTarget(follower.GripPoint, next.Pose.Heading, follower.Grip) : target;
+        view.Light = lamp.Light;
         view.Update(paw ? next with { Contact = follower.Grip } : next,
             contact, area, dpi, options, now, outing.Inside, desk.Frame, reaction);
         if (outing.Progress > 0)

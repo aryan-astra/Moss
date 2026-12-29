@@ -21,6 +21,7 @@ internal static class OverlayChecks
         var desktop = SystemInformation.VirtualScreen;
         Rectangle area = new(desktop.Left - 2800, desktop.Top - 1500, 2400, 1280);
         var cursor = new Vector2(area.Left + 1200, area.Top + 600);
+        CheckRelighting(area.Location);
         CheckPresentation(area, cursor);
         using var view = new CompanionView();
         using var house = new Cottage();
@@ -95,6 +96,30 @@ internal static class OverlayChecks
             house.Hide();
             if (IsWindowVisible(handle) || house.Visible || toys.Active) throw new Exception("Overlay remained visible");
         }
+    }
+
+    static void CheckRelighting(Point origin)
+    {
+        using var overlay = new PetOverlay();
+        using var frame = new Bitmap(80, 80, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(frame)) g.Clear(Color.FromArgb(46, 48, 53));
+        var bounds = new Rectangle(origin, frame.Size);
+        var left = new LampLight(new(origin.X, origin.Y + 10), 1, 1);
+        var right = left with { Source = left.Source + new Vector2(80, 0) };
+        overlay.ShowPet(frame, origin, left, bounds, bounds);
+        var lit = overlay.PixelAt(16, 19);
+        uint clean = (uint)frame.GetPixel(16, 19).ToArgb();
+        if (lit == clean) throw new Exception("A close lamp missed the presentation surface");
+        for (int i = 0; i < 8; ++i)
+        {
+            overlay.Relight(origin, right, bounds, bounds, false);
+            if (lit == overlay.PixelAt(16, 19)) throw new Exception("Static pose did not track the light");
+            overlay.Relight(origin, left, bounds, bounds, false);
+            if (lit != overlay.PixelAt(16, 19)) throw new Exception("Warmth accumulated between renders");
+        }
+        overlay.Relight(origin, default, bounds, bounds, false);
+        if (clean != overlay.PixelAt(16, 19) || clean != (uint)frame.GetPixel(16, 19).ToArgb())
+            throw new Exception("Switching off left residual light in the display or renderer cache");
     }
 
     static void CheckPresentation(Rectangle area, Vector2 cursor)

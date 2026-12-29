@@ -30,6 +30,7 @@ internal sealed class NightLamp : Overlay
     public event Action? Switched;
     public event Action<float>? PositionChanged;
     public bool? Lit { get; private set; }
+    public LampLight Light => visible && heat > 0 ? new(anchor + dpi * cord.Lens, heat, dpi) : default;
     public bool Active => visible && (mount.Held || cord.Moving || heat != (Lit == true ? 1 : 0));
     internal PlayTarget Globe => handle;
     internal PlayTarget Mount => mount;

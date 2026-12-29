@@ -49,10 +49,18 @@ internal class Overlay : NativeWindow, IDisposable
             return;
         }
 
-        var frameSize = frame.Size;
-        if (frameSize != size) ResizeBuffer(frameSize);
+        Prepare(frame);
+        Present(topLeft, size, opacity);
+    }
+
+    protected Size FrameSize => size;
+    protected unsafe Span<uint> FramePixels => new((void*)bits, checked(size.Width * size.Height));
+
+    protected void Prepare(Bitmap frame)
+    {
+        ObjectDisposedException.ThrowIf(dc == 0, this);
+        if (frame.Size != size) ResizeBuffer(frame.Size);
         CopyPixels(frame);
-        Present(topLeft, frameSize, opacity);
     }
 
     // Long pulls can span the entire monitor. Paint straight into the
@@ -104,7 +112,7 @@ internal class Overlay : NativeWindow, IDisposable
         Present(bounds.Location, bounds.Size, 255);
     }
 
-    private void Present(Point topLeft, Size frameSize, byte opacity)
+    protected void Present(Point topLeft, Size frameSize, byte opacity)
     {
         var blend = new BlendFunction { ConstantAlpha = opacity, AlphaFormat = 1 };
         var source = Point.Empty;

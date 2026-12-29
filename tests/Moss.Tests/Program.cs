@@ -87,6 +87,7 @@ internal static class Program
         FrameClockChecks.Run();
         PullCordChecks.Run();
         LampChecks.Run();
+        LampLightChecks.Run();
         MovementChecks.Run();
         PursuitChecks.Run();
         EditFocusChecks.Run();

@@ -12,7 +12,7 @@ internal sealed class CompanionView : IDisposable
     readonly record struct Sample(FollowerFrame Frame, Vector2 Cursor, Rectangle Work,
         float Dpi, Preferences Options, double Time, float Inside, WorkFrame Desk, DesktopReaction Reaction);
 
-    readonly Overlay window = new();
+    readonly PetOverlay window = new();
     readonly PetRenderer renderer = new();
     readonly HeadsetMask headset = new();
     int revision;
@@ -29,6 +29,7 @@ internal sealed class CompanionView : IDisposable
     RectangleF bounds, headphones, head;
     Point position;
     public event Action? Presented;
+    public LampLight Light { get; set; }
     public nint Handle => shown ? window.Handle : 0;
     public Rectangle Headphones => HitBounds(headphones);
     public HeadsetTarget Headset => Headphones.IsEmpty ? default : new(Headphones, headset, revision);
@@ -87,8 +88,9 @@ internal sealed class CompanionView : IDisposable
     {
         if (!shown) return;
         var point = Place(latest.Frame, latest.Cursor, latest.Work, scale, paw, bounds);
-        if (point != position) window.Move(point);
+        bool moved = point != position;
         position = point;
+        window.Relight(position, Light, Head, Silhouette, moved);
     }
 
     internal static double RenderPeriod(Pose pose, bool reduced, bool propsChanged, ReactionKind reaction)
@@ -166,8 +168,8 @@ internal sealed class CompanionView : IDisposable
             headphones = renderer.Headphones;
             headset.CopyFrom(renderer.Headset);
             position = Place(latest.Frame, latest.Cursor, latest.Work, scale, paw, bounds);
-            window.Show(frame, position, 255);
             shown = true;
+            window.ShowPet(frame, position, Light, Head, Silhouette);
             revision++;
         }
         bool presented = !stale;

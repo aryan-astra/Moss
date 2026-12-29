@@ -134,6 +134,7 @@ internal static class NightLampChecks
         WaitFor(false);
         var dock = Center();
         Check(lamp.Docked && target.HitTest(dock), "Unparked default");
+        Check(lamp.Light == default, "Unlit lamp emitted light");
         Slide();
         Check(!target.HitTest(new(dock.X - (int)(56 * scale), dock.Y)), "Cord blocked the desktop");
         var ordinary = Frame(area.Location, Buttons.Left);
@@ -169,6 +170,9 @@ internal static class NightLampChecks
         Frame(area.Location);
         Rest();
         Check(!lamp.Docked && switches == 1, "First pull did not leave the bulb hanging");
+        Check(lamp.Light.Heat == 1 && lamp.Light.Dpi == scale &&
+            Vector2.Distance(lamp.Light.Source, new Vector2(Center().X, Center().Y + 5 * scale)) <= 1,
+            "The source did not follow the illuminated diffuser");
         Stretch(true);
         Pull();
         WaitFor(false);
@@ -177,7 +181,8 @@ internal static class NightLampChecks
 
         Send(0x201, dock);
         Frame(dock, Buttons.Left, false);
-        Check(target.Bounds.IsEmpty && !target.Held, "Hidden light intercepted a press");
+        Check(target.Bounds.IsEmpty && !target.Held && lamp.Mount.Bounds.IsEmpty && lamp.Light == default,
+            "Hidden light intercepted a press or kept lighting pets");
         var foreground = GetForegroundWindow();
         Check(foreground != target.Handle && foreground != lamp.Handle, "Lamp stole focus");
     }
