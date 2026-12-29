@@ -29,8 +29,12 @@ internal static class PocketInviteChecks
             Step(away, .3);
             Step(cheek, .64);
             Check(!invite.Visible && invite.Holding, "pet ran away before the dwell completed");
-            Step(new(cheek.X + 2, cheek.Y), .3);
+            Step(new(cheek.X + 2, cheek.Y), .2);
+            Check(invite.ScaleAt(now) is > .57f and < 1f, "envelope popped in without an entrance");
+            Step(cheek, .14);
             Check(invite.Visible && invite.Holding, "failed to reveal after a deliberate pause");
+            Check(invite.ScaleAt(now) == 1, "envelope never settled");
+            invite.Announce();
             Step(letter, 4.8);
             Check(invite.Visible && invite.Holding, "lost the envelope before the click");
             Step(letter, .9);

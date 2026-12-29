@@ -15,7 +15,7 @@ internal sealed class PocketSticker : Overlay
     readonly PocketBadge art = new();
     readonly Action<Graphics> draw;
     int count;
-    float zoom;
+    float zoom, reveal;
     bool still;
     PocketPose pose;
     Rectangle box;
@@ -24,7 +24,7 @@ internal sealed class PocketSticker : Overlay
     public PocketSticker() => draw = Paint;
 
     public void ShowBeside(Rectangle body, Rectangle work, float dpi, int items,
-        PocketPose motion, bool reducedMotion, bool pin = false)
+        PocketPose motion, bool reducedMotion, bool pin, float amount)
     {
         if (body.IsEmpty || work.IsEmpty || items == 0 && motion.Welcome <= 0)
         {
@@ -46,7 +46,7 @@ internal sealed class PocketSticker : Overlay
         // pointer target even on the smallest pet and at high display scales.
         int r = (int)MathF.Ceiling(Math.Max(14 * dpi, size * .32f));
         Badge = new(cx - r, cy - r, r * 2, r * 2);
-        if (next.Size == box.Size && count == items && pose == motion && reducedMotion == still)
+        if (next.Size == box.Size && count == items && pose == motion && reducedMotion == still && reveal == amount)
         {
             if (box.Location != next.Location) Move(next.Location);
         }
@@ -55,6 +55,7 @@ internal sealed class PocketSticker : Overlay
             count = items;
             pose = motion;
             still = reducedMotion;
+            reveal = amount;
             zoom = size / 48f;
             PaintLayer(next, draw);
         }
@@ -64,6 +65,11 @@ internal sealed class PocketSticker : Overlay
     void Paint(Graphics g)
     {
         g.ScaleTransform(zoom, zoom);
+        if (reveal < 1)
+        {
+            g.TranslateTransform(24 * (1 - reveal), 28 * (1 - reveal));
+            g.ScaleTransform(reveal, reveal);
+        }
         art.Draw(g, count, pose, still);
     }
 

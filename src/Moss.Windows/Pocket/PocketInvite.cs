@@ -6,11 +6,20 @@ internal sealed class PocketInvite
 {
     const double Dwell = .78, Offer = 5.5, NewItem = 1.75, LeaveGrace = .58;
     Point stillAt;
-    double since = -1, until, grace, quietUntil, awaySince = -1;
+    double since = -1, until, grace, quietUntil, awaySince = -1, appeared;
     bool offered, pending, rearm;
 
     internal bool Visible { get; private set; }
     internal bool Holding { get; private set; }
+
+    // Animate the drawing only. The native hit target is full-sized throughout.
+    internal float ScaleAt(double now)
+    {
+        if (!Visible) return 1;
+        float t = (float)Math.Clamp(Math.Min((now - appeared) / .15, (until - now) / .11), 0, 1);
+        float u = 1 - t;
+        return 1 - .42f * u * u * (3 - 2 * u);
+    }
 
     internal void Announce() => pending = true;
 
@@ -42,11 +51,16 @@ internal sealed class PocketInvite
         }
         if (pending)
         {
-            pending = offered = false;
-            Visible = rearm = true;
-            until = now + NewItem;
-            grace = 0;
-            since = -1;
+            pending = false;
+            if (Visible) until = Math.Max(until, now + NewItem);
+            else
+            {
+                appeared = now;
+                Visible = rearm = true;
+                until = now + NewItem;
+                grace = 0;
+                since = -1;
+            }
         }
 
         int pad = (int)Math.Ceiling(12 * dpi);
@@ -87,6 +101,7 @@ internal sealed class PocketInvite
         Holding = now - since >= .17;
         if (now - since < Dwell) return;
         Visible = offered = rearm = true;
+        appeared = now;
         until = now + Offer;
         grace = now + LeaveGrace;
     }
