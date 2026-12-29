@@ -46,8 +46,37 @@ internal static class ScreenshotChecks
 
             Exercise(temp.FullName);
             CacheChecks(temp.FullName);
+            WithoutCache(temp.FullName);
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    static void WithoutCache(string root)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "Saved")).FullName;
+        string original = Path.Combine(folder, "original.png");
+        string? received = null;
+        Action<uint>? emit = null;
+        int seen = 0;
+        using var collector = new ScreenshotCollector(path => received = path, () => folder,
+            "unavailable-relative-path", callback =>
+            {
+                emit = callback;
+                return new Subscription(() => emit = null);
+            }, sequence =>
+            {
+                Volatile.Write(ref seen, (int)sequence);
+                return sequence == 1 ? ImageOf(Color.RoyalBlue) : null;
+            });
+        collector.SetEnabled(true);
+        emit!(1);
+        Until(() => Volatile.Read(ref seen) == 1);
+        emit(2); // Processing this event means the first cache write has finished.
+        Until(() => Volatile.Read(ref seen) == 2);
+        using var image = ImageOf(Color.RoyalBlue);
+        image.Save(original, ImageFormat.Png);
+        Until(() => received != null);
+        Check(received == original, "an unavailable clipboard cache hid a late original");
     }
 
     static void CacheChecks(string root)

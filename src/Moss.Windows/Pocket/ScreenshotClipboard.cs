@@ -45,7 +45,8 @@ internal sealed class ScreenshotClipboard : NativeWindow, IDisposable
         if (!OpenClipboard(0)) throw new IOException();
         try
         {
-            if (GetClipboardOwner() != owner || sequence != GetClipboardSequenceNumber()) return null;
+            GetWindowThreadProcessId(owner, out uint current);
+            if (current != pid || GetClipboardOwner() != owner || sequence != GetClipboardSequenceNumber()) return null;
             nint image = GetClipboardData(BitmapFormat);
             int size = Marshal.SizeOf<BitmapInfo>();
             if (image == 0 || GetObjectW(image, size, out var info) != size ||

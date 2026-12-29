@@ -73,18 +73,29 @@ internal sealed class ScreenshotCollector : IDisposable
             long at = Environment.TickCount64;
             _ = Task.Run(async () =>
             {
+                string? item = null;
+                bool posted = false;
                 try
                 {
-                    string? item = await Collect(path, sequence, since, at, token);
+                    item = await Collect(path, sequence, since, at, token);
                     if (item == null) return;
                     ui.Post(_ =>
                     {
+                        Interlocked.Decrement(ref pending);
                         if (token.IsCancellationRequested) Release(item);
                         else ready(item);
                     }, null);
+                    posted = true;
                 }
                 catch (Exception) { } // Malformed images, inaccessible sources, shutdown.
-                finally { Interlocked.Decrement(ref pending); }
+                finally
+                {
+                    if (!posted)
+                    {
+                        if (item != null) Release(item);
+                        Interlocked.Decrement(ref pending);
+                    }
+                }
             });
         }
 
@@ -112,23 +123,41 @@ internal sealed class ScreenshotCollector : IDisposable
                 string pixels = Fingerprint(image);
                 // Snipping Tool often posts both events. Give the user's
                 // original priority and pair identical pixels one-for-one.
-                if (path == null) await Task.Delay(800, token);
-                lock (recent)
+                if (path == null)
                 {
-                    token.ThrowIfCancellationRequested();
-                    recent.RemoveAll(item => at - item.At > 5000);
-                    int other = recent.FindIndex(item => item.Snip != (path == null) &&
-                        Math.Abs(at - item.At) <= 5000 && item.Pixels == pixels);
-                    if (other >= 0) { recent.RemoveAt(other); return null; }
-                    if (recent.Count >= 16) recent.RemoveAt(0);
-                    recent.Add((at, pixels, path == null));
+                    await Task.Delay(800, token);
+                    if (Paired(at, pixels, true, token, remember: false)) return null;
                 }
-                return path ?? cache.Save(image, token);
+                string? item = path ?? cache.Save(image, token);
+                if (item == null) return null;
+                // A save can arrive during PNG encoding. Only a successful
+                // temporary file should ever suppress a subsequent original.
+                if (!Paired(at, pixels, path == null, token)) return item;
+                if (path == null) Release(item);
+                return null;
             }
             catch (IOException) { } // A writer or the clipboard still owns the data.
             finally { lane.Release(); }
         }
         return null;
+    }
+
+    bool Paired(long at, string pixels, bool snip, CancellationToken token, bool remember = true)
+    {
+        lock (recent)
+        {
+            if (token.IsCancellationRequested) return true;
+            recent.RemoveAll(item => at - item.At > 5000);
+            int other = recent.FindIndex(item => item.Snip != snip &&
+                Math.Abs(at - item.At) <= 5000 && item.Pixels == pixels);
+            if (other >= 0) { recent.RemoveAt(other); return true; }
+            if (remember)
+            {
+                if (recent.Count >= 16) recent.RemoveAt(0);
+                recent.Add((at, pixels, snip));
+            }
+            return false;
+        }
     }
 
     // Compare visible RGB pixels, ignoring encoder settings, row padding and
