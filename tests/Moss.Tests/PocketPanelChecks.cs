@@ -19,8 +19,8 @@ internal static class PocketPanelChecks
 
         using var panel = new PocketPanel();
         ReceiveWhileOpen();
-        Check(!panel.Arrange([], Pet, Area, 1) && !panel.Arrange(paths, Pet, Rectangle.Empty, 1),
-            "accepted an empty pocket or invalid work area");
+        Check(!panel.Arrange([], Rectangle.Empty, Area, 1) && !panel.Arrange(paths, Pet, Rectangle.Empty, 1),
+            "accepted an invalid pet or work area");
         Layout(panel, [paths[1]]);
         Layout(panel, paths);
         Layout(panel, [.. paths, .. Enumerable.Range(1, 20).Select(i => $@"Z:\drafts\{i}.png")]);
@@ -137,7 +137,6 @@ internal static class PocketPanelChecks
     {
         using var panel = new PocketPanel { TopLevel = false };
         var stash = new FilePocket();
-        stash.Add([@"Z:\One\a.jpg", @"Z:\Two\b.txt", @"Z:\Three\c.pdf"]);
         panel.Added += extra =>
         {
             stash.Add(extra);
@@ -146,16 +145,32 @@ internal static class PocketPanelChecks
         panel.Arrange(stash.Paths, new Rectangle(Area.Left + 120, Area.Top + 440, 70, 70), Area, 1.25f);
         panel.Visible = true;
         var list = panel.Controls.OfType<ListBox>().Single();
-        list.SetSelected(1, true);
         var origin = panel.Location;
         var cache = typeof(PocketPanel).GetField("thumbnails", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var previews = cache.GetValue(panel);
         var incoming = (FileDropTarget)typeof(PocketPanel).GetField("incoming",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
         IFileDropTarget ole = incoming;
         Check(incoming.Registered && panel.Visible, "pocket did not advertise its own drop target");
-        var data = new DataObject(DataFormats.FileDrop, new[] { @"Z:\New\d.png", @"Z:\NEW\d.png" });
+        Check(panel.Controls.Cast<Control>().Where(c => c.Visible).Single().Name == "Close" &&
+            panel.AccessibleDescription!.Contains("Drop files") && cache.GetValue(panel) == null,
+            "empty pocket showed unusable actions or started its decoder");
+        Rectangle initial = panel.Bounds;
+        using (var bitmap = new Bitmap(panel.Width, panel.Height))
+            panel.DrawToBitmap(bitmap, panel.ClientRectangle);
         uint effect = 3;
+        var first = new DataObject(DataFormats.FileDrop, new[] { @"Z:\One\a.jpg" });
+        ole.DragEnter(first, 1, origin, ref effect);
+        Check(effect == 1 && stash.Count == 0, "empty drop target rejected a file or added it before release");
+        ole.Drop(first, 0, origin, ref effect);
+        Check(effect == 1 && list.Visible && list.SelectedIndex == 0 && stash.Count == 1 &&
+            panel.Bounds == initial && ActionButton(panel, PocketAction.Copy) is { Enabled: true, Visible: true },
+            "the first drop failed to reveal its actions in place");
+        stash.Add([@"Z:\Two\b.txt", @"Z:\Three\c.pdf"]);
+        panel.RefreshItems(stash.Paths);
+        list.SetSelected(1, true);
+        var previews = cache.GetValue(panel);
+        var data = new DataObject(DataFormats.FileDrop, new[] { @"Z:\New\d.png", @"Z:\NEW\d.png" });
+        effect = 3;
         ole.DragEnter(data, 1, origin, ref effect);
         Check(effect == 1 && stash.Count == 3, "hover imported files or allowed a move");
         ole.Drop(data, 0, origin, ref effect);

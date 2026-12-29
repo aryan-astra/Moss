@@ -5,7 +5,7 @@ namespace Moss.Windows;
 
 internal sealed partial class PocketPanel
 {
-    private enum Symbol { Copy, All, Folder, Remove, Select, Close }
+    private enum Symbol { Copy, All, Folder, Remove, Select, Close, Drop }
 
     private sealed class PocketButton : Button
     {
@@ -77,6 +77,11 @@ internal sealed partial class PocketPanel
         };
         switch (icon)
         {
+            case Symbol.Drop:
+                g.DrawLine(pen, 0, -8, 0, 2);
+                g.DrawLines(pen, new PointF[] { new(-4, -2), new(0, 2), new(4, -2) });
+                g.DrawLines(pen, new PointF[] { new(-8, 2), new(-8, 7), new(8, 7), new(8, 2) });
+                break;
             case Symbol.Copy:
                 using (var front = RoundPath(new(-3.5f, -3.5f, 10, 11), 2.25f)) g.DrawPath(pen, front);
                 using (var back = new GraphicsPath())

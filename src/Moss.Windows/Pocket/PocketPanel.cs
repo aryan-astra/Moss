@@ -42,7 +42,6 @@ internal sealed partial class PocketPanel : Form
     internal PocketPanel()
     {
         Text = AccessibleName = "File pocket";
-        AccessibleDescription = "Temporary files and folders. Drag to copy. Removing an item leaves the original in place.";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
@@ -99,7 +98,8 @@ internal sealed partial class PocketPanel : Form
         if (!Visible) Show();
         Activate();
         UpdateShadow();
-        files.Focus();
+        if (paths.Length == 0) close.Focus();
+        else files.Focus();
         if (animate)
         {
             opened = Environment.TickCount64;
@@ -117,6 +117,7 @@ internal sealed partial class PocketPanel : Form
             return;
         }
         if (items.Count == 0) { Dismiss(); return; }
+        bool firstDrop = paths.Length == 0;
         var checkedPaths = Many ? files.SelectedItems.Cast<string>().ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
         int first = Math.Max(0, files.TopIndex);
         if (!Arrange(items, Bounds, work, scale, stationary: true)) { Dismiss(); return; }
@@ -133,20 +134,23 @@ internal sealed partial class PocketPanel : Form
             UpdateSelection();
         }
         files.TopIndex = revealLast ? paths.Length - 1 : Math.Min(first, paths.Length - 1);
+        if (firstDrop && ContainsFocus) files.Focus();
     }
 
     internal bool Arrange(IReadOnlyList<string> items, Rectangle pet, Rectangle area, float dpi, bool stationary = false)
     {
-        if (items.Count == 0 || pet.Width <= 0 || pet.Height <= 0 || area.Width <= 0 || area.Height <= 0)
+        if (pet.Width <= 0 || pet.Height <= 0 || area.Width <= 0 || area.Height <= 0)
             return false;
         fade.Stop();
-        bool many = items.Count > 1;
+        bool empty = items.Count == 0, many = items.Count > 1;
         int rowHeight = many ? RowHeight : SingleHeight, footer = many ? 46 : 8;
         scale = Math.Min(float.IsFinite(dpi) && dpi > 0 ? dpi : 1,
             Math.Min(area.Width / (float)PanelWidth, area.Height / (float)(Header + rowHeight + footer)));
         work = area;
         int row = Math.Clamp(Px(rowHeight), 1, 255);
-        int rows = Math.Clamp((area.Height - Px(Header) - Px(footer)) / row, 1, Math.Min(4, items.Count));
+        // Reserve one row for the empty drop target. The first file can
+        // replace it without moving or resizing the pocket under the cursor.
+        int rows = Math.Clamp((area.Height - Px(Header) - Px(footer)) / row, 1, Math.Clamp(items.Count, 1, 4));
         int bottom = Px(Header) + rows * row;
         int w = Math.Max(1, Px(PanelWidth)), h = Math.Min(area.Height, bottom + Px(footer));
         int left = pet.Left - area.Left, right = area.Right - pet.Right, gap = Px(8);
@@ -168,7 +172,11 @@ internal sealed partial class PocketPanel : Form
             ClearRows(keepPreviews: stationary);
             paths = items.ToArray();
             labels = RowLabels(paths, compact: true);
-            thumbnails ??= new(files.Invalidate);
+            AccessibleDescription = empty
+                ? "Empty pocket. Drop files or folders here."
+                : "Temporary files and folders. Drag to copy. Removing an item leaves the original in place.";
+            files.Visible = copy.Visible = folder.Visible = remove.Visible = !empty;
+            if (!empty) thumbnails ??= new(files.Invalidate);
             files.SelectionMode = many ? SelectionMode.MultiSimple : SelectionMode.One;
             files.SetBounds(Px(8), Px(Header), w - Px(many ? 16 : 62), rows * row);
             files.ItemHeight = row;
@@ -193,9 +201,12 @@ internal sealed partial class PocketPanel : Form
                 remove.Place(scale, Px(213), Px(6), 32, 30);
             }
             Explain(copy, many ? "Copy selection" : "Copy file", many ? "Copy selection  (Ctrl+C)" : "Copy  (Ctrl+C)");
-            files.Items.AddRange(paths);
-            if (!many) files.SetSelected(0, true);
-            files.TopIndex = 0;
+            if (!empty)
+            {
+                files.Items.AddRange(paths);
+                if (!many) files.SetSelected(0, true);
+                files.TopIndex = 0;
+            }
         }
         finally
         {
@@ -400,6 +411,7 @@ internal sealed partial class PocketPanel : Form
     {
         if (waiting || dragging) return base.ProcessCmdKey(ref msg, keyData);
         if (keyData == Keys.Escape) Dismiss();
+        else if (paths.Length == 0) return base.ProcessCmdKey(ref msg, keyData);
         else if (keyData == (Keys.Control | Keys.A)) SelectFiles(true);
         else if (keyData == (Keys.Control | Keys.Shift | Keys.C)) CopyRow(files.Current);
         else if (keyData == (Keys.Control | Keys.C))
@@ -430,6 +442,15 @@ internal sealed partial class PocketPanel : Form
             new(43, 0, 113, Header), Pine, 15, Face.Title);
         using var rule = new Pen(Line, 1);
         g.DrawLine(rule, 249, 12, 249, 30);
+        if (paths.Length == 0)
+        {
+            Round(g, new(10, Header, PanelWidth - 20, h - Header - 10), 9,
+                dropping ? Mint : Sage, dropping || HighContrast ? Pine : Line);
+            float mid = (Header + h - 10) / 2;
+            Glyph(g, Symbol.Drop, 48, mid, Pine);
+            Label(g, dropping ? "Release to add to pocket" : "Drop files or folders here",
+                new(68, mid - 14, 206, 28), Pine, 13, Face.Strong);
+        }
         if (Many) g.DrawLine(rule, 14, h - 45, PanelWidth - 14, h - 45);
     }
 
