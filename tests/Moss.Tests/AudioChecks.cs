@@ -160,12 +160,13 @@ public static class AudioChecks
 
     private static void CheckVisitorContacts()
     {
-        foreach (string id in new[] { "possum", "otter", "bao" })
+        foreach (string id in new[] { "possum", "otter", "bao", "clippy", "dot", "merlin", "rocky", "f1" })
         {
             var pet = Roster.Companions.Single(p => p.Id == id);
             var habit = Personality.For(pet.Select(new Preferences())).Habit;
-            SoundEvent[] sounds = [new(pet.Pet, habit, id), new(pet.Pet, SoundCue.Step, id),
-                new(pet.Pet, SoundCue.Rub, id), new(pet.Pet, SoundCue.Land, id)];
+            SoundEvent[] sounds = [new(pet.Pet, habit, id), new(pet.Pet, Act.Both, id),
+                new(pet.Pet, SoundCue.Step, id), new(pet.Pet, SoundCue.Rub, id),
+                new(pet.Pet, SoundCue.Land, id), new(pet.Pet, SoundCue.Victory, id)];
             foreach (var sound in sounds)
             {
                 var samples = CheckRender(sound);

@@ -50,6 +50,11 @@ internal sealed partial class SoundDesign
             "possum" => new(Foot.Claw, 321, 327, 1320, .31),
             "otter" => new(Foot.Web, 246, 591, 1910, .14),
             "bao" => new(Foot.Pad, 206, 401, 1180, .03),
+            "clippy" => new(Foot.Claw, 472, 685, 2260, .08),
+            "dot" => new(Foot.Suction, 192, 294, 1080, .01),
+            "merlin" => new(Foot.Pad, 157, 173, 674, .31),
+            "rocky" => new(Foot.Claw, 211, 258, 1130, .42),
+            "f1" => new(Foot.Claw, 276, 522, 1480, .02),
             "hermit" => new(Foot.Claw, 517, 358, 1620, .31),
             "frog" => new(Foot.Web, 219, 209, 944, .52),
             "capybara" => new(Foot.Web, 186, 271, 950, .13),
@@ -67,7 +72,7 @@ internal sealed partial class SoundDesign
             "pug" => .91, "persian" => .92, "collie" => .94, "fold" => .95, "shorthair" => .97,
             "bobtail" => 1.02, "bengal" => 1.04, "dachshund" => 1.06,
             "sphynx" => 1.08, "spitz" => 1.1, "munchkin" or "terrier" => 1.14,
-            "axolotl" => 1.16, "midnight" => .96, "ducky" => 1.13,
+            "axolotl" => 1.16, "midnight" => .96, "ducky" => 1.13, "rocky" => 1.12,
             _ => 1
         };
         pitch = register * (.956 + .088 * random.NextDouble());
@@ -206,6 +211,13 @@ internal sealed partial class SoundDesign
                 else Sniff(0, 1);
                 return .037;
             case Act.Wave:
+                if (guest is "clippy" or "merlin")
+                {
+                    Stroke(0, .48);
+                    if (guest == "merlin") Sparkles(.083);
+                    else Murmur(.12);
+                    return .032;
+                }
                 if (guest == "bao")
                 {
                     Stroke(0, .51);

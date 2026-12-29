@@ -46,6 +46,33 @@ internal sealed partial class SoundDesign
                 Murmur(.06);
                 Hit(.312, .127, 182, .21, .07);
                 break;
+            case "clippy":
+                // A page slides free and the wire springs shut.
+                Sample("Paper", 1.14, amount: .58);
+                Murmur(.135);
+                break;
+            case "dot":
+                // The hollow rubber shell rebounds twice, losing height.
+                Murmur(0);
+                Hit(.214, .138, 224, .18, .04, true);
+                Hit(.341, .082, 239, .09, .04, true);
+                break;
+            case "merlin":
+                Sample("Silk", .68, amount: .53);
+                Murmur(.063);
+                Sparkles(.247);
+                break;
+            case "rocky":
+                Sample("Snuffle", 1.23, amount: .62, length: .178);
+                Bark(.139, false, .83);
+                Murmur(.391);
+                break;
+            case "f1":
+                // A servo spins up, chirps and clicks into place.
+                Sample("Wind", 1.25, amount: .51, start: .136, length: .242);
+                Murmur(.143);
+                Sample("Magnet", 1.21, .326, .43, .034);
+                break;
             case "ducky":
                 Sample("Aviator", 1.05, length: .31);
                 Sample("Wings", .89, .148, .38, .091, .238);
