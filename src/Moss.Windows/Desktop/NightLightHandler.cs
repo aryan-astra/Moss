@@ -33,9 +33,21 @@ internal static class NightLightHandler
                 bool desired = command == "toggle" ? !on : command == "on";
                 if (on == desired) return current;
 
+                // Arm before SetValue. Its local cache changes immediately,
+                // but exiting the STA on that echo can discard the first pull.
+                using var change = new NightLightMonitor();
                 var boxed = MarshalInspectable<object>.FromManaged(desired);
                 try { item.SetValue(key.Value, boxed); }
                 finally { MarshalInspectable<object>.DisposeAbi(boxed); }
+                // Keep servicing the writer until Windows signals its state
+                // change. A machine without notifications gets a bounded grace
+                // period. The bridge still verifies in a separate process.
+                long until = Environment.TickCount64 + 950;
+                while (!change.TakeChange() && Environment.TickCount64 < until)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(16);
+                }
                 return ReadWhenReady(item, key.Value, desired);
             }
             finally { Marshal.ReleaseComObject(item); }

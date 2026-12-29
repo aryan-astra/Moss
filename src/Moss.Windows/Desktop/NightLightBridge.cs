@@ -105,6 +105,8 @@ internal sealed class NightLightMonitor : IDisposable
         }
     }
 
+    internal bool TakeChange() => watch != null && changed.WaitOne(0);
+
     public bool NeedsRefresh(double now)
     {
         if (now < nextCheck) return false;
@@ -114,7 +116,7 @@ internal sealed class NightLightMonitor : IDisposable
             return true;
         }
         nextCheck = now + .35;
-        if (!changed.WaitOne(0)) return false;
+        if (!TakeChange()) return false;
         Arm();
         return true;
     }
