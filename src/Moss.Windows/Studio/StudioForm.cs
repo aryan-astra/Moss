@@ -276,29 +276,33 @@ internal sealed partial class StudioForm : Form
     private void AddSettings(StudioPage page)
     {
         page.Section("Motion and sound", 0);
-        AddSlider("Size", 36, 160, " px", 36, p => p.Size, n => options with { Size = n });
-        AddSlider("Cursor gap", 0, 80, " px", 76, p => p.Gap, n => options with { Gap = n });
-        AddSlider("Response", 40, 200, "%", 116, p => p.Speed, n => options with { Speed = n });
-        AddSlider("Tempo", 50, 150, "%", 156, p => p.Tempo, n => options with { Tempo = n });
-        AddSlider("Volume", 0, 100, "%", 196, p => p.Volume, n => options with { Volume = n });
+        AddSlider("Size", 36, 160, " px", 28, p => p.Size, n => options with { Size = n });
+        AddSlider("Cursor gap", 0, 80, " px", 62, p => p.Gap, n => options with { Gap = n });
+        AddSlider("Response", 40, 200, "%", 96, p => p.Speed, n => options with { Speed = n });
+        AddSlider("Tempo", 50, 150, "%", 130, p => p.Tempo, n => options with { Tempo = n });
+        AddSlider("Volume", 0, 100, "%", 164, p => p.Volume, n => options with { Volume = n });
 
-        page.Section("Behavior", 246);
-        AddSwitch("Idle adventures", 0, 274, p => p.Explore, b => options with { Explore = b },
+        page.Section("Behavior", 206);
+        AddSwitch("Idle adventures", 0, 234, p => p.Explore, b => options with { Explore = b },
             "Let your companion explore when the pointer is still.");
-        AddSwitch("Sound", 1, 274, p => p.Sound, b => options with { Sound = b });
-        AddSwitch("Reactions", 0, 314, p => p.Reactions, b => options with { Reactions = b },
+        AddSwitch("Sound", 1, 234, p => p.Sound, b => options with { Sound = b });
+        AddSwitch("Reactions", 0, 274, p => p.Reactions, b => options with { Reactions = b },
             "React to a busy pointer, high CPU or memory use, and waking from a nap. Reduce motion pauses these reactions.");
-        AddSwitch("Reduce motion", 1, 314, p => p.ReducedMotion, b => options with { ReducedMotion = b });
-        AddSwitch("Work along", 0, 354, p => p.WorkAlong, b => options with { WorkAlong = b },
+        AddSwitch("Reduce motion", 1, 274, p => p.ReducedMotion, b => options with { ReducedMotion = b });
+        AddSwitch("Work along", 0, 314, p => p.WorkAlong, b => options with { WorkAlong = b },
             "Your companion types along in supported editors. Moss checks editing activity locally without reading text and skips password fields.");
-        AddSwitch("Hide in full screen", 1, 354, p => p.HideFullscreen, b => options with { HideFullscreen = b });
+        AddSwitch("Hide in full screen", 1, 314, p => p.HideFullscreen, b => options with { HideFullscreen = b });
+        AddSwitch("Mic reactions", 0, 354, p => p.MicReactions, b => options with { MicReactions = b },
+            "Animate speech using sound levels when another app is using your microphone. Moss never records audio.");
+        AddSwitch("Pocket screenshots", 1, 354, p => p.PocketScreenshots, b => options with { PocketScreenshots = b },
+            "Add new Windows screenshots and Snipping Tool captures to the file pocket. Clipboard snips are temporary.");
 
-        page.Section("Appearance", 406);
-        AddSwitch("Outline", 0, 434, p => p.Outline, b => options with { Outline = b });
-        AddSwitch("Particles", 1, 434, p => p.Effects, b => options with { Effects = b });
-        AddSwitch("Headphones", 0, 470, p => p.Media, b => options with { Media = b },
+        page.Section("Appearance", 400);
+        AddSwitch("Outline", 0, 428, p => p.Outline, b => options with { Outline = b });
+        AddSwitch("Particles", 1, 428, p => p.Effects, b => options with { Effects = b });
+        AddSwitch("Headphones", 0, 468, p => p.Media, b => options with { Media = b },
             "Show headphones during playback. Click them to open media controls.");
-        AddSwitch("Night light bulb", 1, 470, p => p.ShowNightBulb, b => options with { ShowNightBulb = b },
+        AddSwitch("Night light bulb", 1, 468, p => p.ShowNightBulb, b => options with { ShowNightBulb = b },
             "Tug the bulb sharply downward to switch Windows Night light. Slide its ridged plate along the top edge.");
     }
 
@@ -306,7 +310,7 @@ internal sealed partial class StudioForm : Form
         Func<Preferences, int> read, Func<int, Preferences> write)
     {
         var slider = new StudioSlider(name, min, max, unit, n => Apply(write(n)));
-        Place(pages[2], slider, 0, y, Content, 40);
+        Place(pages[2], slider, 0, y, Content, 34);
         bindings.Add(value => slider.Value = read(value));
     }
 

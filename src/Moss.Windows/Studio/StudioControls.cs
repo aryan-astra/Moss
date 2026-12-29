@@ -794,7 +794,10 @@ internal sealed class StudioSlider : Control
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 500, 40);
+        // Fit both 34 and 40 DIP rows without flattening text or thumb circles.
+        int row = Math.Max(1, (int)MathF.Round(500f * ClientSize.Height / Math.Max(1, ClientSize.Width)));
+        Prepare(g, ClientSize, 500, row);
+        g.TranslateTransform(0, (row - 40) / 2f);
         Label(g, Text, new(0, 0, 102, 40), Enabled ? Ink : Muted, 15);
         Label(g, $"{Value}{unit}", new(441, 0, 59, 40), Enabled ? Pine : Muted, 15, Face.Strong, StringAlignment.Far);
         g.TranslateTransform(0, 2);

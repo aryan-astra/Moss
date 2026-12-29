@@ -9,9 +9,37 @@ internal static class StudioAccessibilityChecks
         // keyboard input to the desktop.
         GridNavigation();
         SliderValues();
+        LocalReactions();
         PortraitCache();
         Check(StudioArt.OnSwatch(Color.Gold) == Color.Black &&
             StudioArt.OnSwatch(Color.DarkBlue) == Color.White, "Swatch tick lost contrast");
+    }
+
+    private static void LocalReactions()
+    {
+        var current = new Preferences();
+        using var studio = new StudioForm(current, next => current = next, _ => { }, _ => { });
+        var page = studio.Controls.OfType<StudioPage>().Single(p => p.AccessibleName == "Settings");
+        var switches = page.Controls.OfType<StudioSwitch>().ToDictionary(s => s.Text);
+        var mic = switches["Mic reactions"];
+        var shots = switches["Pocket screenshots"];
+        Check(mic.Checked && shots.Checked && !string.IsNullOrEmpty(mic.AccessibleDescription) &&
+            !string.IsNullOrEmpty(shots.AccessibleDescription), "Missing local reaction controls or help");
+        foreach (Control item in page.Controls)
+        {
+            Check(page.ClientRectangle.Contains(item.Bounds), $"Settings clipped {item.Text}");
+            Check(!page.Controls.Cast<Control>().Any(other => other != item && other.Bounds.IntersectsWith(item.Bounds)),
+                $"Settings overlap at {item.Text}");
+        }
+
+        var click = typeof(CheckBox).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance)!;
+        click.Invoke(mic, [EventArgs.Empty]);
+        Check(!current.MicReactions && current.PocketScreenshots && current.WorkAlong, "Mic toggle affected other options");
+        click.Invoke(shots, [EventArgs.Empty]);
+        Check(!current.MicReactions && !current.PocketScreenshots, "Could not turn off screenshot collection");
+        studio.Sync(current with { MicReactions = true });
+        Check(mic.Checked && !shots.Checked, "Resync linked two independent features");
     }
 
     private static void GridNavigation()
