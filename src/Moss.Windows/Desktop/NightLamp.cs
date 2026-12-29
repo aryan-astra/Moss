@@ -10,6 +10,9 @@ internal sealed class NightLamp : Overlay
     readonly PlayTarget handle;
     readonly PullCord cord = new();
     readonly LampArt art = new();
+    readonly Overlay?[] bands = new Overlay?[LampLayout.MaxBands - 1];
+    readonly Vector2[] previous = new Vector2[PullCord.Links + 1];
+    Vector2 previousCenter;
     readonly Action<Graphics> draw;
     readonly Func<bool, Task<bool?>> request;
     readonly NightLightMonitor? monitor;
@@ -106,9 +109,9 @@ internal sealed class NightLamp : Overlay
             return sample;
         }
 
-        // Don't jump to a neighbouring screen mid-grab. Screen coordinates
+        // Finish the swing before moving to a neighbouring display. Coordinates
         // can be negative when the monitor is above/left of the primary one.
-        if (!handle.Held && (display != screen || dpi != scale))
+        if ((!visible || !cord.Moving) && (display != screen || dpi != scale))
         {
             screen = display;
             dpi = Math.Clamp(scale, .5f, 8);
@@ -131,37 +134,48 @@ internal sealed class NightLamp : Overlay
 
         bool highlight = !handle.Held && over;
         float target = Lit == true ? 1 : 0;
-        if (dirty || highlight != hover || cord.Moving || target != heat || !visible)
+        bool repaint = dirty || highlight != hover || target != heat || !visible;
+        if (repaint || cord.Moving)
         {
             hover = highlight;
             if (reduced) heat = target;
             else heat += Math.Clamp(target - heat, -dt * 5, dt * 8);
             cord.Advance(dt, reduced);
-            PresentCord();
+            if (repaint || !cord.Moving || Changed()) PresentCord();
         }
         return sample;
     }
 
+    bool Changed()
+    {
+        // Keep sampling a held pointer but skip subpixel rope vibrations.
+        // Measure against the last paint so small movements accumulate.
+        if (previousCenter != cord.Center) return true;
+        float epsilon = .125f / dpi;
+        for (int i = 0; i < previous.Length; ++i)
+            if (Vector2.DistanceSquared(previous[i], cord.Points[i]) > epsilon * epsilon) return true;
+        return false;
+    }
+
     void PresentCord()
     {
-        float extent = heat > 0 ? LampArt.Extent : 34;
-        Vector2 lo = Vector2.Min(new(-9, 0), cord.Center - new Vector2(extent));
-        Vector2 hi = Vector2.Max(new(PullCord.Dock.X + 21, 9), cord.Center + new Vector2(extent));
-        foreach (var point in cord.Points)
-        {
-            lo = Vector2.Min(lo, point - new Vector2(5));
-            hi = Vector2.Max(hi, point + new Vector2(5));
-        }
-        var start = anchor + lo * dpi;
-        var end = anchor + hi * dpi;
-        bounds = Rectangle.Intersect(screen, Rectangle.FromLTRB((int)MathF.Floor(start.X),
-            (int)MathF.Floor(start.Y), (int)MathF.Ceiling(end.X), (int)MathF.Ceiling(end.Y)));
-        if (bounds.IsEmpty)
+        Span<Rectangle> regions = stackalloc Rectangle[LampLayout.MaxBands];
+        int count = LampLayout.Measure(cord, heat > 0, anchor, dpi, screen, regions);
+        if (count == 0)
         {
             Hide();
             return;
         }
+        bounds = regions[0];
         PaintLayer(bounds, draw);
+        for (int i = 1; i < count; ++i)
+        {
+            bounds = regions[i];
+            (bands[i - 1] ??= new Overlay()).PaintLayer(bounds, draw);
+        }
+        RetireBands(count - 1);
+        previousCenter = cord.Center;
+        cord.Points.CopyTo(previous);
         var center = anchor + dpi * cord.Center;
         int r = Math.Max(1, (int)Math.Round(15 * dpi));
         handle.Show(Rectangle.Intersect(screen, new((int)Math.Round(center.X) - r,
@@ -174,13 +188,23 @@ internal sealed class NightLamp : Overlay
     {
         g.TranslateTransform(anchor.X - bounds.Left, anchor.Y - bounds.Top);
         g.ScaleTransform(dpi, dpi);
-        art.Draw(g, cord, heat, hover);
+        art.Draw(g, cord, heat, hover, (bounds.Top - anchor.Y) / dpi, (bounds.Bottom - anchor.Y) / dpi);
+    }
+
+    void RetireBands(int keep)
+    {
+        for (int i = keep; i < bands.Length && bands[i] != null; ++i)
+        {
+            bands[i]!.Dispose();
+            bands[i] = null;
+        }
     }
 
     public override void Hide()
     {
         if (!visible) return;
         handle.Hide();
+        RetireBands(0);
         base.Hide();
         visible = consumed = false;
     }

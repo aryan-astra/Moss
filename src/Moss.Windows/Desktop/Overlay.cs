@@ -58,7 +58,7 @@ internal class Overlay : NativeWindow, IDisposable
     // Long pulls can span the entire monitor. Paint straight into the
     // DIB instead of allocating and copying another full-sized bitmap.
     // Grow in blocks and release the large buffer after the cord retracts.
-    protected void PaintLayer(Rectangle bounds, Action<Graphics> draw)
+    internal void PaintLayer(Rectangle bounds, Action<Graphics> draw)
     {
         ObjectDisposedException.ThrowIf(dc == 0, this);
         // Compare rounded capacities, or a parked bulb just over one

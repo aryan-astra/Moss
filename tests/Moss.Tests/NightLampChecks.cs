@@ -93,6 +93,17 @@ internal static class NightLampChecks
 
         Pull();
         WaitFor(true);
+        // Moving on to a second display should neither teleport the
+        // recovering bulb nor keep it on the old display once settled.
+        var neighbour = new Rectangle(area.Left - 1600, area.Top, 1600, 900);
+        void OnNeighbour() => lamp.Update(new(new Vector2(neighbour.X + 10, neighbour.Y + 100)),
+            neighbour, 1.25f, true, false, now += 1d / 120, 1f / 120);
+        OnNeighbour();
+        Check(area.Contains(Center()), "A released bulb jumped monitors during its swing");
+        for (int i = 0; i < 600 && lamp.Active; i++) OnNeighbour();
+        OnNeighbour();
+        Check(!lamp.Active && neighbour.Contains(Center()), "A settled bulb did not follow the active display");
+        Frame(area.Location);
         Rest();
         Check(!lamp.Docked && switches == 1, "First pull did not leave the bulb hanging");
         Pull();

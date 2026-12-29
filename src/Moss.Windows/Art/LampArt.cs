@@ -9,10 +9,8 @@ internal sealed class LampArt : IDisposable
     public const int Extent = 61;
     readonly GlassBulb bulb = new();
     readonly Pen core = CordPen(0x372728, 4.9f);
-    readonly Pen jute = CordPen(0x96552c, 3.6f);
-    readonly Pen caramel = CordPen(0xd8944b, 1.67f);
-    readonly Pen straw = CordPen(0xffdda0, 1.02f);
-    readonly GraphicsPath under = new(), over = new();
+    readonly TextureBrush yarn = Weave();
+    readonly Matrix map = new();
     readonly PointF[] center = new PointF[PullCord.Links + 1];
 
     static Pen CordPen(int color, float thickness) =>
@@ -21,14 +19,20 @@ internal sealed class LampArt : IDisposable
             StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
         };
 
-    public void Draw(Graphics g, PullCord cord, float heat, bool hover)
+    public void Draw(Graphics g, PullCord cord, float heat, bool hover,
+        float top = float.NegativeInfinity, float bottom = float.PositiveInfinity)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var p = cord.Center;
-        if (heat > .005f) Aura(g, p, Extent - 2, heat);
-        Braid(g, cord.Points);
-        Mount(g, 0, 13, false, 0, false);
-        Mount(g, PullCord.Dock.X, 38, true, heat, cord.Held && cord.NearMagnet);
+        if (heat > .005f && p.Y + Extent >= top && p.Y - Extent <= bottom)
+            Aura(g, p, Extent - 2, heat);
+        Braid(g, cord.Points, top, bottom);
+        if (top < 9)
+        {
+            Mount(g, 0, 13, false, 0, false);
+            Mount(g, PullCord.Dock.X, 38, true, heat, cord.Held && cord.NearMagnet);
+        }
+        if (p.Y + 34 < top || p.Y - 34 > bottom) return;
         bulb.Draw(g, p, cord.Tilt, heat);
         // Only a confirmed light casts an amber glow. A small downward
         // notch invites a pull, closing as the cord reaches its detent.
@@ -62,37 +66,71 @@ internal sealed class LampArt : IDisposable
         g.FillPath(glow, path);
     }
 
-    // Two interleaved plies follow arc length, so the pitch stays constant
-    // as the cord slides out. Batch all the stitches into two strokes.
-    void Braid(Graphics g, ReadOnlySpan<Vector2> rope)
+    // Four repeated plies at four samples per logical pixel. A fixed
+    // texture keeps the cost independent of the number of stitches paid
+    // out during long pulls. The dark outer cord covers the joins.
+    const float Pitch = 4.25f;
+    static TextureBrush Weave()
     {
-        under.Reset();
-        over.Reset();
-        float next = 0;
-        for (int i = 0; i < rope.Length; i++)
+        using var tile = new Bitmap(68, 24, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(tile))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.FromArgb(150, 85, 44));
+            g.TranslateTransform(0, 12);
+            g.ScaleTransform(4, 4);
+            using var caramel = CordPen(0xd8944b, 1.67f);
+            using var straw = CordPen(0xffdda0, 1.02f);
+            for (int i = -1; i <= 4; ++i)
+            {
+                float x = Pitch * i;
+                g.DrawLine(caramel, x, -1.37f, x + 1.77f, 0);
+                g.DrawLine(straw, x + .65f, 1.25f, x + 2.42f, 0);
+            }
+        }
+        return new TextureBrush(tile);
+    }
+
+    void Braid(Graphics g, ReadOnlySpan<Vector2> rope, float top, float bottom)
+    {
+        int first = rope.Length, last = 0;
+        for (int i = 0; i < rope.Length; ++i)
         {
             center[i] = (PointF)rope[i];
-            if (i == 0) continue;
+            if (i == 0 || Min(rope[i].Y, rope[i - 1].Y) > bottom + 5 ||
+                Max(rope[i].Y, rope[i - 1].Y) < top - 5) continue;
+            first = Math.Min(first, i - 1);
+            last = i;
+        }
+        if (first >= last) return;
+        g.DrawLines(core, center.AsSpan(first, last - first + 1));
+        float phase = 0;
+        Span<PointF> face = stackalloc PointF[4];
+        for (int i = 1; i <= last; i++)
+        {
             var along = rope[i] - rope[i - 1];
             float d = along.Length();
             if (d < .001f) continue;
-            along /= d;
-            Vector2 side = new(-along.Y, along.X);
-            for (; next < d; next += 4.25f)
+            if (i > first)
             {
-                Vector2 a = rope[i - 1] + along * next;
-                Vector2 b = a + along * 1.77f;
-                under.StartFigure();
-                under.AddLine((PointF)(a - 1.37f * side), (PointF)b);
-                over.StartFigure();
-                over.AddLine((PointF)(a + 1.25f * side + .65f * along), (PointF)(b + .65f * along));
+                along /= d;
+                Vector2 side = new(-along.Y, along.X);
+                // Orient the material with the link, carrying the phase
+                // along the entire arc even across cropped windows.
+                var start = rope[i - 1] - along * phase - side * 3;
+                map.MatrixElements = new(.25f * along.X, .25f * along.Y,
+                    .25f * side.X, .25f * side.Y, start.X, start.Y);
+                yarn.Transform = map;
+                var a = rope[i - 1] - along * .28f;
+                var b = rope[i] + along * .28f;
+                face[0] = (PointF)(a - 1.8f * side);
+                face[1] = (PointF)(a + 1.8f * side);
+                face[2] = (PointF)(b + 1.8f * side);
+                face[3] = (PointF)(b - 1.8f * side);
+                g.FillPolygon(yarn, face);
             }
-            next -= d;
+            phase = (phase + d) % Pitch;
         }
-        g.DrawLines(core, center);
-        g.DrawLines(jute, center);
-        g.DrawPath(caramel, under);
-        g.DrawPath(straw, over);
     }
 
     static void Mount(Graphics g, float x, float width, bool keeper, float heat, bool attracting)
@@ -118,11 +156,8 @@ internal sealed class LampArt : IDisposable
     public void Dispose()
     {
         core.Dispose();
-        jute.Dispose();
-        caramel.Dispose();
-        straw.Dispose();
-        under.Dispose();
-        over.Dispose();
+        map.Dispose();
+        yarn.Dispose();
         bulb.Dispose();
     }
 }

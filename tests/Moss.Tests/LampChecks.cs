@@ -52,6 +52,57 @@ internal static class LampChecks
                     throw new Exception("Hover should suggest pulling without lighting the bulb");
             }
         }
+        CheckLongCord(lamp);
+    }
+
+    static void CheckLongCord(LampArt lamp)
+    {
+        // A narrow crop must not shear the braid or clip the halo where
+        // adjacent windows meet. Compare against one full-size painting.
+        const float scale = 1.25f;
+        var desktop = new Rectangle(-1500, -930, 1440, 900);
+        Vector2 anchor = new(desktop.Left + 1100, desktop.Top);
+        var cord = new PullCord();
+        cord.Take(cord.Center);
+        for (int j = 1; j <= 24; ++j)
+        {
+            cord.Drag(Vector2.Lerp(PullCord.Dock, new(-752, 617), j / 24f), 1f / 120);
+            cord.Advance(1f / 120, false);
+        }
+        Span<Rectangle> bands = stackalloc Rectangle[LampLayout.MaxBands];
+        int count = LampLayout.Measure(cord, true, anchor, scale, desktop, bands);
+        using var full = new Bitmap(desktop.Width, desktop.Height, PixelFormat.Format32bppPArgb);
+        using var joined = new Bitmap(desktop.Width, desktop.Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(full))
+        {
+            g.TranslateTransform(anchor.X - desktop.Left, 0);
+            g.ScaleTransform(scale, scale);
+            lamp.Draw(g, cord, 1, false);
+        }
+        int area = 0;
+        using (var g = Graphics.FromImage(joined))
+        for (int i = 0; i < count; ++i)
+        {
+            var band = bands[i];
+            if (!desktop.Contains(band) || i > 0 && bands[i - 1].Bottom > band.Top)
+                throw new Exception("Cord bands must be disjoint and stay on the active display");
+            area += band.Width * band.Height;
+            using var region = new Bitmap(band.Width, band.Height, PixelFormat.Format32bppPArgb);
+            using (var layer = Graphics.FromImage(region))
+            {
+                layer.TranslateTransform(anchor.X - band.X, anchor.Y - band.Y);
+                layer.ScaleTransform(scale, scale);
+                lamp.Draw(layer, cord, 1, false, (band.Top - anchor.Y) / scale, (band.Bottom - anchor.Y) / scale);
+            }
+            g.DrawImageUnscaled(region, band.Left - desktop.Left, band.Top - desktop.Top);
+        }
+        if (count < 2 || area >= desktop.Width * desktop.Height / 3)
+            throw new Exception("Diagonal pull repainted empty desktop pixels");
+        var reference = PortraitChecks.Copy(full);
+        var actual = PortraitChecks.Copy(joined);
+        for (int i = 0; i < reference.Length; ++i)
+            if (Math.Abs((reference[i] >>> 24) - (actual[i] >>> 24)) > 24)
+                throw new Exception($"Broken cord at {i % desktop.Width},{i / desktop.Width}");
     }
 
     internal static void Export(string folder)
