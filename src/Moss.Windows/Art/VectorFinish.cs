@@ -16,7 +16,7 @@ internal sealed partial class VectorCanvas
             var pixels = new Span<uint>((void*)bitmapData.Scan0, size * size);
             // With no ink on the individual pieces, a soft shadow just outside
             // the single white rim keeps pale coats visible on a light desktop.
-            FinishPixels(pixels, size, options, pose, shelter, inset, rimShadow: .42f);
+            FinishPixels(pixels, size, options, pose, shelter, inset, rimShadow: .42f, deepShadow: true);
         }
         finally { image.UnlockBits(bitmapData); }
     }

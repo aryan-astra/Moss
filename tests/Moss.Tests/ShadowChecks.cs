@@ -3,6 +3,8 @@ using Moss.Windows;
 
 internal static class ShadowChecks
 {
+    const int MaxGroundAlpha = 105;
+
     public static void Run()
     {
         CheckStride();
@@ -32,7 +34,7 @@ internal static class ShadowChecks
                 for (int x = 0; x < image.Width; x++)
                 {
                     int alpha = pixels[y * image.Width + x] >>> 24;
-                    if (alpha > 64 || y > Math.Max(first, 147) + 16 && alpha > 0 || falling && alpha > previous + 1)
+                    if (alpha > MaxGroundAlpha || y > Math.Max(first, 147) + 16 && alpha > 0 || falling && alpha > previous + 1)
                         throw new Exception($"Heavy or doubled ground shadow at ({x}, {y}) for {label}");
                     falling |= alpha < previous;
                     previous = alpha;
@@ -53,9 +55,10 @@ internal static class ShadowChecks
             var jump = new Pose(Act.Jump, Progress: .4f, Heading: yaw, Lift: .5f);
             image = renderer.Render(options, jump, 1);
             int row = 147 + (int)(Choreography.JumpHeight * .5f);
-            if (image.GetPixel(110, row).A is < 8 or > 20 || image.GetPixel(137, row).A < 3 ||
+            var midair = Row(image, row);
+            if (midair.Peak is < 11 or > 20 || image.GetPixel(110, row).A < 8 || image.GetPixel(137, row).A < 3 ||
                 image.GetPixel(110, row + 22).A != 0)
-                throw new Exception($"Jump lost its ground shadow or fade for {label}");
+                throw new Exception($"Jump lost its ground shadow or fade for {label}: {midair}");
         }
     }
 
@@ -76,13 +79,13 @@ internal static class ShadowChecks
             if (renderer.LiveFrame == sculpted) throw new Exception($"Unexpected renderer for {label}");
             int first = (int)MathF.Ceiling(renderer.Bounds.Bottom);
             var rest = Row(idle, first);
-            if (rest.Peak is < 35 or > 64 || rest.Width < 60 || rest.Center <= 110)
+            if (rest.Peak is < 80 or > MaxGroundAlpha || rest.Width < 60 || rest.Center <= 110)
                 throw new Exception($"Missing soft rightward cast at rest for {label}: {rest}");
 
             var grip = new Pose(Act.Drag, Time: .7f, Progress: 1, Heading: 1.4f, AimX: 23, AimY: 2);
             var reach = renderer.Render(options, grip, 1);
             var drag = Row(reach, (int)MathF.Ceiling(renderer.Bounds.Bottom));
-            if (drag.Peak is < 25 or > 64 || drag.Width < 70 ||
+            if (drag.Peak is < 75 or > MaxGroundAlpha || drag.Width < 70 ||
                 pet.Id == "snorlax" && (drag.Width < rest.Width + 12 || drag.Center <= rest.Center + 3))
                 throw new Exception($"Lost the body or extended grip for {label}: {drag}, rest {rest}");
 
@@ -102,14 +105,36 @@ internal static class ShadowChecks
             if (apex.Peak is < 5 or > 10 || apex.Width < 60 || Row(high, floor - 22).Peak != 0)
                 throw new Exception($"Floating or missing jump shadow for {label}: {apex}");
 
-            // A white sticker already has its own narrow edge shading.
-            // Check beyond that fringe at the default desktop size.
+            // At desktop size, check the contact just below bare feet and
+            // the broader cast beyond the white sticker's own shading.
+            var bare = renderer.Render(options, new(), .56f);
+            int contactRow = (int)MathF.Ceiling(renderer.Bounds.Bottom * bare.Width / 220);
+            int contact = DarkenedPixels(bare, contactRow, dark: 11, light: 65);
+            if (contact < 8)
+                throw new Exception($"Weak desktop contact for {label}: {contact} visible pixels");
+
             var small = renderer.Render(options with { Outline = true }, new(), .56f);
             int row = (int)MathF.Ceiling((renderer.Bounds.Bottom + 7) * small.Width / 220);
             var sticker = Row(small, row);
-            if (sticker.Width < 16 || sticker.Peak < 3)
-                throw new Exception($"Shadow hidden behind the sticker for {label}: {sticker}");
+            int cast = DarkenedPixels(small, row, dark: 2, light: 10);
+            if (sticker.Width < 16 || cast < 12)
+                throw new Exception($"Weak cast beyond the sticker for {label}: {cast} visible pixels, {sticker}");
         }
+    }
+
+    static int DarkenedPixels(Bitmap image, int y, int dark, int light)
+    {
+        // Composite over two gray wallpapers. Alpha alone can pass even
+        // when the shadow color nearly matches a dark desktop.
+        int count = 0;
+        for (int x = 0; x < image.Width; x++)
+        {
+            Color pixel = image.GetPixel(x, y);
+            float luma = .2126f * pixel.R + .7152f * pixel.G + .0722f * pixel.B;
+            float alpha = pixel.A / 255f;
+            if ((48 - luma) * alpha >= dark && (240 - luma) * alpha >= light) count++;
+        }
+        return count;
     }
 
     static (int Peak, int Width, float Center) Row(Bitmap image, int y)

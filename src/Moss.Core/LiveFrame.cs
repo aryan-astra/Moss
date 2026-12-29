@@ -74,6 +74,9 @@ public sealed class LiveArtists
 // Keep the floor independent of the camera's rotation and the sticker rim.
 internal struct GroundShadow
 {
+    // A warm sticker edge can glow against dark wallpaper. Keep the
+    // deeper floor ink nearly black, independent of that edge.
+    public const int FloorRed = 3, FloorGreen = 5, FloorBlue = 9;
     float dx, dy, load, rise, lift, travel;
 
     public void SetMotion(in Pose pose, bool reducedMotion = false)
@@ -97,7 +100,7 @@ internal struct GroundShadow
     }
 
     public readonly Footprint Project<T>(ReadOnlySpan<T> pixels, T empty, int size,
-        Rectangle body, float shelter, float inset = 0) where T : IEquatable<T>
+        Rectangle body, float shelter, float inset = 0, bool deepShadow = false) where T : IEquatable<T>
     {
         float scale = size / 220f;
         // Sample the unoutlined drawing on a fixed grid. Project the upper
@@ -149,9 +152,15 @@ internal struct GroundShadow
         float cy = floor + rise + .1f * sole + grounded * (rest * (1 - travel) + 3 * travel) + .4f * front;
         float cast = cx + Math.Clamp(110 + mean - cx, -.4f * radius, .4f * radius);
         cast = Math.Clamp(cast, radius + 2, 218 - radius);
-        float contact = (.095f + .18f * shelter) * grounded;
+        // Extend the soft cast beyond the sticker, keeping its tighter
+        // contact under the feet. Release the extra density at takeoff
+        // and as the bedding takes over (maximum combined opacity .43).
+        float extra = deepShadow ? grounded * (1 - shelter) : 0;
+        depth += 1.5f * extra;
+        float contact = (.095f + .18f * shelter) * grounded + .075f * extra;
+        float diffuse = (.155f + .085f * extra) / (1 + 4 * air);
         return new(cx * scale, cy * scale, cast * scale, radius * scale, depth * scale,
-            contact, .155f / (1 + 4 * air));
+            contact, diffuse);
     }
 
     internal readonly record struct Footprint(float X, float Y, float Cast, float Radius,
@@ -400,7 +409,7 @@ public abstract class LiveFrame
     }
 
     protected void FinishPixels(Span<uint> pixels, int size, Preferences options, Pose pose,
-        float shelter = 0, float inset = 0, float rimShadow = .17f)
+        float shelter = 0, float inset = 0, float rimShadow = .17f, bool deepShadow = false)
     {
         float scale = size / 220f;
         var body = Measure(pixels, size);
@@ -411,7 +420,7 @@ public abstract class LiveFrame
         float rim = options.Outline ? 1 - shelter : 0;
         float edgeShade = rimShadow * rim + .28f * shelter;
         ground.SetMotion(pose, options.ReducedMotion);
-        var footprint = ground.Project(pixels, 0u, size, body, shelter, inset);
+        var footprint = ground.Project(pixels, 0u, size, body, shelter, inset, deepShadow);
         int pad = (int)MathF.Ceiling(7 * scale) + 1;
         var area = Rectangle.Union(Rectangle.Inflate(body, pad, pad), footprint.Area);
         area.Intersect(new Rectangle(0, 0, size, size));
@@ -432,7 +441,8 @@ public abstract class LiveFrame
                         ((uint)(((pixel >> 8) & 255) * light) << 8) | (uint)((pixel & 255) * light);
                 if (pixel >= 0xff000000) continue;
 
-                float shadow = footprint.Opacity(x + .5f, y + .5f), paper = 0;
+                float cast = footprint.Opacity(x + .5f, y + .5f);
+                float shadow = cast, paper = 0;
                 if (rim > 0 || shelter > 0)
                 {
                     float delta = distance[d] - 2.4f * scale;
@@ -445,10 +455,12 @@ public abstract class LiveFrame
                 // coverage from the ink and whiskers survives both layers.
                 float free = 255 - (pixel >> 24);
                 float white = free * paper, dark = (free - white) * shadow;
+                float floor = deepShadow ? (free - white) * cast : 0;
+                float edge = dark - floor;
                 pixels[index] += ((uint)(white + dark + .5f) << 24) |
-                    ((uint)(white + .157f * dark + .5f) << 16) |
-                    ((uint)(.988f * white + .114f * dark + .5f) << 8) |
-                    (uint)(.965f * white + .153f * dark + .5f);
+                    ((uint)(white + .157f * edge + GroundShadow.FloorRed / 255f * floor + .5f) << 16) |
+                    ((uint)(.988f * white + .114f * edge + GroundShadow.FloorGreen / 255f * floor + .5f) << 8) |
+                    (uint)(.965f * white + .153f * edge + GroundShadow.FloorBlue / 255f * floor + .5f);
             }
         }
     }

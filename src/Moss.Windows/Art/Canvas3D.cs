@@ -190,7 +190,7 @@ internal sealed partial class Canvas3D
     {
         if (shadowRadius == 0) return;
         var body = Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
-        var footprint = ground.Project(depth, Far, width, body, shelter);
+        var footprint = ground.Project(depth, Far, width, body, shelter, deepShadow: true);
         var area = Rectangle.Intersect(footprint.Area, new(0, 0, width, width));
         shadowLeft = area.Left;
         shadowTop = area.Top;
@@ -397,7 +397,8 @@ internal sealed partial class Canvas3D
             uint lit = (uint)Light(i, d, color, amount);
             return amount > 0 ? Transmit(lit) : 0xff000000u | lit;
         }
-        float opacity = shade[i];
+        float cast = shade[i];
+        float opacity = cast;
         float paper = 0;
         if (outline)
         {
@@ -413,9 +414,12 @@ internal sealed partial class Canvas3D
         }
         if (paper + opacity == 0) return 0;
         opacity *= 1 - paper;
+        float floor = cast * (1 - paper);
+        float edge = opacity - floor;
         int alpha = (int)(255 * (opacity + paper));
-        return (uint)((alpha << 24) | Rgb((int)(255 * paper + 40 * opacity),
-            (int)(252 * paper + 29 * opacity), (int)(241 * paper + 39 * opacity)));
+        return (uint)((alpha << 24) | Rgb((int)(255 * paper + 40 * edge + GroundShadow.FloorRed * floor),
+            (int)(252 * paper + 29 * edge + GroundShadow.FloorGreen * floor),
+            (int)(241 * paper + 39 * edge + GroundShadow.FloorBlue * floor)));
     }
 
     public unsafe void Finish(Bitmap target, bool outline)
