@@ -12,7 +12,7 @@ internal sealed class PullCord
     public const float RestLength = 106, Socket = 29, PullDistance = 38;
     static readonly Vector2 Hang = new(0, RestLength);
     const float Tick = 1f / 240, Gravity = 1670;
-    const int Links = 18;
+    internal const int Links = 18;
     readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
     Vector2 velocity, grabOffset, start, previousHand;
     float remainder, spin, settling;

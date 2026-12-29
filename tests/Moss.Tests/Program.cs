@@ -9,6 +9,11 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--lamp-qa", var lampFolder])
+        {
+            LampChecks.Export(lampFolder);
+            return;
+        }
         if (args is ["--media-stress"])
         {
             MediaStressChecks.Run();
@@ -73,6 +78,7 @@ internal static class Program
         ButtonChecks.Run();
         FrameClockChecks.Run();
         PullCordChecks.Run();
+        LampChecks.Run();
         MovementChecks.Run();
         PursuitChecks.Run();
         EditFocusChecks.Run();
