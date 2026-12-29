@@ -61,9 +61,13 @@ internal class Overlay : NativeWindow, IDisposable
     protected void PaintLayer(Rectangle bounds, Action<Graphics> draw)
     {
         ObjectDisposedException.ThrowIf(dc == 0, this);
-        if (bounds.Width > size.Width || bounds.Height > size.Height ||
-            (long)size.Width * size.Height > 4L * bounds.Width * bounds.Height)
-            ResizeBuffer(new((bounds.Width + 127) & ~127, (bounds.Height + 127) & ~127));
+        // Compare rounded capacities, or a parked bulb just over one
+        // block wide would repeatedly allocate the same small surface.
+        var fit = new Size((bounds.Width + 127) & ~127, (bounds.Height + 127) & ~127);
+        var capacity = new Size(Math.Max(size.Width, fit.Width), Math.Max(size.Height, fit.Height));
+        if ((long)capacity.Width * capacity.Height > 4L * fit.Width * fit.Height)
+            ResizeBuffer(fit);
+        else if (capacity != size) ResizeBuffer(capacity);
         using (var frame = new Bitmap(bounds.Width, bounds.Height, size.Width * 4,
                    PixelFormat.Format32bppPArgb, bits))
         using (var g = Graphics.FromImage(frame))
