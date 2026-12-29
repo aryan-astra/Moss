@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
 using Moss.Core;
 using static Moss.Windows.StudioArt;
@@ -527,7 +528,7 @@ internal sealed class ChoiceTile : StudioChoice
 
     public ChoiceTile(string name, Coat coat) : base(name) => this.coat = coat;
 
-    public static Bitmap Portrait(PetRenderer renderer, Preferences options)
+    public static unsafe Bitmap Portrait(PetRenderer renderer, Preferences options)
     {
         // Preserve fine outlines and eye highlights on high-DPI displays.
         const float scale = 1.2f;
@@ -544,15 +545,19 @@ internal sealed class ChoiceTile : StudioChoice
             EarColor = null, EarSize = 1, EyeSize = 1, Outfit = Outfit.None, Mittens = false,
             Thread = ThreadColor.Pine, ReducedMotion = false, Effects = false, Outline = false },
             pose, scale);
-        // Copy the silhouette before the renderer reuses its frame for the next pet.
-        var bounds = renderer.Bounds;
-        // Live bounds exclude the shadow on the ground beneath the idle pose.
-        if (renderer.LiveFrame)
-            bounds = RectangleF.Union(bounds, new RectangleF(66, 135, 88, 24));
-        var crop = Rectangle.Ceiling(new RectangleF(bounds.X * scale, bounds.Y * scale,
-            bounds.Width * scale, bounds.Height * scale));
+        // The renderer's hit bounds deliberately exclude the shadow. Measure
+        // the finished square once per cached tile so the full fade survives.
+        var full = new Rectangle(Point.Empty, frame.Size);
+        var data = frame.LockBits(full, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+        Rectangle crop;
+        try
+        {
+            var pixels = new ReadOnlySpan<uint>((void*)data.Scan0, frame.Width * frame.Height);
+            crop = LiveFrame.Measure(pixels, frame.Width);
+        }
+        finally { frame.UnlockBits(data); }
         crop.Inflate(2, 2);
-        crop.Intersect(new Rectangle(Point.Empty, frame.Size));
+        crop.Intersect(full);
         return frame.Clone(crop, frame.PixelFormat);
     }
 

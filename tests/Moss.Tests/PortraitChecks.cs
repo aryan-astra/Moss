@@ -9,6 +9,7 @@ internal static class PortraitChecks
     {
         SculptedChecks.Run();
         using var art = new PetRenderer();
+        CheckGalleryCrops(art);
         CheckSeatedOutfits(art);
         foreach (var pet in new[] { Species.Cat, Species.BlackCat })
         foreach (float angle in new[] { -.52f, 0, .52f })
@@ -51,6 +52,21 @@ internal static class PortraitChecks
                     throw new Exception($"Canary plumage lost its gold color ({yellow}/{solid})");
                 return pixels;
             }
+        }
+    }
+
+    static void CheckGalleryCrops(PetRenderer art)
+    {
+        foreach (var pet in Roster.Companions)
+        foreach (bool sculpted in new[] { false, true })
+        foreach (bool anime in new[] { false, true })
+        {
+            using var tile = ChoiceTile.Portrait(art, pet.Select(new Preferences { Sculpted = sculpted, Anime = anime }));
+            var pixels = Copy(tile);
+            int width = tile.Width;
+            if (pixels.AsSpan(0, width).ContainsAnyExcept(0) || pixels.AsSpan(^width).ContainsAnyExcept(0) ||
+                Enumerable.Range(1, tile.Height - 2).Any(y => pixels[y * width] != 0 || pixels[(y + 1) * width - 1] != 0))
+                throw new Exception($"The gallery clipped {pet.Id} or its shadow, sculpted={sculpted}, anime={anime}");
         }
     }
 
