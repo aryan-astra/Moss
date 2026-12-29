@@ -96,8 +96,8 @@ internal sealed class PlayTarget : Overlay
         }
 
         public bool Contains(Point p) =>
-            ((Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) || Headset.Contains(p) || Pocket.Contains(p)) &&
-            (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
+            ((Pocket.Enabled ? Pocket.Contains(p) : Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) ||
+             Headset.Contains(p)) && (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
     }
 
     public void Show(Rectangle ellipse, HeadsetTarget headset = default, ToyAreas exclude = default,

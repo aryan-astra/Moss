@@ -258,7 +258,8 @@ internal static class OverlayChecks
             {
                 var point = new Point(box.Left + x, box.Top + y);
                 bool face = ToyAreas.Inside(head, point) || headset.Contains(point);
-                bool hit = face || view.Painted(point) || ToyAreas.Inside(badge, point) || pocket.Entry.Contains(point);
+                bool hit = headset.Contains(point) || view.Painted(point) ||
+                    ToyAreas.Inside(badge, point) || pocket.Entry.Contains(point);
                 if (target.HitTest(point) != hit || GetPixel(dc, x, y) != (hit ? 0x010101 : 0))
                     throw new Exception($"Pocket mask disagrees with the rendered frame at {point}");
                 pixels[y * box.Width + x] = hit;
