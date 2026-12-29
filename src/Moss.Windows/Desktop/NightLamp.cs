@@ -19,6 +19,7 @@ internal sealed class NightLamp : Overlay
     readonly NightLightMonitor? monitor;
     Task<bool?>? pending;
     bool toggling, queued, refresh = true, dirty = true, visible, hover, gripHover, consumed;
+    bool ignoreUntilUp;
     Rectangle screen, bounds;
     Vector2 anchor;
     float dpi = 1, heat, position;
@@ -37,6 +38,7 @@ internal sealed class NightLamp : Overlay
     internal PlayTarget Globe => handle;
     internal PlayTarget Mount => mount;
     internal bool Docked => cord.Docked;
+    internal bool HoldingBulb => handle.Held && cord.Held;
     public float Position
     {
         get => position;
@@ -76,6 +78,7 @@ internal sealed class NightLamp : Overlay
 
     void UndoSlide()
     {
+        ignoreUntilUp = true;
         Place(SavedX);
         consumed = dirty = true;
     }
@@ -158,8 +161,19 @@ internal sealed class NightLamp : Overlay
 
     void Cancel()
     {
+        ignoreUntilUp = true;
         cord.Cancel();
         consumed = dirty = true;
+    }
+
+    PointerSample Consume(PointerSample sample, bool captured)
+    {
+        // Lost capture (including a hide mid-drag) must not let a held
+        // button start a new gesture when the pet returns to the pointer.
+        if ((sample.Held & Buttons.Left) == 0 || (sample.Pressed & Buttons.Left) != 0)
+            ignoreUntilUp = false;
+        if (!captured && !ignoreUntilUp) return sample;
+        return sample with { Held = sample.Held & ~Buttons.Left, Pressed = sample.Pressed & ~Buttons.Left };
     }
 
     Vector2 Local(Point point) => (new Vector2(Math.Clamp(point.X, screen.Left, screen.Right - 1),
@@ -173,7 +187,7 @@ internal sealed class NightLamp : Overlay
         if (!show || display.Width <= 0 || display.Height <= 0)
         {
             Hide();
-            return sample;
+            return Consume(sample, false);
         }
 
         // Finish the swing before moving to a neighbouring display. Coordinates
@@ -206,8 +220,7 @@ internal sealed class NightLamp : Overlay
         }
         bool suppress = consumed || handle.Held || mount.Held || (over || overGrip) && (sample.Pressed & Buttons.Left) != 0;
         consumed = false;
-        if (suppress)
-            sample = sample with { Held = sample.Held & ~Buttons.Left, Pressed = sample.Pressed & ~Buttons.Left };
+        sample = Consume(sample, suppress);
 
         bool highlight = !handle.Held && !mount.Held && over;
         bool grip = mount.Held || !handle.Held && overGrip;

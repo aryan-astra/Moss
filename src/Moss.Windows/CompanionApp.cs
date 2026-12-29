@@ -439,7 +439,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (signal.WaitOne(0)) OpenStudio();
         if (paused) return;
 
-        var sample = input.Read(options.WorkAlong && !menu.Visible &&
+        var sample = input.Read(options.WorkAlong && !menu.Visible && !lamp.HoldingBulb &&
             !toys.Active && !follower.Playing && (!outing.Active || automatic) && !listening.Holding,
             options.HideFullscreen);
         var state = media.Current;
@@ -451,7 +451,7 @@ internal sealed class CompanionApp : ApplicationContext
             options.ShowNightBulb && !hiddenDisplay && (input.Available || input.HiddenPointer),
             options.ReducedMotion, now, dt);
         view.Light = lamp.Light;
-        bool suppressed = hiddenDisplay || overStudio && !follower.Playing;
+        bool suppressed = hiddenDisplay || overStudio && !follower.Playing && !lamp.HoldingBulb;
         // Windows often hides its pointer while writing. Keep listening for
         // confirmed changes on this desktop, even while no pet is visible.
         bool typingHidden = input.HiddenPointer && (input.Edit is { Confirmed: true, Recent: true } || desk.Active);
@@ -491,7 +491,8 @@ internal sealed class CompanionApp : ApplicationContext
             lastFrame = working;
         }
         hidden = false;
-        sample = play.Read(sample);
+        var directSample = play.Read(sample);
+        if (!lamp.HoldingBulb) sample = directSample;
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         var dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         bool offerPocket = ground.HasValue && CanPet(lastFrame) && !listening.Open && !view.Silhouette.IsEmpty;
@@ -507,7 +508,7 @@ internal sealed class CompanionApp : ApplicationContext
         heldForPocket = hold;
         if (heldForPocket && listening.Holding) listening.Dismiss();
         var wasHolding = listening.Holding;
-        bool direct = play.PatPressed || play.HasPriority(point) && !listening.Open;
+        bool direct = lamp.HoldingBulb || play.PatPressed || play.HasPriority(point) && !listening.Open;
         if (direct && wasHolding) listening.Dismiss();
         bool wasWearing = listening.Wearing;
         if (options.Media && !heldForPocket)
@@ -608,11 +609,27 @@ internal sealed class CompanionApp : ApplicationContext
     }
 
     bool CanPet(FollowerFrame frame) =>
-        !desk.Active && !toys.Active && !follower.Playing && (!outing.Active || outing.Resting) &&
+        !lamp.HoldingBulb && !desk.Active && !toys.Active && !follower.Playing && (!outing.Active || outing.Resting) &&
         frame.Contact == 0 && frame.Pose.Action is not (Act.Drag or Act.Left or Act.Right or Act.Both);
 
     FollowerFrame Advance(PointerSample sample, float dt, double now)
     {
+        // Only the globe owns this gesture. Leave other activities once,
+        // then follow the hand without feeding the masked click to them.
+        if (lamp.HoldingBulb)
+        {
+            if (outing.Active || toys.Active || desk.Active || play.Active || follower.Playing)
+            {
+                Return();
+                CheckDisplay();
+            }
+            idle.Reset();
+            target = sample.Position;
+            var reach = follower.HoldAt(target, options, dt, input.DpiScale);
+            SoundFrame(reach.Pose);
+            return reach;
+        }
+
         if (outing.WatchingWindows && now >= nextLedgeCheck)
         {
             nextLedgeCheck = now + .35;

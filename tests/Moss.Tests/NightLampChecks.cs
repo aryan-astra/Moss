@@ -109,7 +109,7 @@ internal static class NightLampChecks
             void Mouse(int msg, int sx, int sy) => SendMessageW(grip.Handle, msg, 0,
                 (sx - grip.Bounds.Left & 65535) | ((sy - grip.Bounds.Top) << 16));
             Mouse(0x201, x, y);
-            Check(grip.Held, "Grip did not acquire capture");
+            Check(grip.Held && !lamp.HoldingBulb, "Rail slide also grabbed the globe");
             var input = Frame(new(area.Right + 100, area.Bottom + 100), Buttons.Left);
             int right = grip.Bounds.Left + grip.Bounds.Width / 2;
             Check(grip.Bounds.Top == area.Top && right > area.Right - 82 * scale &&
@@ -135,7 +135,7 @@ internal static class NightLampChecks
             int before = sounds.Count;
             bool parked = lamp.Docked;
             Send(0x201, start);
-            Check(target.Held, "Native bulb handle did not acquire capture");
+            Check(target.Held && lamp.HoldingBulb, "Native bulb handle did not acquire capture");
             // A short tug from the keeper loads the spring even before the
             // chain reaches its normal hanging length.
             int ticks = parked ? 5 : 8;
@@ -152,7 +152,7 @@ internal static class NightLampChecks
             }
             Check(target.HitTest(bottom), "Globe failed to follow a diagonal pull");
             Send(0x202, bottom);
-            Check(!target.Held, "Release kept capture");
+            Check(!target.Held && !lamp.HoldingBulb, "Release kept capture");
             Frame(bottom);
         }
 
@@ -173,6 +173,12 @@ internal static class NightLampChecks
         Frame(new(dock.X, dock.Y + 10), Buttons.Left);
         Check(sounds.Count == 0, "A wobble at the keeper or lifting slack rattled the reel");
         Send(0x01f, dock); // WM_CANCELMODE
+        for (int i = 0; i < 5; ++i)
+        {
+            var hold = lamp.Update(new(new Vector2(dock.X, dock.Y), Buttons.Left | Buttons.Right),
+                area, scale, true, false, now += 1d / 120, 1f / 120);
+            Check(hold.Held == Buttons.Right && !lamp.HoldingBulb, "Cancelled grip leaked to the pet");
+        }
         Frame(area.Location);
         Check(!target.Held && lamp.Docked && !lamp.Lit!.Value, "Cancellation triggered a pull");
 

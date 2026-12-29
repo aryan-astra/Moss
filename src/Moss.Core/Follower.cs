@@ -35,8 +35,8 @@ public sealed class Follower(int? seed = null)
     private Shake _shake;
 
     public bool Playing => _demo;
-    // Contact describes a paw hitting its target. Only a moving drag should
-    // also pull the whole desktop window along behind that target.
+    // A reach can touch its target without moving the whole desktop window.
+    // Only a drag or an explicitly held object should pull the body along.
     public float Grip => Ease(_grip);
     public Vector2 GripPoint => _body + _gripOffset;
 
@@ -82,7 +82,16 @@ public sealed class Follower(int? seed = null)
         _gripOffset = default;
     }
 
-    public FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale = 1)
+    public FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale = 1) =>
+        Step(input, options, dt, dpiScale, pinHold: false);
+
+    // A captured object uses the normal click-to-grab timing, but the paws
+    // should meet it even if the hand stays still. Keep this local to the
+    // animation so the consumed press never reaches another desktop target.
+    internal FollowerFrame HoldAt(Vector2 target, Preferences options, float dt, float dpiScale) =>
+        Step(new(target, Buttons.Left), options, dt, dpiScale, pinHold: true);
+
+    private FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale, bool pinHold)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         float dpi = float.IsFinite(dpiScale) ? Math.Clamp(dpiScale, .5f, 8) : 1;
@@ -113,6 +122,7 @@ public sealed class Follower(int? seed = null)
             _resuming = false;
             _placed = true;
         }
+        if (pinHold) _ignoreHeld = false;
         if (_ignoreHeld)
         {
             _ignoreHeld = input.Held != Buttons.None;
@@ -145,6 +155,7 @@ public sealed class Follower(int? seed = null)
             input = input with { Position = _restPoint };
         Vector2 travel = input.Position - _previous;
         React(input, travel / dpi, moved, dt, dpi, options, pet);
+        if (pinHold && _action == Act.Drag) _pulling = true;
         if (!input.Toy && !_timed && !input.Busy && !options.ReducedMotion && _held == Buttons.None)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         // A stationary tap on a settled pet should move the limb without
