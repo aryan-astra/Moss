@@ -413,8 +413,11 @@ internal abstract class StudioChoice : RadioButton
 
 internal sealed class GroupChoice : StudioChoice
 {
-    public GroupChoice(CompanionGroup group, int count) : base(group.ToString())
+    private readonly int logicalWidth;
+
+    public GroupChoice(CompanionGroup group, int count, int width) : base(group.ToString())
     {
+        logicalWidth = width;
         AccessibleName = $"{Text}, {count} companions";
         AccessibleDescription = "Use the arrow keys to browse groups, then Tab to choose a pet.";
     }
@@ -423,12 +426,12 @@ internal sealed class GroupChoice : StudioChoice
     {
         var g = e.Graphics;
         g.Clear(Paper);
-        Prepare(g, ClientSize, 94, 32);
+        Prepare(g, ClientSize, logicalWidth, 32);
         bool hot = Hover(this);
         if (Checked || hot)
-            Round(g, new(1, 1, 92, 30), 15, Checked ? Pine : Linen);
-        Label(g, Text, new(0, 0, 94, 32), Checked ? OnPine : Ink, 15, Face.Strong, StringAlignment.Center);
-        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, 86, 24), 12, Checked ? OnPine : Pine);
+            Round(g, new(1, 1, logicalWidth - 2, 30), 15, Checked ? Pine : Linen);
+        Label(g, Text, new(0, 0, logicalWidth, 32), Checked ? OnPine : Ink, 15, Face.Strong, StringAlignment.Center);
+        if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, logicalWidth - 8, 24), 12, Checked ? OnPine : Pine);
     }
 }
 

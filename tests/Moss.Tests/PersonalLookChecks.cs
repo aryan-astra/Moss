@@ -42,11 +42,14 @@ internal static class PersonalLookChecks
             var current = Shared;
             for (int i = 0; i < roster.Count; i++)
             {
+                // Exercise the full valid interval even once the gallery
+                // contains more than 51 companions.
+                float step = .5f * i / Math.Max(1, roster.Count - 1);
                 var pet = PersonalLooks.SetPersonal(PersonalLooks.Select(current, roster[i]), true);
                 current = PersonalLooks.Update(pet, pet with
                 {
                     Coat = Coat.Natural, CoatColor = $"#34{i:x4}", EyeColor = $"#52{i:x4}", EarColor = $"#a9{i:x4}",
-                    EyeSize = .75f + i * .01f, EarSize = 1.25f - i * .01f,
+                    EyeSize = .75f + step, EarSize = 1.25f - step,
                     Outfit = (Outfit)(i % 4), Thread = (ThreadColor)(i % 5), Decor = (HomeDecor)(i % 4),
                     Mittens = i % 2 == 1
                 });

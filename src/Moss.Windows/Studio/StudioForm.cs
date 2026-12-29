@@ -158,10 +158,12 @@ internal sealed partial class StudioForm : Form
         var filters = new Panel { AccessibleName = "Companion groups", AccessibleRole = AccessibleRole.Grouping };
         Place(page, filters, 0, 0, Content, 32);
         var grids = new List<(CompanionGroup Group, GroupChoice Filter, Panel Grid)>();
+        const int gap = 4;
+        int widthPerGroup = (Content + gap) / Roster.Groups.Count - gap;
         foreach (var group in Roster.Groups)
         {
-            var filter = new GroupChoice(group.Key, group.Count());
-            Place(filters, filter, grids.Count * 101, 0, 94, 32);
+            var filter = new GroupChoice(group.Key, group.Count(), widthPerGroup);
+            Place(filters, filter, grids.Count * (widthPerGroup + gap), 0, widthPerGroup, 32);
             filter.Click += (_, _) => Browse(group.Key);
             var grid = new Panel { AccessibleName = group.Key + " companions", AccessibleRole = AccessibleRole.Grouping };
             Place(page, grid, 0, 50, Content, 349);

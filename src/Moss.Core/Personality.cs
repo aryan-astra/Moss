@@ -50,6 +50,11 @@ public readonly record struct Personality(
             (Species.Mouse, "possum") => new(.95f, 64, TravelMode.Climb, Activity.Butterfly, Act.Sniff, 425),
             (Species.Fox, "otter") => new(1.16f, 72, TravelMode.Scramble, Activity.Football, Act.Tumble, 364),
             (Species.Bean, "bao") => new(.91f, 96, TravelMode.Hop, Activity.Bubble, Act.Wave, 354),
+            (Species.Bean, "clippy") => new(.99f, 115, TravelMode.Hop, Activity.Butterfly, Act.Wave, 312),
+            (Species.Bean, "dot") => new(1.22f, 115, TravelMode.Hop, Activity.Football, Act.Tumble, 409),
+            (Species.Bear, "merlin") => new(.81f, 98, TravelMode.Hop, Activity.Bubble, Act.Wave, 304),
+            (Species.Dog, "rocky") => new(1.13f, 108, TravelMode.Hop, Activity.Football, Act.Sniff, 398),
+            (Species.Bean, "f1") => new(1.07f, 115, TravelMode.Hop, Activity.Yarn, Act.Dance, 355),
             _ => For(options.Pet)
         };
     }

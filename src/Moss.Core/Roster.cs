@@ -1,6 +1,6 @@
 namespace Moss.Core;
 
-public enum CompanionGroup { Cats, Dogs, Birds, Wild, Small }
+public enum CompanionGroup { Cats, Dogs, Birds, Wild, Small, Office }
 
 // Guests have their own artwork and share a resident's movement and home.
 public readonly record struct Companion(Species Pet, string Name, string Kind, string Trait,
@@ -15,6 +15,7 @@ public readonly record struct Companion(Species Pet, string Name, string Kind, s
 
     public CompanionGroup Group => Pet switch
     {
+        _ when Breed is "clippy" or "dot" or "merlin" or "rocky" or "f1" => CompanionGroup.Office,
         Species.Bird when Breed == "vesper" => CompanionGroup.Small,
         Species.Mouse when Breed == "possum" => CompanionGroup.Wild,
         Species.Cat or Species.BlackCat when Breed is not ("tiger" or "lion") => CompanionGroup.Cats,
@@ -80,7 +81,12 @@ public static class Roster
         new(Species.Fox, "Tamar", "Coati", "Curious jungle scout", true, "tamar"),
         new(Species.Mouse, "Possum", "Opossum", "Moonlit climber", true, "possum"),
         new(Species.Fox, "Otter", "River otter", "Shell collector", true, "otter"),
-        new(Species.Bean, "Bao", "Sesame burger", "Bouncy little bun", true, "bao")
+        new(Species.Bean, "Bao", "Sesame burger", "Bouncy little bun", true, "bao"),
+        new(Species.Bean, "Clippy", "Paper clip", "Curious proofreader", true, "clippy"),
+        new(Species.Bean, "The Dot", "Red ball", "Mischievous bouncer", true, "dot"),
+        new(Species.Bear, "Merlin", "Wizard", "Keeper of stars", true, "merlin"),
+        new(Species.Dog, "Rocky", "Puppy", "Faithful sidekick", true, "rocky"),
+        new(Species.Bean, "F1", "Robot", "Tiny mechanic", true, "f1")
     ];
 
     // The renderer receives the numeric index on each frame. Settings always
