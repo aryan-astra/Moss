@@ -30,7 +30,7 @@ function oval(c, x, y, w, h, color, width) {
 function tail(c, p, fur, hip, x, z, rest) {
   const brushy = fur.tail === 'brush' || fur.tail === 'feather';
   const beat = p.time * fur.wag + p.travel * sin(p.stride) * .55;
-  const awake = 1 - max(p.sleep, p.curl);
+  const awake = 1 - max(p.sleep, p.curl, p.doze || 0);
   const swing = awake * (sin(beat) + .48 * p.travel * sin(p.stride - .95));
   const sweep = 13 + 3 * p.sprint + swing * 1.8;
   const dx = -x * sweep + z * ((brushy ? 3 : 6) * swing - 11 * rest - 4 + 4 * min(0, z)
@@ -454,7 +454,8 @@ function eye(c, p, iris, fur, fox, s, yaw) {
 function muzzle(c, p, fur, x, z) {
   if (z < -.51) return;
   const show = min(1, 2 * (z + .51));
-  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : 0;
+  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.yawn || 0;
+  const awake = 1 - max(p.sleep, p.doze || 0);
   const pant = max(speak, p.purr, .8 * p.paw, p.travel * (.82 + .18 * sin(12 * p.time))) * (1 - p.sleep);
   c.save();
   const pug = fur.name === 'pug', fox = fur.name === 'ember';
@@ -468,11 +469,11 @@ function muzzle(c, p, fur, x, z) {
   oval(c, 0, 0, w, pug ? 3.93 : 3.13, color, c.singleOutline ? 0 : rim);
   oval(c, -2 * x, -.22 * rim, w, 3.13, color);
   c.translate(x * (fox ? 2.45 : 2.61), -.21 * x * x);
-  if ((pant > .05 || (pug && p.sleep < .98)) && (!fox || speak)) {
+  if ((pant > .05 || (pug && awake > .02)) && (!fox || speak)) {
     c.save();
     c.translate(0, .64);
     c.rotate(.12 * sin(12 * p.time) - .2 * x);
-    c.scale(1, max(pant, pug ? .7 * (1 - p.sleep) : .01));
+    c.scale(1, max(pant, pug ? .7 * awake : .01));
     c.beginPath();
     c.moveTo(-1.23, 0);
     c.bezierCurveTo(-1.6, 4.13, 1.6, 4.13, 1.23, 0);
@@ -746,7 +747,7 @@ export function drawCanid(c, p, eyes, pet) {
   head[0] += lean - 3.32 * intent * pointX + sleep * (6.3 * z - 2.2 * x) + 2.1 * curl * z
     + raise * (1.85 * pointX - 7.6 * x * length);
   head[1] += attack * 1.38 + intent * (1.22 * pointY - 2.15) + x * x * (1 - sit) * (1 - gather) * 2.24
-    - 5.68 * raise;
+    - 5.68 * raise + (p.nod || 0);
   hip[0] -= (5.45 * sleep + 3.04 * curl) * z;
   if (high) {
     const pivot = hip[0] * .36 + 6.4 * pointX;

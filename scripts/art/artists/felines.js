@@ -175,7 +175,7 @@ function muzzle(c, p, coat, turn, front) {
   fill(c, coat.bib);
   c.translate(turn * 1.27, 0);
   const meow = p.action === 'speak' ? .72 + .28 * sin(13 * p.time) : 0;
-  const happy = max(p.purr, .72 * p.paw, p.stretch, meow);
+  const happy = max(p.purr, .72 * p.paw, p.stretch, meow, p.yawn || 0);
   if (happy > .08) {
     oval(c, 0, 1.54 + .92 * happy, 1.31, 1.47 * happy, '#853348', .55);
     oval(c, 0, 1.54 + 1.55 * happy, .86, .57 * happy, '#ff889a');
@@ -301,7 +301,7 @@ function head(c, p, coat, iris, yaw) {
 function tail(c, p, coat, hip, x, z, gather) {
   // Each part of the tail follows the previous one with a phase lag.
   // A turn pulls the tip sideways while the root still trails the spine.
-  const swing = lag => sin(2.18 * p.time - lag) + .73 * p.travel * sin(p.stride - 1.48 * lag)
+  const swing = lag => (1 - .84 * (p.doze || 0)) * sin(2.18 * p.time - lag) + .73 * p.travel * sin(p.stride - 1.48 * lag)
     + p.dance * sin(.5 * p.stride - lag);
   const run = p.travel * p.sprint * (1 - (p.climb || 0)) * (1 - .83 * p.press);
   const sit = p.sit * (1 - gather);
@@ -830,7 +830,7 @@ function skeleton(p, coat) {
   hip[1] += .56 * gait + 1.83 * climb;
   nose[0] += .38 * p.gazeX + z * .63 * sway - 1.1 * wind * x
     + 2.4 * turnIn + 4.52 * sleep - 2.14 * x * climb;
-  nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) - .72 * wind - 4.45 * climb;
+  nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) - .72 * wind - 4.45 * climb + (p.nod || 0);
   shiftWeight(p, hip, chest, nose, leg);
   const hub = [chest[0] + 1.2 * x * attack, chest[1] + 2.3];
   const legs = [];

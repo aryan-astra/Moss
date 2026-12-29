@@ -133,7 +133,7 @@ function shades(c, p, turn, z, iris) {
   const show = min(1, max(0, 1 + z * 2.35));
   const glance = max(max(0, sin(.87 * p.time - 1)) ** 18 * (1 - p.travel),
     rise(p) * (.79 + .12 * sin(6 * p.time)));
-  const peek = glance * (1 - p.sleep) * show;
+  const peek = glance * (1 - max(p.sleep, p.doze || 0)) * show;
   // In Anime the aviators ride on the forehead, sliding down for naps.
   const lower = iris ? (-6.38 + .55 * glance) * (1 - p.sleep) * show : 3.8 * peek + .61 * p.blink;
   const bridge = turn * 7 * show + 7.98 * (1 - show);
@@ -221,7 +221,7 @@ function shades(c, p, turn, z, iris) {
 
 function head(c, p, x, z, sway, iris, plumage) {
   const quack = max(p.paw * (1 - rise(p) * (.38 + .22 * sin(13 * p.time))), p.purr,
-    .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : 0);
+    .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : p.yawn || 0);
   const bill = () => {
     c.save();
     c.translate(8.62 * x, 2.68 + z * 1.51 + .66 * p.gazeY);
@@ -296,7 +296,7 @@ export function drawDuck(c, p, iris) {
   const bx = motion.roll * 8.21 + lean * 3.51;
   const by = -14.73 - motion.bob + breath + 5.34 * rest + 1.21 * sit + .88 * hit * (1 - high) - wind - lift;
   const twist = motion.lean + .22 * lean + .06 * carry * flutter;
-  const idle = max(0, sin(.87 * time - 1)) ** 18 * (1 - max(rest, p.travel, attack));
+  const idle = max(0, sin(.87 * time - 1)) ** 18 * (1 - max(rest, p.travel, attack, p.doze || 0));
   const active = s => attack * (s > 0 ? right : left);
   const front = unit((.61 - abs(x)) / .24);
   c.translate(bx, by);
@@ -321,7 +321,7 @@ export function drawDuck(c, p, iris) {
   c.translate((4.28 + sprint + 1.85 * rest + 2.18 * flight) * x * (1 - .65 * dodge) + gazeX * .76 -
     5.17 * (right - left) * dodge * z - 1.04 * lean,
     -11.48 + breath + 5.51 * rest - stretch + .49 * gazeY + 1.11 * idle + .37 * sway - hit + 1.49 * high +
-    .94 * flight - .52 * wake);
+    .94 * flight - .52 * wake + (p.nod || 0));
   c.rotate(p.tilt + .11 * x * sprint + .48 * x * rest - .52 * motion.roll - .23 * idle + .11 * push * x -
     .21 * (right - left) * high + .08 * music - .16 * flight * x - .14 * turn * z * flight);
   if (iris) c.scale(1.088, 1.088);

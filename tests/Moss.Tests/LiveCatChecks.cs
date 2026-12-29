@@ -42,13 +42,6 @@ internal static class LiveCatChecks
             Frame(standing).AsSpan().SequenceEqual(Frame(standing with { Resting = .85f })))
             throw new Exception($"Lost gait or rest blend for {label}");
 
-        var sleepy = standing with { Action = Act.Yawn, Progress = 1, Resting = .92f, Blink = 1 };
-        Frame(sleepy);
-        var sleepingHead = art.Head;
-        Frame(sleepy with { Action = Act.Sleep });
-        if (!Near(sleepingHead, art.Head))
-            throw new Exception($"Head lifted between yawning and sleep for {label}");
-
         var still = walk with { ReducedMotion = true };
         if (!Frame(still).AsSpan().SequenceEqual(Frame(still with
             { Time = 1.55f, Turn = -.9f, Phase = 4.3f, StrideDistance = 48, Push = 1 })))

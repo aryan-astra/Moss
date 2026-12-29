@@ -583,7 +583,7 @@ function bill(c, p, x, z, penguin) {
   // At the horizon, slide the bill around the cheek until just the tip shows.
   const visible = min(1, 1 + z * 1.77);
   if (visible < .01) return;
-  const call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : 0;
+  const call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : p.yawn || 0;
   const quack = max(.87 * p.paw, p.purr, p.stretch, .64 * p.drag, call) *
     (1 - rise(p) * (.34 + .26 * cos((penguin ? 9 : 17) * p.time)));
   c.save();
@@ -809,7 +809,7 @@ export function drawPond(c, p, eyes, pet) {
   const { reach, hit, high, lift, music, right, left, carry, flutter } = motion.wings;
   const wind = reach - hit;
   const lean = hit * aimX / 23 - .54 * wind * p.side * z;
-  const idle = (1 - max(rest, stretch, travel, p.paw, drag, p.purr)) *
+  const idle = (1 - max(rest, stretch, travel, p.paw, drag, p.purr, p.doze || 0)) *
     max(0, sin((chick ? 1.7 : 1.28) * time - .94)) ** 10;
   const peek = idle * sin((chick ? 11 : 6) * time);
   const breath = (.31 + .17 * sleep) * sin((chick ? 3.5 : 2.71) * time);
@@ -849,7 +849,7 @@ export function drawPond(c, p, eyes, pet) {
   const yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .11 * x * sit - .22 * lean * z +
     .17 * turn + (chick ? .1 : .37) * peek + .68 * high * x;
   const dodge = hit * unit(-aimY / 17);
-  const nod = (chick ? 2.3 : -.72) * idle + (chick ? .95 : .26) * peek;
+  const nod = (chick ? 2.3 : -.72) * idle + (chick ? .95 : .26) * peek + (p.nod || 0);
   c.translate(neck * x * (1 - .63 * dodge) + .71 * gazeX - 1.15 * lean - 5.21 * (right - left) * dodge * z,
     -12.26 + breath + 5.47 * rest - 1.45 * stretch * (1 - travel) + press + nod + .91 * flight - .51 * wake +
     .42 * gazeY + .44 * motion.ground * sin(2 * p.stride - 1) - 1.24 * hit + 1.89 * high + .6 * music);

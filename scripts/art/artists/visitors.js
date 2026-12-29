@@ -391,7 +391,7 @@ export function drawVisitor(c,p,iris,pet) {
   const ground = -(crane ? 12.91 : moth ? 12.4 : coati ? 11.91 : 11.17)
     - 5.07*up + breath + 1.71*rest + .84*sway - 1.73*flight + .68*p.purr - 1.81*walk;
   const by = mix(ground,-15.05 + .91*sway,p.climb);
-  const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.blink : 0;
+  const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.yawn ?? p.blink : 0;
   const pad = crane ? .81 : moth ? 1.79 : coati ? 2.44 : 2.14;
   const ax = aimed ? p.aimX : bx+x*10;
   const ay = aimed ? p.aimY-18 : by-4;
@@ -400,7 +400,7 @@ export function drawVisitor(c,p,iris,pet) {
   const profile = x*(coati ? 7.51 : crane ? 5.71 : 2.33) + x*p.stretch*2.61;
   const hx = bx + mix(profile*(1-abs(dodge)) - 7.83*dodge - 1.24*lean, -wall*3.18, p.climb) + .71*p.gazeX;
   const hy = by - (crane ? 16.24 : coati ? 10.48 : 12.56) + 5.51*rest + 1.49*p.purr
-    - 1.46*p.stretch + .54*sway + breath + 2.34*up + 1.13*walk;
+    - 1.46*p.stretch + .54*sway + breath + 2.34*up + 1.13*walk + (p.nod || 0);
   const v = { pet,p,iris,beat,x,z,turn:p.turn,dye:palette(pet,p.look),pad,
     bx,by,rx,ry,up,rest,flight,walk,talk,wall,aimed,ax,ay,hx,hy,dodge,
     cheek: crane ? 10.5 : 12.4, chin: crane ? 8.8 : 9.5 };

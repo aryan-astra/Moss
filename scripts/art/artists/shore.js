@@ -318,7 +318,7 @@ function crabHead(c, p, v, iris) {
     oval(c, 8.53 * s, .01, .44, .41, '#ffce97');
   }
   if (z > -.47) {
-    const grin = max(p.paw, p.purr, p.stretch);
+    const grin = max(p.paw, p.purr, p.stretch, p.yawn || 0);
     c.save();
     c.translate(x * 7.43, 2.22);
     c.scale(unit(1 + z * 2.11), 1);
@@ -628,9 +628,9 @@ export function drawShore(c, p, iris, pet) {
   const tuck = max(rest, jump);
   const walk = travel * (1 - max(rest, jump));
   const sit = p.sit * (1 - max(stretch, rest, p.paw, walk));
-  const idle = (1 - max(rest, stretch, travel, p.paw, drag, purr)) *
+  const idle = (1 - max(rest, stretch, travel, p.paw, drag, purr, p.doze || 0)) *
     max(0, sin(time * (small ? 1.91 : 1.24) - 1.04)) ** 6;
-  const munch = idle * (.5 + .5 * sin(time * (small ? 21 : 9)));
+  const munch = max(p.yawn || 0, idle * (.5 + .5 * sin(time * (small ? 21 : 9))));
   const cycles = small ? 2 : 1;
   const phase = cycles * stride;
   const sway = walk * sin(phase);
@@ -662,7 +662,7 @@ export function drawShore(c, p, iris, pet) {
     6.16 * rest - 1.85 * stretch + 1.07 * purr + .83 * munch;
   // Look out past the planted hand, leaving the wall itself clear.
   const hx = bx + neck * x * (1 - rear - climb) + .85 * gazeX - 1.17 * aim * rear - 4.68 * wall * climb;
-  const hy = by + drop + .51 * breath + .48 * gazeY + .67 * walk * sin(2 * stride - .71);
+  const hy = by + drop + .51 * breath + .48 * gazeY + .67 * walk * sin(2 * stride - .71) + (p.nod || 0);
   const v = { small, crab, colors, x, z, walk, sit, tuck, rest, jump, turn, lean, bx, by, hx, hy, beat, climb, wall,
     yaw, sway, breath, idle, munch, hit, tap, aim, pair, rear, front, phase, aimed: hasPawTarget(p), clearance,
     palms: [], tipX: 0, tipY: 0, tips: 0,

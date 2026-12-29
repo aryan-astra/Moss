@@ -17,7 +17,7 @@ const { mossBuffer, mossFrame } = runInNewContext(
   source('commands.js') + source('desktop.js') + '\n({ mossBuffer, mossFrame })', { mossArt });
 
 function sample(action, heading, x = 0, y = 0, stride = 0) {
-  mossBuffer.fill(0, 0, 38);
+  mossBuffer.fill(0, 0, 39);
   mossBuffer.set([action, 0, .43, heading], 2);
   mossBuffer.set([x, y, stride], 17);
   mossFrame();

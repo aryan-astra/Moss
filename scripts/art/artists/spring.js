@@ -104,14 +104,14 @@ export function face(c, p, iris, pet, yaw, radius, color) {
   const turn = cos(yaw), front = sin(yaw);
   const bean = pet === 'moss', rabbit = pet === 'clover';
   const happy = max(p.purr, p.stretch);
-  const speak = p.action === 'speak' || p.action === 'yawn';
-  const voice = speak ? .55 + .45 * sin(p.time * 14) : 0;
+  const speak = p.action === 'speak' || (p.action === 'yawn' && (p.yawn ?? 1) > .08);
+  const voice = speak ? p.yawn ?? (.55 + .45 * sin(p.time * 14)) : 0;
   const lid = clamp(max(p.blink, p.sleep * 1.65, happy * 2.1));
   const breath = sin(p.time * 3);
   const curious = bean ? max(p.action === 'sniff' ? p.stretch * 2 : 0,
-    p.sit * max(0, sin(1.46 * p.time)) ** 13) * (1 - p.sleep) : 0;
+    p.sit * max(0, sin(1.46 * p.time)) ** 13) * (1 - max(p.sleep, p.doze || 0)) : 0;
   c.save();
-  c.translate(0, p.gazeY * 1.8 - .55 * happy - .46 * curious);
+  c.translate(0, p.gazeY * 1.8 - .55 * happy - .46 * curious + (bean ? .65 * (p.nod || 0) : 0));
   for (const s of sides) {
     const a = yaw - s * .48;
     const visible = sin(a);
@@ -168,7 +168,7 @@ export function face(c, p, iris, pet, yaw, radius, color) {
       oval(c, -.09, .46 + .77 * open, .78, .59 * open, '#ff98a2');
     } else if (rabbit) {
       const listen = p.action === 'sniff' ? min(1, 3 * p.stretch) : 0;
-      const sniff = max(listen, max(0, sin(2.35 * p.time)) ** 6) * sin(23 * p.time) * (1 - p.sleep);
+      const sniff = max(listen, max(0, sin(2.35 * p.time)) ** 6) * sin(23 * p.time) * (1 - max(p.sleep, p.doze || 0));
       c.translate(0, .43 * sniff);
       for (const s of sides) oval(c, s * 1.18, .41, 1.53, 1.36, '#fffaf0');
       for (const s of sides) curve(c, 0, .2, .86 * s, 1.75, s * 1.87, .49);
@@ -176,7 +176,7 @@ export function face(c, p, iris, pet, yaw, radius, color) {
     } else if (curious > .58 && !p.paw) {
       oval(c, 0, .53, .83, .62 + .58 * curious, ink);
       oval(c, -.08, 1.06, .48, .31, '#ff9c93');
-    } else if (p.sleep > .44 || (bean && (p.purr > .35 || p.drag || p.sit * breath < -.55)) || (!bean && p.purr < .2 && p.paw < .4)) {
+    } else if (p.sleep > .44 || p.doze > .44 || (bean && (p.purr > .35 || p.drag || p.sit * breath < -.55)) || (!bean && p.purr < .2 && p.paw < .4)) {
       curve(c, -1.25, 0, 0, 1.54, 1.25, 0, .8);
     } else {
       const gape = 1 + .28 * p.paw + .14 * breath;
@@ -406,7 +406,7 @@ function moss(c, p, iris) {
   const turn = cos(yaw), front = sin(yaw);
   const sway = sin(p.stride) * travel;
   const tuck = p.jump || 0;
-  const sniff = max(0, sin(p.time * 1.46)) ** 13 * sit * (1 - sleep);
+  const sniff = max(0, sin(p.time * 1.46)) ** 13 * sit * (1 - max(sleep, p.doze || 0));
   const height = max(.52, 1 + .028 * sin(p.time * 2.7) - .055 * sit - .27 * sleep - .24 * load
     + .094 * spring + .073 * stretch + .04 * drag - .085 * purr - .14 * curl - .045 * g.hit + .19 * high
     + .059 * sniff + .088 * tuck);
@@ -665,7 +665,7 @@ function ear(c, p, s, turn, depth, flight, load, stance) {
   const outside = color => tint(color, p.look?.earColor || p.look?.coatColor, fur);
   const inside = color => tint(color, p.look?.earColor, fur);
   const listen = (p.action === 'sniff' ? 2.5 * p.stretch : .29 * p.sit)
-    * (1 - p.sleep) * max(0, sin(3.32 * p.time + .54 * s));
+    * (1 - max(p.sleep, p.doze || 0)) * max(0, sin(3.32 * p.time + .54 * s));
   const twitch = max(0, sin(1.97 * p.time + 1.76 * s)) ** 24 + .47 * (p.beat || 0);
   // The soft end follows its root a little later. On landing the roots
   // rebound past vertical while the tips are still uncurling.
@@ -674,7 +674,8 @@ function ear(c, p, s, turn, depth, flight, load, stance) {
   const jump = p.jump || 0;
   const back = (.98 * root * root - .14 * (1 - root)) * p.travel + (.98 + .04 * s) * jump;
   const sweep = turn * (back + .31 * p.sleep + .23 * (p.push || 0));
-  const droop = .19 + .25 * twitch + .29 * listen + .11 * load - .09 * flight + 1.02 * p.sleep + .84 * p.curl;
+  const droop = .19 + .25 * twitch + .29 * listen + .11 * load - .09 * flight
+    + 1.02 * p.sleep + .84 * p.curl + .16 * (p.doze || 0);
   const bend = -1.16 * s * twitch - 1.43 * listen - turn * (4.45 * tip * tip * p.travel + 4 * jump * jump)
     - 2.4 * (p.turn || 0) + 1.3 * s * p.sleep;
   c.save();
@@ -745,7 +746,7 @@ function clover(c, p, iris) {
     + .64 * p.gazeX + 1.44 * sway * depth + 3.12 * g.lean;
   const headY = -20.89 - breath + 3.46 * load + 2.35 * flight + 9.72 * sleep + 4.94 * curl
     + 3.44 * stretch - 1.15 * spring - .63 * drag + .62 * p.gazeY + 1.47 * p.purr
-    + 1.04 * g.hit - .82 * g.wind - 1.84 * high;
+    + 1.04 * g.hit - .82 * g.wind - 1.84 * high + (p.nod || 0);
   const bodyY = -9.73 + 1.33 * load + 1.72 * tuck + .74 * sit + 1.49 * spring;
   c.translate(0, -hopY);
 

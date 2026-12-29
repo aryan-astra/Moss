@@ -75,7 +75,7 @@ export function drawInky(c, p, iris, pet) {
   const wall = p.wallSide || p.side || 1;
   const wave = sin(stride) * travel, pulse = sin(2 * stride - .7) * travel;
   const breath = sin(2.52 * time);
-  const idle = p.sit * (1 - sleep) * max(0, sin(1.26 * time)) ** 9;
+  const idle = p.sit * (1 - max(sleep, p.doze || 0)) * max(0, sin(1.26 * time)) ** 9;
   // The mantle leads the change of heading. The skirt keeps paddling
   // through the turn and the tips of the outer arms trail behind.
   const heading = p.planned ? p.facing : g.yaw;
@@ -88,7 +88,7 @@ export function drawInky(c, p, iris, pet) {
     + 1.66 * g.dx * g.hit - .84 * wall * grip;
   const y = -20.6 - 1.38 * pulse - .65 * breath + 7.12 * sleep + 1.42 * p.sit - 1.29 * idle
     - 1.69 * stretch - 1.92 * lift + 1.09 * purr + 1.85 * curl + 1.61 * g.hit - 1.47 * g.wind
-    - 3.67 * high - grip * (1.75 + 1.33 * sin(2 * stride - 1.08)) + .52 * beat;
+    - 3.67 * high - grip * (1.75 + 1.33 * sin(2 * stride - 1.08)) + .52 * beat + .64 * (p.nod || 0);
   const violet = iris ? '#c990ff' : '#bc92df';
   const coat = color => tint(color, p.look?.coatColor, violet);
   const feeler = p.look?.earColor ? color => tint(color, p.look.earColor, '#9465ba') : coat;

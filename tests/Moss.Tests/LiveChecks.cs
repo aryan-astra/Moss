@@ -45,6 +45,7 @@ internal static class LiveChecks
                 throw new Exception($"Failed to restore native appearance for {label}");
             if (options.Pet is Species.Cat or Species.BlackCat)
                 LiveCatChecks.Run(art, options, label);
+            CheckSeatedNap(art, options, label);
             foreach (var act in new[] { Act.Left, Act.Right, Act.Both, Act.Drag })
             {
                 // Exercise the native adapter through to a painted limb. A
@@ -108,6 +109,36 @@ internal static class LiveChecks
             if (!portrait.AsSpan().SequenceEqual(Frame(new())) || art.Headset != null)
                 throw new Exception($"Stale pixels or headset after animating {label}");
         }
+    }
+
+    static void CheckSeatedNap(PetRenderer art, Preferences options, string label)
+    {
+        int[] Frame(Pose pose) => Copy(art.Render(options, pose, .56f));
+        var sit = new Pose(Act.Sit, Time: .25f, Progress: 1, Seated: 1, Resting: 0);
+        var sitting = Frame(sit);
+        float head = art.Head.Y, height = art.Bounds.Height;
+        var sleep = sit with { Action = Act.Sleep };
+        var nap = Frame(sleep);
+        if (art.Bounds.Height < .84f * height || Math.Abs(head - art.Head.Y) > 7 ||
+            nap.AsSpan().SequenceEqual(sitting) || nap.AsSpan().SequenceEqual(Frame(new(Act.Lie, .25f, 1))))
+            throw new Exception($"Lost the seated silhouette during sleep for {label}");
+
+        // Compare the complete painting at each join, including ears,
+        // folded paws and the closed lids. A live nap may skip the yawn.
+        var sleepy = sit with { Drowsiness = 1, Blink = 1, StrideDistance = 24, TravelWeight = 0 };
+        foreach (var pose in new[] { sleepy, sleepy with { Action = Act.Yawn },
+            sleepy with { Action = Act.Sleep }, sleep with { Action = Act.Wake, Progress = 0 } })
+            if (!nap.AsSpan().SequenceEqual(Frame(pose)))
+                throw new Exception($"Seated sleep jumped at {pose.Action} for {label}");
+
+        var yawn = sit with { Action = Act.Yawn, Progress = .45f };
+        Frame(yawn);
+        if (art.Bounds.Height < .84f * height || Math.Abs(head - art.Head.Y) > 7)
+            throw new Exception($"Yawn flattened {label}");
+        var still = sleep with { ReducedMotion = true };
+        if (nap.AsSpan().SequenceEqual(Frame(sleep with { Time = 1.6f })) ||
+            !Frame(still).AsSpan().SequenceEqual(Frame(still with { Time = 1.6f })))
+            throw new Exception($"Missing breathing or reduced-motion guard for {label}");
     }
 
     static void CheckJump(PetRenderer art)

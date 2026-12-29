@@ -290,10 +290,10 @@ export function drawSongbird(c, p, iris, pet) {
   const hop = ground * (canary ? pawStep(stride, 0, .41).lift : .5 - .5 * cos(2 * stride));
   const breath = .37 * sin(time * (canary ? 3.35 : 2.64));
   const rise = hop * (canary ? 4.35 : 2.25) + flight * 4.63 - 1.31 * heave + wind * 1.6;
-  const chirp = max(0, sin(time * (canary ? 1.91 : 1.27) - 1.2)) ** 8 * (1 - max(rest, travel, tap));
+  const chirp = max(0, sin(time * (canary ? 1.91 : 1.27) - 1.2)) ** 8 * (1 - max(rest, travel, tap, p.doze || 0));
   const song = max(chirp, p.action === 'speak' ? 1 : 0);
   const trill = canary ? .59 + .25 * sin(24 * time) + .16 * sin(12 * time) : .64 + .27 * sin(14 * time);
-  const sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch);
+  const sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch, p.yawn || 0);
   const sway = ground * sin(stride);
   const wag = .88 * sin(time * 3.66) + .86 * sway + chirp * 2 - 2 * hit +
     1.24 * heave - 2.39 * turn - .97 * push - 1.55 * music + carry * motion.flutter;
@@ -380,7 +380,7 @@ export function drawSongbird(c, p, iris, pet) {
   c.translate((3.54 + 2.35 * flight + rest - .88 * hit) * x * (1 - .54 * dodge) +
     .55 * p.gazeX - .88 * lean - 5.34 * dodge * (right - left) * z,
     -11.12 + breath + .86 * sway + 5.1 * rest - stretch + 1.4 * purr + flight - .62 * heave - .56 * hit -
-    .82 * sing + 1.69 * high + .56 * music);
+    .82 * sing + 1.69 * high + .56 * music + (p.nod || 0));
   c.rotate(p.tilt + .14 * sway + .4 * rest + chirp * (canary ? -.09 : -.22) - .13 * turn * z -
     .08 * x * sing - high * (.15 * (right - left) + .084 * motion.flutter) + .09 * music - .17 * x * flight);
   if (iris) c.scale(1.05, 1.05);

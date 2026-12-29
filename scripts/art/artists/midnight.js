@@ -94,7 +94,7 @@ export function drawCat(c, p, iris) {
   const head = project(10.62 * length + 3 * bow + 1.5 * push + 1.7 * run,
     1.2 * sway + .6 * p.gazeX, headZ);
   head[0] += 3.1 * curl + 1.1 * sleep - 1.83 * forward * climb;
-  head[1] -= 3.6 * curl + .61 * paw + 1.84 * run * depth;
+  head[1] += (p.nod || 0) - 3.6 * curl - .61 * paw - 1.84 * run * depth;
   shiftWeight(p, hip, chest, head);
 
   c.save();
@@ -105,8 +105,9 @@ export function drawCat(c, p, iris) {
     const run = move * sprint * (1 - .83 * attack);
     const rest = max(sit, gather);
     const drape = Math.tanh(3.4 * forward + 2.4 * depth);
-    const swish = sin(2.35 * time - .4) + .72 * move * sin(stride - .8) + dance * sin(.5 * stride - .6);
-    const drift = sin(2.35 * time - 1.2) + .72 * move * sin(stride - 1.6) + dance * sin(.5 * stride - 1.26);
+    const awake = 1 - .84 * (p.doze || 0);
+    const swish = awake * sin(2.35 * time - .4) + .72 * move * sin(stride - .8) + dance * sin(.5 * stride - .6);
+    const drift = awake * sin(2.35 * time - 1.2) + .72 * move * sin(stride - 1.6) + dance * sin(.5 * stride - 1.26);
     const diagonal = clamp(-2 * forward * depth);
     const lift = (1 - .37 * diagonal) * (1 - 1.7 * climb);
     // Slow beats travel from the root to the tuft. A sprint unfurls the
@@ -340,9 +341,9 @@ export function drawCat(c, p, iris) {
       c.stroke();
       c.restore();
     }
-    if (p.action === 'speak' && view > 0) {
+    if ((p.action === 'speak' || p.yawn > .05) && view > 0) {
       c.fillStyle = '#fc92a0';
-      oval(c, [look * 5.79, 4.44], 1.44 * view, 1.16 + .82 * sin(23 * time));
+      oval(c, [look * 5.79, 4.44], 1.44 * view, p.yawn ? 2 * p.yawn : 1.16 + .82 * sin(23 * time));
     }
     // Eyes roll around the cheeks independently. At profile the far eye
     // vanishes and the near one foreshortens to a thin amber crescent.

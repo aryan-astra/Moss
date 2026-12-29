@@ -83,8 +83,24 @@ const mossArt = {
 const { mossBuffer, mossFrame } = runInNewContext(
   readFileSync(source, 'utf8') + readFileSync(desktop, 'utf8') + '\n({ mossBuffer, mossFrame })', { mossArt });
 
+test('the seated yawn keeps the lids closed as sleep takes over', () => {
+  for (let i = 9; i <= 20; i++) {
+    const u = i / 20;
+    const d = (u - .4) / .6;
+    mossBuffer.fill(0, 0, 39);
+    mossBuffer.set([23, 14 + u, u], 2);
+    mossBuffer[38] = d * d * (3 - 2 * d);
+    mossFrame();
+    assert.equal(sampled.sit, 1);
+    assert.equal(sampled.sleep, 0);
+    assert.equal(sampled.stretch, 0);
+    assert.equal(sampled.blink, 1);
+    if (i === 20) assert.ok(sampled.nod > 1 && sampled.yawn === 0);
+  }
+});
+
 function dance(heading, progress, still = false) {
-  mossBuffer.fill(0, 0, 38);
+  mossBuffer.fill(0, 0, 39);
   mossBuffer.set([18, progress * 3.15, progress, heading], 2);
   mossBuffer[13] = +still;
   mossFrame();

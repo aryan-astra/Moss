@@ -42,7 +42,10 @@ var mossFrame = (function () {
     var ax = (swipe || grip) ? b[17] / limit : 0;
     var ay = (swipe || grip) ? b[18] / limit : 0;
     var attack = 0, support = grip || act === 'both' ? b[36] : 0;
-    var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
+    // The artists' legacy sleep channel folds the entire body onto the
+    // floor. Only Lie needs it. A seated nap moves the neck and eyelids.
+    var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, lie = 0;
+    var doze = clamp(b[38]), yawn = 0;
     var tilt = .046 * sin(2 * t) + .16 * turn - .05 * b[11];
     var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
     var baseFacing = yaw;
@@ -104,9 +107,7 @@ var mossFrame = (function () {
           paw = .5 - .5 * cos(phase); travel = 1;
         }
         break;
-      case 'sleep': sleep = 1; break;
-      case 'wake': sleep = 1 - ease(u * 2); stretch = pulse; break;
-      case 'lie': sleep = .72 * ease(u * 3); break;
+      case 'lie': lie = .72 * ease(u * 3); break;
       case 'stretch': stretch = pulse; break;
       case 'busy':
         if (!still) { gaze += .32 * cos(4 * pi * u); tilt += .11 * sin(4 * pi * u); }
@@ -118,7 +119,7 @@ var mossFrame = (function () {
         paw = pulse * (.65 - .35 * cos(8 * pi * u)); tilt -= side * paw * .24; break;
       case 'sniff': stretch = .36 * pulse; yaw += pulse * .3 * sin(4 * pi * u); break;
       case 'speak': squash = .075 * sin(4 * pi * u); tilt += .17 * pulse; break;
-      case 'yawn': stretch = pulse; sleep = .42 * pulse; break;
+      case 'yawn': yawn = ease(u / .42) * ease((1 - u) / .48); break;
     }
     if (climb) {
       paw = Math.max(paw, climb * (.6 + .4 * cos(phase)));
@@ -131,9 +132,11 @@ var mossFrame = (function () {
       var look = Math.atan2(Math.max(ay, .45 * Math.min(radius, 23)), ax);
       yaw += .34 * sin(look - yaw) * attack;
     }
-    var sit = act === 'sit' || act === 'idle' || act === 'pat' || act === 'wave' ? 1 : swipe ? (1 - travel) * (1 - paw) : 0;
-    if (following && b[22] >= 0) sit = clamp(b[22]);
-    if (following && b[23] >= 0) sleep = clamp(b[23]);
+    var sit = act === 'sit' || act === 'idle' || act === 'pat' || act === 'wave' ||
+      act === 'sleep' || act === 'yawn' ? 1 : act === 'wake' ? 1 - ease(u) : swipe ? (1 - travel) * (1 - paw) : 0;
+    // Outings ease onto the seat and back out without a walking stride.
+    if ((following || act === 'sit' || act === 'wake') && b[22] >= 0) sit = clamp(b[22]);
+    if (following && b[23] >= 0) lie = clamp(b[23]);
     // During acceleration the follower already integrated this stride.
     // Deriving sprint from raw velocity again would let planted feet slide.
     var sprint = following ? clamp((b[19] - 24) / 24) : travel * ease((b[7] / 2.36 - 48) / 108);
@@ -142,7 +145,12 @@ var mossFrame = (function () {
     // windup, so it never has to lift all four feet off the ground.
     var lead = !still && (swipe || grip) && radius > 1 ? paw * .78 : 0;
     var range = Math.max(1, Math.sqrt(ax * ax + ay * ay));
-    beat = swipe || grip || climb || air ? 0 : clamp(beat) * (1 - sleep);
+    // Let the chin lift into the yawn, then sink a little with each
+    // exhale. Keep the artist clock continuous so breathing never jumps.
+    var nod = (1.75 - .31 * sin(1.56 * t)) * doze - .92 * yawn;
+    tilt = tilt * (1 - doze) + (.15 * sin(yaw) + .2 * cos(yaw)) * nod / 1.75;
+    gaze *= 1 - doze;
+    beat = swipe || grip || climb || air ? 0 : clamp(beat) * (1 - Math.max(lie, doze));
     var pose = {
       action: act, time: t, facing: yaw, baseFacing: baseFacing, stride: phase, travel: travel,
       sprint: sprint, strideDistance: 24 + 24 * sprint, turn: turn, push: still ? 0 : b[20],
@@ -150,7 +158,8 @@ var mossFrame = (function () {
       lift: act === 'jump' ? 0 : air, wallSide: b[12] < 0 ? -1 : 1, planned: !following,
       gazeX: (cos(yaw) * .65 + .42 * gaze) * (1 - lead) + lead * ax / range,
       gazeY: (sin(yaw) * .3 - .26 * climb) * (1 - lead) + lead * ay / range,
-      sleep: sleep, blink: act === 'yawn' ? Math.max(pulse, b[10]) : b[10], tilt: tilt + .05 * beat,
+      sleep: lie, doze: doze, nod: nod, yawn: act === 'yawn' ? yawn : undefined,
+      blink: Math.max(clamp(doze + yawn), b[10]), tilt: tilt + .05 * beat,
       aimX: ax, aimY: ay, attack: attack,
       paw: paw, side: side, sit: sit, supportPaw: support, beat: beat, sweep: sweep,
       outfit: b[33], mittens: b[34] === 1, thread: b[35],

@@ -233,7 +233,7 @@ function muzzle(c, p, mouse, x, z, sniff) {
       }
     }
   }
-  const grin = max(p.purr, p.paw, p.drag * .64, p.action === 'speak' ? .72 + .28 * sin(4 * PI * p.time) : 0);
+  const grin = max(p.purr, p.paw, p.drag * .64, p.action === 'speak' ? .72 + .28 * sin(4 * PI * p.time) : p.yawn || 0);
   c.translate((mouse ? 1.06 : 2.2) * x, -.46);
   c.scale(1 - .34 * x * x, 1);
   if (grin > .04) oval(c, 0, 1.52, 1.06, 1.18 * grin, '#fc7887', .48);
@@ -251,7 +251,7 @@ function face(c, p, iris, mouse, fur, yaw, sway, tuck) {
   const x = cos(yaw), z = sin(yaw);
   const perk = p.action === 'sniff' ? unit(3 * p.stretch) : 0;
   const sniff = max(perk, max(0, sin((mouse ? 2.29 : 1.93) * p.time)) ** 4)
-    * sin((mouse ? 20 : 13) * p.time) * (1 - tuck);
+    * sin((mouse ? 20 : 13) * p.time) * (1 - max(tuck, p.doze || 0));
   // Bramble's cream mask slides around the dome. At the back only
   // the ring of quills and ear tips remain in view.
   const width = mouse ? 1 : (1 - .28 * x * x) * unit(1 + 2.24 * min(0, z));
@@ -367,7 +367,7 @@ export function drawWoodland(c, p, eyes, pet) {
   const belly = -14.41 + 2.61 * sit + 3.38 * sleep - .84 * bob - 4.3 * curl
     + .34 * breath + .79 * hit * dy - .56 * wind - 2.24 * high - .72 * stand;
   const headY = (mouse ? -23.28 : -21.1) - bob + breath + 1.55 * sprint
-    + 8.81 * sleep + 2.3 * curl - 1.62 * stretch + 1.3 * p.purr
+    + 8.81 * sleep + 2.3 * curl - 1.62 * stretch + 1.3 * p.purr + (p.nod || 0)
     + hit * (.47 + 1.24 * dy) - .85 * wind + .37 * high;
   const headX = center + ((mouse ? 3.2 + 1.95 * sprint : 1.15) + push) * x
     + .52 * p.gazeX + 1.1 * lean - 1.22 * turn * z;

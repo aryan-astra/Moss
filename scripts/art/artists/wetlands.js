@@ -239,7 +239,7 @@ function axolotlHead(c, p, iris, turn, depth, wave, gape, coat) {
 
 function fin(c, p, x, y, turn, depth, wave, coat) {
   // The broad base follows the hip, while the end of the fin trails it.
-  const wag = sin(p.time * 2.47) * (1 - p.sleep) + 1.26 * p.travel * sin(p.stride - 1.32);
+  const wag = sin(p.time * 2.47) * (1 - max(p.sleep, p.doze || 0)) + 1.26 * p.travel * sin(p.stride - 1.32);
   const back = -turn * 17 + depth * (7 * wag - 4 * (p.turn || 0)) + max(0, -depth) * 8.54;
   const up = -3.48 - 3.2 * wag - 5 * depth + 3 * p.sleep - 1.23 * (p.beat || 0);
   c.save();
@@ -284,9 +284,9 @@ export function drawWetland(c, p, iris, pet) {
   const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + g.lean - 3.9 * high * g.dx;
   const y = body - (jumping ? 10.16 : 8.57) + 4.83 * sleep + 1.16 * purr
     + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch + 1.12 * high
-    + (jumping ? 1.63 * load - 1.56 * launch : -.39 * wave);
+    + (jumping ? 1.63 * load - 1.56 * launch : -.39 * wave) + (p.nod || 0);
   const gape = p.action === 'speak' || p.action === 'yawn'
-    ? .61 + .37 * sin(time * 14) : max(.66 * g.hit, purr, .52 * stretch);
+    ? p.yawn ?? (.61 + .37 * sin(time * 14)) : max(.66 * g.hit, purr, .52 * stretch);
   const distance = p.strideDistance || 24 * (1 + sprint);
   const planted = clamp(1 - jump - lift - curl - leap * .4);
   const pads = [];

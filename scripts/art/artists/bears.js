@@ -171,7 +171,7 @@ function snout(c, p, x, z, panda, cream) {
   }
   c.translate(x * 1.65, -.25);
   const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : 0;
-  const open = max(p.paw, p.purr, p.drag, speak);
+  const open = max(p.paw, p.purr, p.drag, speak, p.yawn || 0);
   if (open > .08) oval(c, 0, .84, .95, 1.46 * open, '#fa737e', .55);
   c.beginPath();
   c.moveTo(0, -.63);
@@ -407,7 +407,7 @@ export function drawBear(c, p, eyes, pet) {
   const hx = (8.53 * span + 2.69 * bow + 1.19 * push - 7.18 * climb) * x
     + ((panda ? 1.72 : 1.22) * sway + 4.68 * sleep - 1.15 * turn) * z + .56 * p.gazeX;
   const hy = -24.78 - .65 * sit - .8 * bob - breath + .84 * (z - .92)
-    + 2.49 * sprint + 12.75 * sleep + 7.1 * curl + 7.46 * bow
+    + 2.49 * sprint + 12.75 * sleep + 7.1 * curl + 7.46 * bow + (p.nod || 0)
     + p.purr * (1.09 + .55 * sin(time * 10)) + .44 * p.gazeY + (panda ? 1.16 : .23) * beat;
   const neck = max(1, sqrt((hx + lean) ** 2 + (hy + dip + 18) ** 2) / 11.71);
   const headX = mix((hx + lean) / neck - raise * (5.23 * x * span + .65 * lean), bx + .42 * x, rear);

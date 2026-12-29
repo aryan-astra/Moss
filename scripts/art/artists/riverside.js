@@ -435,7 +435,7 @@ function hands(v) {
     }
     // Work uses the seated pose and supplies its own forearms. Fold the
     // resting hands in the lap under the torso instead of drawing two sets.
-    const seated = p.action === 'sit' && !walk;
+    const seated = v.folded > .8 && !walk;
     const far = !strike && !p.climb && (seated || s*x > .54 || z < -.32);
     const front = strike || p.climb || groom || peek;
     arms.push({ s,sx,sy,tx,ty,weight,far,front,loaded,open:max(strike,raised,p.climb) });
@@ -513,13 +513,16 @@ export function drawRiverside(c,p,iris,pet) {
   const settle = pet === 'otter' ? 2.84*p.sleep : 0;
   const by = mix(-ry-3.29-4.1*up+.81*p.sit+.66*rest+breath+.79*sway-1.37*walk+settle,-15+.81*sway,p.climb);
   const hx = bx+mix((bao ? 1.17 : 2.73)*x*(1-abs(dodge))-7.17*dodge-1.31*lean,-wall*3.58,p.climb)+.56*p.gazeX;
-  const hy = by-(bao ? 10.41 : 12.82)+4.55*rest+1.16*p.purr-.91*p.stretch+.43*sway+.59*breath+1.31*up;
-  const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.blink : 0;
-  const carry = pet === 'otter' && p.action !== 'sit'
-    ? unit(1-max(p.paw,hit,p.stretch,p.jump,p.climb,walk,rest))*unit(1+3*z) : 0;
+  const hy = by-(bao ? 10.41 : 12.82)+4.55*rest+1.16*p.purr-.91*p.stretch+.43*sway+.59*breath+1.31*up+(p.nod || 0);
+  const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.yawn ?? p.blink : 0;
+  // Let the shell come back with the arms as Otter rises, even after
+  // the eyes have already opened.
+  const folded = p.action === 'sit' || p.yawn != null ? 1 : p.action === 'wake' ? p.sit || 0 : p.doze || 0;
+  const carry = pet === 'otter'
+    ? unit(1-max(p.paw,hit,p.stretch,p.jump,p.climb,walk,rest,folded))*unit(1+3*z) : 0;
   const pad = bao ? 2.32 : possum ? 2.21 : 2.49;
   const pawColor = bao ? dye.light : possum ? '#ffb7b0' : dye.stripe;
-  const v = { p,iris,pet,possum,bao,x,z,dye,beat,up,rest,walk,wall,rx,ry,bx,by,hx,hy,talk,carry,pad,pawColor,settle };
+  const v = { p,iris,pet,possum,bao,x,z,dye,beat,up,rest,walk,wall,rx,ry,bx,by,hx,hy,talk,folded,carry,pad,pawColor,settle };
   const arms = hands(v);
   c.lineCap = c.lineJoin = 'round';
   const nearTail = !bao && z < -.36 && abs(x+.86*z) > .38;
