@@ -92,6 +92,20 @@ internal static class LampChecks
         var lens = image.GetPixel(100, cy + 20);
         if (lens.A < 250 || lens.R < 245 || lens.G < 182 || lens.B > 224)
             throw new Exception("Lit diffuser lost its warm emission");
+
+        // Reusing a gradient must follow both the dimmer and the next
+        // layer's origin without fading the original on subsequent frames.
+        var full = image.GetPixel(196, cy + 20);
+        g.Clear(Color.Transparent);
+        lamp.Draw(g, cord, .4f, false);
+        var dim = image.GetPixel(196, cy + 20);
+        if (dim.A == 0 || dim.A >= full.A)
+            throw new Exception("Halo did not follow the dimmer");
+        g.Clear(Color.Transparent);
+        g.TranslateTransform(10, 0);
+        lamp.Draw(g, cord, 1, false);
+        if (image.GetPixel(236, cy + 20) != full)
+            throw new Exception("Moving a layer left the halo behind");
     }
 
     static void CheckLongCord(LampArt lamp, float scale, int direction)

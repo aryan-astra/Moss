@@ -13,6 +13,14 @@ internal sealed class LampArt : IDisposable
     const float BeadSize = 3.1f;
     readonly MetalBulb bulb = new();
     readonly Pen pin = new(Color.FromArgb(90, 94, 99), 1.05f) { LineJoin = LineJoin.Round };
+    readonly Pen dark = new(Color.FromArgb(20, 22, 24), .92f);
+    readonly Pen gleam = new(Color.FromArgb(180, 194, 200, 205), .8f);
+    readonly Pen highlight = new(Color.White, .8f);
+    readonly LinearGradientBrush plate = Finish(0, MountWidth, MountHeight);
+    readonly LinearGradientBrush keeper = Finish(PullCord.Dock.X, KeeperWidth, 5);
+    readonly GraphicsPath halo = new();
+    PathGradientBrush? glow;
+    float lastHeat;
     readonly Bitmap bead = Bead();
     Bitmap? displayBead;
     public BallChain Chain { get; } = new();
@@ -35,21 +43,30 @@ internal sealed class LampArt : IDisposable
             bulb.Draw(g, p, cord.Tilt, heat, hover);
     }
 
-    static void Aura(Graphics g, Vector2 source, float heat)
+    void Aura(Graphics g, Vector2 source, float heat)
     {
-        const float r = Extent - 6;
-        using var path = new GraphicsPath();
-        path.AddEllipse(source.X - r, source.Y - r, r * 2, r * 2);
-        using var glow = new PathGradientBrush(path);
-        var amber = Color.FromArgb(255, 163, 72);
-        glow.InterpolationColors = new ColorBlend
+        if (glow == null)
         {
-            Positions = [0, .3f, .59f, .84f, 1],
-            Colors = [Color.FromArgb(0, amber), Color.FromArgb((int)(10 * heat), amber),
-                Color.FromArgb((int)(30 * heat), amber), Color.FromArgb((int)(96 * heat), 255, 194, 115),
-                Color.FromArgb((int)(213 * heat), 255, 238, 186)]
-        };
-        g.FillPath(glow, path);
+            const float r = Extent - 6;
+            halo.AddEllipse(-r, -r, r * 2, r * 2);
+            glow = new PathGradientBrush(halo);
+        }
+        if (lastHeat != heat)
+        {
+            var amber = Color.FromArgb(255, 163, 72);
+            glow.InterpolationColors = new ColorBlend
+            {
+                Positions = [0, .3f, .59f, .84f, 1],
+                Colors = [Color.FromArgb(0, amber), Color.FromArgb((int)(10 * heat), amber),
+                    Color.FromArgb((int)(30 * heat), amber), Color.FromArgb((int)(96 * heat), 255, 194, 115),
+                    Color.FromArgb((int)(213 * heat), 255, 238, 186)]
+            };
+            lastHeat = heat;
+        }
+        var saved = g.Save();
+        g.TranslateTransform(source.X, source.Y);
+        g.FillPath(glow, halo);
+        g.Restore(saved);
     }
 
     static unsafe Bitmap Bead()
@@ -110,13 +127,11 @@ internal sealed class LampArt : IDisposable
         bool Outside(Vector2 a, Vector2 b) => Min(a.Y, b.Y) > bottom + 3 || Max(a.Y, b.Y) < top - 3;
     }
 
-    // Two bevelled steel fittings. The larger one has a ridged thumb grip.
-    static void Mount(Graphics g, float x, int width, int height, bool highlight)
+    // Both fittings stay fixed in local coordinates across monitor changes.
+    // Reuse their steel gradients and bevel pens throughout a swing.
+    static LinearGradientBrush Finish(float x, int width, int height)
     {
-        float left = x - width / 2, right = x + width / 2;
-        Span<PointF> profile = [new(left, -1), new(right, -1), new(right, height - 2),
-            new(right - 2, height), new(left + 2, height), new(left, height - 2)];
-        using var finish = new LinearGradientBrush(new RectangleF(left, -1, width, height + 2),
+        var finish = new LinearGradientBrush(new RectangleF(x - width / 2, -1, width, height + 2),
             Color.Black, Color.White, 90);
         finish.InterpolationColors = new ColorBlend
         {
@@ -125,9 +140,16 @@ internal sealed class LampArt : IDisposable
                 Color.FromArgb(96, 101, 107), Color.FromArgb(47, 51, 56),
                 Color.FromArgb(26, 27, 30), Color.FromArgb(83, 88, 92)]
         };
-        g.FillPolygon(finish, profile);
-        using var dark = new Pen(Color.FromArgb(20, 22, 24), .92f);
-        using var light = new Pen(highlight ? Color.White : Color.FromArgb(180, 194, 200, 205), .8f);
+        return finish;
+    }
+
+    void Mount(Graphics g, float x, int width, int height, bool active)
+    {
+        float left = x - width / 2, right = x + width / 2;
+        Span<PointF> profile = [new(left, -1), new(right, -1), new(right, height - 2),
+            new(right - 2, height), new(left + 2, height), new(left, height - 2)];
+        g.FillPolygon(height == MountHeight ? plate : keeper, profile);
+        var light = active ? highlight : gleam;
         g.DrawLine(dark, left + 2, height - .5f, right - 2, height - .5f);
         g.DrawLine(light, left + 2, height - 1.6f, right - 2, height - 1.6f);
         if (height == MountHeight)
@@ -149,6 +171,13 @@ internal sealed class LampArt : IDisposable
     public void Dispose()
     {
         pin.Dispose();
+        dark.Dispose();
+        gleam.Dispose();
+        highlight.Dispose();
+        plate.Dispose();
+        keeper.Dispose();
+        glow?.Dispose();
+        halo.Dispose();
         displayBead?.Dispose();
         bead.Dispose();
         bulb.Dispose();

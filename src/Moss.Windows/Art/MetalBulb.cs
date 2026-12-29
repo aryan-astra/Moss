@@ -55,7 +55,7 @@ internal sealed class MetalBulb : IDisposable
 
     static float Smooth(float a, float b, float v)
     {
-        float u = Math.Clamp((v - a) / (b - a), 0, 1);
+        float u = float.ClampNative((v - a) / (b - a), 0, 1);
         return u * u * (3 - 2 * u);
     }
 
@@ -102,14 +102,14 @@ internal sealed class MetalBulb : IDisposable
         var warm = Vector3.Lerp(new(255, 149, 53), new(255, 249, 211), .17f + .83f * n.Z);
         var color = Vector3.Lerp(glass, warm, heat);
         color = Vector3.Lerp(color, new(249, 252, 253), .82f * reflection + (hover ? .08f : 0));
-        float alpha = Min(1, .66f + .34f * edge + .34f * heat + .4f * reflection);
+        float alpha = float.MinNative(1, .66f + .34f * edge + .34f * heat + .4f * reflection);
         return new(color, alpha);
     }
 
     internal static uint Pixel(Vector4 c)
     {
         float alpha = Round(255 * c.W);
-        var rgb = Vector3.Clamp(new(c.X, c.Y, c.Z), Vector3.Zero, new(255)) * (alpha / 255);
+        var rgb = Vector3.ClampNative(new(c.X, c.Y, c.Z), Vector3.Zero, new(255)) * (alpha / 255);
         return (uint)alpha << 24 | (uint)rgb.X << 16 | (uint)rgb.Y << 8 | (uint)rgb.Z;
     }
 
