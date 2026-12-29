@@ -18,6 +18,7 @@ internal static class PocketPanelChecks
         Check(PocketPanel.Describe(@"Z:\") == (@"Z:\", ""), "mislabelled a drive root");
 
         using var panel = new PocketPanel();
+        ReceiveWhileOpen();
         Check(!panel.Arrange([], Pet, Area, 1) && !panel.Arrange(paths, Pet, Rectangle.Empty, 1),
             "accepted an empty pocket or invalid work area");
         Layout(panel, [paths[1]]);
@@ -128,6 +129,56 @@ internal static class PocketPanelChecks
                 $"{action} did not request exactly the selected file");
             requests.Clear();
         }
+    }
+
+    // A parked child has a real STA window and OLE registration but cannot
+    // activate over the desktop. Exercise the popup separately from the pet.
+    private static void ReceiveWhileOpen()
+    {
+        using var panel = new PocketPanel { TopLevel = false };
+        var stash = new FilePocket();
+        stash.Add([@"Z:\One\a.jpg", @"Z:\Two\b.txt", @"Z:\Three\c.pdf"]);
+        panel.Added += extra =>
+        {
+            stash.Add(extra);
+            panel.RefreshItems(stash.Paths, revealLast: true);
+        };
+        panel.Arrange(stash.Paths, new Rectangle(Area.Left + 120, Area.Top + 440, 70, 70), Area, 1.25f);
+        panel.Visible = true;
+        var list = panel.Controls.OfType<ListBox>().Single();
+        list.SetSelected(1, true);
+        var origin = panel.Location;
+        var incoming = (FileDropTarget)typeof(PocketPanel).GetField("incoming",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
+        IFileDropTarget ole = incoming;
+        Check(incoming.Registered && panel.Visible, "pocket did not advertise its own drop target");
+        var data = new DataObject(DataFormats.FileDrop, new[] { @"Z:\New\d.png", @"Z:\NEW\d.png" });
+        uint effect = 3;
+        ole.DragEnter(data, 1, origin, ref effect);
+        Check(effect == 1 && stash.Count == 3, "hover imported files or allowed a move");
+        ole.Drop(data, 0, origin, ref effect);
+        Check(effect == 1 && stash.Count == 4 && list.Items.Count == 4 && panel.Visible &&
+            list.SelectedItems.Count == 1 && list.GetSelected(1) && panel.Location == origin,
+            "incoming drop moved the popup, lost a checkmark or duplicated a file");
+        var chosen = panel.DragPaths(3);
+        var outgoing = PocketTransfer.ClipboardData(chosen);
+        effect = 3;
+        ole.DragEnter(outgoing, 1, origin, ref effect);
+        ole.Drop(outgoing, 0, origin, ref effect);
+        Check(effect == 1 && chosen.SequenceEqual([stash.Paths[3]]) && stash.Count == 4,
+            "a copy drag did not round-trip as a file drop");
+        panel.Requested += (_, _) => { };
+        Click(ActionButton(panel, PocketAction.SendToFolder));
+        effect = 3;
+        ole.DragEnter(data, 1, origin, ref effect);
+        Check(effect == 0, "a modal folder picker accepted a second drag");
+        panel.Finish();
+        stash.Remove(stash.Paths[0]);
+        panel.RefreshItems(stash.Paths);
+        Check(list.GetSelected(0) && list.SelectedItems.Count == 1, "selection was tied to the old list index");
+        stash.Clear();
+        panel.RefreshItems(stash.Paths);
+        Check(!panel.Visible && list.Items.Count == 0, "empty panel kept paths alive");
     }
 
     private static void Layout(PocketPanel panel, string[] paths)
