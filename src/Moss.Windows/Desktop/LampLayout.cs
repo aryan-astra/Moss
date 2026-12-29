@@ -13,9 +13,12 @@ internal static class LampLayout
     public static int Measure(PullCord cord, bool glow, Vector2 anchor,
         float dpi, Rectangle screen, Span<Rectangle> output)
     {
-        float radius = glow ? LampArt.Extent : 34;
-        Vector2 lo = Vector2.Min(new(-9, 0), cord.Center - new Vector2(radius));
-        Vector2 hi = Vector2.Max(new(PullCord.Dock.X + 21, 9), cord.Center + new Vector2(radius));
+        const int fixtureLeft = -LampArt.MountWidth / 2 - 2;
+        float fixtureRight = PullCord.Dock.X + LampArt.KeeperWidth / 2 + 2;
+        const int fixtureBottom = LampArt.MountHeight + 2;
+        float radius = glow ? LampArt.Extent : LampArt.ColdExtent;
+        Vector2 lo = Vector2.Min(new(fixtureLeft, 0), cord.Center - new Vector2(radius));
+        Vector2 hi = Vector2.Max(new(fixtureRight, fixtureBottom), cord.Center + new Vector2(radius));
         foreach (var point in cord.Points)
         {
             lo = Vector2.Min(lo, point - new Vector2(5));
@@ -40,10 +43,10 @@ internal static class LampLayout
             int bottom = Math.Min(area.Bottom, top + step);
             float y0 = (top - anchor.Y) / dpi, y1 = (bottom - anchor.Y) / dpi;
             float left = float.PositiveInfinity, right = float.NegativeInfinity;
-            if (y0 < 9)
+            if (y0 < fixtureBottom)
             {
-                left = -9;
-                right = PullCord.Dock.X + 21;
+                left = fixtureLeft;
+                right = fixtureRight;
             }
             if (cord.Center.Y + radius >= y0 && cord.Center.Y - radius <= y1)
             {
@@ -55,7 +58,7 @@ internal static class LampLayout
                 Vector2 a = rope[i - 1], b = rope[i];
                 if (a.Y > b.Y) (a, b) = (b, a);
                 if (b.Y < y0 - 5 || a.Y > y1 + 5) continue;
-                // Include the width of the braid and round caps. Clip steep
+                // Include the width of the beads and round caps. Clip steep
                 // segments to the band so a long, taut pull stays narrow.
                 float x0 = a.X, x1 = b.X;
                 if (b.Y - a.Y > .001f)

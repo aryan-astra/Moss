@@ -170,8 +170,9 @@ internal static class NightLampChecks
             SystemInformation.VirtualScreen.Top - 1000, 1200, 860);
         for (int i = 0; i < 2; i++) lamp.Update(default, area, 1, true, false, 0, .02f);
         var target = lamp.Globe;
-        SendMessageW(target.Handle, 0x201, 0, 15 | (15 << 16));
-        SendMessageW(target.Handle, 0x202, 0, 15 | (126 << 16));
+        int x = target.Bounds.Width / 2, y = target.Bounds.Height / 2;
+        SendMessageW(target.Handle, 0x201, 0, x | (y << 16));
+        SendMessageW(target.Handle, 0x202, 0, x | ((y + 111) << 16));
         for (int i = 0; i < 250; i++) lamp.Update(default, area, 1, true, false, i * .02, .02f);
         Check(failures == 1 && writes == 1 && lamp.Lit == null && lamp.Docked && !lamp.Active,
             "An unsupported display should leave one notice and a parked, unlit bulb");

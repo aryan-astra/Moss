@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Numerics;
 using static System.MathF;
 
@@ -6,158 +7,168 @@ namespace Moss.Windows;
 
 internal sealed class LampArt : IDisposable
 {
-    public const int Extent = 61;
-    readonly GlassBulb bulb = new();
-    readonly Pen core = CordPen(0x372728, 4.9f);
-    readonly TextureBrush yarn = Weave();
-    readonly Matrix map = new();
-    readonly PointF[] center = new PointF[PullCord.Links + 1];
-
-    static Pen CordPen(int color, float thickness) =>
-        new(Color.FromArgb(255, Color.FromArgb(color)), thickness)
-        {
-            StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
-        };
+    public const int Extent = 55, ColdExtent = 20;
+    public const int MountWidth = 32, MountHeight = 10, KeeperWidth = 22;
+    const float Pitch = 4.3f, BeadSize = 3.1f;
+    readonly MetalBulb bulb = new();
+    readonly Pen pin = new(Color.FromArgb(90, 94, 99), 1.05f) { LineJoin = LineJoin.Round };
+    readonly Bitmap bead = Bead();
+    Bitmap? displayBead;
+    readonly PointF[] chain = new PointF[PullCord.Links + 1];
 
     public void Draw(Graphics g, PullCord cord, float heat, bool hover,
-        float top = float.NegativeInfinity, float bottom = float.PositiveInfinity)
+        float top = float.NegativeInfinity, float bottom = float.PositiveInfinity, bool sliding = false)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var p = cord.Center;
-        if (heat > .005f && p.Y + Extent >= top && p.Y - Extent <= bottom)
-            Aura(g, p, Extent - 2, heat);
-        Braid(g, cord.Points, top, bottom);
-        if (top < 9)
+        if (heat > 0 && p.Y + Extent >= top && p.Y - Extent <= bottom)
+            Aura(g, cord.Lens, heat);
+        Chain(g, cord.Points, top, bottom);
+        if (top < MountHeight + 2)
         {
-            Mount(g, 0, 13, false, 0, false);
-            Mount(g, PullCord.Dock.X, 38, true, heat, cord.Held && cord.NearMagnet);
+            Mount(g, 0, MountWidth, MountHeight, sliding);
+            Mount(g, PullCord.Dock.X, KeeperWidth, 5, cord.Held && cord.NearMagnet);
         }
-        if (p.Y + 34 < top || p.Y - 34 > bottom) return;
-        bulb.Draw(g, p, cord.Tilt, heat);
-        // Only a confirmed light casts an amber glow. A small downward
-        // notch invites a pull, closing as the cord reaches its detent.
-        if (hover || cord.Tension > 0) PullHint(g, p, cord.Tension);
+        if (p.Y + ColdExtent >= top && p.Y - ColdExtent <= bottom)
+            bulb.Draw(g, p, cord.Tilt, heat, hover);
     }
 
-    static void PullHint(Graphics g, Vector2 center, float tension)
+    static void Aura(Graphics g, Vector2 source, float heat)
     {
-        float y = center.Y + 21 + 3 * tension;
-        float x = center.X, width = 4.5f - tension;
-        using var edge = CordPen(0x243e40, 3.8f);
-        using var inset = CordPen(0xf6fff5, 1.7f);
-        Span<PointF> mark = [new(x - width, y), new(x, y + 3.2f * (1 - tension)), new(x + width, y)];
-        g.DrawLines(edge, mark);
-        g.DrawLines(inset, mark);
-    }
-
-    static void Aura(Graphics g, Vector2 center, float radius, float heat)
-    {
+        const float r = Extent - 6;
         using var path = new GraphicsPath();
-        path.AddEllipse(center.X - radius, center.Y - radius, radius * 2, radius * 2);
+        path.AddEllipse(source.X - r, source.Y - r, r * 2, r * 2);
         using var glow = new PathGradientBrush(path);
-        var amber = Color.FromArgb(255, 180, 32);
+        var amber = Color.FromArgb(255, 163, 72);
         glow.InterpolationColors = new ColorBlend
         {
-            Positions = [0, .23f, .52f, .79f, 1],
-            Colors = [Color.FromArgb(0, amber), Color.FromArgb((int)(11 * heat), amber),
-                Color.FromArgb((int)(47 * heat), amber), Color.FromArgb((int)(110 * heat), 255, 213, 63),
-                Color.FromArgb((int)(207 * heat), 255, 245, 155)]
+            Positions = [0, .3f, .59f, .84f, 1],
+            Colors = [Color.FromArgb(0, amber), Color.FromArgb((int)(10 * heat), amber),
+                Color.FromArgb((int)(30 * heat), amber), Color.FromArgb((int)(96 * heat), 255, 194, 115),
+                Color.FromArgb((int)(213 * heat), 255, 238, 186)]
         };
         g.FillPath(glow, path);
     }
 
-    // Four repeated plies at four samples per logical pixel. A fixed
-    // texture keeps the cost independent of the number of stitches paid
-    // out during long pulls. The dark outer cord covers the joins.
-    const float Pitch = 4.25f;
-    static TextureBrush Weave()
+    static unsafe Bitmap Bead()
     {
-        using var tile = new Bitmap(68, 24, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(tile))
+        const int size = 24;
+        var image = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
+        var data = image.LockBits(new(0, 0, size, size), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        try
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.FromArgb(150, 85, 44));
-            g.TranslateTransform(0, 12);
-            g.ScaleTransform(4, 4);
-            using var caramel = CordPen(0xd8944b, 1.67f);
-            using var straw = CordPen(0xffdda0, 1.02f);
-            for (int i = -1; i <= 4; ++i)
+            var pixels = new Span<uint>((void*)data.Scan0, size * size);
+            for (int i = 0; i < pixels.Length; i++)
             {
-                float x = Pitch * i;
-                g.DrawLine(caramel, x, -1.37f, x + 1.77f, 0);
-                g.DrawLine(straw, x + .65f, 1.25f, x + 2.42f, 0);
+                float x = (2 * (i % size) + 1f) / size - 1;
+                float y = (2 * (i / size) + 1f) / size - 1;
+                float z2 = 1 - x * x - y * y;
+                if (z2 <= 0) { pixels[i] = 0; continue; }
+                var steel = MetalBulb.Steel(new(x, y, Sqrt(z2)));
+                float glint = Max(0, 1 - 7 * ((x + .32f) * (x + .32f) + (y + .48f) * (y + .48f)));
+                pixels[i] = MetalBulb.Pixel(new(steel * (.55f + .45f * Min(1, z2 * 4)) + new Vector3(glint * 120), 1));
             }
         }
-        return new TextureBrush(tile);
+        finally { image.UnlockBits(data); }
+        return image;
     }
 
-    void Braid(Graphics g, ReadOnlySpan<Vector2> rope, float top, float bottom)
+    void Chain(Graphics g, ReadOnlySpan<Vector2> rope, float top, float bottom)
     {
-        int first = rope.Length, last = 0;
-        for (int i = 0; i < rope.Length; ++i)
+        for (int i = 0; i < rope.Length; ++i) chain[i] = (PointF)rope[i];
+        int first = 1, last = rope.Length - 1;
+        while (first <= last && Outside(rope[first], rope[first - 1])) first++;
+        while (last >= first && Outside(rope[last], rope[last - 1])) last--;
+        if (first > last) return;
+        g.DrawLines(pin, chain.AsSpan(first - 1, last - first + 2));
+        var saved = g.Save();
+        // Pre-filter one sphere for the current display. Hundreds of beads
+        // can then be placed with sub-pixel accuracy using a single sample.
+        using var transform = g.Transform;
+        int size = Math.Clamp((int)Ceiling(BeadSize * transform.MatrixElements.M11), 3, bead.Width);
+        if (displayBead?.Width != size)
         {
-            center[i] = (PointF)rope[i];
-            if (i == 0 || Min(rope[i].Y, rope[i - 1].Y) > bottom + 5 ||
-                Max(rope[i].Y, rope[i - 1].Y) < top - 5) continue;
-            first = Math.Min(first, i - 1);
-            last = i;
+            displayBead?.Dispose();
+            displayBead = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
+            using var down = Graphics.FromImage(displayBead);
+            down.PixelOffsetMode = PixelOffsetMode.Half;
+            down.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            down.DrawImage(bead, 0, 0, size, size);
         }
-        if (first >= last) return;
-        g.DrawLines(core, center.AsSpan(first, last - first + 1));
-        float phase = 0;
-        Span<PointF> face = stackalloc PointF[4];
-        for (int i = 1; i <= last; i++)
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.InterpolationMode = InterpolationMode.Bilinear;
+        // Pay the chain out of the ceiling. Measure arc length from the
+        // socket so beads cannot slide on the ball or pop at segment joins.
+        float next = Pitch * .45f;
+        for (int i = rope.Length - 1; i >= first; --i)
         {
-            var along = rope[i] - rope[i - 1];
-            float d = along.Length();
-            if (d < .001f) continue;
-            if (i > first)
+            var a = rope[i];
+            var b = rope[i - 1];
+            var delta = b - a;
+            float length = delta.Length();
+            if (length == 0) continue;
+            if (Outside(a, b))
             {
-                along /= d;
-                Vector2 side = new(-along.Y, along.X);
-                // Orient the material with the link, carrying the phase
-                // along the entire arc even across cropped windows.
-                var start = rope[i - 1] - along * phase - side * 3;
-                map.MatrixElements = new(.25f * along.X, .25f * along.Y,
-                    .25f * side.X, .25f * side.Y, start.X, start.Y);
-                yarn.Transform = map;
-                var a = rope[i - 1] - along * .28f;
-                var b = rope[i] + along * .28f;
-                face[0] = (PointF)(a - 1.8f * side);
-                face[1] = (PointF)(a + 1.8f * side);
-                face[2] = (PointF)(b + 1.8f * side);
-                face[3] = (PointF)(b - 1.8f * side);
-                g.FillPolygon(yarn, face);
+                next += Pitch * Max(0, Ceiling((length - next) / Pitch));
             }
-            phase = (phase + d) % Pitch;
+            else
+            {
+                var axis = delta / length;
+                for (; next < length; next += Pitch)
+                {
+                    var p = a + next * axis;
+                    if (p.Y < top - 3 || p.Y > bottom + 3) continue;
+                    g.DrawImage(displayBead, p.X - BeadSize / 2, p.Y - BeadSize / 2, BeadSize, BeadSize);
+                }
+            }
+            next -= length;
         }
+        g.Restore(saved);
+
+        bool Outside(Vector2 a, Vector2 b) => Min(a.Y, b.Y) > bottom + 3 || Max(a.Y, b.Y) < top - 3;
     }
 
-    static void Mount(Graphics g, float x, float width, bool keeper, float heat, bool attracting)
+    // Two bevelled steel fittings. The larger one has a ridged thumb grip.
+    static void Mount(Graphics g, float x, int width, int height, bool highlight)
     {
-        float left = x - width / 2;
-        using var silhouette = new GraphicsPath();
-        silhouette.AddLine(left, -2, left + width, -2);
-        silhouette.AddArc(left + width - 8, -2, 8, 8, 0, 90);
-        silhouette.AddArc(left, -2, 8, 8, 90, 90);
-        silhouette.CloseFigure();
-        using var metal = new LinearGradientBrush(new RectangleF(left, -2, width, 8),
-            Color.FromArgb(87, 111, 106), Color.FromArgb(27, 41, 44), 90);
-        using var trim = new Pen(Color.FromArgb(255, 185, 116, 53), 1.15f);
-        g.FillPath(metal, silhouette);
-        g.DrawLine(trim, left + 2, 1, left + width - 2, 1);
-        if (!keeper) return;
-        using var lamp = new Pen(attracting ? Color.FromArgb(133, 255, 211)
-            : heat > .5f ? Color.FromArgb(255, 219, 105) : Color.FromArgb(145, 164, 159), 1.5f)
-            { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        g.DrawLine(lamp, x - 3, 3.6f, x + 3, 3.6f);
+        float left = x - width / 2, right = x + width / 2;
+        Span<PointF> profile = [new(left, -1), new(right, -1), new(right, height - 2),
+            new(right - 2, height), new(left + 2, height), new(left, height - 2)];
+        using var finish = new LinearGradientBrush(new RectangleF(left, -1, width, height + 2),
+            Color.Black, Color.White, 90);
+        finish.InterpolationColors = new ColorBlend
+        {
+            Positions = [0, .22f, .32f, .65f, .81f, 1],
+            Colors = [Color.FromArgb(36, 39, 43), Color.FromArgb(167, 172, 179),
+                Color.FromArgb(96, 101, 107), Color.FromArgb(47, 51, 56),
+                Color.FromArgb(26, 27, 30), Color.FromArgb(83, 88, 92)]
+        };
+        g.FillPolygon(finish, profile);
+        using var dark = new Pen(Color.FromArgb(20, 22, 24), .92f);
+        using var light = new Pen(highlight ? Color.White : Color.FromArgb(180, 194, 200, 205), .8f);
+        g.DrawLine(dark, left + 2, height - .5f, right - 2, height - .5f);
+        g.DrawLine(light, left + 2, height - 1.6f, right - 2, height - 1.6f);
+        if (height == MountHeight)
+        {
+            for (int dx = -6; dx <= 6; dx += 3)
+            {
+                g.DrawLine(dark, x + dx - .5f, 2, x + dx - .5f, 7);
+                g.DrawLine(light, x + dx + .5f, 2, x + dx + .5f, 7);
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float cx = x + 12 * side;
+                g.DrawArc(light, cx - 1.35f, 3.4f, 2.7f, 2.7f, 0, 160);
+                g.FillEllipse(Brushes.Black, cx - 1.2f, 3.1f, 2.4f, 2.4f);
+            }
+        }
     }
 
     public void Dispose()
     {
-        core.Dispose();
-        map.Dispose();
-        yarn.Dispose();
+        pin.Dispose();
+        displayBead?.Dispose();
+        bead.Dispose();
         bulb.Dispose();
     }
 }

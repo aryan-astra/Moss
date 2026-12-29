@@ -188,7 +188,7 @@ internal sealed class NightLamp : Overlay
         previousCenter = cord.Center;
         cord.Points.CopyTo(previous);
         var center = anchor + dpi * cord.Center;
-        int r = Math.Max(1, (int)Math.Round(15 * dpi));
+        int r = Math.Max(1, (int)Math.Round((PullCord.Radius + 1) * dpi));
         handle.Show(Rectangle.Intersect(screen, new((int)Math.Round(center.X) - r,
             (int)Math.Round(center.Y) - r, 2 * r, 2 * r)));
         dirty = false;

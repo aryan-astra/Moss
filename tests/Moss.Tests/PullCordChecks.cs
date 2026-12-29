@@ -76,7 +76,7 @@ internal static class PullCordChecks
             void CheckChain()
             {
                 var links = rig.Points;
-                Check(links[0] == default && Vector2.Distance(links[^1], rig.Neck) < .01f, "Unpinned cord");
+                Check(links[0] == PullCord.Outlet && Vector2.Distance(links[^1], rig.Neck) < .01f, "Unpinned cord");
                 for (int j = 1; j < links.Length; j++)
                     Check(float.IsFinite(links[j].LengthSquared()) && links[j].Y > -38,
                         "Unstable cord link");

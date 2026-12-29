@@ -8,8 +8,9 @@ namespace Moss.Windows;
 // bob and a damped spring retracts the extra length.
 internal sealed class PullCord
 {
-    public static readonly Vector2 Dock = new(86, 20);
-    public const float RestLength = 106, Socket = 29, PullDistance = 38;
+    public static readonly Vector2 Dock = new(57, 14);
+    public static readonly Vector2 Outlet = new(0, 9);
+    public const float Radius = 9, RestLength = 86, Socket = 17, PullDistance = 38;
     static readonly Vector2 Hang = new(0, RestLength);
     const float Tick = 1f / 240, Gravity = 2900;
     internal const int Links = 18;
@@ -25,9 +26,9 @@ internal sealed class PullCord
     public float Tilt { get; private set; }
     public Vector2 Center { get; private set; }
     public Vector2 Neck => Center - Socket * new Vector2(Sin(Tilt), Cos(Tilt));
+    public Vector2 Lens => Center + 5 * new Vector2(Sin(Tilt), Cos(Tilt));
     public ReadOnlySpan<Vector2> Points => rope;
-    public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < 30 * 30;
-    public float Tension => Held && !pulled ? Math.Clamp((Center.Y - start.Y) / PullDistance, 0, 1) : 0;
+    public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < 22 * 22;
 
     public PullCord() => Settle(true);
 
@@ -48,8 +49,8 @@ internal sealed class PullCord
         for (int i = 0; i <= Links; ++i)
         {
             float t = i / (float)Links;
-            float sag = Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1) * 23;
-            rope[i] = prior[i] = t * end + Vector2.UnitY * (4 * t * (1 - t) * sag);
+            float sag = Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1) * 16;
+            rope[i] = prior[i] = Vector2.Lerp(Outlet, end, t) + Vector2.UnitY * (4 * t * (1 - t) * sag);
         }
     }
 
@@ -75,9 +76,9 @@ internal sealed class PullCord
         Vector2 next = hand + grabOffset;
         next.Y = Max(Dock.Y, next.Y);
         float gap = Vector2.Distance(next, Dock);
-        if (gap < 30 && (!fromDock || pulled))
+        if (gap < 22 && (!fromDock || pulled))
         {
-            float u = 1 - gap / 30;
+            float u = 1 - gap / 22;
             next = Vector2.Lerp(next, Dock, u * u * (3 - 2 * u));
         }
         if (dt > 0)
@@ -96,7 +97,7 @@ internal sealed class PullCord
     {
         if (!Held) return;
         Held = false;
-        returning = NearMagnet || !lit || fromDock && !pulled && Vector2.Distance(Center, Dock) < 44;
+        returning = NearMagnet || !lit || fromDock && !pulled && Vector2.Distance(Center, Dock) < 30;
         settling = 0;
         if (reduced) Settle(returning);
     }
@@ -132,7 +133,7 @@ internal sealed class PullCord
             if (!Held) AdvanceBob();
             if (!Moving) break;
             float angle = Atan2(Center.X, Center.Y);
-            float attraction = Math.Clamp(1 - Vector2.Distance(Center, Dock) / 53, 0, 1);
+            float attraction = Math.Clamp(1 - Vector2.Distance(Center, Dock) / 37, 0, 1);
             angle += (PI / 2 - angle) * attraction;
             // The neck trails the hand, then swings through vertical.
             spin += (265 * (angle - Tilt) - 17 * spin) * Tick;
@@ -188,13 +189,13 @@ internal sealed class PullCord
         Min(2550, Sqrt(landingSpeed * landingSpeed + 9000 * Max(0, travel)));
 
     // Position-based chain with gravity and two pinned ends. Feed out the
-    // braid under tension and give it slack near the magnetic keeper.
+    // beads under tension and give the chain slack near the magnetic keeper.
     void AdvanceRope()
     {
         var end = Neck;
         var shift = end - rope[Links];
-        float distance = end.Length();
-        float slack = 16 * Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1);
+        float distance = Vector2.Distance(Outlet, end);
+        float slack = 11 * Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1);
         float length = (distance + slack) / Links;
         for (int i = 1; i < Links; i++)
         {
