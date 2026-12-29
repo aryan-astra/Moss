@@ -101,7 +101,8 @@ internal struct GroundShadow
     }
 
     public readonly Footprint Project<T>(ReadOnlySpan<T> pixels, T empty, int size,
-        Rectangle body, float shelter, float inset = 0, bool deepShadow = false, bool feline = false) where T : IEquatable<T>
+        Rectangle body, float shelter, float inset = 0, bool deepShadow = false, bool feline = false,
+        bool outlined = false) where T : IEquatable<T>
     {
         float scale = size / 220f;
         // Sample the unoutlined drawing on a fixed grid. Project the upper
@@ -158,6 +159,9 @@ internal struct GroundShadow
         // and as the bedding takes over. Cats need a denser penumbra
         // outside the pale rim to stay grounded on charcoal desktops.
         float extra = deepShadow ? grounded * (1 - shelter) : 0;
+        // The white border hides the darkest part at desktop scale.
+        // Follow the visible edge while leaving bare paws and jumps alone.
+        if (feline && outlined) cy += 2.1f * extra;
         depth += (feline ? 2.8f : 1.5f) * extra;
         float contact = (.095f + .18f * shelter) * grounded + (feline ? .14f : .075f) * extra;
         float diffuse = (.155f + (feline ? .19f : .085f) * extra) / (1 + 4 * air);
@@ -423,7 +427,7 @@ public abstract class LiveFrame
         float edgeShade = rimShadow * rim + .28f * shelter;
         ground.SetMotion(pose, options.ReducedMotion);
         var footprint = ground.Project(pixels, 0u, size, body, shelter, inset, deepShadow,
-            options.Pet is Species.Cat or Species.BlackCat);
+            options.Pet is Species.Cat or Species.BlackCat, options.Outline);
         int pad = (int)MathF.Ceiling(7 * scale) + 1;
         var floorBounds = footprint.Area;
         var area = Rectangle.Union(Rectangle.Inflate(body, pad, pad), floorBounds);

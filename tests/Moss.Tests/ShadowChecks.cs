@@ -118,7 +118,7 @@ internal static class ShadowChecks
             var small = renderer.Render(options with { Outline = true }, new(), .56f);
             int row = (int)MathF.Ceiling((renderer.Bounds.Bottom + 7) * small.Width / 220);
             var sticker = Row(small, row);
-            int cast = cat ? DarkenedPixels(small, row, 2, 24, background: 24)
+            int cast = cat ? DarkenedPixels(small, row, 3, 35, background: 24)
                 : DarkenedPixels(small, row, dark: 2, light: 10);
             if (sticker.Width < 16 || cast < 12)
                 throw new Exception($"Weak cast beyond the sticker for {label}: {cast} visible pixels, {sticker}");

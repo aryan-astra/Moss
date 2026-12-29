@@ -186,11 +186,12 @@ internal sealed partial class Canvas3D
         if (pressure > 0) ground.Plant(Project(new(center.X, 0, center.Z)), pressure);
     }
 
-    void DrawShadow()
+    void DrawShadow(bool outline)
     {
         if (shadowRadius == 0) return;
         var body = Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
-        var footprint = ground.Project(depth, Far, width, body, shelter, deepShadow: true, feline: Feline);
+        var footprint = ground.Project(depth, Far, width, body, shelter, deepShadow: true, feline: Feline,
+            outlined: outline);
         var area = Rectangle.Intersect(footprint.Area, new(0, 0, width, width));
         shadowLeft = area.Left;
         shadowTop = area.Top;
@@ -426,7 +427,7 @@ internal sealed partial class Canvas3D
     public unsafe void Finish(Bitmap target, bool outline)
     {
         if (shelter == 1) outline = false;
-        DrawShadow();
+        DrawShadow(outline);
         if (!anime) JoinSkin();
         if (outline || shelter > 0) Silhouette((int)(7 * scale + 2));
         target.LockBits(new(0, 0, target.Width, target.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb, bitmapData);
