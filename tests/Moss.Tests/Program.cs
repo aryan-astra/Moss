@@ -153,6 +153,7 @@ internal static class Program
             MediaPopupChecks.Run();
             PlayTargetChecks.Run();
             FileDropChecks.Run();
+            ExplorerHintChecks.Run();
             DesktopPocketChecks.Run();
             PocketPanelChecks.Run();
             NightLampChecks.Run();

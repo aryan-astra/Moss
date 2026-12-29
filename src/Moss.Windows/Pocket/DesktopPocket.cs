@@ -28,6 +28,7 @@ internal sealed class DesktopPocket : IDisposable
     internal bool InMenu => panel is { Visible: true } || transferring;
     public bool Holding => TrackingDrag || InMenu || wait > 0;
     public bool Active => motion.Active || Receiving;
+    internal Rectangle Badge => sticker?.Badge ?? Rectangle.Empty;
     public PocketPose Pose { get; private set; } = new(1, 0, 0, 0, 0);
 
     public DesktopPocket(nint face, Action<SoundCue> sound, Action<string> notify,

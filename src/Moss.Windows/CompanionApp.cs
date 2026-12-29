@@ -16,6 +16,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Toys toys = new();
     private readonly DirectPlay play;
     private readonly DesktopPocket pocket;
+    private readonly ExplorerHint hint = new();
     private bool heldForPocket;
     private readonly NightLamp lamp;
     private readonly PetSounds sounds = new(signal => new XAudioOutput(signal));
@@ -376,6 +377,7 @@ internal sealed class CompanionApp : ApplicationContext
     void Return(bool pack = false)
     {
         pocket.Hide();
+        hint.Reset();
         heldForPocket = false;
         afterExit = null;
         demoAfterExit = null;
@@ -497,6 +499,19 @@ internal sealed class CompanionApp : ApplicationContext
         pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
             view.Silhouette, work, dpi, options.ReducedMotion, now, dt);
         bool hold = pocket.Holding || play.HoldingPocket;
+        // Begin a new interaction at the visible position, even if the pet
+        // just stepped aside to leave a file info tip clear.
+        bool allowHint = !hold && offerPocket && !outing.Active && !play.Active && !listening.Holding &&
+            !sample.Busy && (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0;
+        if (!allowHint)
+        {
+            if (hint.Shifted && ground.HasValue && !outing.Active && !desk.Active && !follower.Playing)
+            {
+                lastFrame = lastFrame with { Origin = ground.Value };
+                follower.Resume(ground.Value, scale, ignoreHeld: hold);
+            }
+            hint.Reset();
+        }
         if (heldForPocket && !hold && ground.HasValue && !outing.Active && !desk.Active)
         {
             follower.Resume(ground.Value, scale);
@@ -528,6 +543,13 @@ internal sealed class CompanionApp : ApplicationContext
         if (!heldForPocket && input.Available && (!listening.Holding || ground == null || desk.Active))
             lastFrame = Advance(sample, dt, now);
         var next = pocket.React(lastFrame, worldTime, options.ReducedMotion);
+        if (allowHint && !desk.Active && !outing.Active && !toys.Active && !play.Active && !listening.Holding)
+        {
+            var body = view.Silhouette;
+            if (!pocket.Badge.IsEmpty) body = Rectangle.Union(body, pocket.Badge);
+            var shift = hint.Update(point, body, work, dpi, now, now - lastMotion, dt, options.ReducedMotion);
+            if (shift != default) next = next with { Origin = next.Origin + shift };
+        }
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
         ground = next.Origin;

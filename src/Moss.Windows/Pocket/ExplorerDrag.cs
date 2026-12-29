@@ -8,6 +8,12 @@ internal static class ExplorerDrag
     // drop target can confirm that the pointer is carrying files.
     public static bool MayStartAt(Point screen) => IsFileList(WindowFromPoint(screen));
 
+    internal static uint FileThread(Point screen)
+    {
+        nint list = WindowFromPoint(screen);
+        return IsFileList(list) ? GetWindowThreadProcessId(list, 0) : 0;
+    }
+
     private static unsafe bool IsFileList(nint window)
     {
         const uint Parent = 1, Root = 2;
@@ -25,6 +31,7 @@ internal static class ExplorerDrag
     }
 
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, nint process);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
     [DllImport("user32.dll")] private static extern unsafe int GetClassNameW(nint window, char* buffer, int size);
 }
