@@ -38,6 +38,7 @@ internal sealed class NightLamp : Overlay
     internal PlayTarget Globe => handle;
     internal PlayTarget Mount => mount;
     internal bool Docked => cord.Docked;
+    internal bool Tucked => cord.Tucked;
     internal bool HoldingBulb => handle.Held && cord.Held;
     public float Position
     {

@@ -191,10 +191,15 @@ internal static class NightLampChecks
         Rest();
         Check(lamp.Lit == false && switches == 0 && Hanging(), "Delayed input switched or parked the bulb");
 
-        // Only the right fitting attracts the bulb. Distances are logical
-        // pixels even on a scaled monitor with negative screen coordinates.
+        // A push up into the outlet folds the last links into the mount.
+        // A small pull frees the bulb without tripping the light switch.
         ReleaseAt(new(Center().X, dock.Y));
-        Check(Hanging(), "The left ceiling grip acted as a magnet");
+        Check(lamp.Tucked && !lamp.Docked && Center().Y == area.Top + (int)MathF.Round(PullCord.Stow.Y * scale)
+            && target.Bounds.Top >= lamp.Mount.Bounds.Bottom, "The recessed globe covered the rail");
+        ReleaseAt(Center());
+        Check(lamp.Tucked && switches == 0, "A tap ejected the recessed bulb");
+        ReleaseAt(new(Center().X, Center().Y + (int)(13 * scale)));
+        Check(Hanging() && switches == 0, "A short pull failed to free the recessed bulb");
         var near = new Point(dock.X - (int)(16 * scale), dock.Y);
         var far = new Point(dock.X - (int)(26 * scale), dock.Y);
 

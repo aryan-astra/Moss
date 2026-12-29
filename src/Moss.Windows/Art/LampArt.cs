@@ -36,7 +36,7 @@ internal sealed class LampArt : IDisposable
         DrawChain(g, top, bottom);
         if (top < MountHeight + 2)
         {
-            Mount(g, 0, MountWidth, MountHeight, sliding);
+            Mount(g, 0, MountWidth, MountHeight, sliding || cord.NearOutlet);
             Mount(g, PullCord.Dock.X, KeeperWidth, 5, cord.Held && cord.NearMagnet);
         }
         if (p.Y + ColdExtent >= top && p.Y - ColdExtent <= bottom)

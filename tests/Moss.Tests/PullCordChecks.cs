@@ -13,12 +13,55 @@ internal static class PullCordChecks
         foreach (int hz in new[] { 30, 60, 120, 144, 240, 360 })
         {
             CheckKeeper(hz);
+            CheckRecess(hz);
             CheckSwing(hz);
             CheckThrow(hz);
             CheckRebound(hz, 120);
             CheckRebound(hz, 1950);
             CheckLongPull(hz);
             CheckInterruptions(hz);
+        }
+    }
+
+    static void CheckRecess(int hz)
+    {
+        float dt = 1f / hz;
+        foreach (bool reduced in new[] { false, true })
+        {
+            var rig = new PullCord();
+            int clicks = 0;
+            rig.Latched += () =>
+            {
+                Check(Vector2.Distance(rig.Center, PullCord.Dock) < 1.6f ||
+                    Vector2.Distance(rig.Center, PullCord.Stow) < 1.6f, "Early latch sound");
+                clicks++;
+            };
+            void Move(Vector2 destination)
+            {
+                rig.Take(rig.Center);
+                Check(!rig.Drag(destination, .25f), "Parking switched the light");
+                rig.Advance(dt, reduced);
+                rig.Release();
+                for (int i = 0; rig.Moving && i < hz * 5; i++) rig.Advance(dt, reduced);
+                Check(!rig.Moving, "Latch never settled");
+                CheckChain(rig);
+            }
+
+            Move(PullCord.Dock);
+            Move(new(0, 14));
+            CheckRest(rig, false, hz);
+            Check(clicks == 0, "Tap or horizontal sweep engaged a latch");
+            Move(new(0, 15));
+            Check(rig.Tucked && rig.Center == PullCord.Stow && rig.Neck == PullCord.Outlet &&
+                clicks == 1, "Push into the slot left exposed links or missed its sound");
+            rig.SlideBase(640);
+            Move(PullCord.Stow + new Vector2(4, 7));
+            Check(rig.Tucked && clicks == 1, "Slide or tremor undid the latch");
+            Move(PullCord.Stow + new Vector2(0, 12));
+            CheckRest(rig, false, hz);
+            Move(PullCord.Dock + new Vector2(-18, 2));
+            Move(PullCord.Dock);
+            Check(rig.Docked && clicks == 2, "Expected one keeper click on contact");
         }
     }
 
@@ -237,18 +280,21 @@ internal static class PullCordChecks
             rig.Advance(dt, false);
         }
         rig.Release();
-        float lowest = distance, rebound = 0;
+        float lowest = distance, rebound = 0, wound = float.PositiveInfinity;
         for (int j = 0; rig.Moving && j < hz * 4; ++j)
         {
             rig.Advance(dt, false);
             CheckChain(rig);
             float gap = rig.Center.Y - Hang.Y;
+            if (gap < 32) wound = Math.Min(wound, (j + 1) * dt);
             if (j == 0) Check(distance - gap <= 4000 * dt * dt + .15f, "Massless reel launch");
             lowest = Math.Min(lowest, gap);
             // A low-rate display can skip the exact impact sample.
             if (gap > lowest) rebound = Math.Max(rebound, gap);
         }
         CheckRest(rig, false, hz);
+        Check(wound < (distance < 200 ? .17f : .51f),
+            $"Slow return at {hz} Hz ({distance} px in {wound}s)");
         Check(lowest is < -8 and > -24 && rebound is > 1 and < 7,
             $"Uncontrolled bounce at {hz} Hz ({distance}, {lowest}, {rebound})");
     }

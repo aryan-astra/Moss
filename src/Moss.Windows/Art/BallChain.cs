@@ -72,6 +72,9 @@ internal sealed class BallChain
             controls[i] = Vector2.Lerp(controls[i], path[0] + Vector2.UnitY * (i * guide), w * w);
             controls[Links - i] = Vector2.Lerp(controls[Links - i], path[^1] - axis * (i * guide), w * w);
         }
+        // When dragged along the top edge, a tilted socket can point out
+        // of the display. Keep the bend visible without moving either pin.
+        for (int i = 1; i < Links; ++i) controls[i].Y = Math.Max(Pitch / 2, controls[i].Y);
 
         int k = 0;
         for (int i = 1; i < Samples; ++i)
