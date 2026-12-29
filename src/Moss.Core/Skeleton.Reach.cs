@@ -40,6 +40,8 @@ public sealed partial class Skeleton
     Vector3 ElbowBend(Species pet, int i, Vector3 bend, float distanceSquared)
     {
         if (pet == Species.Octopus) return bend;
+        if (pet is Species.Cat or Species.BlackCat)
+            return bend * (1 - .53f * HandReach(i));
         float arch = reach.Hold * HandShare(i) * HighReach(pet);
         var lateral = Transform(UnitX, BodyRotation);
         if (pet == Species.Bean)
@@ -82,6 +84,11 @@ public sealed partial class Skeleton
         float range = pet == Species.Octopus && !shortTentacles ? 31 : 23;
         aim /= Max(1, aim.Length() / range);
         reach = reach with { Aim = aim };
+        if (pet is Species.Cat or Species.BlackCat)
+        {
+            BraceCat(pose);
+            return;
+        }
         // Start the weight transfer during anticipation, before the
         // wrists extend. Keep the same load at pickup and release.
         float load = reach.Hold + .38f * reach.Lift;
@@ -109,20 +116,10 @@ public sealed partial class Skeleton
             // Compress on the wind-up. Keep the chin forward of the
             // shoulder line through the turn.
             float wind = reach.Lift * high;
-            bool feline = pet is Species.Cat or Species.BlackCat;
             float free = 1 - Abs(lead);
             float rise = small ? 7 : 2;
             var shoulders = .72f * lean + UnitY * (small ? 46 : 52);
             float headHeight = small ? 60 : 66;
-            if (feline)
-            {
-                // Settle onto the haunches, leaving room to step while moving.
-                // Lean over the planted forepaw until it joins the grip.
-                float step = pose.ReducedMotion ? 0 : Ease(pose.Speed / 50);
-                rise = 19 + 4 * step - Hip.Y;
-                shoulders = (.32f + .48f * free) * lean + new Vector3(-2 * lead, 36 + 13 * free, 5);
-                headHeight = 58 + 8 * free;
-            }
             // Once the support is free both shoulders can follow the
             // catch. Counterbalance at the chin to clear the inside wrist.
             float sideways = Sin(across * PI / 2);
@@ -139,7 +136,7 @@ public sealed partial class Skeleton
             Head = Lerp(Head, new Vector3(0, headHeight, 4)
                 + Transform(new Vector3(-3 * away - 2 * follow, 0, 24 + 5 * profile * profile), inv), load * high)
                 - wind * Transform(new Vector3(3 * away, 2, 0), inv);
-            if (!feline && lead != 0)
+            if (lead != 0)
             {
                 int other = lead < 0 ? 1 : 0;
                 Feet[other] = Lerp(Feet[other], Chest + new Vector3(Side(other) * 15, -16, 12), load * high * Abs(lead));
@@ -153,6 +150,11 @@ public sealed partial class Skeleton
 
     void ReachHands(Species pet)
     {
+        if (pet is Species.Cat or Species.BlackCat)
+        {
+            ReachCatPaws();
+            return;
+        }
         float high = HighReach(pet);
         float brace = pet is Species.Bean or Species.Octopus ? 0 : high;
         bool small = pet is Species.Mouse or Species.Hedgehog;

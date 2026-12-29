@@ -93,6 +93,8 @@ internal static class Program
         ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");
         RigChecks.Run();
+        GroundedCatChecks.Run();
+        TailMotionChecks.Run();
         PoseReliefChecks.Run();
         WoodlandChecks.Run();
         ShadowChecks.Run();

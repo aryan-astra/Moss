@@ -112,7 +112,11 @@ internal static class SculptedChecks
         var frame = new FollowerFrame(body + scale * (5 * direction + 40 * Vector2.UnitY), pose, 0);
         var position = CompanionView.Place(frame, pointer, new(-1920, 0, 1920, 1080), scale, art.Contact, art.Bounds);
         float error = Vector2.Distance(new Vector2(position.X, position.Y) + contact * scale, pointer);
-        if (error > 5 || Vector2.Dot(contact - new Vector2(110, 105), direction) < 26)
+        // A cat takes a low step to reach a high pointer. Its wrist should
+        // stay in front of the chest on the floor, not extend over its ears.
+        bool grounded = options.Pet is Species.Cat or Species.BlackCat;
+        if (error > 5 || (!grounded && Vector2.Dot(contact - new Vector2(110, 105), direction) < 26)
+            || (grounded && contact.Y < art.Head.Y - 2))
             throw new Exception($"Sculpted {options.Pet} missed {action} toward {direction} by {error:F1}px at {contact}");
         // Permit a small gap between two closed hands, but never a marker
         // floating in the air away from the painted limb.

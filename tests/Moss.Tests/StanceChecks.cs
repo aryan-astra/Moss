@@ -35,11 +35,11 @@ public static class StanceChecks
                     var drag = pose with { Action = Act.Drag, SupportPaw = side * (1 - frame / 32f) };
                     rig.Solve(pet, drag);
                     var joining = rig.Feet[support];
-                    if (rig.Feet[2] != left || rig.Feet[3] != right || rig.Hip.Y > 22)
-                        throw new Exception($"{pet} rose off its haunches during {drag}");
+                    if (rig.Feet[2] != left || rig.Feet[3] != right || rig.Hip.Y < rig.Chest.Y)
+                        throw new Exception($"{pet} reared up during {drag}");
                     if (joining.Y < previous.Y || Distance(previous, joining) > 6 ||
-                        rig.Feet[hand].Y <= rig.Head.Y || frame == 32 && joining.Y <= rig.Head.Y)
-                        throw new Exception($"{pet} broke the overhead grip during {drag}");
+                        rig.Feet[hand].Y >= rig.Chest.Y || joining.Y >= rig.Chest.Y)
+                        throw new Exception($"{pet} broke the low grip during {drag}");
                     previous = joining;
                 }
             }
@@ -50,7 +50,7 @@ public static class StanceChecks
         if (rig.Feet[2].Y <= 6 || rig.Feet[3].Y != 6)
             throw new Exception("The cat stopped stepping during a moving grip");
         rig.Solve(Species.Cat, moving with { ReducedMotion = true });
-        if (rig.Feet[2].Y != 6 || rig.Feet[3].Y != 6 || rig.Hip.Y > 22)
+        if (rig.Feet[2].Y != 6 || rig.Feet[3].Y != 6 || rig.Hip.Y < rig.Chest.Y)
             throw new Exception("The cat stood up during a reduced-motion grip");
     }
 }

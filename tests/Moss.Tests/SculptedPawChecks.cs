@@ -28,7 +28,7 @@ internal static class SculptedPawChecks
             if (front < 30 || back != 0)
                 throw new Exception($"Waving paw pads on {pet} (anime={anime}): front {front}, back {back}");
 
-            if (pet is not (Species.Cat or Species.Dog)) continue;
+            if (pet == Species.Bean) continue;
             // In the three-quarter Studio hold the inner paw used to
             // disappear between an ear and the headphone band.
             var hold = Choreography.Preview(options, Act.Drag, .87f, 34 * MathF.PI / 180) with
@@ -38,6 +38,28 @@ internal static class SculptedPawChecks
             var rig = new Skeleton();
             rig.Solve(pet, hold);
             var frame = art.Render(options, hold, Scale);
+            // A crouching cat cups the target with its pads turned in.
+            // Changing only the mittens must still show at both contacts.
+            if (pet is Species.Cat or Species.BlackCat)
+            {
+                using var bare = (Bitmap)frame.Clone();
+                var dressed = art.Render(options with { Mittens = true }, hold, Scale);
+                for (int i = 0; i < 2; i++)
+                {
+                    var point = Canvas3D.Project(rig.Feet[i]);
+                    int cx = (int)(Scale * point.X), cy = (int)(Scale * point.Y);
+                    int visible = 0;
+                    for (int y = cy - 6; y <= cy + 6; y++)
+                    for (int x = cx - 6; x <= cx + 6; x++)
+                    {
+                        var color = bare.GetPixel(x, y);
+                        if (color.A > 200 && color != dressed.GetPixel(x, y)) visible++;
+                    }
+                    if (visible < 80)
+                        throw new Exception($"Hidden grip on paw {i} of {pet} (anime={anime})");
+                }
+                continue;
+            }
             for (int i = 0; i < 2; i++)
                 if (Pads(frame, Canvas3D.Project(rig.Feet[i])) < 16)
                     throw new Exception($"Headphones hid paw {i} on {pet} (anime={anime})");

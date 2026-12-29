@@ -12,7 +12,7 @@ public static class RigChecks
         CheckGait(rig);
         CheckContact(rig);
         CheckAimedReach(rig);
-        CheckRaisedPaws(rig);
+        CheckCatReach(rig);
         CheckExpressions(rig);
         CheckTails(rig);
         CheckSprout(rig);
@@ -130,7 +130,10 @@ public static class RigChecks
             rig.Solve(pet, hold);
             var a = rig.Feet[0];
             var b = rig.Feet[1];
-            Check(ProjectedHeight((a + b) * .5f) > 69, $"{pet} did not reach overhead");
+            if (pet is Species.Cat or Species.BlackCat)
+                Check(Max(a.Y, b.Y) < rig.Chest.Y && rig.Chest.Y < rig.Hip.Y, $"{pet} reared up to reach");
+            else
+                Check(ProjectedHeight((a + b) * .5f) > 69, $"{pet} did not reach overhead");
             Check(a.X + 8 < b.X && Distance(a, b) < 21, $"{pet} lost the two-handed grip");
             Check(rig.Feet[2].Y >= 6 && rig.Feet[3].Y >= 6, $"{pet} lost its footing");
             rig.Solve(pet, hold with { Action = Act.Both, Progress = .55f });
@@ -160,13 +163,14 @@ public static class RigChecks
         }
     }
 
-    static void CheckRaisedPaws(Skeleton rig)
+    static void CheckCatReach(Skeleton rig)
     {
+        foreach (var pet in new[] { Species.Cat, Species.BlackCat })
         foreach (var action in new[] { Act.Left, Act.Right, Act.Drag })
         foreach (int aim in new[] { -42, 0, 42 })
         for (int step = 0; step < 24; step++)
         {
-            rig.Solve(Species.Cat, new(action, Progress: .43f, Heading: step * MathF.Tau / 24,
+            rig.Solve(pet, new(action, Progress: .43f, Heading: step * MathF.Tau / 24,
                 AimX: aim, AimY: -42));
             for (int i = 0; i < 2; i++)
             {
@@ -175,11 +179,11 @@ public static class RigChecks
                 var elbow = rig.Knees[i];
                 var paw = rig.Feet[i];
                 Check(shoulder.Y <= rig.Chest.Y && Distance(shoulder, rig.Chest) < 17,
-                    "raised shoulder left the chest");
+                    "reaching shoulder left the chest");
                 Check(Clear(shoulder, elbow) && Clear(elbow, paw),
-                    $"raised arm crossed the skull during {action} at {step * 15} degrees, aim {aim}");
+                    $"foreleg crossed the skull during {action} at {step * 15} degrees, aim {aim}");
                 if (step == 0)
-                    Check(ProjectedHeight(paw - rig.Head) > 16, "frontal catch covered the eyes");
+                    Check(ProjectedHeight(paw - rig.Head) < -24, "frontal catch covered the eyes");
             }
         }
 

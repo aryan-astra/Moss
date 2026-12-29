@@ -386,6 +386,14 @@ internal sealed partial class Canvas3D
         float open = lift * Choreography.Ease((tip.Y - 9) / 21);
         if (pose.Travel == TravelMode.Climb)
             q *= Quaternion.CreateFromAxisAngle(UnitX, -1.41f * pose.Lift);
+        else if (Feline && rig.HandReach(index) > 0)
+        {
+            // Curl the toes toward the held object, with the pads down
+            // and inward even when one wrist sits higher in profile.
+            float inward = (index == 0 ? 1 : -1) * lift;
+            q *= Quaternion.CreateFromYawPitchRoll(.32f * inward, -.12f * lift, .45f * inward);
+            open = 0;
+        }
         else if (open > 0)
         {
             // A partial inward turn exposes the near palm in profile.

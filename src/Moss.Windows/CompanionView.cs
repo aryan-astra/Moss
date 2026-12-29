@@ -218,7 +218,11 @@ internal sealed class CompanionView : IDisposable
                 weight *= Ease((162 - distance) / 52);
                 // The follower already shifts the shoulders five units.
                 var delta = new Vector2(110 - paw.X, 105 - paw.Y) + aim * Math.Max(0, 1 - 5 / distance);
-                float step = Math.Min(1, 66 / Math.Max(1, delta.Length()));
+                // A grounded paw can be below the chest even when reaching
+                // up-screen. Let the body close the pointer gap as well as
+                // the projected wrist offset. The reach envelope above
+                // still fades to zero for distant, unrelated clicks.
+                float step = Math.Min(1, (distance + 66) / Math.Max(1, delta.Length()));
                 start += delta * (scale * weight * step * frame.StepScale);
             }
         }

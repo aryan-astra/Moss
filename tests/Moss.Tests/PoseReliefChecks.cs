@@ -27,8 +27,11 @@ internal static class PoseReliefChecks
                 AimX: side * 14, AimY: -35, Listening: true);
             rig.Solve(pet, high);
             for (int i = 0; i < 2; i++)
-                if (Height(rig.Feet[i] - rig.Head) < 23)
-                    throw new Exception($"{pet} hid its raised paw {i} at {high.Heading} radians");
+            {
+                float height = Height(rig.Feet[i] - rig.Head);
+                if (pet == Species.Cat ? height > -22 : height < 23)
+                    throw new Exception($"{pet} hid its reaching paw {i} at {high.Heading} radians");
+            }
 
             var level = high with { AimX = side * 33, AimY = 0, Heading = side * 7 * PI / 180 };
             rig.Solve(pet, level);
