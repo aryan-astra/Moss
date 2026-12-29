@@ -34,9 +34,11 @@ Look in the upper left for a small steel bulb with a smoked lens on a ball chain
 
 Grab the sphere and give it a **sharp downward jerk** to switch Windows **Night light**. A slow pull won’t switch it, no matter how far you pull. You can follow a slow pull with a quick downward tug without letting go. The switch clicks once per grab. To switch back, release, grab again and repeat the tug.
 
-Pull the bulb to one side and let go. It swings freely under gravity even when Night light is off. The bulb parks only when you release it close to the magnet. Parking it leaves Night light unchanged.
+Hold the globe for a moment and your pet will reach for it. Let go anywhere in the open and the reel pulls the chain back quickly. The bulb rebounds and swings under the plate.
 
-The sound of the chain changes with the speed of your pull. Use **Sound** and **Volume** in **Settings** to mute or adjust it.
+To park the bulb, release it close to the magnet on the right. For a shorter fit, push it straight up into the slot underneath the ridged plate. It stays tucked there until you pull it down a little. Both actions leave Night light unchanged.
+
+Listen for the chain unwinding and winding back, a quiet slide as the plate moves, and a click when the bulb catches. The sound follows the speed of your hand. Use **Sound** and **Volume** in **Settings** to mute or adjust it.
 
 The bulb casts a warm glow on nearby pets only when Windows confirms Night light is on. You can click through the chain and glow. Pause Moss or turn off **Settings → Appearance → Night light bulb** to hide it. Hiding the bulb or closing Moss leaves the Windows setting alone.
 
@@ -128,7 +130,7 @@ For other applications, Moss uses Windows UI Automation to check whether the foc
 | Wiggle slowly or quickly away from the head | Purrs or takes a tumble |
 | Change output volume or mute | Speaks in a voice bubble |
 | Wait on a busy pointer | Watches the loading dots |
-| Leave the pointer alone | Sits, grooms, stretches, yawns and drifts off |
+| Leave the pointer alone | Settles into a seated nap, then lifts its head as you return. You can still choose **Lie down** separately in Studio. |
 
 ## Settings
 
