@@ -23,7 +23,8 @@ internal sealed class NightLamp : Overlay
     Vector2 anchor;
     float dpi = 1, heat, position;
     int railStart, railLength, gripOffset;
-    long lastSample;
+    readonly Func<double> sampleTime;
+    double lastSample;
 
     public event Action? Unavailable;
     public event Action? Switched;
@@ -44,8 +45,9 @@ internal sealed class NightLamp : Overlay
     }
     int SavedX => railStart + (int)MathF.Round(position * railLength);
 
-    public NightLamp(Func<bool, Task<bool?>>? handler = null)
+    public NightLamp(Func<bool, Task<bool?>>? handler = null, Func<double>? clock = null)
     {
+        sampleTime = clock ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         handle = new PlayTarget(Button, Cancel);
         mount = new PlayTarget(Grip, UndoSlide, horizontalGrip: true);
         draw = Paint;
@@ -131,14 +133,13 @@ internal sealed class NightLamp : Overlay
         consumed = true;
         if (down)
         {
-            lastSample = Stopwatch.GetTimestamp();
+            lastSample = sampleTime();
             cord.Take(hand);
         }
         else
         {
             // A sharp flick may begin and end between two display ticks.
-            float elapsed = (float)Stopwatch.GetElapsedTime(lastSample).TotalSeconds;
-            if (cord.Drag(hand, elapsed)) Switch();
+            if (cord.Drag(hand, (float)(sampleTime() - lastSample), release: true)) Switch();
             cord.Release((Lit == true) ^ toggling ^ queued);
         }
         dirty = true;
@@ -187,8 +188,11 @@ internal sealed class NightLamp : Overlay
         }
         else if (handle.Held)
         {
-            if (cord.Drag(Local(point), dt)) Switch();
-            lastSample = Stopwatch.GetTimestamp();
+            // Input uses real time even when the animation step is capped
+            // after a slow frame or after waking the desktop.
+            double time = sampleTime();
+            if (cord.Drag(Local(point), (float)(time - lastSample))) Switch();
+            lastSample = time;
             handle.Reconcile(point, (sample.Held & Buttons.Left) != 0);
         }
         bool suppress = consumed || handle.Held || mount.Held || (over || overGrip) && (sample.Pressed & Buttons.Left) != 0;

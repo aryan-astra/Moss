@@ -88,10 +88,10 @@ internal sealed class PullCord
 
     // Judge the user's hand before magnet attraction or reel physics can
     // add velocity. Only a fresh grab can arm another switch.
-    public bool Drag(Vector2 hand, float dt)
+    public bool Drag(Vector2 hand, float dt, bool release = false)
     {
         if (!Held) return false;
-        bool snapped = !pulled && tug.Step(hand, dt);
+        bool snapped = !pulled && tug.Step(hand, dt, release);
         Vector2 next = hand + grabOffset;
         next.X = Math.Clamp(next.X, left, right);
         next.Y = Math.Clamp(next.Y, Dock.Y, bottom);

@@ -33,7 +33,7 @@ internal static class NightLampChecks
         var desktop = SystemInformation.VirtualScreen;
         var area = new Rectangle(desktop.Left - 2200, desktop.Top - 1450, 1920, 1080);
         double now = 0;
-        using var lamp = new NightLamp(request);
+        using var lamp = new NightLamp(request, () => now);
         int switches = 0;
         lamp.Switched += () => switches++;
         var target = lamp.Globe;
@@ -113,10 +113,14 @@ internal static class NightLampChecks
             Point start = Center();
             Send(0x201, start);
             Check(target.Held, "Native bulb handle did not acquire capture");
-            Point bottom = new(area.Left + 30, area.Bottom - 43);
+            // A short downward flick, braking while the grip is still held.
+            Point flick = new(start.X, start.Y + (int)(82 * scale));
+            for (int i = 1; i <= 18; ++i)
+                Frame(new(start.X, start.Y + (flick.Y - start.Y) * Math.Min(i, 8) / 8), Buttons.Left);
+            Point bottom = new(area.Right - 30, area.Bottom - 43);
             for (int j = 1; j <= 16; j++)
             {
-                Point p = new(start.X + (bottom.X - start.X) * j / 16, start.Y + (bottom.Y - start.Y) * j / 16);
+                Point p = new(flick.X + (bottom.X - flick.X) * j / 16, flick.Y + (bottom.Y - flick.Y) * j / 16);
                 var result = Frame(p, Buttons.Left);
                 Check(result.Pressed == 0 && result.Held == 0, "Bulb press also reached the pet");
             }
@@ -139,6 +143,15 @@ internal static class NightLampChecks
         Send(0x01f, dock); // WM_CANCELMODE
         Frame(area.Location);
         Check(!target.Held && lamp.Docked && !lamp.Lit!.Value, "Cancellation triggered a pull");
+
+        Send(0x201, dock);
+        now += .30;
+        Point resume = new(dock.X, dock.Y + (int)(150 * scale));
+        Frame(resume, Buttons.Left);
+        Send(0x202, resume);
+        Frame(resume);
+        Rest();
+        Check(lamp.Lit == false && switches == 0, "A delayed input sample switched the light");
 
         Stretch(false);
         Pull();

@@ -32,7 +32,7 @@ internal static class PullCordChecks
                     "Grab offset slipped on a long pull");
                 CheckChain();
             }
-            Check(clicks == 1, "One drag must click exactly once");
+            Check(clicks == 0, "A sustained fast diagonal pull switched the light");
             rig.Release(true);
             Settle(false);
 
@@ -47,7 +47,7 @@ internal static class PullCordChecks
             rig.Release(true);
             Settle(false);
             rig.Take(rig.Center);
-            Check(rig.Drag(new(-50, 164), dt), "Missing second pull");
+            Check(rig.Drag(new(-50, 164), dt, release: true), "Missing second pull");
             Check(!rig.Drag(new(0, 62), dt) && !rig.Drag(new(0, 256), dt), "Reversal double-clicked");
             rig.Release(false);
             Settle(true);
@@ -147,9 +147,9 @@ internal static class PullCordChecks
         var rig = new PullCord();
         var start = rig.Center;
         rig.Take(start);
-        for (int i = 1; i <= 2 * hz; ++i)
+        for (int i = 1; i <= hz; ++i)
         {
-            float t = i * dt * .5f;
+            float t = i * dt;
             // Even the fast middle of a full-screen pull has a gradual onset.
             float y = 970 * (1 - MathF.Cos(t * MathF.PI));
             Check(!rig.Drag(start + new Vector2(0, y), dt), $"Smooth stretch clicked at {hz} Hz");
@@ -174,7 +174,7 @@ internal static class PullCordChecks
         rig.Cancel();
         rig.Take(start);
         Check(!rig.Drag(start + new Vector2(0, 33), dt), "Incidental bump clicked");
-        Check(rig.Drag(start + new Vector2(0, 74), dt), $"Quick downward jerk missed at {hz} Hz");
+        Check(rig.Drag(start + new Vector2(0, 74), dt, release: true), $"Quick downward jerk missed at {hz} Hz");
     }
 
     static void Check(bool ok, string reason)
