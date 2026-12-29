@@ -12,10 +12,10 @@ public static class StorageChecks
             string path = Path.Combine(directory, "companion.json");
             string legacy = Path.Combine(directory, "settings.json");
             var store = new PreferenceStore(directory);
-            var initial = new Preferences { Pet = Species.Bean, Sculpted = true };
+            var initial = new Preferences { Pet = Species.Mouse, Sculpted = true };
             Check(store.Load() == initial && initial.Gap == 18 && initial.ShowNightBulb && initial.MicReactions &&
-                initial.PocketScreenshots && Roster.Current(initial).Id == "moss"
-                && !Directory.Exists(directory), "Read-only first launch with Moss");
+                initial.PocketScreenshots && Roster.Current(initial).Id == "pipkin"
+                && !Directory.Exists(directory), "Read-only first launch with Pipkin the mouse");
 
             var first = new Preferences
             {
@@ -53,8 +53,12 @@ public static class StorageChecks
             Check(store.Load() == new Preferences { Pet = Species.Cat, Size = 74, Sound = true },
                 "Retired pet preserves other preferences");
             File.WriteAllText(path, """{"Volume":130,"Tempo":-1,"Softness":120,"NightBulbPosition":25}""");
-            Check(store.Load() == new Preferences { Volume = 100, Tempo = 50, Softness = 100, NightBulbPosition = 1 },
-                "Playback and lamp position ranges");
+            Check(store.Load() == new Preferences { Pet = Species.Mouse, Volume = 100, Tempo = 50, Softness = 100, NightBulbPosition = 1 },
+                "A profile without a pet gets the mouse and keeps its other settings in range");
+            File.WriteAllText(path, """{"pet":"Cat","Volume":35}""");
+            Check(store.Load() is { Pet: Species.Cat, Volume: 35 }, "Respect an explicit cat selection");
+            File.WriteAllText(path, """{"Pet":"Bean","Sculpted":true}""");
+            Check(Roster.Current(store.Load()).Id == "moss", "Keep an existing Moss selection");
             Check(new Preferences() is { Size: 56, Softness: 55, Tempo: 80, Sound: true, Media: true, Anime: false }, "Startup defaults");
             File.WriteAllText(path, """{"Pet":"Finch","Coat":"Midnight","Sound":false}""");
             var migrated = store.Load();

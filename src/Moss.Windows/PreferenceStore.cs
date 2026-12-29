@@ -1,16 +1,25 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Moss.Core;
 
 namespace Moss.Windows;
 
 internal sealed class PreferenceStore
 {
+    private const Species FirstPet = Species.Mouse;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
+        // Older profiles can contain settings without a pet. Seed just that
+        // field so an explicit choice (including Cat) always takes precedence.
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithAddedModifier(static info =>
+        {
+            if (info.Type == typeof(Preferences))
+                info.CreateObject = static () => new Preferences { Pet = FirstPet };
+        }),
         Converters =
         {
             new Choice<Species>(), new Choice<Coat>(), new Choice<Outfit>(),
@@ -88,7 +97,7 @@ internal sealed class PreferenceStore
     }
 
     public Preferences Load() => Read(path) ?? Read(path + ".bak")
-        ?? new Preferences { Pet = Species.Bean, Sculpted = true };
+        ?? new Preferences { Pet = FirstPet, Sculpted = true };
 
     public bool Save(Preferences value)
     {
