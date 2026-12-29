@@ -14,6 +14,8 @@ On Windows 10 (1809 or later) or Windows 11 x64, download the file ending in **-
 
 The studio opens on **Companions**. Pick a pet and coat, drag the preview to turn the pet, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 4**.
 
+Open **More options (⋯)** at the top right for **Try keyboard** and **Gestures**. Press **F1** to open the gesture and shortcut guide directly. The footer below **Play on desktop** has **Star on GitHub** and **Donate** links.
+
 Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% to 125%. A bird’s crest or an axolotl’s gills can take the place of ears. Under **Outfits and home**, choose a sweater, T-shirt or scarf, five thread colors, matching mittens and home decorations. Turn on **Only this pet** to save a separate look. Turn it off to use the shared look again. Moss remembers the individual look for next time.
 
 **Try a swat.** Click beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the preview has focus. On the desktop, quick double-clicks produce two swats.
@@ -32,7 +34,11 @@ Look in the upper left for a small steel bulb with a smoked lens on a ball chain
 
 Grab the sphere and give it a **sharp downward jerk** to switch Windows **Night light**. A slow pull won’t switch it, no matter how far you pull. You can follow a slow pull with a quick downward tug without letting go. The switch clicks once per grab. To switch back, release, grab again and repeat the tug.
 
-The bulb casts a warm glow on nearby pets only when Windows confirms Night light is on. Drag the bulb back to the magnet to park it without switching it off. You can click through the chain and glow. Pause Moss or turn off **Settings → Appearance → Night light bulb** to hide it. Hiding the bulb or closing Moss leaves the Windows setting alone.
+Pull the bulb to one side and let go. It swings freely under gravity even when Night light is off. The bulb parks only when you release it close to the magnet. Parking it leaves Night light unchanged.
+
+The sound of the chain changes with the speed of your pull. Use **Sound** and **Volume** in **Settings** to mute or adjust it.
+
+The bulb casts a warm glow on nearby pets only when Windows confirms Night light is on. You can click through the chain and glow. Pause Moss or turn off **Settings → Appearance → Night light bulb** to hide it. Hiding the bulb or closing Moss leaves the Windows setting alone.
 
 The bulb follows changes made in Windows and leaves the Night light schedule and strength alone. Use the tray's **Night light** menu to toggle by keyboard or open Windows settings. If Moss can't confirm a change on your system, use **Windows Night light settings** there.
 
@@ -44,7 +50,7 @@ Choose **Companions → Anime** in the studio or toggle **Anime style** in the t
 
 [See all 40 anime portraits](https://github.com/aryan-astra/Moss/blob/main/assets/residents-live-anime.png). To preview them on a fresh launch, run `Moss.exe --studio --anime`. This starts in Anime without saving a change until you adjust a setting.
 
-In **Companions**, choose **Live 2D** or **Sculpted 3D** for any pet. Use **Colors, outfits and home** to edit the selected pet. Press **F1** for gesture and keyboard help.
+In **Companions**, choose **Live 2D** or **Sculpted 3D** for any pet. Use **Colors, outfits and home** to edit the selected pet.
 
 ## Play on the desktop
 
@@ -64,13 +70,18 @@ Look for the hand cursor over a toy or your companion's head. Use your primary m
 
 ## File pocket
 
-Drag local files or folders from File Explorer or the desktop. Your pet waits while you drag. Hover over its body to see it bounce and grow, then drop the files. Click your pet, its little bag or **File pocket** in the tray menu to choose what to send. Click individual rows to change the selection.
+When you hover over a file in Explorer, Moss steps aside if it detects a file tip overlapping your pet. It leaves room for the tip to fade without changing Windows settings.
+
+Drag local files or folders from File Explorer or the desktop. Your pet waits while you drag. Hover over its body to see it bounce and grow, then drop the files. Click your pet, its little bag or **File pocket** in the tray menu to open the pocket.
+
+The pocket shows up to four rows at a time. Scroll to see the rest. All items start selected. If you have several items, click individual rows or use **Deselect all** and **Select all**. Press **Ctrl + A** to select everything or **Escape** to close the pocket.
 
 - Choose **Copy files**, open the destination folder and press **Ctrl + V**. Dropping files alone leaves your clipboard unchanged.
 - Choose **Copy to folder…** to send copies directly to a folder you pick.
 - For supported files, choose **Share…** and pick an app in Windows Share.
+- Choose **Remove from pocket** to remove the selected items or **Clear pocket** to empty the whole list. Both leave the originals in place.
 
-The pocket keeps file paths in memory until you exit Moss. **Remove from pocket** and **Clear pocket** leave the originals in place. If you move or rename an original, drop it again from its new location. The pocket accepts local drive paths, up to 4,096 items per drop. Network shares and virtual items such as email attachments need a local copy first.
+The pocket keeps file paths in memory until you exit Moss. If you move or rename an original, drop it again from its new location. The pocket accepts local drive paths, up to 4,096 items per drop. Network shares and virtual items such as email attachments need a local copy first.
 
 ## A home for every pet
 
@@ -96,7 +107,7 @@ Start a song or video in a Windows player or browser. Your companion puts on hea
 
 ## Work along
 
-Choose **Try keyboard** in the studio, then press letters, number keys, Shift or Space to play the miniature split keyboard. Each paw follows the matching physical key position. Only the focused preview handles these keys. Press Escape to return to your previous action.
+Choose **More options (⋯) → Try keyboard** in the studio, then press letters, number keys, Shift or Space to play the miniature split keyboard. Each paw follows the matching physical key position. Only the focused preview handles these keys. Press **Escape** or choose **More options (⋯) → Done typing** to return to your previous action.
 
 On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
 
