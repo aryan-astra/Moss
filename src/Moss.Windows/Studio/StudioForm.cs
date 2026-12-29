@@ -81,14 +81,10 @@ internal sealed partial class StudioForm : Form
         headphones.CheckedChanged += (_, _) => scene.Headphones = headphones.Checked;
         hints.SetToolTip(headphones, headphones.AccessibleDescription);
         var send = new StudioButton("Play on desktop") { Primary = true };
-        const string keyboardHelp = "Try the keyboard in the preview. Reduce motion keeps the keys still.";
-        var keyboard = new StudioShortcut(StudioTool.Keyboard, "Try keyboard") { AccessibleDescription = keyboardHelp };
+        var more = new StudioMore();
         actions = new ActionPicker(action =>
         {
-            keyboard.Text = keyboard.AccessibleName = action.HasValue ? "Try keyboard" : "Done typing";
-            keyboard.AccessibleDescription = action.HasValue
-                ? keyboardHelp : "Return to the previous action without playing it on your desktop. Escape.";
-            hints.SetToolTip(keyboard, keyboard.AccessibleDescription);
+            more.SetTyping(!action.HasValue);
             send.Enabled = action.HasValue;
             send.Text = send.AccessibleName = action.HasValue ? "Play on desktop" : "Preview only";
             if (action is Act selected)
@@ -107,7 +103,7 @@ internal sealed partial class StudioForm : Form
         Place(this, headphones, 254, 445, 42, 42);
         send.Click += (_, _) => { if (!scene.WorkPreview) play(scene.Action); };
         Place(this, send, 28, 499, 268, 46);
-        keyboard.Click += (_, _) =>
+        more.Keyboard.Click += (_, _) =>
         {
             if (scene.WorkPreview) actions.SelectAction(lastAction);
             else
@@ -116,21 +112,23 @@ internal sealed partial class StudioForm : Form
                 scene.Focus();
             }
         };
-        Place(this, keyboard, 28, 552, 142, 36);
-        hints.SetToolTip(keyboard, keyboard.AccessibleDescription);
-        var gestures = new StudioShortcut(StudioTool.Gestures, "Gestures")
+        var github = new StudioShortcut(StudioTool.GitHub, "Star on GitHub", "https://github.com/aryan-astra/Moss")
         {
-            AccessibleDescription = "Show gestures and keyboard shortcuts. F1."
+            AccessibleDescription = "Open the Moss repository on GitHub."
         };
-        gestures.Click += (_, _) => StudioMore.ShowGuide(this);
-        Place(this, gestures, 178, 552, 118, 36);
-        hints.SetToolTip(gestures, gestures.AccessibleDescription);
+        var donate = new StudioShortcut(StudioTool.Donate, "Donate", "https://buymeacoffee.com/ryanlovescaffeine")
+        {
+            AccessibleDescription = "Support Moss on Buy Me a Coffee."
+        };
+        Place(this, github, 28, 552, github.DesignWidth, 36);
+        Place(this, donate, 28 + github.DesignWidth + 8, 552, donate.DesignWidth, 36);
+        hints.SetToolTip(github, github.AccessibleDescription);
+        hints.SetToolTip(donate, donate.AccessibleDescription);
         AccessibleDescription = "Choose your companion and try an action in the preview. " +
             "Press Ctrl+Tab to switch pages, F1 for gestures and shortcuts or Escape to close the studio.";
         hints.SetToolTip(actions, actions.AccessibleDescription);
         hints.SetToolTip(send, "Play the selected action on your desktop.");
         // Keep keyboard focus on the currently selected tab when opening.
-        var more = new StudioMore();
         Place(this, more, X + 464, 19, 36, 36);
         hints.SetToolTip(more, more.AccessibleDescription);
 

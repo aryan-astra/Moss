@@ -1,28 +1,38 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using static Moss.Windows.StudioArt;
 
 namespace Moss.Windows;
 
 internal sealed class StudioMore : Button
 {
-    private readonly ContextMenuStrip menu = new() { ShowImageMargin = false };
-    internal IEnumerable<string> Addresses => menu.Items.OfType<ToolStripMenuItem>()
-        .Select(link => link.Tag).OfType<string>();
+    private readonly StudioPopup menu = new() { ShowImageMargin = false };
+    internal ToolStripMenuItem Keyboard { get; } = new();
 
     public StudioMore()
     {
         AccessibleName = "More options";
         AccessibleRole = AccessibleRole.ButtonDropDown;
-        AccessibleDescription = "Gestures, keyboard shortcuts, GitHub and support";
+        AccessibleDescription = "Keyboard preview, gestures and shortcuts.";
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
-        var help = new ToolStripMenuItem("Gestures and shortcuts") { ShortcutKeyDisplayString = "F1" };
+        SetTyping(false);
+        menu.Items.Add(Keyboard);
+        var help = new ToolStripMenuItem("Gestures")
+        {
+            ShortcutKeys = Keys.F1, ShortcutKeyDisplayString = "F1",
+            AccessibleDescription = "Show gestures and keyboard shortcuts. F1."
+        };
         help.Click += (_, _) => ShowGuide(this);
         menu.Items.Add(help);
-        menu.Items.Add(new ToolStripSeparator());
-        Link("Star on GitHub", "https://github.com/aryan-astra/Moss");
-        Link("Donate", "https://buymeacoffee.com/ryanlovescaffeine");
+        menu.Attach(this);
+    }
+
+    internal void SetTyping(bool typing)
+    {
+        Keyboard.Text = Keyboard.AccessibleName = typing ? "Done typing" : "Try keyboard";
+        Keyboard.ShortcutKeyDisplayString = typing ? "Esc" : "";
+        Keyboard.AccessibleDescription = typing
+            ? "Return to your previous action. Escape."
+            : "Type in the preview. Reduce motion keeps the keys still.";
     }
 
     internal static void ShowGuide(IWin32Window owner) => MessageBox.Show(owner,
@@ -33,7 +43,7 @@ internal sealed class StudioMore : Button
         "Hold still above the pet, then move to guide the paws.\n" +
         "Drag right away or use the arrows to turn. Home faces forward.\n\n" +
         "Try keyboard\n" +
-        "Type or click in the focused preview to move the paws.\n" +
+        "Choose Try keyboard in More options, then type or click in the preview.\n" +
         "Escape returns to your action. Reduce motion keeps the keys still.\n\n" +
         "Night light\n" +
         "Tug the bulb sharply downward to switch Windows Night light.\n" +
@@ -50,27 +60,10 @@ internal sealed class StudioMore : Button
         "Escape    Close Studio",
         "Moss gestures and shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-    private void Link(string title, string address)
-    {
-        var item = new ToolStripMenuItem(title) { Tag = address, AccessibleDescription = $"Open {address} in your browser" };
-        item.Click += (_, _) =>
-        {
-            try
-            {
-                using var browser = Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
-            }
-            catch (Exception error) when (error is Win32Exception or InvalidOperationException)
-            {
-                MessageBox.Show(this, $"Moss couldn't open a browser. Visit {address}", title,
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-        };
-        menu.Items.Add(item);
-    }
-
     protected override void OnClick(EventArgs e)
     {
         base.OnClick(e);
+        if (!menu.ShouldOpen(e)) return;
         menu.Show(this, new Point(Width, Height), ToolStripDropDownDirection.BelowLeft);
         menu.Items[0].Select();
     }
@@ -80,7 +73,7 @@ internal sealed class StudioMore : Button
         var g = e.Graphics;
         g.Clear(Paper);
         Prepare(g, ClientSize, 36, 36);
-        if (Hover(this)) Round(g, new(1, 0, 34, 32), 8, Sage);
+        if (menu.Visible || Hover(this)) Round(g, new(1, 0, 34, 32), 8, Sage);
         using var ink = new SolidBrush(Pine);
         for (int x = 9; x < 28; x += 7) g.FillEllipse(ink, x, 14, 4, 4);
         if (Focused && ShowFocusCues) FocusRing(g, new(2, 2, 32, 28), 7, Pine);

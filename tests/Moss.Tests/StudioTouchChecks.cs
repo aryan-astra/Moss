@@ -210,12 +210,17 @@ internal static class StudioTouchChecks
         var scene = studio.Controls.OfType<PetScene>().Single();
         var picker = studio.Controls.OfType<ActionPicker>().Single();
         var send = studio.Controls.OfType<StudioButton>().Single(b => b.Primary);
-        var keyboard = studio.Controls.OfType<StudioShortcut>().Single(b => b.Text == "Try keyboard");
+        var keyboard = studio.Controls.OfType<StudioMore>().Single().Keyboard;
+        var commands = keyboard.Owner!.Items.OfType<ToolStripMenuItem>().ToArray();
+        Check(commands.Select(item => item.Text).SequenceEqual(["Try keyboard", "Gestures"]) &&
+            commands[1].ShortcutKeys == Keys.F1 && commands[1].ShortcutKeyDisplayString == "F1",
+            "More options lost the keyboard or gestures command");
 
         StudioKey.Press(picker, Keys.Up);
         send.PerformClick();
         Check(scene.WorkPreview && scene.Action == Act.Sit && picker.Text == "Work along" &&
-            keyboard.Text == "Done typing" && scene.AccessibleDescription!.Contains("Reduce motion") &&
+            keyboard.Text == "Done typing" && keyboard.AccessibleName == keyboard.Text &&
+            keyboard.ShortcutKeyDisplayString == "Esc" && scene.AccessibleDescription!.Contains("Reduce motion") &&
             !send.Enabled && send.Text == "Preview only" && played.Count == 0 && sounds.Count == 0,
             "Work demo played a regular action or lost its preview-only state");
         int desk = Pixels();
@@ -239,7 +244,8 @@ internal static class StudioTouchChecks
             "The keyboard shortcut missed the interactive preview or announced the wrong gestures");
         StudioKey.Press(studio, Keys.Escape);
         Check(!scene.WorkPreview && scene.Action == Act.Dizzy && picker.Text == "Dizzy" &&
-            keyboard.Text == "Try keyboard" && send.Enabled && studio.Visible &&
+            keyboard.Text == "Try keyboard" && keyboard.AccessibleName == keyboard.Text &&
+            string.IsNullOrEmpty(keyboard.ShortcutKeyDisplayString) && send.Enabled && studio.Visible &&
             sounds.Count == cueCount && played.SequenceEqual([Act.Sit]),
             "Escape did not return silently to the previous action");
 

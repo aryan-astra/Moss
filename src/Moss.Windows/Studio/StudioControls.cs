@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using Moss.Core;
@@ -196,52 +197,99 @@ internal sealed class HeadphonePreview : CheckBox
     }
 }
 
-internal enum StudioTool { Keyboard, Gestures, Looks }
+internal enum StudioTool { GitHub, Donate, Looks }
 
 internal sealed class StudioShortcut : Button
 {
     private readonly StudioTool tool;
+    internal string? Address { get; }
+    internal int DesignWidth => tool switch { StudioTool.GitHub => 154, StudioTool.Donate => 106, _ => 250 };
 
-    public StudioShortcut(StudioTool tool, string name)
+    public StudioShortcut(StudioTool tool, string name, string? address = null)
     {
         this.tool = tool;
+        Address = address;
         Text = AccessibleName = name;
+        if (address != null) AccessibleRole = AccessibleRole.Link;
         Cursor = Cursors.Hand;
         DoubleBuffered = true;
+    }
+
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        if (Address == null) return;
+        try
+        {
+            using var browser = Process.Start(new ProcessStartInfo(Address) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"Moss couldn't open a browser. Visit {Address}", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        int width = tool switch { StudioTool.Keyboard => 142, StudioTool.Gestures => 118, _ => 250 };
+        int width = DesignWidth;
         g.Clear(tool == StudioTool.Looks ? Paper : Linen);
         Prepare(g, ClientSize, width, 36);
         if (Hover(this)) Round(g, new(1, 1, width - 2, 34), 9, tool == StudioTool.Looks ? Linen : Sage);
-        using var pen = new Pen(Pine, 1.5f);
-        switch (tool)
+        if (tool == StudioTool.Looks)
         {
-            case StudioTool.Keyboard:
-                Round(g, new(14, 11, 22, 14), 3, Linen, Pine, 1.5f);
-                using (var keys = new SolidBrush(Pine))
-                    for (int x = 18; x <= 32; x += 4)
-                    {
-                        g.FillRectangle(keys, x, 14, 2, 2);
-                        g.FillRectangle(keys, x, 17, 2, 2);
-                    }
-                g.DrawLine(pen, 20, 21, 30, 21);
-                Label(g, Text, new(43, 0, 96, 36), Pine, 14, Face.Strong);
-                break;
-            case StudioTool.Gestures:
-                Label(g, Text, new(13, 0, 65, 36), Pine, 14, Face.Strong);
-                Round(g, new(79, 8, 26, 20), 5, Linen, Track);
-                Label(g, "F1", new(79, 8, 26, 20), Pine, 12, Face.Strong, StringAlignment.Center);
-                break;
-            default:
-                Label(g, Text, new(0, 0, 230, 36), Pine, 14, Face.Strong, StringAlignment.Center);
-                g.DrawLines(pen, new Point[] { new(205, 13), new(210, 18), new(205, 23) });
-                break;
+            Label(g, Text, new(0, 0, 230, 36), Pine, 14, Face.Strong, StringAlignment.Center);
+            using var pen = new Pen(Pine, 1.5f);
+            g.DrawLines(pen, new Point[] { new(205, 13), new(210, 18), new(205, 23) });
+        }
+        else
+        {
+            DrawLinkIcon(g);
+            Label(g, Text, new(43, 0, width - 47, 36), Pine, 14, Face.Strong);
         }
         if (Focused && ShowFocusCues) FocusRing(g, new(2, 2, width - 4, 32), 8, Pine);
+    }
+
+    // Match the 24-unit GitHub mark and heart in the Android studio.
+    private void DrawLinkIcon(Graphics g)
+    {
+        var state = g.Save();
+        g.TranslateTransform(14, 7);
+        g.ScaleTransform(.92f, .92f);
+        using var path = new GraphicsPath();
+        using var ink = new SolidBrush(tool == StudioTool.Donate && !HighContrast ? Color.FromArgb(188, 74, 83) : Pine);
+        if (tool == StudioTool.GitHub)
+        {
+            path.AddArc(1, 1, 22, 22, 71.6f, -323.2f);
+            path.AddBezier(8.52f, 22.48f, 9.07f, 22.58f, 9.27f, 22.24f, 9.27f, 21.95f);
+            path.AddLine(9.27f, 21.95f, 9.26f, 19.85f);
+            path.AddBezier(9.26f, 19.85f, 5.4f, 20.7f, 6f, 18.2f, 4.33f, 16.93f);
+            path.AddBezier(4.33f, 16.93f, 3.4f, 16.2f, 5.2f, 15.8f, 6.09f, 17.4f);
+            path.AddBezier(6.09f, 17.4f, 7.07f, 19.1f, 8.67f, 18.6f, 9.3f, 18.32f);
+            path.AddBezier(9.3f, 18.32f, 9.4f, 17.61f, 9.69f, 17.13f, 10, 16.86f);
+            path.AddBezier(10, 16.86f, 7.55f, 16.58f, 4.98f, 15.64f, 4.98f, 11.41f);
+            path.AddBezier(4.98f, 11.41f, 4.98f, 10.2f, 5.41f, 9.21f, 6.11f, 8.44f);
+            path.AddBezier(6.11f, 8.44f, 6, 8.16f, 5.62f, 7.03f, 6.22f, 5.51f);
+            path.AddBezier(6.22f, 5.51f, 6.22f, 5.51f, 7.14f, 5.21f, 9.25f, 6.64f);
+            path.AddBezier(9.25f, 6.64f, 11, 6.16f, 13, 6.16f, 14.75f, 6.64f);
+            path.AddBezier(14.75f, 6.64f, 16.85f, 5.21f, 17.78f, 5.51f, 17.78f, 5.51f);
+            path.AddBezier(17.78f, 5.51f, 18.38f, 7.03f, 18f, 8.16f, 17.89f, 8.44f);
+            path.AddBezier(17.89f, 8.44f, 18.59f, 9.21f, 19.02f, 10.2f, 19.02f, 11.41f);
+            path.AddBezier(19.02f, 11.41f, 19.02f, 15.65f, 16.43f, 16.57f, 13.98f, 16.85f);
+            path.AddBezier(13.98f, 16.85f, 14.37f, 17.19f, 14.72f, 17.87f, 14.72f, 18.9f);
+            path.AddLine(14.72f, 18.9f, 14.71f, 21.95f);
+            path.AddBezier(14.71f, 21.95f, 14.71f, 22.25f, 14.91f, 22.59f, 15.47f, 22.48f);
+        }
+        else
+        {
+            path.AddBezier(12, 21, 12, 21, 2, 15, 2, 8.6f);
+            path.AddBezier(2, 8.6f, 2, 2, 9, 1.2f, 12, 6);
+            path.AddBezier(12, 6, 15, 1.2f, 22, 2, 22, 8.6f);
+            path.AddBezier(22, 8.6f, 22, 15, 12, 21, 12, 21);
+        }
+        g.FillPath(ink, path);
+        g.Restore(state);
     }
 }
 

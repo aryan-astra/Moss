@@ -12,9 +12,14 @@ internal static class StudioLookChecks
         // window, following a link or displaying the system color dialog.
         using var studio = new StudioForm(initial, changes.Add, _ => throw new Exception(), _ => throw new Exception())
             { TopLevel = false, Visible = true };
-        var links = studio.Controls.OfType<StudioMore>().Single().Addresses;
-        Check(links.SequenceEqual(["https://github.com/aryan-astra/Moss",
-            "https://buymeacoffee.com/ryanlovescaffeine"]), "Unexpected Studio link targets");
+        var links = studio.Controls.OfType<StudioShortcut>().OrderBy(button => button.Left).ToArray();
+        Check(links.Select(button => button.Text).SequenceEqual(["Star on GitHub", "Donate"]) &&
+            links.Select(button => button.Address).SequenceEqual(["https://github.com/aryan-astra/Moss",
+                "https://buymeacoffee.com/ryanlovescaffeine"]) &&
+            links.All(button => button.AccessibleRole == AccessibleRole.Link && button.TabStop &&
+                button.AccessibleName == button.Text && studio.ClientRectangle.Contains(button.Bounds)) &&
+            links[0].TabIndex < links[1].TabIndex && links[0].Right < links[1].Left,
+            "Studio footer links are missing, out of order or point to the wrong destination");
         var looks = studio.Controls.OfType<LookPage>().Single();
         var scene = studio.Controls.OfType<PetScene>().Single();
         var backgrounds = studio.Controls.OfType<Panel>().Single(p => p.AccessibleName == "Preview backgrounds")
