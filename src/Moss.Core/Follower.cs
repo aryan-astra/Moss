@@ -26,7 +26,7 @@ public sealed class Follower(int? seed = null)
     private Buttons _held;
     private readonly Queue<Act> _presses = new(2);
     private bool _pulling;
-    private float _grip, _support, _gripHeading;
+    private float _grip, _support, _gripHeading, _overhead;
     private float _releaseStep = 1;
     private Vector2 _gripOffset;
     private int _nextRoll;
@@ -78,7 +78,7 @@ public sealed class Follower(int? seed = null)
     {
         _presses.Clear();
         _pulling = false;
-        _grip = _support = 0;
+        _grip = _support = _overhead = 0;
         _releaseStep = 1;
         _gripOffset = default;
     }
@@ -314,6 +314,9 @@ public sealed class Follower(int? seed = null)
         // if a released toy has already flown out from under the paws.
         if (_pulling && visible is Act.Drag or Act.Both)
             aim = new Vector2(MathF.Sin(_gripHeading), MathF.Cos(_gripHeading)) * (radius / (DrawingScale * scale));
+        // A fast downward pull can leave the top band within a single
+        // frame. Let the shoulders follow the hands through that change.
+        _overhead += Math.Clamp(MathF.Abs(ceiling) - _overhead, -dt * 9, dt * 16);
         Pose pose = _demo ? Preview(_action, _age, _heading) :
             new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
                 AimX: aim.X, AimY: aim.Y, StrideDistance: drawingStride, Push: push,
@@ -321,6 +324,7 @@ public sealed class Follower(int? seed = null)
                 Resting: Ease(_restWeight))
             {
                 TailTurn = _tailTurn,
+                Overhead = visible is Act.Left or Act.Drag or Act.Both ? _overhead : 0,
                 SupportPaw = visible is Act.Drag or Act.Both ? MathF.CopySign(Ease(MathF.Abs(_support)), _support) : 0
             };
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });

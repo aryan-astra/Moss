@@ -68,6 +68,7 @@ public sealed class LiveArtists
         args[36] = pose.SupportPaw;
         args[37] = singleOutline ? 1 : 0;
         args[38] = pose.Doze;
+        args[39] = pose.Overhead;
     }
 }
 

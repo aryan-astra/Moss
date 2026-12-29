@@ -160,7 +160,7 @@ var mossFrame = (function () {
       gazeY: (sin(yaw) * .3 - .26 * climb) * (1 - lead) + lead * ay / range,
       sleep: lie, doze: doze, nod: nod, yawn: act === 'yawn' ? yawn : undefined,
       blink: Math.max(clamp(doze + yawn), b[10]), tilt: tilt + .05 * beat,
-      aimX: ax, aimY: ay, attack: attack,
+      aimX: ax, aimY: ay, attack: attack, overhead: clamp(b[39]),
       paw: paw, side: side, sit: sit, supportPaw: support, beat: beat, sweep: sweep,
       outfit: b[33], mittens: b[34] === 1, thread: b[35],
       stretch: stretch, curl: curl, spin: still ? 0 : spin, purr: purr,

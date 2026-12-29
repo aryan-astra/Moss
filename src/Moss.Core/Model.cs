@@ -118,6 +118,9 @@ public readonly record struct Pose(
     // that paw is still working alone. Zero means both share the weight.
     public float SupportPaw { get; init; }
 
+    // Raise the grip away from the floor when the object meets the ceiling.
+    internal float Overhead { get; init; }
+
     // A seated companion can nod off without yawning. Keep this gradual
     // change in posture independent of the occasional blink.
     public float? Drowsiness { get; init; }
