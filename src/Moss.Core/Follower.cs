@@ -24,7 +24,7 @@ public sealed class Follower(int? seed = null)
     private Buttons _held;
     private readonly Queue<Act> _presses = new(2);
     private bool _pulling;
-    private float _grip, _support;
+    private float _grip, _support, _gripHeading;
     private float _releaseStep = 1;
     private Vector2 _gripOffset;
     private int _nextRoll;
@@ -162,42 +162,57 @@ public sealed class Follower(int? seed = null)
             _approach = .18f;
         else _approach = MathF.Max(0, _approach - dt);
 
+        bool dragging = _action == Act.Drag && !_demo;
+        bool pulling = dragging && _pulling;
         Vector2 start = _body;
+        float previousHeading = _heading;
         var previousGrip = GripPoint;
-        var (distance, rotation) = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy);
+        if (pulling && _grip == 0)
+            _gripHeading = MathF.Atan2(_previous.X - start.X, _previous.Y - start.Y);
+        var (distance, rotation) = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy, pulling);
         _previous = input.Position;
 
-        bool dragging = _action == Act.Drag && !_demo;
-        if (dragging && _pulling)
+        if (pulling)
         {
             // Limit the extra reach independently of the ordinary pursuit.
             // A pointer warp still has to go through the follower's spring.
-            Vector2 reachPoint = Limit(input.Position - _body, radius + 64 * dpi);
-            _gripOffset = _grip == 0 ? reachPoint :
-                _gripOffset + Limit(reachPoint - _gripOffset, 1050 * dpi * dt);
+            Vector2 reachPoint = Limit(input.Position - _body, radius + 128 * dpi);
+            // Bound the hand's travel in screen space. On a reversal the
+            // spring can still be moving in the opposite direction.
+            float reachStep = 1050 * dpi * dt + Vector2.Distance(_body, start);
+            var prior = previousGrip - _body;
+            _gripOffset = _grip == 0 ? reachPoint : prior + Limit(reachPoint - prior, reachStep);
             _grip = MathF.Min(1, _grip + dt / .17f);
+            AimGrip(previousHeading, options.ReducedMotion, dt);
         }
         else
         {
             _grip = MathF.Max(0, _grip - dt / .15f);
             if (_grip == 0) _gripOffset = default;
+            else _gripOffset = previousGrip - _body;
         }
         // Once attached, measure the actual grip point. This includes
         // catch-up steps if the hand already stopped after a large jump.
         Vector2 displacement = _body - start;
-        if (dragging && _pulling)
+        // The rear feet also walk an arc when a short flick ends
+        // before the animal has finished turning around its paws.
+        float pivotDistance = pulling && !options.ReducedMotion ? rotation * 24 : 0;
+        if (pulling)
         {
             displacement = _grip == 1 ? GripPoint - previousGrip : travel;
-            distance = displacement.Length();
+            distance = MathF.Max(displacement.Length(), pivotDistance * scale);
         }
         float units = distance / scale;
-        _speed = dt > 0 ? units / dt : 0;
+        float speed = dt > 0 ? units / dt : 0;
+        // A high refresh display may see several identical pointer
+        // samples per pixel. Smooth the leg extension, never the anchor.
+        _speed = pulling ? _speed + (speed - _speed) * (1 - MathF.Exp(-32 * dt)) : speed;
         _gait = Gait(_speed, options, pet);
         // The paws are drawn on a foreshortened floor. Undo that
         // projection on the path itself, even as the shoulders turn.
         float depth = options.Sculpted ? Choreography.ModelDepth : .62f;
         displacement.Y /= depth;
-        units = displacement.Length() / (scale * DrawingScale);
+        units = MathF.Max(displacement.Length() / scale, pivotDistance) / DrawingScale;
         // Compare current speed to a short trailing average. Saturate
         // monitor jumps before averaging so landing doesn't leave a
         // long braking pose. Weight the gait separately from cadence.
@@ -270,6 +285,10 @@ public sealed class Follower(int? seed = null)
         float rise = visible == Act.Wake ? postureTick / .42f : dt / .14f;
         _restWeight += Math.Clamp(rest - _restWeight, -rise, postureTick / .9f);
         Vector2 aim = (input.Position - _body) / (DrawingScale * scale);
+        // Keep the last grip direction through the opening stroke, even
+        // if a released toy has already flown out from under the paws.
+        if (_pulling && visible is Act.Drag or Act.Both)
+            aim = new Vector2(MathF.Sin(_gripHeading), MathF.Cos(_gripHeading)) * (radius / (DrawingScale * scale));
         Pose pose = _demo ? Preview(_action, _age, _heading) :
             new Pose(visible, (float)_clock, progress, _heading, _phase, _speed, _turn, _gaze, Direction: _direction,
                 AimX: aim.X, AimY: aim.Y, StrideDistance: drawingStride, Push: push,
@@ -307,12 +326,31 @@ public sealed class Follower(int? seed = null)
         if (pose.Action == Act.Pounce && pose.Lift > 0)
             origin.Y -= 28 * pose.Lift * scale;
         if (!_demo && (PawStrike || dragging) && !options.ReducedMotion)
-            origin += Limit(input.Position - _body, 5 * scale) * contact;
+            origin += Limit(aim * (DrawingScale * scale), 5 * scale) * contact;
         return new(origin, pose, contact, visible == Act.Both ? _releaseStep : 1);
     }
 
     private static Vector2 Limit(Vector2 value, float length) =>
         value.LengthSquared() > length * length ? value * (length / value.Length()) : value;
+
+    private void AimGrip(float previousHeading, bool reduced, float dt)
+    {
+        // Once aligned, turn around the anchor as one unit, even when
+        // the pointer crosses the free follower's position on reversal.
+        if (MathF.Abs(MathF.IEEERemainder(previousHeading - _gripHeading, MathF.Tau)) < .001f)
+        {
+            _gripHeading = _heading;
+            return;
+        }
+        // At pickup the paws may already face the new course. Let the
+        // torso catch up instead of pulling them back through the chest.
+        float toward = MathF.IEEERemainder(_course - _gripHeading, MathF.Tau);
+        float remaining = MathF.IEEERemainder(_course - _heading, MathF.Tau);
+        float arc = MathF.Abs(toward) < MathF.Abs(remaining) ? toward :
+            MathF.IEEERemainder(_heading - _gripHeading, MathF.Tau);
+        float limit = (reduced ? 9 : 18) * Ease(2 * _grip) * dt;
+        _gripHeading = MathF.IEEERemainder(_gripHeading + Math.Clamp(arc, -limit, limit), MathF.Tau);
+    }
 
     // Cursor travel is a path across the floor, in all directions. Only
     // Excursion knows about a physical ledge and may request wall contact.
@@ -410,7 +448,7 @@ public sealed class Follower(int? seed = null)
     }
 
     private (float Distance, float Rotation) Follow(Vector2 travel, float radius, float scale, float dpi, float dt,
-        Preferences options, Personality pet, bool pointer)
+        Preferences options, Personality pet, bool pointer, bool pulling)
     {
         if (dt <= 0) return default;
         // Interpolate sparse pointer samples, so corners and turn rates remain
@@ -433,7 +471,7 @@ public sealed class Follower(int? seed = null)
         float damping = 1 - MathF.Exp(-16 * agility * h);
         float tailDamping = 1 - MathF.Exp(-7 * h);
         float settle = Ease((_still - .4f) / .48f);
-        float lead = 13 * scale;
+        float lead = (pulling ? 7 : 13) * scale;
         if (settle == 1)
         {
             // A tiny movement after a pause must not revive the old course.
@@ -502,7 +540,7 @@ public sealed class Follower(int? seed = null)
                 _course = MathF.Atan2(steer.X, steer.Y);
                 _trail = end - Vector2.Normalize(steer) * lead;
             }
-            float aim = pointer ? _course : MathF.Atan2(normal.X, normal.Y);
+            float aim = pointer || pulling ? _course : MathF.Atan2(normal.X, normal.Y);
             // Side-to-side turns show the face even if a small upward
             // component would make turning through the back slightly shorter.
             float arc = aim - _heading;
@@ -514,6 +552,16 @@ public sealed class Follower(int? seed = null)
                 arc = MathF.CopySign(MathF.Abs(arc), _turn);
             float errorAngle = _wiggling ? -_heading : (1 - settle) * arc - settle * _heading;
             float yaw = Math.Clamp(errorAngle * damping, -turnLimit, turnLimit);
+            if (pulling)
+            {
+                // In profile a small turn on screen becomes a much larger
+                // turn on the foreshortened floor. Limit that swing around
+                // the planted front paws as well as the screen heading.
+                float depth = options.Sculpted ? ModelDepth : .62f;
+                float side = MathF.Sin(_heading + .5f * yaw);
+                float floorLimit = 1.4f * turnLimit * (1 - (1 - depth * depth) * side * side) / depth;
+                yaw = Math.Clamp(yaw, -floorLimit, floorLimit);
+            }
             rotation += MathF.Abs(yaw);
             _heading = MathF.IEEERemainder(_heading + yaw, MathF.Tau);
             _turn += (yaw / turnLimit - _turn) * damping;
@@ -597,6 +645,21 @@ public sealed class Follower(int? seed = null)
         Buttons pressed = input.Pressed | (input.Held & ~_held);
         bool chord = (_held & input.Held & ~pressed) != 0;
         _held = input.Held;
+        // The toy has already distinguished a deliberate hold from a
+        // tap. Take it with both paws without a second click threshold.
+        if (input.Toy && (_held & Buttons.Left) != 0)
+        {
+            if (_action != Act.Drag || _demo)
+            {
+                _presses.Clear();
+                _age = _hold = _support = 0;
+                _timed = _demo = _wiggling = false;
+                _action = Act.Drag;
+            }
+            _pulling = true;
+            _hold = Math.Min(1, _hold + dt);
+            return;
+        }
         if (_support != 0 && _held != Buttons.None)
             _support = MathF.CopySign(MathF.Max(0, MathF.Abs(_support) - dt / GripSeconds), _support);
         if (_action == Act.Drag && !_demo && _held != Buttons.None && (pressed == Buttons.None || chord))

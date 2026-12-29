@@ -74,6 +74,7 @@ internal static class Program
         FrameClockChecks.Run();
         PullCordChecks.Run();
         MovementChecks.Run();
+        PursuitChecks.Run();
         EditFocusChecks.Run();
         WorkAlongChecks.Run();
         ReactionChecks.Run();
