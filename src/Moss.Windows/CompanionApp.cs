@@ -68,6 +68,8 @@ internal sealed class CompanionApp : ApplicationContext
         });
         // Launching a preview alone never writes a preference file.
         options = Program.Preview(storage.Load(), args);
+        lamp.Position = options.NightBulbPosition;
+        lamp.PositionChanged += x => Change(options with { NightBulbPosition = x });
         ConfigurePlay();
         sounds.Prepare();
         toys.React += follower.Play;
@@ -95,6 +97,8 @@ internal sealed class CompanionApp : ApplicationContext
         var showBulb = new ToolStripMenuItem("Show pull bulb");
         showBulb.Click += (_, _) => Change(options with { ShowNightBulb = !options.ShowNightBulb });
         light.DropDownItems.Add(showBulb);
+        var resetLamp = light.DropDownItems.Add("Move bulb to top left", null,
+            (_, _) => Change(options with { NightBulbPosition = 0 }));
         light.DropDownItems.Add("Windows Night light settings…", null, (_, _) =>
         {
             try
@@ -147,6 +151,7 @@ internal sealed class CompanionApp : ApplicationContext
             anime.Checked = options.Anime;
             sculpted.Checked = options.Sculpted;
             showBulb.Checked = options.ShowNightBulb;
+            resetLamp.Enabled = options.NightBulbPosition > 0;
             switchLight.Enabled = !paused;
             switchLight.Text = lamp.Lit switch
             {
@@ -242,6 +247,7 @@ internal sealed class CompanionApp : ApplicationContext
         bool hello = next.Sound && !options.Sound;
         if (!next.ShowNightBulb) lamp.Hide();
         else if (!options.ShowNightBulb) lamp.RefreshStatus();
+        if (next.NightBulbPosition != options.NightBulbPosition) lamp.Position = next.NightBulbPosition;
         options = next;
         ConfigurePlay();
         if (hello && !paused) sounds.Play(options.Pet, Act.Speak, guestVoice);

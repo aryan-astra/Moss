@@ -4,11 +4,11 @@ using Moss.Core;
 
 namespace Moss.Windows;
 
-// The art (including the halo and the entire cable) passes mouse input
-// through. A second, non-activating surface catches only the glass globe.
+// Only the globe and the sliding ceiling grip accept input. The chain,
+// magnet and light spill always pass clicks through to the desktop.
 internal sealed class NightLamp : Overlay
 {
-    readonly PlayTarget handle;
+    readonly PlayTarget handle, mount;
     readonly PullCord cord = new();
     readonly LampArt art = new();
     readonly Overlay?[] bands = new Overlay?[LampLayout.MaxBands - 1];
@@ -18,28 +18,73 @@ internal sealed class NightLamp : Overlay
     readonly Func<bool, Task<bool?>> request;
     readonly NightLightMonitor? monitor;
     Task<bool?>? pending;
-    bool toggling, queued, refresh = true, dirty = true, visible, hover, consumed;
+    bool toggling, queued, refresh = true, dirty = true, visible, hover, gripHover, consumed;
     Rectangle screen, bounds;
     Vector2 anchor;
-    float dpi = 1, heat;
+    float dpi = 1, heat, position;
+    int railStart, railLength, gripOffset;
     long lastSample;
 
     public event Action? Unavailable;
     public event Action? Switched;
+    public event Action<float>? PositionChanged;
     public bool? Lit { get; private set; }
-    public bool Active => visible && (cord.Moving || heat != (Lit == true ? 1 : 0));
+    public bool Active => visible && (mount.Held || cord.Moving || heat != (Lit == true ? 1 : 0));
     internal PlayTarget Globe => handle;
+    internal PlayTarget Mount => mount;
     internal bool Docked => cord.Docked;
+    public float Position
+    {
+        get => position;
+        set
+        {
+            position = float.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+            if (visible && !mount.Held) Place(SavedX);
+        }
+    }
+    int SavedX => railStart + (int)MathF.Round(position * railLength);
 
     public NightLamp(Func<bool, Task<bool?>>? handler = null)
     {
         handle = new PlayTarget(Button, Cancel);
+        mount = new PlayTarget(Grip, UndoSlide, horizontalGrip: true);
         draw = Paint;
         if (handler == null) monitor = new();
         request = handler ?? (toggle => Task.Run(() => NightLightBridge.Request(toggle)));
     }
 
     public void RefreshStatus() => refresh = true;
+
+    void Grip(Point point, bool down)
+    {
+        consumed = dirty = true;
+        if (down)
+        {
+            gripOffset = point.X - (int)anchor.X;
+            return;
+        }
+        Place(point.X - gripOffset);
+        if (railLength <= 0 || anchor.X == SavedX) return;
+        position = (anchor.X - railStart) / railLength;
+        PositionChanged?.Invoke(position);
+    }
+
+    void UndoSlide()
+    {
+        Place(SavedX);
+        consumed = dirty = true;
+    }
+
+    void Place(int x, bool displayChanged = false)
+    {
+        x = Math.Clamp(x, railStart, railStart + railLength);
+        if (!displayChanged && x == anchor.X) return;
+        float dx = (x - anchor.X) / dpi;
+        anchor = new(x, screen.Top);
+        cord.SetTravel((screen.Left - x) / dpi, (screen.Right - x) / dpi, screen.Height / dpi);
+        if (!displayChanged) cord.SlideBase(dx);
+        dirty = true;
+    }
 
     public void Switch()
     {
@@ -121,34 +166,44 @@ internal sealed class NightLamp : Overlay
 
         // Finish the swing before moving to a neighbouring display. Coordinates
         // can be negative when the monitor is above/left of the primary one.
-        if ((!visible || !cord.Moving) && (display != screen || dpi != scale))
+        if ((!visible || !cord.Moving && !mount.Held) && (display != screen || dpi != scale))
         {
             screen = display;
             dpi = Math.Clamp(scale, .5f, 8);
-            float offset = Math.Min(screen.Width * .62f, Math.Max(256 * dpi, screen.Width * .19f));
-            anchor = new(screen.Right - MathF.Round(offset), screen.Top);
-            dirty = true;
+            // Save a fraction of usable travel so monitors of different
+            // widths and DPIs keep both fittings on the same top edge.
+            railStart = screen.Left + (int)MathF.Round((LampArt.MountWidth / 2 + 8) * dpi);
+            int end = screen.Right - (int)MathF.Round((PullCord.Dock.X + LampArt.KeeperWidth / 2 + 8) * dpi);
+            railLength = Math.Max(0, end - railStart);
+            Place(SavedX, displayChanged: true);
         }
 
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
-        bool over = handle.HitTest(point);
-        if (handle.Held)
+        bool over = handle.HitTest(point), overGrip = mount.HitTest(point);
+        if (mount.Held)
+        {
+            Place(point.X - gripOffset);
+            mount.Reconcile(point, (sample.Held & Buttons.Left) != 0);
+        }
+        else if (handle.Held)
         {
             if (cord.Drag(Local(point), dt)) Switch();
             lastSample = Stopwatch.GetTimestamp();
             handle.Reconcile(point, (sample.Held & Buttons.Left) != 0);
         }
-        bool suppress = consumed || handle.Held || over && (sample.Pressed & Buttons.Left) != 0;
+        bool suppress = consumed || handle.Held || mount.Held || (over || overGrip) && (sample.Pressed & Buttons.Left) != 0;
         consumed = false;
         if (suppress)
             sample = sample with { Held = sample.Held & ~Buttons.Left, Pressed = sample.Pressed & ~Buttons.Left };
 
-        bool highlight = !handle.Held && over;
+        bool highlight = !handle.Held && !mount.Held && over;
+        bool grip = mount.Held || !handle.Held && overGrip;
         float target = Lit == true ? 1 : 0;
-        bool repaint = dirty || highlight != hover || target != heat || !visible;
+        bool repaint = dirty || highlight != hover || grip != gripHover || target != heat || !visible;
         if (repaint || cord.Moving)
         {
             hover = highlight;
+            gripHover = grip;
             if (reduced) heat = target;
             else heat += Math.Clamp(target - heat, -dt * 5, dt * 8);
             cord.Advance(dt, reduced);
@@ -191,6 +246,9 @@ internal sealed class NightLamp : Overlay
         int r = Math.Max(1, (int)Math.Round((PullCord.Radius + 1) * dpi));
         handle.Show(Rectangle.Intersect(screen, new((int)Math.Round(center.X) - r,
             (int)Math.Round(center.Y) - r, 2 * r, 2 * r)));
+        int half = (int)MathF.Round(LampArt.MountWidth * dpi / 2);
+        mount.Show(Rectangle.Intersect(screen, new((int)anchor.X - half, screen.Top,
+            2 * half, (int)MathF.Round(LampArt.MountHeight * dpi))));
         dirty = false;
         visible = true;
     }
@@ -199,7 +257,7 @@ internal sealed class NightLamp : Overlay
     {
         g.TranslateTransform(anchor.X - bounds.Left, anchor.Y - bounds.Top);
         g.ScaleTransform(dpi, dpi);
-        art.Draw(g, cord, heat, hover, (bounds.Top - anchor.Y) / dpi, (bounds.Bottom - anchor.Y) / dpi);
+        art.Draw(g, cord, heat, hover, (bounds.Top - anchor.Y) / dpi, (bounds.Bottom - anchor.Y) / dpi, gripHover);
     }
 
     void RetireBands(int keep)
@@ -214,6 +272,7 @@ internal sealed class NightLamp : Overlay
     public override void Hide()
     {
         if (!visible) return;
+        mount.Hide();
         handle.Hide();
         RetireBands(0);
         base.Hide();
@@ -223,6 +282,7 @@ internal sealed class NightLamp : Overlay
     public override void Dispose()
     {
         Hide();
+        mount.Dispose();
         handle.Dispose();
         art.Dispose();
         monitor?.Dispose();

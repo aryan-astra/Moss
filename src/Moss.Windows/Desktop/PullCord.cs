@@ -17,6 +17,7 @@ internal sealed class PullCord
     readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
     readonly TugGesture tug = new();
     Vector2 velocity, grabOffset, start, previousHand;
+    float left = float.NegativeInfinity, right = float.PositiveInfinity, bottom = float.PositiveInfinity;
     float remainder, spin, settling;
     bool pulled, fromDock, returning, reduced;
 
@@ -31,6 +32,24 @@ internal sealed class PullCord
     public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < 22 * 22;
 
     public PullCord() => Settle(true);
+
+    public void SetTravel(float minX, float maxX, float height)
+    {
+        left = Min(0, minX + Radius);
+        right = Max(Dock.X, maxX - Radius);
+        bottom = Max(RestLength, height - Radius);
+    }
+
+    public void SlideBase(float dx)
+    {
+        if (Held || Docked || dx == 0) return;
+        // A docked ball rides with the magnet. A free one lags the mount
+        // until the chain pulls it along. Keep the swing inside the display.
+        float lag = Max(Abs(Center.X), RestLength * .74f);
+        Center = new(Math.Clamp(Center.X - dx, Max(left, -lag), Min(right, lag)), Center.Y);
+        Moving = true;
+        settling = 0;
+    }
 
     void Settle(bool park)
     {
@@ -74,7 +93,8 @@ internal sealed class PullCord
         if (!Held) return false;
         bool snapped = !pulled && tug.Step(hand, dt);
         Vector2 next = hand + grabOffset;
-        next.Y = Max(Dock.Y, next.Y);
+        next.X = Math.Clamp(next.X, left, right);
+        next.Y = Math.Clamp(next.Y, Dock.Y, bottom);
         float gap = Vector2.Distance(next, Dock);
         if (gap < 22 && (!fromDock || pulled))
         {
@@ -140,9 +160,19 @@ internal sealed class PullCord
             Tilt += spin * Tick;
             AdvanceRope();
         }
-        // A fast pointer can jump a screen width in a single input sample.
-        // End points always coincide with their fittings, even at >240 Hz.
-        rope[Links] = Neck;
+        // On displays faster than the solver, spread any remaining grip
+        // or base motion across the chain without injecting Verlet energy.
+        var shift = Neck - rope[Links];
+        if (shift != default)
+        {
+            for (int i = 1; i < Links; ++i)
+            {
+                var delta = shift * (i / (float)Links);
+                rope[i] += delta;
+                prior[i] += delta;
+            }
+            rope[Links] = Neck;
+        }
     }
 
     void AdvanceBob()
@@ -173,6 +203,16 @@ internal sealed class PullCord
             velocity += Max(0, inward - ReelLimit(stretch - 32, 440)) * axis;
         }
         Center += velocity * Tick;
+        if (Center.X < left || Center.X > right)
+        {
+            Center = new(Math.Clamp(Center.X, left, right), Center.Y);
+            velocity.X *= -.28f;
+        }
+        if (Center.Y > bottom)
+        {
+            Center = new(Center.X, bottom);
+            velocity.Y = -Abs(velocity.Y) * .24f;
+        }
         if (Center.Y < Dock.Y)
         {
             Center = new(Center.X, Dock.Y);

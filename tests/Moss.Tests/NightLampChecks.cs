@@ -76,6 +76,38 @@ internal static class NightLampChecks
             Rest();
             Check(lamp.Lit == lit && Center() == start, "Slow full-height pull changed the switch");
         }
+        void Slide()
+        {
+            var grip = lamp.Mount;
+            int saved = 0;
+            lamp.PositionChanged += _ => saved++;
+            int x = grip.Bounds.Left + grip.Bounds.Width / 2;
+            int y = area.Top + grip.Bounds.Height / 2;
+            int offset = Center().X - x;
+            Check(grip.Bounds.Top == area.Top && x - area.Left <= 28 * scale && offset > 0, "Initial left rail");
+            void Mouse(int msg, int sx, int sy) => SendMessageW(grip.Handle, msg, 0,
+                (sx - grip.Bounds.Left & 65535) | ((sy - grip.Bounds.Top) << 16));
+            Mouse(0x201, x, y);
+            Check(grip.Held, "Grip did not acquire capture");
+            var input = Frame(new(area.Right + 100, area.Bottom + 100), Buttons.Left);
+            int right = grip.Bounds.Left + grip.Bounds.Width / 2;
+            Check(grip.Bounds.Top == area.Top && right > area.Right - 82 * scale &&
+                Center().X == right + offset && area.Contains(target.Bounds) && saved == 0 &&
+                input.Held == 0 && lamp.Active, "Grip did not carry the magnet along the top");
+            Mouse(0x202, area.Right + 100, area.Bottom + 100);
+            Frame(area.Location);
+            Check(!grip.Held && saved == 1 && lamp.Position == 1 && lamp.Lit == false, "Slide did not persist");
+            Mouse(0x201, right, y);
+            Frame(new(area.Left - 100, area.Top - 10), Buttons.Left);
+            Mouse(0x01f, x, y);
+            Frame(area.Location);
+            Check(Center().X == right + offset && saved == 1 && !grip.Held, "Cancelled slide persisted");
+            Mouse(0x201, right, y);
+            Frame(new(area.Left - 100, area.Top - 100), Buttons.Left);
+            Frame(new(area.Left - 100, area.Top - 100));
+            Check(saved == 2 && lamp.Position == 0 && Center().X == x + offset && !grip.Held &&
+                !lamp.Active && lamp.Docked && switches == 0, "Left stop or missed button-up failed");
+        }
         void Pull()
         {
             Point start = Center();
@@ -98,6 +130,7 @@ internal static class NightLampChecks
         WaitFor(false);
         var dock = Center();
         Check(lamp.Docked && target.HitTest(dock), "Unparked default");
+        Slide();
         Check(!target.HitTest(new(dock.X - (int)(56 * scale), dock.Y)), "Cord blocked the desktop");
         var ordinary = Frame(area.Location, Buttons.Left);
         Check(ordinary.Pressed == Buttons.Left && ordinary.Held == Buttons.Left, "Ordinary clicks intercepted");

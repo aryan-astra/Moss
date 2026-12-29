@@ -43,6 +43,7 @@ internal sealed class PlayTarget : Overlay
     private const int WmMouseMove = 0x200, WmLeftDown = 0x201, WmLeftUp = 0x202, WmDoubleClick = 0x203;
     private readonly Action<Point, bool> onButton;
     private readonly Action? cancel;
+    private readonly bool horizontalGrip;
     private Rectangle shown;
     private Shape shape;
     private bool retiring;
@@ -51,19 +52,21 @@ internal sealed class PlayTarget : Overlay
     public bool Held { get; private set; }
     public Rectangle Bounds => retiring ? Rectangle.Empty : shown;
 
-    public PlayTarget(Action<Point, bool> onButton, Action? cancel = null) : base(interactive: true)
+    public PlayTarget(Action<Point, bool> onButton, Action? cancel = null, bool horizontalGrip = false)
+        : base(interactive: true)
     {
         this.onButton = onButton;
         this.cancel = cancel;
+        this.horizontalGrip = horizontalGrip;
     }
 
     // One surface covers both the cheek and the visible earcups. Punch
     // through it where a toy overlaps, independent of window z-order.
-    readonly record struct Shape(Rectangle Ellipse, HeadsetTarget Headset, ToyAreas Exclude, CottageLip Lip) : IHitMask
+    readonly record struct Shape(Rectangle Area, HeadsetTarget Headset, ToyAreas Exclude, CottageLip Lip, bool Grip) : IHitMask
     {
         public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default;
         public bool Contains(Point p) =>
-            (ToyAreas.Inside(Ellipse, p) || Headset.Contains(p)) &&
+            ((Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) || Headset.Contains(p)) &&
             (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
     }
 
@@ -92,7 +95,7 @@ internal sealed class PlayTarget : Overlay
         // full mask even if a new toy appears at the previous coordinates.
         if (retiring) shown = Rectangle.Empty;
         retiring = false;
-        var next = new Shape(ellipse, headset, exclude.Intersects(bounds) ? exclude : default, lip);
+        var next = new Shape(ellipse, headset, exclude.Intersects(bounds) ? exclude : default, lip, horizontalGrip);
         if (bounds == shown && next == shape) return;
         if (bounds.Size == shown.Size && next.Plain && shape.Plain) Move(bounds.Location);
         else ShowMask(bounds, next);
@@ -143,6 +146,10 @@ internal sealed class PlayTarget : Overlay
         point.Offset(shown.Location);
         switch (message.Msg)
         {
+            case 0x0020 when horizontalGrip: // WM_SETCURSOR
+                Cursor.Current = Cursors.SizeWE;
+                message.Result = 1;
+                return;
             case WmLeftDown or WmDoubleClick:
                 if (!Held && HitTest(point))
                 {

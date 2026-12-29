@@ -5,6 +5,7 @@ internal static class PullCordChecks
 {
     public static void Run()
     {
+        CheckSlide();
         foreach (int hz in new[] { 30, 60, 90, 120, 144, 240, 360, 1000 })
             CheckTugs(hz);
         foreach (int hz in new[] { 30, 60, 120, 144, 240, 360 })
@@ -82,6 +83,29 @@ internal static class PullCordChecks
                         "Unstable cord link");
             }
         }
+    }
+
+    static void CheckSlide()
+    {
+        var rig = new PullCord();
+        rig.SlideBase(70);
+        Check(rig.Docked && !rig.Moving && rig.Center == PullCord.Dock, "Magnet lost its parked bulb");
+        rig.Take(rig.Center);
+        rig.Drag(new(0, PullCord.RestLength), .04f);
+        rig.Release(true);
+        rig.Advance(.01f, true);
+        rig.SetTravel(-24, 1000, 700);
+        rig.SlideBase(65);
+        rig.Advance(.001f, false);
+        Check(rig.Center.X < -8 && rig.Center.X >= -24 + PullCord.Radius, "Sliding weight escaped the monitor");
+        Check(Vector2.Distance(rig.Points[^1], rig.Points[^2]) < 7, "Last chain link stretched at high refresh");
+        bool passed = false;
+        for (int i = 0; i < 720 && rig.Moving; ++i)
+        {
+            rig.Advance(1f / 120, false);
+            passed |= rig.Center.X > 1;
+        }
+        Check(!rig.Docked && passed && !rig.Moving && rig.Center.X == 0, "No swing after moving the base");
     }
 
     static void CheckRebound(int hz, int distance)

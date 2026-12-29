@@ -171,6 +171,8 @@ internal sealed class PreferenceStore
             Size = Math.Clamp(value.Size, 36, 160),
             Tempo = Math.Clamp(value.Tempo, 50, 150),
             Volume = Math.Clamp(value.Volume, 0, 100),
+            NightBulbPosition = float.IsFinite(value.NightBulbPosition)
+                ? Math.Clamp(value.NightBulbPosition, 0, 1) : 0,
             Speed = Math.Clamp(value.Speed, 40, 200),
             Gap = Math.Clamp(value.Gap, 0, 80)
         };
