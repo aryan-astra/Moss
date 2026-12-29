@@ -84,6 +84,12 @@ public static class EditFocusChecks
 
     static void Pulses()
     {
+        Require(!DesktopInput.MouseActivity(0, 0, 0, 0, 0) && !DesktopInput.MouseActivity(8, 0, 0, 0, 0),
+            "empty relative mouse packet interrupted typing");
+        Require(DesktopInput.MouseActivity(1, 0, 0, 0, 0) && DesktopInput.MouseActivity(0, 0, 0, -1, 0) &&
+            DesktopInput.MouseActivity(0, 0, 0, 0, 1) && DesktopInput.MouseActivity(0, 1, 0, 0, 0) &&
+            DesktopInput.MouseActivity(0, 0x400, 0, 0, 0) && DesktopInput.MouseActivity(0, 0, 1, 0, 0),
+            "pointer, button or wheel activity mistaken for typing");
         Require(DesktopInput.Fresh(uint.MaxValue - 10, 5, (1L << 32) + 20), "wrapped session timer");
         Require(!DesktopInput.Fresh(800, 795, 820) && !DesktopInput.Fresh(700, 710, 1000),
             "reordered or delayed session input");

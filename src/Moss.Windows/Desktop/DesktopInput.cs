@@ -76,7 +76,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         }
 
         bool changed = volume.Changed(now);
-        bool pulse = DetectTyping(now, changed);
+        bool pulse = DetectTyping(changed, out now);
         if (workAlong && !display.Fullscreen && (Available || HiddenPointer))
             Edit = edits.Read(now, pulse, mouseActivity || changed || held != Buttons.None);
         else ResetWork();
@@ -156,18 +156,21 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         edits.Reset();
     }
 
-    private bool DetectTyping(long now, bool volumeChanged)
+    private bool DetectTyping(bool volumeChanged, out long now)
     {
-        // Only inspect the session's activity timestamp. It carries no key
-        // codes or text. Allow a little slack for input/message queue ordering.
+        // Read the anonymous session timestamp before sampling its age. An
+        // input arriving during display or audio polling would otherwise look
+        // like a future event, and the next frame would never see it again.
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        bool available = GetLastInputInfo(ref info);
+        now = Environment.TickCount64;
         if (mouseActivity || volumeChanged || !(Available || HiddenPointer))
         {
             lastMouse = now;
             typingUntil = 0;
         }
-        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         bool pulse = false;
-        if (GetLastInputInfo(ref info))
+        if (available)
         {
             if (lastInput.HasValue && lastInput != info.Time && now - lastMouse > 80)
             {
@@ -212,7 +215,8 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     {
         uint bytes = (uint)sizeof(MousePacket);
         if (GetRawInputData(handle, RidInput, out var packet, ref bytes, (uint)sizeof(RawHeader))
-            != sizeof(MousePacket) || packet.Header.Type != 0) return;
+            != sizeof(MousePacket) || packet.Header.Type != 0 ||
+            !MouseActivity(packet.Flags, packet.ButtonFlags, packet.RawButtons, packet.X, packet.Y)) return;
 
         bool first = !mouseActivity;
         mouseActivity = true;
@@ -223,6 +227,11 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         // Only the first needs to wake the idle animation clock.
         if (first) PointerActivity?.Invoke();
     }
+
+    // Empty relative packets must not continuously cancel the edit window or
+    // wake the animation clock. Absolute (0,0) can be a real move.
+    internal static bool MouseActivity(ushort flags, ushort buttons, uint rawButtons, int x, int y) =>
+        (flags & 1) != 0 || buttons != 0 || rawButtons != 0 || x != 0 || y != 0;
 
     private static bool RegisterMouse(uint flags, nint target)
     {
