@@ -83,37 +83,66 @@ public sealed partial class Skeleton
         return forward;
     }
 
-    // The forefeet catch the body, then the hind pair tuck underneath and
-    // push together. Only after push-off do all four feet leave the ground.
+    static float RabbitDrive(Pose pose) => pose.StrideDistance > 0
+        ? Math.Clamp((pose.StrideDistance - 24) / 24, 0, 1) : Ease((pose.Speed - 110) / 280);
+
+    static float RabbitPush(float drive) => .42f - .12f * drive;
+
+    // The forefeet catch the body. The hind pair land a tenth of a cycle
+    // later and stay planted as the shoulders start the next bound.
     void Hop(Pose pose)
     {
         float amount = GroundSteps(pose);
         if (amount == 0) return;
         float u = pose.Phase / MathF.Tau;
         u -= Floor(u);
-        float drive = Ease((pose.Speed - 100) / 330);
+        float drive = RabbitDrive(pose);
         float reach = ModelStride(pose);
-        float push = .46f - .12f * drive;
+        float push = RabbitPush(drive);
         float t = Math.Clamp((u - push) / (1 - push), 0, 1);
         float arc = 4 * t * (1 - t);
+        arc *= .62f + .38f * arc;
+        // The extra horizontal reach starts and ends at ground velocity.
+        float stretch = Ease(arc);
         float load = Sin(PI * Min(1, u / push));
-        float rise = (11 + 3 * drive) * arc - 6 * load;
-        float rock = Sin(MathF.Tau * (u - .24f));
-        Head += amount * new Vector3(3 * pose.Turn, rise + 2 * rock, 4 * arc);
-        Chest += amount * new Vector3(2 * pose.Turn, rise + 3 * rock, 3 * arc);
-        Hip += amount * new Vector3(0, rise - 4 * rock, 4 * load - 4 * arc);
-        pitch -= amount * .18f * rock;
-        Ear += amount * (.29f * Sin(MathF.Tau * (u - .27f)) - .12f * arc);
+        load *= load;
+        float rise = (12 + 3 * drive) * arc - 7 * load;
+        float rock = Sin(MathF.Tau * (u - .21f));
+        Head += amount * new Vector3(3 * pose.Turn, rise + 3 * rock - 7 * arc, 12 * stretch - 3 * load);
+        Chest += amount * new Vector3(2 * pose.Turn, rise + 3 * rock, 5 * stretch);
+        Hip += amount * new Vector3(0, rise - 3 * rock, 5 * load - 8 * stretch);
+        pitch -= amount * (.13f * rock - .09f * load);
+        Ear -= amount * .08f * load;
         for (int i = 0; i < 4; i++)
         {
             bool fore = i < 2;
-            var step = fore ? Step(u, .33f - .13f * drive, 14, reach)
-                : Step(u - .12f, push - .12f, 17, reach);
+            var step = Step(fore ? u : u - .1f, push - .1f, fore ? 13 : 11, reach);
             step.X = Side(i) * (fore ? -2 : 6);
             step.Y += 6 * arc;
-            step.Z += fore ? 5 * arc : 8 * (1 - arc);
+            step.Z += fore ? (10 + 8 * drive) * stretch : 8 - (28 + 7 * drive) * stretch;
             Feet[i] += amount * step;
         }
+    }
+
+    // Sample each ear directly from the pose so Studio can seek freely.
+    // The tips trail their roots into the landing.
+    internal static (float Back, float Bend) RabbitEars(Pose pose, int side)
+    {
+        if (pose.ReducedMotion) return default;
+        if (pose.Action == Act.Jump)
+        {
+            float lift = Math.Clamp(pose.Lift, 0, 1);
+            return ((.91f + .04f * side) * lift, .42f * lift * lift);
+        }
+        if (pose.Action is not (Act.Walk or Act.Run or Act.Bound or Act.Idle)
+            || pose.Travel is TravelMode.Climb or TravelMode.Scramble or TravelMode.Grip) return default;
+        float amount = Ease(pose.Speed / 50);
+        if (pose.TravelWeight >= 0) amount = Min(amount, pose.TravelWeight);
+        float apex = .5f * (1 + RabbitPush(RabbitDrive(pose)));
+        float phase = pose.Phase - MathF.Tau * (apex + .014f * side);
+        float root = .5f + .5f * Cos(phase);
+        float tip = .5f + .5f * Cos(phase - .39f);
+        return (amount * (.91f * root * root - .16f * (1 - root)), amount * .46f * tip * tip);
     }
 
     void Waddle(Species pet, Pose pose)

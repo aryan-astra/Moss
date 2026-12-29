@@ -33,14 +33,16 @@ function frame(cat, pose, outline = true) {
   return { head: anchors.head[0], paw: anchors.paw[0], feet: anchors.foot };
 }
 
-test('either paw can press sideways without leaving the chest on the ground', () => {
+test('a sideways press sinks the shoulders and leaves the three supporting paws planted', () => {
   for (const cat of cats) for (const facing of [0, Math.PI / 2, Math.PI, 1.5 * Math.PI]) {
     const start = frame(cat, { facing });
     for (const side of [-1, 1]) {
       const pose = { facing, action: side < 0 ? 'left' : 'right', side, aimX: 23 * side, attack: 1, paw: 1 };
       const hit = frame(cat, pose);
-      assert.ok(hit.head[1] < start.head[1] - 3, cat);
-      assert.equal(hit.feet.filter(f => f[2] > .9).length, 2, cat);
+      assert.ok(hit.head[1] > start.head[1] + 1, cat);
+      const supporting = hit.feet.filter(f => f[2] > .9);
+      assert.equal(supporting.length, 3, cat);
+      for (const toe of supporting) assert.ok(start.feet.some(f => Math.hypot(f[0] - toe[0], f[1] - toe[1]) < .01), cat);
       assert.deepEqual(frame(cat, pose, false), hit, cat);
       const hold = frame(cat, { ...pose, action: 'drag', drag: 1, side: 0, supportPaw: side });
       assert.deepEqual(hold.head, hit.head, cat);
@@ -49,18 +51,22 @@ test('either paw can press sideways without leaving the chest on the ground', ()
   }
 });
 
-test('a close upward drag clears the eye line throughout a turn', () => {
+test('a close upward drag stays below the chin throughout a turn', () => {
   for (const cat of cats) for (let i = 0; i < 12; i++) {
     const facing = Math.PI * i / 6;
     for (const aimX of [-6, -3, 0, 3, 6]) {
       const pose = { facing, action: 'drag', attack: 1, paw: 1, drag: 1, aimX, aimY: -11 };
-      const { head, paw } = frame(cat, pose);
-      assert.ok(paw[1] < head[1] - 7, cat);
+      const { head, paw, feet } = frame(cat, pose);
+      assert.ok(paw[1] > head[1] + 6, cat);
+      for (const [x, y, weight] of feet) if (!weight) {
+        const sole = cat === 'midnight' ? 2.65 : 2.46;
+        assert.ok(Math.hypot((x - head[0]) / 13, (y - sole - head[1]) / 10.4) > 1, cat);
+      }
     }
   }
 });
 
-test('both paws ease off an overhead grip and land back at the starting stance', () => {
+test('both paws ease off an upward pull and land back at the starting stance', () => {
   for (const cat of cats) {
     const pose = { aimY: -23 };
     let previous = frame(cat, { ...pose, attack: 1, paw: 1 });

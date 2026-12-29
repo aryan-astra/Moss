@@ -32,6 +32,9 @@ var mossFrame = (function () {
     var grip = act === 'drag';
     var travel = !still && (gait || swipe || grip) ? Math.max(gait ? .24 : 0, ease(b[7] / 81), air) : 0;
     if (!still && following && b[21] >= 0) travel = Math.max(climb, clamp(b[21]));
+    // The follower includes pivot steps in its travel weight. Clover's
+    // feet can replant on a turn without launching the whole rabbit.
+    if (pet === 'clover' && following && (gait || act === 'idle')) travel = Math.min(travel, ease(b[7] / 50));
     var radius = Math.sqrt(b[17] * b[17] + b[18] * b[18]);
     // Only Inky can uncoil a full arm. The hermit crab and axolotl share
     // the resident's room but move on their own shorter legs.

@@ -95,6 +95,7 @@ internal static class Program
         RigChecks.Run();
         GroundedCatChecks.Run();
         TailMotionChecks.Run();
+        BunnyMotionChecks.Run();
         PoseReliefChecks.Run();
         WoodlandChecks.Run();
         ShadowChecks.Run();

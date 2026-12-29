@@ -72,9 +72,7 @@ internal sealed partial class Canvas3D
                     Oval(At(s * 16, 12, 12), new Vector3(4.2f, 4.6f, 3.2f) * earScale, q, earInk >= 0 ? earInk : 0xc57862);
                     break;
                 case Species.Rabbit:
-                    var lean = q * Tilt(-s * .17f + twitch);
-                    Oval(At(s * 14, 13 + 21 * earScale, -3), new Vector3(8.7f, 23, 6.5f) * earScale, lean, fur, Mark.Fur);
-                    Oval(At(s * 14, 13 + 22 * earScale, .25f), new Vector3(5.3f, 18.5f, 4.6f) * earScale, lean, earInk >= 0 ? earInk : Rose);
+                    RabbitEar(rig, pose, s);
                     break;
                 case Species.Bear or Species.Panda:
                     Oval(At(s * 21, 19, -2), new Vector3(11, 11, 8) * earScale, q, pet == Species.Panda ? dark : fur, Mark.Fur);
@@ -85,6 +83,23 @@ internal sealed partial class Canvas3D
         }
         if (Wings) Beak(rig, radii.Z);
         else Muzzle(rig, radii);
+    }
+
+    void RabbitEar(Skeleton rig, Pose pose, int side)
+    {
+        var (back, bend) = Skeleton.RabbitEars(pose, side);
+        var hinge = rig.Head + Transform(new Vector3(11 * side, 13, -3), rig.HeadRotation);
+        var root = rig.HeadRotation * Tilt(side * (-.15f + .62f * rig.Ear))
+            * Quaternion.CreateFromAxisAngle(UnitX, -back);
+        var joint = hinge + Transform(UnitY * (22 * earScale), root);
+        var tip = root * Quaternion.CreateFromAxisAngle(UnitX, -bend);
+        int lining = earInk >= 0 ? earInk : Rose;
+        // Both layers wrap around the same joint, keeping the pink inset
+        // attached when the soft end folds backwards.
+        Oval(hinge + Transform(UnitY * (14 * earScale), root), new Vector3(8.5f, 17, 6.5f) * earScale, root, dye.Fur, Mark.Fur);
+        Oval(joint + Transform(UnitY * (7 * earScale), tip), new Vector3(8.2f, 15, 6.2f) * earScale, tip, dye.Fur, Mark.Fur);
+        Oval(hinge + Transform(new Vector3(0, 16, 3.25f) * earScale, root), new Vector3(5.3f, 13, 4.6f) * earScale, root, lining);
+        Oval(joint + Transform(new Vector3(0, 5, 3.25f) * earScale, tip), new Vector3(5, 13, 4.3f) * earScale, tip, lining);
     }
 
     void Eye(Skeleton rig, Pose pose, Vector3 radii, int side)

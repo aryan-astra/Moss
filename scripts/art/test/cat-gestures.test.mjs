@@ -29,18 +29,19 @@ function frame(pet, changes) {
   return { head: anchors.head[0], paw: anchors.paw[0], feet: anchors.foot };
 }
 
-test('a three-quarter catch clears the leading ear and preserves both supporting feet', () => {
+test('a three-quarter catch stays in front of the chin and preserves both supporting feet', () => {
   for (const pet of ['snorlax', 'midnight', 'munchkin']) for (const sign of [-1, 1]) {
     for (const [angle, time, aimY] of [[34, .87, -42], [29, 2.37, -34.5]]) {
       const pose = { action: 'drag', time, drag: 1, aimX: sign * 14, aimY,
         facing: Math.PI / 2 - sign * angle * Math.PI / 180 };
       const { head, paw, feet } = frame(pet, pose);
-      assert.ok((paw[0] - head[0]) * sign > 11, pet);
-      assert.ok(paw[1] < head[1] - 8, pet);
+      assert.ok((paw[0] - head[0]) * sign > 9, pet);
+      assert.ok(paw[1] > head[1] + 6, pet);
       const support = feet.filter(f => f[2] > .9);
       assert.equal(support.length, 2);
       const low = frame(pet, { ...pose, aimY: 18 });
       assert.ok(low.paw[1] > low.head[1] + 10, pet);
+      assert.ok(low.paw[1] > paw[1] + 2 && low.head[1] > head[1] + 1, pet);
       assert.equal(low.feet.filter(f => f[2] > .9).length, 2);
     }
   }

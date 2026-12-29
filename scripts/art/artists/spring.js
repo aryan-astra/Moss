@@ -660,23 +660,29 @@ function moss(c, p, iris) {
 const fur = '#fff5e9';
 const shade = '#efd8d0';
 
-function ear(c, p, s, turn, depth, air, load) {
+function ear(c, p, s, turn, depth, flight, load, stance) {
   const size = p.look?.earSize || 1;
   const outside = color => tint(color, p.look?.earColor || p.look?.coatColor, fur);
   const inside = color => tint(color, p.look?.earColor, fur);
   const listen = (p.action === 'sniff' ? 2.5 * p.stretch : .29 * p.sit)
     * (1 - p.sleep) * max(0, sin(3.32 * p.time + .54 * s));
   const twitch = max(0, sin(1.97 * p.time + 1.76 * s)) ** 24 + .47 * (p.beat || 0);
-  const lag = sin(p.stride - .93 + s * .25) * p.travel;
-  const sweep = turn * (.63 * air + .27 * p.travel + .31 * p.sleep + .23 * (p.push || 0));
-  const droop = .19 + .25 * twitch + .29 * listen + .41 * load + 1.02 * p.sleep + .84 * p.curl + .25 * (p.jump || 0);
-  const bend = -1.16 * s * twitch - 1.43 * listen - turn * (2.5 * air + 1.93 * lag)
+  // The soft end follows its root a little later. On landing the roots
+  // rebound past vertical while the tips are still uncurling.
+  const phase = p.stride - tau * (.5 * (1 + stance) + .014 * s);
+  const root = .5 + .5 * cos(phase), tip = .5 + .5 * cos(phase - .39);
+  const jump = p.jump || 0;
+  const back = (.98 * root * root - .14 * (1 - root)) * p.travel + (.98 + .04 * s) * jump;
+  const sweep = turn * (back + .31 * p.sleep + .23 * (p.push || 0));
+  const droop = .19 + .25 * twitch + .29 * listen + .11 * load - .09 * flight + 1.02 * p.sleep + .84 * p.curl;
+  const bend = -1.16 * s * twitch - 1.43 * listen - turn * (4.45 * tip * tip * p.travel + 4 * jump * jump)
     - 2.4 * (p.turn || 0) + 1.3 * s * p.sleep;
   c.save();
   c.translate(s * (2.47 + 1.54 * abs(depth)) - .86 * turn, -5.43);
   if (size !== 1) c.scale(size, size);
-  c.rotate(s * droop - sweep - .06 * sin(p.time * 3 + s) - .15 * lag);
-  c.scale(1 - .11 * max(0, s * turn), 1 - .14 * air - .15 * p.curl - .07 * p.drag - .04 * (p.lift || 0));
+  c.rotate(s * droop - sweep - .06 * sin(p.time * 3 + s));
+  c.scale(1 - .11 * max(0, s * turn), 1 - (.06 + .42 * depth * depth) * flight
+    - .15 * p.curl - .07 * p.drag - .04 * (p.lift || 0));
   c.beginPath();
   c.moveTo(-2.71, .31);
   c.bezierCurveTo(-5.2, -7.97, bend - 2.84, -15.59, bend + .21, -15.59);
@@ -718,24 +724,26 @@ function clover(c, p, iris) {
   const climb = p.climb || 0;
   const pelt = color => tint(color, p.look?.coatColor, fur);
   const { time, travel, sprint, sleep, stretch, sit, curl, drag } = p;
-  const stance = .39 - .11 * sprint;
+  const stance = .42 - .12 * sprint;
   const high = rise(p);
   const { air, load, rise: spring, lift } = hop(p, stance);
   const jump = p.jump || 0;
+  const flight = max(air, jump);
+  const extension = flight * flight * (3 - 2 * flight);
   const distance = p.strideDistance || 24 * (1 + sprint);
   const turn = cos(g.yaw), depth = sin(g.yaw);
   const yaw = g.yaw + .18 * turn;
-  const bounce = (3.87 + sprint * 1.92) * air * (1 - climb);
+  const bounce = (4.7 + sprint * 1.35) * air * (.62 + .38 * air) * (1 - climb);
   const hopY = bounce + 1.42 * lift + 3.41 * curl;
   const sway = sin(p.stride) * travel;
   const breath = .37 * sin(3.33 * time);
   const tuck = max(curl, sleep);
-  const long = 1 - .44 * sit + .54 * air - .24 * curl;
-  const hip = -4.52 * long * turn;
+  const long = 1 - .44 * sit + .81 * extension - .24 * curl;
+  const hip = (-4.52 * long + 1.17 * load) * turn;
   const chest = 2.18 * turn * long + 3.77 * g.lean;
   const headX = turn * (5.22 * long + 2 * stretch + 1.24 * (p.push || 0))
     + .64 * p.gazeX + 1.44 * sway * depth + 3.12 * g.lean;
-  const headY = -20.89 - breath + 2.91 * load + 9.72 * sleep + 4.94 * curl
+  const headY = -20.89 - breath + 3.46 * load + 2.35 * flight + 9.72 * sleep + 4.94 * curl
     + 3.44 * stretch - 1.15 * spring - .63 * drag + .62 * p.gazeY + 1.47 * p.purr
     + 1.04 * g.hit - .82 * g.wind - 1.84 * high;
   const bodyY = -9.73 + 1.33 * load + 1.72 * tuck + .74 * sit + 1.49 * spring;
@@ -770,12 +778,12 @@ function clover(c, p, iris) {
   // and sweeps back under the haunches just before the next touchdown.
   for (const s of turn < 0 ? sides : leftLast) {
     const far = clamp(s * turn);
-    const step = pawStep(p.stride - .38 + .13 * s, distance, stance);
+    const step = pawStep(p.stride - .1 * tau, distance, stance - .1);
     const haunch = hip + s * (1.33 + 4.91 * abs(depth)) + .92 * turn;
-    let heel = haunch + turn * (1.15 + step.forward * travel - 1.55 * air + 1.52 * sit - jump * 2.4);
+    let heel = haunch + turn * (1.15 + step.forward * travel - 1.17 * load - (6.8 + 2.5 * sprint) * extension + 1.52 * sit);
     const swing = step.lift * travel;
     let y = -2.48 - 2.6 * swing - 1.85 * curl - 1.34 * lift - .96 * far - 1.56 * jump
-      + bounce * (1 - clamp(3.7 * swing)) + .21 * depth * step.forward * travel;
+      + .21 * depth * step.forward * travel;
     if (climb) {
       const wall = pawStep(p.stride + (s < 0 ? PI : 0), distance, .55);
       heel = mix(heel, 6.1 * s, climb);
@@ -786,7 +794,7 @@ function clover(c, p, iris) {
     const shin = hypot(heel - haunch, y - joint);
     if (shin > 4) oval(c, (haunch + heel) / 2, (joint + y) / 2, shin * .59, 2.48, coat, .73, atan2(y - joint, heel - haunch));
     oval(c, haunch, joint, 4.33, 5.57 - .63 * load, coat, .83, .35 * turn);
-    const heelRoll = -.18 * s * depth + turn * (.52 * step.roll * travel + .32 * jump);
+    const heelRoll = -.18 * s * depth + turn * (.33 * step.roll * travel + .27 * flight);
     c.anchor?.('foot', heel, y + 2.47, clamp(1 - 4 * swing - jump - curl - lift));
     c.save();
     c.translate(heel, y);
@@ -802,11 +810,11 @@ function clover(c, p, iris) {
     const active = (drag > .01 || (p.paw > .01 && (!p.side || p.side === s))) && supportWeight(p, s) > .01;
     const visible = max(clamp((depth + .53) * 3.6), active ? max(p.paw, drag) : 0);
     const base = s * (1.55 + 2.62 * abs(depth)) + 4.75 * turn;
-    const step = pawStep(p.stride + .32 - .16 * s, distance, stance - .04);
+    const step = pawStep(p.stride, distance, stance - .1);
     const swing = step.lift * travel;
-    let x = base + turn * (3.23 * air + step.forward * travel + 4.03 * stretch + 1.8 * jump);
+    let x = base + turn * ((6.1 + 1.7 * sprint) * extension + step.forward * travel + 4.03 * stretch);
     let y = -2.58 - 2.82 * swing - 1.64 * lift - 3.18 * curl - 2.1 * jump
-      - 1.63 * p.purr + bounce * (1 - clamp(3.7 * swing)) + .21 * depth * step.forward * travel;
+      - 1.63 * p.purr + .21 * depth * step.forward * travel;
     if (p.plant) [x, y] = contactPoint(p, 1, s, x, y, max(step.lift, air), 1, active || high > 0);
     x = mix(x, chest + 4.15 * s, high);
     y = mix(y, breastY + 4.4, high);
@@ -831,7 +839,7 @@ function clover(c, p, iris) {
   c.translate(headX, headY);
   c.rotate(p.tilt * .78 - .19 * turn * spring + .21 * sleep + .12 * drag * sin(time * 5.5)
     + .13 * g.lean + .11 * p.purr * sin(9.2 * time));
-  for (const s of turn < 0 ? sides : leftLast) ear(c, p, s, turn, depth, air, load);
+  for (const s of turn < 0 ? sides : leftLast) ear(c, p, s, turn, depth, flight, load, stance);
   c.scale(1 + .06 * load + .06 * sleep, 1 - .07 * load - .1 * sleep);
   c.anchor?.('head', 0, 0, 9.6);
   c.beginPath();

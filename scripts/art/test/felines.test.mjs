@@ -4,7 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { breeds } from '../artists/breeds.js';
 import { drawCompanion } from '../artists/companions.js';
-import { forearm, forepaw, shoulder } from '../artists/felines.js';
+import { forearm, forepaw, reachPose, shoulder, wristRoll } from '../artists/felines.js';
 
 const source = new URL('../../../src/Moss.Windows/Art/Live/commands.js', import.meta.url);
 const record = runInNewContext(readFileSync(source, 'utf8') + '\ncreateRecorder');
@@ -51,15 +51,15 @@ test('a held click keeps the same grip, wrist and head on every heading', () => 
       const grip = frame(id, { ...pose, action: 'drag', side: 0, drag: 1, supportPaw: side });
       assert.deepEqual(grip.head, hit.head, id);
       assert.deepEqual(grip.paw, hit.paw, id);
-      assert.ok(hit.paw[1] < hit.head[1], id);
-      assert.equal(hit.feet.filter(foot => foot[2] > .9).length, 2, id);
+      assert.ok(hit.paw[1] > hit.head[1] + 6, id);
+      assert.equal(hit.feet.filter(foot => foot[2] > .9).length, 3, id);
       const held = { ...pose, action: 'drag', side: 0, drag: 1 };
       assert.deepEqual(frame(id, held), frame(id, { ...held, action: 'both', drag: 0 }), id);
     }
   }
 });
 
-test('a high grip stays on a painted pad as the second paw joins', () => {
+test('a low grip stays on a painted pad as the second paw joins during an upward pull', () => {
   for (const id of cats) for (let i = 0; i < 8; i++) {
     const facing = i * Math.PI / 4;
     const side = i % 2 ? -1 : 1;
@@ -75,39 +75,42 @@ test('a high grip stays on a painted pad as the second paw joins', () => {
       if (k === 8) {
         assert.equal(gaps.length, 2, id);
         assert.ok(Math.max(...gaps) < 2.35, id);
-        assert.ok(paw[1] < head[1] - 7, id);
+        assert.ok(paw[1] > head[1] + 6, id);
       }
     }
   }
 });
 
-test('a reach bends within the foreleg span, through and above the origin', () => {
-  for (const side of [-1, 1]) for (const rear of [0, .5, 1]) {
-    const root = [side * 3, -12 - 10 * rear], nose = [0, -21 - 6 * rear];
+test('a reaching wrist stays below the face and within its foreleg span across the origin', () => {
+  for (const side of [-1, 1]) for (const aimY of [-23, 0, 23]) {
+    const hub = [0, -7], root = [side * 3, -7], nose = [0, -14];
     let previous;
     for (let i = -48; i <= 48; i++) {
       const foot = [3, -2];
-      forepaw({ ...base, side, attack: 1, aimX: i / 2, aimY: -23 * rear }, root, nose, foot, side, 1, rear);
-      assert.ok(Math.hypot(foot[0] - root[0], foot[1] - root[1]) <= 17.38);
+      const pose = reachPose({ ...base, side, attack: 1, aimX: i / 2, aimY });
+      forepaw(pose, root, nose, foot, side, 1, hub);
+      assert.ok(Math.hypot(foot[0] - root[0], foot[1] - root[1]) <= 16.34);
+      assert.ok(foot[1] > nose[1] + 8);
       if (previous) assert.ok(Math.hypot(foot[0] - previous[0], foot[1] - previous[1]) < 2);
       previous = foot;
     }
   }
 });
 
-test('raised shoulders, elbows, wrists and paws stay on their anatomical side throughout a turn', () => {
+test('shoulders, elbows, wrists and paws stay on their anatomical side throughout a turn', () => {
   for (let i = 0; i < 72; i++) {
     const facing = i * Math.PI / 36;
-    const pose = { ...base, facing, action: 'both', side: 0, paw: 1, attack: 1, aimY: -23 };
-    for (const width of [5.41, 6.74]) {
-      const hub = [0, -27], nose = [0, -28];
+    const pose = reachPose({ ...base, facing, action: 'both', side: 0, paw: 1, attack: 1, aimY: -23 });
+    for (const width of [2.98, 3.36]) {
+      const hub = [10 * Math.cos(facing), -9 + 3 * Math.sin(facing)];
+      const nose = [11 * Math.cos(facing), -19 + 3.5 * Math.sin(facing)];
       const arms = [-1, 1].map(s => {
         const root = shoulder(hub, facing, s, width);
         const foot = [0, 0];
-        forepaw(pose, root, nose, foot, s, 1, 1, hub);
+        forepaw(pose, root, nose, foot, s, 1, hub);
         const dx = foot[0] - root[0], dy = foot[1] - root[1], span = Math.hypot(dx, dy);
-        assert.ok(span <= 17.38);
-        const [elbow, wrist] = forearm(root, foot, facing, s, 1, .4);
+        assert.ok(span <= 16.34);
+        const [elbow, wrist] = forearm(root, foot, facing, s, 1, .4, pose.press);
         const joint = (t, bend) => [root[0] + t * dx + dy * bend / span, root[1] + t * dy - dx * bend / span];
         return [root, joint(.5, elbow), joint(.77, wrist), foot];
       });
@@ -134,6 +137,39 @@ test('both wrists touch the cursor for low, lateral and overhead drags', () => {
         assert.ok(gap <= 2.18, `${id} heading ${i} aim ${j} gap ${gap}`);
       }
     }
+  }
+});
+
+test('a moving grip stretches ahead while the hind paws take turns trailing behind', () => {
+  for (const id of ['snorlax', 'midnight', 'munchkin']) for (const x of [-1, 1]) {
+    const trailing = new Set();
+    for (let i = 0; i < 32; i++) {
+      const stride = i * Math.PI / 16;
+      const hind = [];
+      const plant = (front, side, toe, lift) => {
+        if (!front) hind.push({ side, along: toe[0] * x, lift });
+      };
+      const pose = { action: 'drag', facing: x > 0 ? 0 : Math.PI, side: 0, paw: 1, attack: 1,
+        drag: 1, aimX: 0, aimY: -23, travel: 1, sprint: 1, stride, strideDistance: 48, plant };
+      const { head, paw } = frame(id, pose);
+      assert.ok((paw[0] - head[0]) * x > 11, id);
+      assert.ok(paw[1] > head[1] + 4, id);
+      assert.equal(hind.length, 2, id);
+      for (const foot of hind) if (foot.along < -14 && foot.lift > .5 && hind.some(f => !f.lift))
+        trailing.add(foot.side);
+    }
+    assert.equal(trailing.size, 2, id);
+  }
+});
+
+test('the pads cup a frontal grip only as both paws arrive, including in mittens', () => {
+  for (const mittens of [true, false]) for (const side of [-1, 1]) {
+    const pose = reachPose({ ...base, action: 'drag', side: 0, attack: 1, drag: 1, mittens });
+    const roll = supportPaw => wristRoll({ ...pose, supportPaw }, side, 0, 6, 0, 0, 1);
+    assert.equal(Math.abs(roll(side)), 0);
+    const inward = side * (mittens ? 1 : -1);
+    assert.ok(roll(side * .5) * inward > 0);
+    assert.ok(roll(0) * inward > roll(side * .5) * inward);
   }
 });
 

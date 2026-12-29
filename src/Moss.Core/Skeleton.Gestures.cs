@@ -296,20 +296,20 @@ public sealed partial class Skeleton
         float lead = lift * (pose.Travel == TravelMode.Ground && pose.Speed == 0
             ? .84f * (JumpFlight(pose.Progress) - .5f) : pose.Progress - .58f);
         pitch += .64f * lead;
-        Ear += .18f * lift;
         if (pet == Species.Rabbit)
         {
-            // Fold the hind pair late after takeoff and send the forepaws
-            // ahead of the chest just before the catch.
-            Ear -= .43f * lift;
-            Chest -= 6 * lead * UnitY;
-            Hip += 8 * lead * UnitY;
+            // Stretch along the flight path while the window supplies the height.
+            Head += new Vector3(0, -7, 12) * lift;
+            Chest += new Vector3(0, -6 * lead, 5 * lift);
+            Hip += new Vector3(0, 8 * lead, -8 * lift);
         }
+        else Ear += .18f * lift;
         for (int i = 0; i < 4; i++)
         {
             bool fore = i < 2;
             Vector3 folded = new(Side(i) * (fore ? 11 : 16), fore ? 21 : 17, fore ? 26 : -17);
-            if (pet == Species.Rabbit && !fore) folded += new Vector3(Side(i) * 2, 2, 5);
+            if (pet == Species.Rabbit)
+                folded += fore ? new Vector3(0, -2, 11) : new Vector3(Side(i) * 2, 1, -17);
             Feet[i] = Lerp(Feet[i], folded, lift) + UnitZ * ((pet == Species.Rabbit ? 66 : 29) * lead);
         }
     }
