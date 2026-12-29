@@ -38,6 +38,7 @@ internal sealed class DirectPlay : IDisposable
     public bool Touching => affection.Touching;
     public bool PatPressed => pressedHere && !ear;
     public nint FaceHandle => face.Handle;
+    public bool HoldingPocket => face.HoldingPocket;
     public bool TakePocketTap() => face.TakePocketTap() && !ear;
 
     bool HoldingToy

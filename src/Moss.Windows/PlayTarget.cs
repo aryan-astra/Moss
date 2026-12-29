@@ -50,9 +50,10 @@ internal sealed class PlayTarget : Overlay
     private Point last;
     private Rectangle tapBox;
     private long tapUntil;
-    private bool tapped;
+    private bool tapped, bodyPress, pendingUp;
 
     public bool Held { get; private set; }
+    public bool HoldingPocket => Held && bodyPress;
     public Rectangle Bounds => retiring ? Rectangle.Empty : shown;
 
     public PlayTarget(Action<Point, bool> onButton, Action? cancel = null, bool horizontalGrip = false)
@@ -125,6 +126,13 @@ internal sealed class PlayTarget : Overlay
         if (!Held) return;
         last = screen;
         if (!tapBox.Contains(screen)) tapUntil = 0;
+        // An input tick can beat WM_LBUTTONUP. Allow one message-pump
+        // turn for the real up before treating the press as lost capture.
+        if (!leftDown && tapUntil != 0 && !pendingUp)
+        {
+            pendingUp = true;
+            return;
+        }
         if (!leftDown) Release(screen);
     }
 
@@ -133,6 +141,7 @@ internal sealed class PlayTarget : Overlay
         if (!Held) return;
         Held = false; // ReleaseCapture can synchronously deliver WM_CAPTURECHANGED.
         tapUntil = 0;
+        bodyPress = pendingUp = false;
         if (GetCapture() == Handle) ReleaseCapture();
         if (retiring) Hide();
         if (cancelled && cancel != null) cancel();
@@ -173,6 +182,7 @@ internal sealed class PlayTarget : Overlay
                     Held = true;
                     if (shape.Pocket.Enabled && !shape.Pocket.Receiving && !shape.Headset.Contains(point))
                     {
+                        bodyPress = !ToyAreas.Inside(shape.Area, point);
                         var slop = SystemInformation.DragSize;
                         tapBox = new Rectangle(point, new Size(1, 1));
                         tapBox.Inflate(slop.Width, slop.Height);

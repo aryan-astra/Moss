@@ -488,12 +488,13 @@ internal sealed class CompanionApp : ApplicationContext
         bool tapped = play.TakePocketTap();
         pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
             view.Silhouette, work, dpi, options.ReducedMotion, now, dt);
-        if (heldForPocket && !pocket.Holding && ground.HasValue && !outing.Active && !desk.Active)
+        bool hold = pocket.Holding || play.HoldingPocket;
+        if (heldForPocket && !hold && ground.HasValue && !outing.Active && !desk.Active)
         {
             follower.Resume(ground.Value, scale);
             idle.Reset();
         }
-        heldForPocket = pocket.Holding;
+        heldForPocket = hold;
         if (heldForPocket && listening.Holding) listening.Dismiss();
         var wasHolding = listening.Holding;
         bool direct = play.PatPressed || play.HasPriority(point) && !listening.Open;

@@ -92,7 +92,18 @@ internal static class DesktopPocketChecks
             Check(play.TakePocketTap() && !play.TakePocketTap(), "tap did not request the pocket exactly once");
         }
         Tap(cheek);
-        Tap(new(hit.Badge.Left + hit.Badge.Width / 2, hit.Badge.Top + hit.Badge.Height / 2));
+        var bag = new Point(hit.Badge.Left + hit.Badge.Width / 2, hit.Badge.Top + hit.Badge.Height / 2);
+        Mouse(0x201, bag);
+        var press = play.Read(new(new(bag.X, bag.Y), Buttons.Left, Buttons.Left));
+        Check(play.HoldingPocket, "pressing the bag would trigger a paw instead");
+        play.Show(view.Head, press, true, false, pocket: hit);
+        play.Read(new(new(bag.X, bag.Y)));
+        Mouse(0x202, bag);
+        Check(play.TakePocketTap() && !play.HoldingPocket, "polling just before the native up lost a tap");
+        Mouse(0x201, bag);
+        play.Read(new(new(bag.X, bag.Y)));
+        play.Read(new(new(bag.X, bag.Y)));
+        Check(!play.TakePocketTap() && !play.HoldingPocket, "missed release retained a grip or opened the pocket");
         Mouse(0x201, cheek);
         Mouse(0x200, new(cheek.X + 45, cheek.Y));
         Mouse(0x202, cheek);
