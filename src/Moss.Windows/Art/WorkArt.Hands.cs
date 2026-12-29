@@ -90,11 +90,11 @@ internal sealed partial class WorkArt
         var key = CapCenter(side, cap);
         float move = Ease(tap / .7f);
         float pressure = Pressure(tap);
-        // A half-lift of the other wrist counterbalances a strike. On the
-        // last part of the stroke the fingertip rides down with its cap.
-        float home = 110 + side * (h.Span * .5f + (side < 0 ? 8.7f : 10.8f));
-        float rest = (side < 0 ? 140.7f : 142.7f) - 1.9f * other;
-        float x = home + (key.X - home) * move;
+        // Hover above the F and J ridges. The other wrist lifts to balance
+        // a strike as the fingertip rides down with its cap.
+        var home = CapCenter(side, HomeCap);
+        float rest = home.Y - 3 + side * .55f - 1.9f * other;
+        float x = home.X + (key.X - home.X) * move;
         float y = rest + (key.Y - rest) * move - 4.2f * Sin(PI * move) + Travel * pressure;
         x += (mx - 3.55f - x) * mouse;
         y += (144.6f + click - y) * mouse - 6.5f * Sin(PI * mouse);

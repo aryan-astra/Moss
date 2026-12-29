@@ -17,6 +17,7 @@ internal sealed partial class WorkArt : IDisposable
     const int Ink = 0x25243b, Pine = 0x18575c, Jade = 0x43c6b5, Mint = 0x9df1cc,
         Gold = 0xffbb49, Ivory = 0xfff4da, Rose = 0xff7769;
     const float Hinge = 104, Back = 134, Width = 40, Flare = .075f, Travel = .92f;
+    const int HomeCap = 14; // F and J
     Font? legend;
     readonly StringFormat centered = new(StringFormat.GenericTypographic)
         { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -70,12 +71,11 @@ internal sealed partial class WorkArt : IDisposable
         return u * u * (3 - 2 * u);
     }
 
-
-    // The hinge carries a pair of six-column leaves. Key positions count
-    // outwards from the spine, even on the left. The last key is the thumb bar.
+    // Coordinates face the viewer. From top to bottom the rows are numbers,
+    // QWERTY, home, Z and Space. Columns count outward from the hinge.
     static PointF Key(int side, int cap)
     {
-        if (cap == 25) return new(11.15f, 23);
+        if (cap == WorkKey.Space) return new(11.15f, 23);
         int row = (cap - 1) / 6, column = (cap - 1) % 6;
         float stagger = side * (row - 1.5f) * .34f;
         return new(5.1f + 5.95f * column + stagger, 3.85f + 4.75f * row);
@@ -100,8 +100,9 @@ internal sealed partial class WorkArt : IDisposable
         float mx = 159 + 2.5f * Math.Clamp(work.Slide, -1, 1) - 1.5f * reach;
         float left = Math.Clamp(work.LeftTap, 0, 1), right = Math.Clamp(work.RightTap, 0, 1) * (1 - reach);
         var hand = Hands(p, live);
-        int leftCap = work.LeftCap is >= 1 and <= 25 ? work.LeftCap : 14;
-        int rightCap = work.RightCap is >= 1 and <= 25 ? work.RightCap : 15;
+        int leftCap = work.LeftCap is >= 1 and <= WorkKey.Space ? work.LeftCap : HomeCap;
+        int rightCap = work.RightCap is >= 1 and <= WorkKey.Space ? work.RightCap : HomeCap;
+        bool flat = unfold == 1;
 
         var start = g.Save();
         g.TranslateTransform(110, 145);
@@ -110,17 +111,24 @@ internal sealed partial class WorkArt : IDisposable
         Shadow(g, 105, 161, 24 + 20 * unfold, 5.7f, 35);
         Shadow(g, 105, 162, 20 + 21 * unfold, 3.9f, 50);
         if (mouse > .01f) Mouse(g, mx, mouse, click, p.Outline, live);
-        Half(g, hinge, -1, 0, -1, p.Outline, live, legends, leftCap, left);
+        Half(g, hinge, -1, 0, -1, p.Outline, live, legends, leftCap, left, flat);
         // Avoid a singular GDI+ transform as the cover passes edge-on.
         float angle = PI * (1 - unfold), across = Cos(angle), rise = -.61f * Sin(angle);
         if (Abs(across) > .04f)
-            Half(g, hinge, across, rise, 1, p.Outline, live, legends, rightCap, right);
+            Half(g, hinge, across, rise, 1, p.Outline, live, legends, rightCap, right, flat);
         Box(g, live ? Ink : 0x604236, hinge - 1.3f, Back + .6f, 2.6f, 27.3f, 1);
         for (int i = 0; i < 3; i++)
         {
             float y = Back + 1.7f + i * 9.2f;
             Shell(g, Gold, 0xb86b36, hinge - 1.1f, y, 2.2f, 6.4f, .7f);
             Line(g, 0xffe8a1, .56f, hinge - .5f, y + .7f, hinge - .5f, y + 4.7f);
+        }
+        if (flat)
+        {
+            // The two halves lock across the hinge. Either paw can depress
+            // the entire bar while the other starts its next stroke.
+            float space = Max(leftCap == WorkKey.Space ? left : 0, rightCap == WorkKey.Space ? right : 0);
+            Keycap(g, 0, WorkKey.Space, space, live, legends);
         }
         g.Restore(start);
 
@@ -131,7 +139,7 @@ internal sealed partial class WorkArt : IDisposable
     }
 
     void Half(Graphics g, float hinge, float width, float rise, int side, bool outline,
-        bool live, bool legends, int cap, float tap)
+        bool live, bool legends, int cap, float tap, bool flat)
     {
         var save = g.Save();
         using var projection = new Matrix(width, rise, width * Flare, 1, hinge - 13 * width * Flare, Back);
@@ -141,11 +149,12 @@ internal sealed partial class WorkArt : IDisposable
         Box(g, edge, 0, 0, Width, 29.8f, 4);
         Shell(g, Pine, live ? 0x1a6768 : 0x12505a, .25f, 1.8f, Width - 1.2f, 26.9f, 3.7f);
         Shell(g, live ? 0x71dac0 : 0xaeebcb, live ? 0x36bba8 : 0x238581, .3f, .86f, Width - 1.35f, 26, 3.45f);
-        Line(g, 0xe2ffda, .67f, 3, 1.28f, 34.9f, 1.28f);
+        Line(g, 0xe2ffda, .67f, 27, 1.28f, 34.9f, 1.28f);
         if (side < 0 || width > 0)
         {
             Box(g, live ? 0x244858 : 0x12383d, 1.67f, 1.67f, 35.96f, 24, 2.2f);
-            for (int index = 1; index <= 25; index++)
+            int last = flat ? WorkKey.Space - 1 : WorkKey.Space;
+            for (int index = 1; index <= last; index++)
                 Keycap(g, side, index, index == cap ? tap : 0, live, legends);
             // Two wide modifier keys and a tiny paired status light.
             for (int i = 0; i < 2; i++)
@@ -179,8 +188,14 @@ internal sealed partial class WorkArt : IDisposable
     {
         var key = Key(side, cap);
         float pressure = Pressure(tap);
-        bool bar = cap == 25, outer = cap % 6 == 0, accent = outer && (cap == 6 || side > 0 && cap == 18);
+        bool bar = cap == WorkKey.Space, outer = cap % 6 == 0, accent = outer && (cap == 6 || side > 0 && cap == 18);
         float w = bar ? 17.74f : 5.12f;
+        if (side == 0)
+        {
+            // The joined bar spans both contacts in screen coordinates.
+            w += 2 * (CapCenter(1, cap).X - Hinge);
+            key = new(Hinge, Back + key.Y);
+        }
         float x = key.X - w / 2, y = key.Y - 1.66f;
         int top = bar ? Gold : accent ? Rose : outer ? Mint : cap <= 6 ? 0xbbeedf : Ivory;
         int baseColor = bar || accent ? 0xaa5238 : outer ? 0x328385 : 0x82a6a6;
@@ -197,9 +212,21 @@ internal sealed partial class WorkArt : IDisposable
         else Shell(g, Mix(top, 0xfffaed, .27f), Mix(top, 0x5c6a75, .18f), x, y, w, 3.33f, 1);
         if (pressure > .01f)
             Line(g, 0xfffaac, .65f, x + .46f, y + 2.85f, x + w - .46f, y + 2.85f);
-        else if (bar || cap == 14)
-            Line(g, bar ? 0xffea9e : 0xb39975, .4f, x + w * .35f, y + 2.66f, x + w * .65f, y + 2.66f);
-        if (!legends || bar) return;
+        else if (cap == HomeCap)
+            Line(g, 0xb39975, .4f, x + w * .35f, y + 2.66f, x + w * .65f, y + 2.66f);
+        if (bar)
+        {
+            // Engraved space symbol in the gap between the thumbs.
+            Line(g, 0xfff0b0, .53f, key.X - 3, y + 2.2f, key.X + 3, y + 2.2f);
+            for (int i = -1; i <= 1; i += 2)
+                Line(g, 0xfff0b0, .53f, key.X + i * 3, y + 2.2f, key.X + i * 3, y + 1.2f);
+            return;
+        }
+        if (!legends)
+        {
+            if (cap <= 5) Line(g, Pine, 1.05f, key.X - .18f, y + 1.6f, key.X + .18f, y + 1.6f);
+            return;
+        }
         // Reverse the local reflection so the left legends read normally.
         const string left = "54321×TREWQ⇥GFDSA⇪BVCXZ↑";
         const string right = "67890←YUIOP[HJKL;↵NM,./↑";

@@ -62,12 +62,44 @@ internal static class WorkArtChecks
         }
     }
 
+    static void CheckSpacebar(float lastRow)
+    {
+        var left = WorkArt.CapCenter(-1, WorkKey.Space);
+        var right = WorkArt.CapCenter(1, WorkKey.Space);
+        if (left.Y <= lastRow || right.Y != left.Y || left.X >= right.X)
+            throw new Exception("Space belongs below the letter rows");
+
+        // Both paws can reach the same continuous bar across the open hinge.
+        using var desk = new WorkArt();
+        foreach (bool live in new[] { false, true })
+        foreach (int scale in new[] { 1, 3 })
+        {
+            using var frame = new Bitmap(220 * scale, 220 * scale);
+            desk.Draw(frame, new(), new(Act.Sit), new(1), live);
+            for (int x = (int)(left.X * scale); x <= right.X * scale; x++)
+            {
+                var c = frame.GetPixel(x, (int)(left.Y * scale));
+                if (c.R < 200 || c.G < 125 || c.B >= c.G)
+                    throw new Exception("A gap divides the open spacebar");
+            }
+            // A new letter may release one paw before the other. A single
+            // contact must still move the far end of the shared key.
+            Color At(PointF p) => frame.GetPixel((int)(p.X * scale), (int)(p.Y * scale));
+            var idle = (Left: At(left), Right: At(right));
+            desk.Draw(frame, new(), new(Act.Sit), new(1, 1, LeftCap: WorkKey.Space), live);
+            if (At(right) == idle.Right) throw new Exception("Left paw only pressed half the spacebar");
+            desk.Draw(frame, new(), new(Act.Sit), new(1, 0, 1, RightCap: WorkKey.Space), live);
+            if (At(left) == idle.Left) throw new Exception("Right paw only pressed half the spacebar");
+        }
+    }
+
     static void CheckMapping()
     {
         // Read the rows as laid out on a physical keyboard. The cap indices
         // start on the inner edge of each leaf, including B on the left.
         string[] rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
         int[] scans = [0x02, 0x10, 0x1e, 0x2c];
+        var previous = PointF.Empty;
         for (int row = 0; row < rows.Length; row++)
         for (int col = 0; col < rows[row].Length; col++)
         {
@@ -76,7 +108,12 @@ internal static class WorkArtChecks
             Expect(code, 0, col < 5, cap);
             // Deliberately vary the virtual key to simulate another layout.
             Expect(Keys.Shift | Keys.A, scans[row] + col, col < 5, cap);
+            var point = WorkArt.CapCenter(col < 5 ? -1 : 1, cap);
+            if (col == 0 ? point.Y <= previous.Y : point.X <= previous.X || point.Y != previous.Y)
+                throw new Exception($"Keyboard row reversed or misplaced at {code}");
+            previous = point;
         }
+        CheckSpacebar(previous.Y);
         Expect(Keys.Space, 0x39, true, 25);
         Expect(Keys.Back, 0x0e, false, 6);
         Expect(Keys.OemOpenBrackets, 0x1a, false, 12);
