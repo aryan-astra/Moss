@@ -14,6 +14,10 @@ breed('pip', {
   chest: 6.6, span: 18.6, paw: 1.02,
   length: 1, height: 0, head: 1, ears: 'drop', tail: 'flag', wag: 8.1,
 }, ['#df9b58', '#bf7541', '#82432f', '#b66934'], ['#f7b263', '#de8246', '#9a503e', '#f7973b']);
+breed('rocky', {
+  chest: 5.86, span: 18.6, paw: .91,
+  length: .92, height: 1.12, head: .98, ears: 'flop', tail: 'whip', wag: 9.3,
+}, ['#ffeb91', '#e4b753', '#b3783a', '#382538'], ['#ffef85', '#efb74e', '#c27531', '#774133']);
 breed('ember', {
   chest: 6.25, span: 18.9, paw: 0.92,
   length: 1, height: 0, head: 1, ears: 'point', tail: 'brush', wag: 3.3,
