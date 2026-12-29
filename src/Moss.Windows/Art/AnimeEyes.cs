@@ -15,15 +15,16 @@ internal sealed partial class Canvas3D
         bool aviator = pet == Species.Aviator;
         bool soot = pet == Species.BlackCat && breed == null;
         bool moss = pet == Species.Bean;
+        bool rocky = family == Family.Dog && hound == Hound.Rocky;
         float x = radius.X * (soot ? .451f : .43f);
-        float y = radius.Y * (aviator ? -.068f : moss ? .107f : Duck ? .06f : .032f);
+        float y = radius.Y * (rocky ? .17f : aviator ? -.068f : moss ? .107f : Duck ? .06f : .032f);
         float z = radius.Z * Sqrt(1 - x * x / (radius.X * radius.X) - y * y / (radius.Y * radius.Y));
         var origin = center + Transform(new Vector3(x * side, y, z), rig.HeadRotation);
         var rot = rig.HeadRotation * Quaternion.CreateFromYawPitchRoll(side * .42f, -y / radius.Y,
             side * (pet == Species.Fox ? .15f : .035f));
         Vector3 At(float u, float v, float w) => origin + Transform(new Vector3(u, v, w), rot);
 
-        float rx = eyeScale * radius.X * (soot ? .315f : moss || pet == Species.Octopus ? .252f : .286f);
+        float rx = eyeScale * radius.X * (rocky ? .19f : soot ? .315f : moss || pet == Species.Octopus ? .252f : .286f);
         float ry = eyeScale * radius.Y * (aviator ? .29f : pet == Species.Fox ? .322f : .376f);
         float open = Math.Clamp(1 - rig.Lid, 0, 1);
         float height = open * ry;

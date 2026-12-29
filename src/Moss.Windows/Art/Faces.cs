@@ -111,8 +111,9 @@ internal sealed partial class Canvas3D
         }
         bool gold = pet == Species.BlackCat && breed == null;
         bool canary = pet == Species.Finch;
+        bool rocky = family == Family.Dog && hound == Hound.Rocky;
         float x = radii.X * (gold ? .425f : canary ? .44f : .4f);
-        float y = Feline || pet == Species.Aviator ? -1 : .5f;
+        float y = rocky ? 4.1f : Feline || pet == Species.Aviator ? -1 : .5f;
         float z = radii.Z * Sqrt(1 - x * x / (radii.X * radii.X) - y * y / (radii.Y * radii.Y));
         var q = rig.HeadRotation;
         var rot = q * Quaternion.CreateFromAxisAngle(UnitY, side * .39f);
@@ -121,6 +122,7 @@ internal sealed partial class Canvas3D
 
         float ex = eyeScale * (gold ? 7.4f : canary ? 5.1f : radii.X * .196f);
         float ey = (1 - rig.Lid) * (gold ? 7.9f * eyeScale : ex * 1.13f);
+        if (rocky && ey >= 1.05f) ex *= .57f;
         if (ey < 1.05f)
         {
             bool smile = pose.Action is Act.Purr or Act.Pat or Act.Groom or Act.Dance || pose.Listening && pose.Beat > .5f;

@@ -7,7 +7,7 @@ namespace Moss.Windows;
 
 internal sealed partial class Canvas3D
 {
-    enum Hound { Pip, Spitz, Collie, Terrier, Pug, Dachshund, Retriever, Wolf }
+    enum Hound { Pip, Spitz, Collie, Terrier, Pug, Dachshund, Retriever, Wolf, Rocky }
     Hound hound;
 
     void PrepareDog() => hound = pet == Species.Fox ? Hound.Wolf : breed switch
@@ -18,6 +18,7 @@ internal sealed partial class Canvas3D
         "pug" => Hound.Pug,
         "dachshund" => Hound.Dachshund,
         "retriever" => Hound.Retriever,
+        "rocky" => Hound.Rocky,
         _ => Hound.Pip
     };
 
@@ -29,6 +30,7 @@ internal sealed partial class Canvas3D
         Hound.Pug => anime ? new(0xffd59b, 0x694252, 0xffe1ae, 0xefa946) : new(0xe7bc85, 0x594046, 0xffd8ab, 0xc38850),
         Hound.Dachshund => anime ? new(0x75403c, 0x412237, 0xffac62, 0xffbe51) : new(0x603930, 0x38212b, 0xee995b, 0xdaa34d),
         Hound.Retriever => anime ? new(0xffcb5e, 0xdb712e, 0xffe59e, 0x8c7439) : new(0xefb448, 0xbf6726, 0xffe197, 0x8e582e),
+        Hound.Rocky => anime ? new(0xffef85, 0xc27531, 0xfff59f, 0x774133) : new(0xffeb91, 0xb3783a, 0xfff2ae, 0x382538),
         Hound.Wolf => anime ? new(0x8e9fc4, 0x353b60, 0xfff8f2, 0xf8d65f) : new(0x78859e, 0x38435d, 0xf5f4ea, 0xddb354),
         _ => anime ? new(0xf7b263, 0x9a503e, 0xfff2d9, 0xf7973b) : new(0xdf9b58, 0x82432f, 0xfff2d9, 0xb66934)
     };
@@ -42,11 +44,13 @@ internal sealed partial class Canvas3D
             Hound.Spitz => new(32, 28, 26),
             Hound.Terrier => new(28, 25, 24),
             Hound.Retriever => new(32, 27, 27),
+            Hound.Rocky => new(26, 27, 24),
             Hound.Wolf => new(30, 25, 26),
             _ => new(30, 26, 26)
         };
         var q = rig.HeadRotation;
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
+        if (hound == Hound.Rocky && outfit == Outfit.None) RockyCollar(rig);
         Oval(rig.Head, skull, q, dye.Fur, Mark.Head);
         for (int s = -1; s <= 1; s += 2)
         {
@@ -59,6 +63,7 @@ internal sealed partial class Canvas3D
                 Stroke(At(17 * s, -12, 3), At((skull.X + 3) * s, -13, -5), 9, 1.4f, ruff);
                 Stroke(At(16 * s, -14, 0), At((skull.X - 2) * s, -21, -6), 7, 1.2f, ruff);
             }
+            else if (hound == Hound.Rocky) RockyEar(rig, pose, s);
             else DogDropEar(rig, pose, skull, s);
 
             if (hound is Hound.Dachshund or Hound.Pip or Hound.Retriever)
@@ -71,6 +76,40 @@ internal sealed partial class Canvas3D
             Eye(rig, pose, skull, s);
         }
         DogJaw(rig, pose, skull.Z);
+    }
+
+    void RockyCollar(Skeleton rig)
+    {
+        // Let the tag pull down the front edge without burying the
+        // back of the strap in the shoulders.
+        var q = rig.BodyRotation * Quaternion.CreateFromAxisAngle(UnitX, .2f);
+        var center = Lerp(rig.Chest, rig.Head, .22f);
+        Vector3 At(float x, float y, float z) => center + Transform(new Vector3(x, y, z), q);
+        Oval(center, new(21, 5.2f, 21), q, 0xbd3626 | Solid);
+        Oval(At(0, -2, 20), new(2.1f, 2.8f, 2), q, 0xffcb53 | Enamel);
+        Oval(At(0, -7, 21), new(4.4f, 4.8f, 2), q, 0x2674be | Enamel);
+        Oval(At(-1.2f, -5.5f, 22.8f), new(1.2f, .82f, .56f), q, 0xb9edff | Shine);
+    }
+
+    void RockyEar(Skeleton rig, Pose pose, int s)
+    {
+        var q = rig.HeadRotation;
+        var root = rig.Head + Transform(new Vector3(14 * s, 19, 1), q);
+        float stride = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 250, 0, 1);
+        float lag = stride * Sin(pose.Phase - .65f + s * .38f);
+        var turn = q * Quaternion.CreateFromYawPitchRoll(.14f * s, -.36f * stride,
+            -s * (.09f + rig.Ear + .16f * lag + .27f * rig.Doze));
+        Vector3 At(float x, float y, float z) => root + Transform(new Vector3(s * x, y, z) * earScale, turn);
+        int shell = earInk >= 0 ? earInk : dye.Fur;
+        // Hinge each flap at its crest. The longer ear hangs a little lower.
+        var crest = At(1, s > 0 ? 15 : 18, 0);
+        float tip = (s > 0 ? -7 : 0) + 3 * lag;
+        var flap = At(15, tip, 8);
+        Stroke(At(-3, 0, 0), crest, 8.3f * earScale, 5.2f * earScale, shell);
+        Stroke(crest, flap, 5.4f * earScale, 3.9f * earScale, shell);
+        Stroke(At(3, 4, 5), flap, 5.2f * earScale, 3.7f * earScale, shell);
+        Stroke(At(5, 6, 9), At(13, tip + 1, 11),
+            2.4f * earScale, .9f * earScale, Blend(shell, dye.Stripe, .54f));
     }
 
     void DogPrickEar(Skeleton rig, Vector3 skull, int s)
@@ -129,21 +168,23 @@ internal sealed partial class Canvas3D
     void DogJaw(Skeleton rig, Pose pose, float skullDepth)
     {
         var q = rig.HeadRotation;
-        Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
+        bool rocky = hound == Hound.Rocky;
+        var pivot = rocky ? rig.Head - Transform(UnitY * 3.6f, q) : rig.Head;
+        Vector3 At(float x, float y, float z) => pivot + Transform(new Vector3(x, y, z), q);
         bool pug = hound == Hound.Pug;
         float depth = hound switch
         {
             Hound.Dachshund => 16,
-            Hound.Wolf => 14,
+            Hound.Wolf or Hound.Rocky => 14,
             Hound.Collie or Hound.Retriever => 12,
             Hound.Pug => 6,
             Hound.Spitz => 8,
             _ => 10
         };
-        float width = pug ? 13 : hound == Hound.Dachshund ? 10 : 11.7f;
+        float width = pug ? 13 : hound is Hound.Dachshund or Hound.Rocky ? 10 : 11.7f;
         int muzzle = pug ? dye.Stripe : dye.Cream;
         int lip = pug || (muzzle & 0xff00) < 0x5900 ? 0xf3a580 : Nose;
-        float root = skullDepth - (pug ? 3 : 4);
+        float root = rocky ? skullDepth + 2 : skullDepth - (pug ? 3 : 4);
         float tip = root + depth;
         float pant = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 280, 0, 1) * (.55f + .1f * Sin(12 * pose.Time));
         float open = Max(rig.Mouth, Max(pant, pug ? (.58f + .42f * pose.Speech) * (1 - rig.Lid) : 0));
@@ -166,6 +207,12 @@ internal sealed partial class Canvas3D
             var corner = Point(s * 3.1f, -11.3f);
             Stroke(center, corner, .8f, .85f, lip);
             Stroke(corner, Point(s * 6, -9.8f), .85f, .65f, lip);
+        }
+        if (rocky)
+        {
+            Oval(At(0, -4.5f, tip - 1), new(7.3f, 4.6f, 4), q, 0x211b2b | Enamel);
+            Oval(At(-2, -3.3f, tip + 2.7f), new(2, 1.08f, .72f), q, 0xfffcf4 | Shine);
+            return;
         }
         int black = pug ? 0x221924 | Enamel : Nose;
         Oval(At(0, -5.2f, tip - .36f), new(pug ? 5.4f : 4.7f, 3, 2.6f), q, black);
@@ -253,7 +300,7 @@ internal sealed partial class Canvas3D
         float scale = hound switch
         {
             Hound.Terrier => .63f,
-            Hound.Dachshund => .89f,
+            Hound.Dachshund or Hound.Rocky => .89f,
             Hound.Pug => .58f,
             Hound.Spitz => .84f,
             _ => 1
@@ -265,6 +312,7 @@ internal sealed partial class Canvas3D
             Hound.Collie => 6 + 5.4f * Sin(PI * u) - 3 * u,
             Hound.Retriever => 6 + 3.4f * Sin(PI * u) - 4 * u,
             Hound.Dachshund => 4.2f - 2.8f * u,
+            Hound.Rocky => 4.8f - 2.4f * u,
             Hound.Terrier => 5.8f - 2.8f * u,
             Hound.Pug => 5.8f - 2 * u,
             Hound.Spitz => 7 + 5 * Sin(PI * u) - 3 * u,
