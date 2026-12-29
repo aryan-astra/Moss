@@ -19,11 +19,12 @@ internal static class ScreenshotChecks
         Check(done(), "timed out waiting for a synthetic capture");
     }
 
-    static Bitmap ImageOf(Color color)
+    static Bitmap ImageOf(Color color, int width = 37, int height = 19)
     {
-        var image = new Bitmap(37, 19);
+        var image = new Bitmap(width, height);
         using var surface = Graphics.FromImage(image);
         surface.Clear(color);
+        surface.DrawLine(Pens.Black, width - 10, height - 1, width - 1, height - 1);
         return image;
     }
 
@@ -173,7 +174,8 @@ internal static class ScreenshotChecks
         string cache = Path.Combine(root, "PocketSnips");
         string first = Path.Combine(folder, "Bildschirmfoto (1).PNG");
         string old = Path.Combine(root, "old.png");
-        using var image = ImageOf(Color.Green);
+        // Odd row stride, multiple RGB strips and a distinct final scanline.
+        using var image = ImageOf(Color.Green, 1025, 370);
         image.Save(old, ImageFormat.Png);
         File.SetCreationTimeUtc(old, DateTime.UtcNow.AddHours(-1));
         var received = new List<string>();
@@ -191,7 +193,7 @@ internal static class ScreenshotChecks
         }, sequence =>
         {
             if (sequence == 2 && Interlocked.Increment(ref attempts) < 3) throw new IOException();
-            return ImageOf(sequence == 1 ? Color.Green : Color.Orange);
+            return sequence == 1 ? ImageOf(Color.Green, 1025, 370) : ImageOf(Color.Orange);
         });
         Check(emit == null && !Directory.Exists(folder), "construction started monitoring");
         collector.SetEnabled(true);

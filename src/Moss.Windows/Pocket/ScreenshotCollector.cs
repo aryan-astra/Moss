@@ -169,15 +169,22 @@ internal sealed class ScreenshotCollector : IDisposable
     static unsafe string Fingerprint(Bitmap image)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var bits = image.LockBits(new Rectangle(Point.Empty, image.Size),
-            ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
-        try
+        int width = image.Width, height = image.Height;
+        // GDI+ may allocate a 24-bit copy for the entire locked rectangle.
+        // Convert at most 1 MiB at a time, even on a multi-monitor desktop.
+        int rows = 1024 * 1024 / ((width * 3 + 3) & ~3);
+        for (int top = 0; top < height; top += rows)
         {
-            for (int y = 0; y < bits.Height; y++)
-                hash.AppendData(new ReadOnlySpan<byte>((byte*)bits.Scan0 + y * bits.Stride, bits.Width * 3));
-            return $"{bits.Width}x{bits.Height} {Convert.ToHexString(hash.GetHashAndReset())}";
+            var rect = new Rectangle(0, top, width, Math.Min(rows, height - top));
+            var bits = image.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                for (int y = 0; y < bits.Height; y++)
+                    hash.AppendData(new ReadOnlySpan<byte>((byte*)bits.Scan0 + y * bits.Stride, width * 3));
+            }
+            finally { image.UnlockBits(bits); }
         }
-        finally { image.UnlockBits(bits); }
+        return $"{width}x{height} {Convert.ToHexString(hash.GetHashAndReset())}";
     }
 
     internal void Clear()
