@@ -20,7 +20,8 @@ internal sealed class PetScene : Control
     private bool stale;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private double elapsed;
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
+    private readonly FrameClock timer = new();
+    private readonly PointerDisplay display = new();
     private Form? host;
     private bool minimized;
     private Bitmap? backdrop, sky;
@@ -231,6 +232,7 @@ internal sealed class PetScene : Control
     private void NextFrame()
     {
         if (minimized) return;
+        if (timer.ActiveRate != 0) FollowDisplay();
         if (meadowButton != MouseButtons.None && !rotating) GuidePaws();
         if (!Holding && paw is Act strike && PreviewTime - pawStart >= Choreography.Duration(strike))
         {
@@ -345,16 +347,26 @@ internal sealed class PetScene : Control
     {
         // The scene is sampled from elapsed time. Giving breathing and
         // sleeping fewer frames never stretches a gesture or delays input.
+        if (host == null || minimized || !Visible ||
+            options.ReducedMotion && !affection.Active && !paw.HasValue)
+        {
+            timer.Stop();
+            return;
+        }
         bool busy = headphones || WorkPreview || paw.HasValue || affection.Active ||
                     pressing || meadowButton != MouseButtons.None;
-        timer.Interval = busy ? 15 : action switch
-        {
-            Act.Sleep => 75,
-            Act.Idle or Act.Lie or Act.Sit => 40,
-            _ => 15
-        };
-        timer.Enabled = host != null && !minimized && Visible &&
-            (!options.ReducedMotion || affection.Active || paw.HasValue);
+        if (!busy && action is Act.Sleep or Act.Idle or Act.Lie or Act.Sit)
+            timer.Interval = action == Act.Sleep ? 75 : 40;
+        else FollowDisplay();
+        timer.Start();
+    }
+
+    private void FollowDisplay()
+    {
+        // The Studio may be on a different monitor from the pointer.
+        if (IsHandleCreated)
+            display.Update(PointToScreen(new Point(Width / 2, Height / 2)), Environment.TickCount64, false);
+        timer.SetActive(display.RefreshRate);
     }
 
     protected override void OnVisibleChanged(EventArgs e)

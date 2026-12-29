@@ -28,7 +28,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly ToolStripMenuItem nowPlaying = new("Now playing");
     private readonly ToolStripMenuItem choose = new("Companion");
     private readonly UpdateMenu updates;
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 };
+    private readonly FrameClock timer = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private StudioForm? studio;
     private Preferences options;
@@ -235,7 +235,8 @@ internal sealed class CompanionApp : ApplicationContext
         }
         else input.Discard();
         UpdateTray();
-        timer.Interval = paused ? 180 : 15;
+        if (paused) timer.Interval = 180;
+        else timer.SetActive(input.RefreshRate);
     }
 
     void Play(Act action)
@@ -257,7 +258,7 @@ internal sealed class CompanionApp : ApplicationContext
         // Only new movement after the demo starts should interrupt it.
         if (ground.HasValue) follower.Resume(ground.Value, scale);
         follower.Play(action);
-        timer.Interval = 15;
+        timer.SetActive(input.RefreshRate);
     }
 
     void Begin(Activity activity)
@@ -285,7 +286,7 @@ internal sealed class CompanionApp : ApplicationContext
         Return(activity == Activity.ClearHouse);
         idle.Begin(pointer, activity, byItself);
         automatic = byItself;
-        timer.Interval = 15;
+        timer.SetActive(input.RefreshRate);
         if (activity == Activity.ClearHouse) Cue(SoundCue.Drop);
         if (activity is Activity.Follow or Activity.ClearHouse) return;
 
@@ -390,7 +391,11 @@ internal sealed class CompanionApp : ApplicationContext
             timer.Interval = 45;
             return;
         }
-        if (menu.Visible) return;
+        if (menu.Visible)
+        {
+            timer.Interval = 45;
+            return;
+        }
         if (sample.Position != lastSample.Position)
         {
             if (now - lastMotion > 12) sounds.Prepare();
@@ -468,12 +473,9 @@ internal sealed class CompanionApp : ApplicationContext
             !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
             (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
             next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
-        timer.Interval = quiet ? next.Pose.Action switch
-        {
-            Act.Sleep => 45,
-            Act.Sit or Act.Lie or Act.Idle => 25,
-            _ => 15
-        } : 15;
+        if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
+            timer.Interval = next.Pose.Action == Act.Sleep ? 45 : 25;
+        else timer.SetActive(desk.Active ? editorDisplay.RefreshRate : input.RefreshRate);
     }
 
     // Input can change between poses, and a new pose can move the hit

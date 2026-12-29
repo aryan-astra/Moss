@@ -71,6 +71,7 @@ internal static class Program
         LiveChecks.Run();
         Console.WriteLine($"All {Roster.Companions.Count} live companions passed in both styles");
         ButtonChecks.Run();
+        FrameClockChecks.Run();
         MovementChecks.Run();
         EditFocusChecks.Run();
         WorkAlongChecks.Run();

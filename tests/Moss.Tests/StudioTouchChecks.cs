@@ -173,26 +173,29 @@ internal static class StudioTouchChecks
         using var host = new Form { TopLevel = false, Visible = true };
         var scene = new PetScene();
         host.Controls.Add(scene);
-        var timer = (System.Windows.Forms.Timer)typeof(PetScene).GetField("timer",
+        var timer = (FrameClock)typeof(PetScene).GetField("timer",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(scene)!;
-        Check(timer.Enabled && timer.Interval >= 30, "Idle meadow used the full interaction rate");
+        Check(timer.Enabled && timer.ActiveRate == 0 && timer.Interval >= 30, "Idle meadow used the full interaction rate");
+        var display = new PointerDisplay();
+        display.Update(scene.PointToScreen(new Point(scene.Width / 2, scene.Height / 2)), Environment.TickCount64, false);
+        bool Moving() => timer.Enabled && timer.ActiveRate == display.RefreshRate;
         scene.Action = Act.Sleep;
-        Check(timer.Interval >= 45, "Sleep did not reduce preview work");
+        Check(timer.ActiveRate == 0 && timer.Interval >= 45, "Sleep did not reduce preview work");
         scene.Headphones = true;
-        Check(timer.Interval == 15, "Headphone pulses inherited the sleep cadence");
+        Check(Moving(), "Headphone pulses inherited the sleep cadence");
         scene.Headphones = false;
         scene.Action = Act.Sit;
-        Check(timer.Interval >= 30, "A resting companion kept the gesture cadence");
+        Check(timer.ActiveRate == 0 && timer.Interval >= 30, "A resting companion kept the gesture cadence");
         scene.PreviewWork();
-        Check(timer.Interval == 15, "Key taps inherited the sitting cadence");
+        Check(Moving(), "Key taps inherited the sitting cadence");
         scene.Action = Act.Idle;
         SendMessageW(scene.Handle, Down, 1, 2 | (2 << 16));
-        Check(timer.Interval == 15, "Rotation did not wake up the preview");
+        Check(Moving(), "Rotation did not wake up the preview");
         SendMessageW(scene.Handle, Move, 1, 42 | (2 << 16));
         SendMessageW(scene.Handle, Up, 0, 42 | (2 << 16));
-        Check(timer.Interval >= 30, "Rotation left the preview running at full speed");
+        Check(timer.ActiveRate == 0 && timer.Interval >= 30, "Rotation left the preview running at full speed");
         StudioKey.Press(scene, Keys.Space);
-        Check(timer.Interval == 15, "Keyboard gesture did not wake up the preview");
+        Check(Moving(), "Keyboard gesture did not wake up the preview");
         scene.Options = new() { ReducedMotion = true };
         Check(!timer.Enabled, "A stationary reduced-motion scene kept rendering");
     }
