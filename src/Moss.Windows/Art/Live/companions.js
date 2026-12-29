@@ -5147,7 +5147,7 @@ var mossArt = (function () {
             c.save();
             c.translate(0, .64);
             c.rotate(.12 * sin(12 * p.time) - .2 * x);
-            c.scale(1, max(pant, pug ? .7 * awake : .01));
+            c.scale(1, max(pant, pug ? (.7 + .3 * (p.speech || 0)) * awake : .01));
             c.beginPath();
             c.moveTo(-1.23, 0);
             c.bezierCurveTo(-1.6, 4.13, 1.6, 4.13, 1.23, 0);

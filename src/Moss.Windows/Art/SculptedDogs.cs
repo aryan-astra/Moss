@@ -146,7 +146,7 @@ internal sealed partial class Canvas3D
         float root = skullDepth - (pug ? 3 : 4);
         float tip = root + depth;
         float pant = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 280, 0, 1) * (.55f + .1f * Sin(12 * pose.Time));
-        float open = Max(rig.Mouth, Max(pant, pug ? .58f * (1 - rig.Lid) : 0));
+        float open = Max(rig.Mouth, Max(pant, pug ? (.58f + .42f * pose.Speech) * (1 - rig.Lid) : 0));
         Oval(At(0, -9, root), new(width, 8.8f, depth), q, muzzle);
         // The jaw pivots down behind the mouth, leaving the nose on the bridge.
         if (open > .025f)

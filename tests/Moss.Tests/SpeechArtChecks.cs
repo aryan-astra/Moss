@@ -18,6 +18,9 @@ internal static class SpeechArtChecks
                 int speaking = Draw(look, seated with { Speech = 1 }, tap);
                 if (renderer.LiveFrame == sculpted || idle == speaking)
                     throw new Exception($"No speaking expression while typing on {companion.Id} (sculpted={sculpted})");
+                var reduced = look with { ReducedMotion = true };
+                if (Draw(reduced, seated, tap) == Draw(reduced, seated with { Speech = .35f }, tap))
+                    throw new Exception($"No reduced-motion expression on {companion.Id} (sculpted={sculpted})");
             }
 
             var voice = seated with { Speech = .88f, Listening = true };

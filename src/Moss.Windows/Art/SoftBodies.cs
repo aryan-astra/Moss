@@ -186,7 +186,7 @@ internal sealed partial class Canvas3D
 
         float mouth = rig.Mouth;
         float my = bean ? -5.6f : -8;
-        if (bean) mouth = Max(.56f * (1 - rig.Doze), mouth);
+        if (bean) mouth = Max((.56f + .44f * pose.Speech) * (1 - rig.Doze), mouth);
         if (mouth > .15f)
         {
             var origin = At(0, my);
