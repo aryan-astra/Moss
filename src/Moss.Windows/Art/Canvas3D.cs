@@ -190,7 +190,7 @@ internal sealed partial class Canvas3D
     {
         if (shadowRadius == 0) return;
         var body = Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
-        var footprint = ground.Project(depth, Far, width, body, shelter, deepShadow: true);
+        var footprint = ground.Project(depth, Far, width, body, shelter, deepShadow: true, feline: Feline);
         var area = Rectangle.Intersect(footprint.Area, new(0, 0, width, width));
         shadowLeft = area.Left;
         shadowTop = area.Top;

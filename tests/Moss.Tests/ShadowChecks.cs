@@ -3,7 +3,7 @@ using Moss.Windows;
 
 internal static class ShadowChecks
 {
-    const int MaxGroundAlpha = 105;
+    static int MaxGroundAlpha(Species pet) => pet is Species.Cat or Species.BlackCat ? 148 : 105;
 
     public static void Run()
     {
@@ -34,7 +34,7 @@ internal static class ShadowChecks
                 for (int x = 0; x < image.Width; x++)
                 {
                     int alpha = pixels[y * image.Width + x] >>> 24;
-                    if (alpha > MaxGroundAlpha || y > Math.Max(first, 147) + 16 && alpha > 0 || falling && alpha > previous + 1)
+                    if (alpha > MaxGroundAlpha(pet) || y > Math.Max(first, 147) + 16 && alpha > 0 || falling && alpha > previous + 1)
                         throw new Exception($"Heavy or doubled ground shadow at ({x}, {y}) for {label}");
                     falling |= alpha < previous;
                     previous = alpha;
@@ -79,13 +79,14 @@ internal static class ShadowChecks
             if (renderer.LiveFrame == sculpted) throw new Exception($"Unexpected renderer for {label}");
             int first = (int)MathF.Ceiling(renderer.Bounds.Bottom);
             var rest = Row(idle, first);
-            if (rest.Peak is < 80 or > MaxGroundAlpha || rest.Width < 60 || rest.Center <= 110)
+            bool cat = options.Pet is Species.Cat or Species.BlackCat;
+            if (rest.Peak < (cat ? 115 : 80) || rest.Peak > MaxGroundAlpha(options.Pet) || rest.Width < 60 || rest.Center <= 110)
                 throw new Exception($"Missing soft rightward cast at rest for {label}: {rest}");
 
             var grip = new Pose(Act.Drag, Time: .7f, Progress: 1, Heading: 1.4f, AimX: 23, AimY: 2);
             var reach = renderer.Render(options, grip, 1);
             var drag = Row(reach, (int)MathF.Ceiling(renderer.Bounds.Bottom));
-            if (drag.Peak is < 75 or > MaxGroundAlpha || drag.Width < 70 ||
+            if (drag.Peak < (cat ? 105 : 75) || drag.Peak > MaxGroundAlpha(options.Pet) || drag.Width < 70 ||
                 pet.Id == "snorlax" && (drag.Width < rest.Width + 12 || drag.Center <= rest.Center + 3))
                 throw new Exception($"Lost the body or extended grip for {label}: {drag}, rest {rest}");
 
@@ -109,20 +110,22 @@ internal static class ShadowChecks
             // the broader cast beyond the white sticker's own shading.
             var bare = renderer.Render(options, new(), .56f);
             int contactRow = (int)MathF.Ceiling(renderer.Bounds.Bottom * bare.Width / 220);
-            int contact = DarkenedPixels(bare, contactRow, dark: 11, light: 65);
+            int contact = cat ? DarkenedPixels(bare, contactRow, 7, 92, background: 24)
+                : DarkenedPixels(bare, contactRow, dark: 11, light: 65);
             if (contact < 8)
                 throw new Exception($"Weak desktop contact for {label}: {contact} visible pixels");
 
             var small = renderer.Render(options with { Outline = true }, new(), .56f);
             int row = (int)MathF.Ceiling((renderer.Bounds.Bottom + 7) * small.Width / 220);
             var sticker = Row(small, row);
-            int cast = DarkenedPixels(small, row, dark: 2, light: 10);
+            int cast = cat ? DarkenedPixels(small, row, 2, 24, background: 24)
+                : DarkenedPixels(small, row, dark: 2, light: 10);
             if (sticker.Width < 16 || cast < 12)
                 throw new Exception($"Weak cast beyond the sticker for {label}: {cast} visible pixels, {sticker}");
         }
     }
 
-    static int DarkenedPixels(Bitmap image, int y, int dark, int light)
+    static int DarkenedPixels(Bitmap image, int y, int dark, int light, int background = 48)
     {
         // Composite over two gray wallpapers. Alpha alone can pass even
         // when the shadow color nearly matches a dark desktop.
@@ -132,7 +135,7 @@ internal static class ShadowChecks
             Color pixel = image.GetPixel(x, y);
             float luma = .2126f * pixel.R + .7152f * pixel.G + .0722f * pixel.B;
             float alpha = pixel.A / 255f;
-            if ((48 - luma) * alpha >= dark && (240 - luma) * alpha >= light) count++;
+            if ((background - luma) * alpha >= dark && (240 - luma) * alpha >= light) count++;
         }
         return count;
     }
