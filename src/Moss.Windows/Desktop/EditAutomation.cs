@@ -28,23 +28,27 @@ internal sealed class EditAutomation : IEditProbe
     int[]? identity;
     long token;
 
-    internal static bool Eligible(Func<EditProperty, object?> get, int process, out Rectangle bounds)
+    internal static bool Eligible(Func<EditProperty, bool, object?> read, int process, Rectangle client,
+        out Rectangle bounds)
     {
-        const int Edit = 50004, Document = 50030;
+        const int ComboBox = 50003, Edit = 50004, Document = 50030;
         bounds = Rectangle.Empty;
-        // Require explicit booleans. UIA's default false would silently let
-        // an unsupported password or read-only property through.
-        if (get(EditProperty.Process) is not int pid || pid != process ||
-            get(EditProperty.ControlType) is not (Edit or Document) ||
-            get(EditProperty.Password) is not false || get(EditProperty.ReadOnly) is not false ||
-            get(EditProperty.Focused) is not true || get(EditProperty.Enabled) is not true ||
-            get(EditProperty.Offscreen) is not false || get(EditProperty.HasTextPattern) is not true ||
-            get(EditProperty.Bounds) is not double[] { Length: 4 } rect ||
+        // RichEdit omits IsOffscreen. Only that flag can use UIA's default,
+        // backed by an independent check against the foreground client.
+        // In particular, never default IsPassword or Value.IsReadOnly.
+        object? Get(EditProperty property) => read(property, property != EditProperty.Offscreen);
+        if (client.Width <= 0 || client.Height <= 0 ||
+            Get(EditProperty.Process) is not int pid || pid != process ||
+            Get(EditProperty.ControlType) is not (Edit or Document or ComboBox) ||
+            Get(EditProperty.Password) is not false || Get(EditProperty.ReadOnly) is not false ||
+            Get(EditProperty.Focused) is not true || Get(EditProperty.Enabled) is not true ||
+            Get(EditProperty.Offscreen) is not false || Get(EditProperty.HasTextPattern) is not true ||
+            Get(EditProperty.Bounds) is not double[] { Length: 4 } rect ||
             !(Math.Abs(rect[0]) < 1e7 && Math.Abs(rect[1]) < 1e7 &&
               rect[2] is >= 1 and < 1e7 && rect[3] is >= 1 and < 1e7)) return false;
-        bounds = Rectangle.FromLTRB((int)Math.Floor(rect[0]), (int)Math.Floor(rect[1]),
-            (int)Math.Ceiling(rect[0] + rect[2]), (int)Math.Ceiling(rect[1] + rect[3]));
-        return true;
+        bounds = Rectangle.Intersect(client, Rectangle.FromLTRB((int)Math.Floor(rect[0]), (int)Math.Floor(rect[1]),
+            (int)Math.Ceiling(rect[0] + rect[2]), (int)Math.Ceiling(rect[1] + rect[3])));
+        return bounds.Width > 0 && bounds.Height > 0;
     }
 
     public EditReport Read(EditWindow target)
@@ -70,8 +74,9 @@ internal sealed class EditAutomation : IEditProbe
                 cache = request;
             }
             element = client.GetFocusedElementBuildCache(cache);
-            if (element == null || !Eligible(Get, target.Process, out var bounds) ||
-                Get(EditProperty.RuntimeId) is not int[] { Length: > 0 } id ||
+            if (element == null || !Eligible(element.GetCachedPropertyValueEx, target.Process,
+                    PointerDisplay.Client(target.Foreground), out var bounds) ||
+                element.GetCachedPropertyValueEx(EditProperty.RuntimeId, true) is not int[] { Length: > 0 } id ||
                 EditWindow.Current(out _) != target) return Reject();
             if (!id.AsSpan().SequenceEqual(identity))
             {
@@ -86,8 +91,6 @@ internal sealed class EditAutomation : IEditProbe
                 change = 0;
             }
             return new(token, bounds, change);
-
-            object? Get(EditProperty property) => element!.GetCachedPropertyValueEx(property, true);
         }
         catch (Exception)
         {

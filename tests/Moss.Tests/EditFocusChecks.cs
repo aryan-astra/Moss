@@ -33,13 +33,17 @@ public static class EditFocusChecks
             [EditProperty.Offscreen] = false, [EditProperty.HasTextPattern] = true,
             [EditProperty.Bounds] = new double[] { -1910.5, 804, 312, 52 }
         };
-        bool Accepted() => EditAutomation.Eligible(p => fields[p], 41, out _);
-        Require(EditAutomation.Eligible(p => fields[p], 41, out var bounds)
+        var client = new Rectangle(-1920, 100, 1200, 900);
+        // Unsupported booleans default to false when ignoreDefault is false.
+        object? Read(EditProperty property, bool ignoreDefault) =>
+            fields[property] ?? (ignoreDefault ? null : false);
+        bool Accepted() => EditAutomation.Eligible(Read, 41, client, out _);
+        Require(EditAutomation.Eligible(Read, 41, client, out var bounds)
             && bounds == new Rectangle(-1911, 804, 313, 52), "mixed-display edit bounds");
         foreach (var (key, original) in fields.ToArray())
         {
             fields[key] = null;
-            Require(!Accepted(), $"missing {key}");
+            Require(Accepted() == (key == EditProperty.Offscreen), $"missing {key}");
             if (original is bool flag)
             {
                 fields[key] = !flag;
@@ -47,12 +51,21 @@ public static class EditFocusChecks
             }
             fields[key] = original;
         }
+        fields[EditProperty.ControlType] = 50003;
+        Require(Accepted(), "editable search combo");
+        fields[EditProperty.HasTextPattern] = false;
+        Require(!Accepted(), "selection-only combo");
+        fields[EditProperty.HasTextPattern] = true;
         fields[EditProperty.ControlType] = 50030;
-        Require(Accepted(), "editable document");
-        Require(!EditAutomation.Eligible(p => fields[p], 42, out _), "different process");
+        fields[EditProperty.Offscreen] = null;
+        Require(Accepted(), "visible RichEdit without IsOffscreen");
+        Require(!EditAutomation.Eligible(Read, 41, Rectangle.Empty, out _) &&
+            !EditAutomation.Eligible(Read, 41, new Rectangle(0, 0, 1000, 900), out _),
+            "unverified foreground geometry");
+        Require(!EditAutomation.Eligible(Read, 42, client, out _), "different process");
         fields[EditProperty.Bounds] = new double[] { double.NaN, 0, 120, 20 };
         Require(!Accepted(), "malformed geometry");
-        fields[EditProperty.Bounds] = new double[] { 0, 0, 120, 20 };
+        fields[EditProperty.Bounds] = new double[] { -1800, 100, 120, 20 };
         fields[EditProperty.ControlType] = 50000;
         Require(!Accepted(), "non-editor");
     }
