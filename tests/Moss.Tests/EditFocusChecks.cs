@@ -6,10 +6,22 @@ public static class EditFocusChecks
     public static void Run()
     {
         Metadata();
+        HostedFocus();
         Pulses();
         Polling();
         Callback();
         StalledProvider();
+    }
+
+    static void HostedFocus()
+    {
+        int moss = Environment.ProcessId, host = moss + 1, child = moss + 2;
+        Require(EditWindow.Match(11, 12, host, host, false) == new EditWindow(11, 12, host), "native field");
+        Require(EditWindow.Match(11, 12, host, child, true) == new EditWindow(11, 12, child), "hosted field");
+        Require(EditWindow.Match(11, 12, host, child, false) == default, "unrelated process");
+        Require(EditWindow.Match(11, 12, host, moss, true) == default &&
+            EditWindow.Match(11, 12, moss, child, true) == default &&
+            EditWindow.Match(11, 12, host, 0, true) == default, "own or unknown process");
     }
 
     static void Polling()
