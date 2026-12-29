@@ -44,6 +44,13 @@ internal static class LampChecks
             }
             if (image.GetPixel(0, 0).A != 0 || image.GetPixel(200, 175).A != 0)
                 throw new Exception("Lamp drew over transparent space");
+            if (frame == 0)
+            {
+                g.Clear(Color.Transparent);
+                lamp.Draw(g, cord, 0, true);
+                if (image.GetPixel(x, y + 24).A < 160 || image.GetPixel(x + 18, y + 3).A != 0)
+                    throw new Exception("Hover should suggest pulling without lighting the bulb");
+            }
         }
     }
 

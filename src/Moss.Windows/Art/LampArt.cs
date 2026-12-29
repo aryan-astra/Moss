@@ -26,11 +26,24 @@ internal sealed class LampArt : IDisposable
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var p = cord.Center;
         if (heat > .005f) Aura(g, p, Extent - 2, heat);
-        else if (hover) Aura(g, p, 28, .35f);
         Braid(g, cord.Points);
         Mount(g, 0, 13, false, 0, false);
         Mount(g, PullCord.Dock.X, 38, true, heat, cord.Held && cord.NearMagnet);
         bulb.Draw(g, p, cord.Tilt, heat);
+        // Only a confirmed light casts an amber glow. A small downward
+        // notch invites a pull, closing as the cord reaches its detent.
+        if (hover || cord.Tension > 0) PullHint(g, p, cord.Tension);
+    }
+
+    static void PullHint(Graphics g, Vector2 center, float tension)
+    {
+        float y = center.Y + 21 + 3 * tension;
+        float x = center.X, width = 4.5f - tension;
+        using var edge = CordPen(0x243e40, 3.8f);
+        using var inset = CordPen(0xf6fff5, 1.7f);
+        Span<PointF> mark = [new(x - width, y), new(x, y + 3.2f * (1 - tension)), new(x + width, y)];
+        g.DrawLines(edge, mark);
+        g.DrawLines(inset, mark);
     }
 
     static void Aura(Graphics g, Vector2 center, float radius, float heat)
