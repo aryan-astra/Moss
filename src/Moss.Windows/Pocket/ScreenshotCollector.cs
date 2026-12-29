@@ -54,7 +54,7 @@ internal sealed class ScreenshotCollector : IDisposable
 
         ui ??= SynchronizationContext.Current as WindowsFormsSynchronizationContext ??
             new WindowsFormsSynchronizationContext();
-        DateTime since = DateTime.UtcNow;
+        DateTime since = ScreenshotFolder.StartTime();
         listening = new();
         var token = listening.Token;
         if (!cleaned)
@@ -100,7 +100,7 @@ internal sealed class ScreenshotCollector : IDisposable
         }
 
         // Each source is optional. An unavailable folder must not inhibit snips.
-        try { watcher = ScreenshotFolder.Watch(folder(), path => Queue(path, 0)); }
+        try { watcher = ScreenshotFolder.Watch(folder(), since, path => Queue(path, 0)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
         try { clipboard = subscribe(sequence => Queue(null, sequence)); }
         catch (System.ComponentModel.Win32Exception) { }

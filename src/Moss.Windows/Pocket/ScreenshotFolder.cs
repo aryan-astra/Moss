@@ -6,8 +6,17 @@ namespace Moss.Windows;
 internal static class ScreenshotFolder
 {
     internal const int MaxBytes = 48 * 1024 * 1024;
+    const FileAttributes Unavailable = FileAttributes.Offline | (FileAttributes)0x00440000; // RECALL_ON_*
     internal static bool Fits(int width, int height) => width is > 0 and <= 32768 &&
         height is > 0 and <= 32768 && (long)width * height <= 34_000_000;
+
+    internal static DateTime StartTime()
+    {
+        // File timestamps follow the system tick. A more precise wall clock
+        // can appear newer than a file just created during the same tick.
+        GetSystemTimeAsFileTime(out long time);
+        return DateTime.FromFileTimeUtc(time);
+    }
 
     internal static string? Resolve()
     {
@@ -36,27 +45,73 @@ internal static class ScreenshotFolder
         return true;
     }
 
-    internal static FileSystemWatcher? Watch(string? folder, Action<string> created)
+    internal static FileSystemWatcher? Watch(string? folder, DateTime since, Action<string> created)
     {
         if (folder == null || !Local(folder)) return null;
         // Before the first snip Windows may not have made Screenshots yet.
-        // Watching its parent catches the first file without a directory scan.
+        // Wait for that directory name only, then bind directly to it.
         bool missing = !Directory.Exists(folder);
         string? root = missing ? Path.GetDirectoryName(folder) : folder;
         if (root == null || root.Length <= 3 || !Directory.Exists(root)) return null;
-        var watcher = new FileSystemWatcher(root, "*.png")
+        var watcher = new FileSystemWatcher(root, missing ? Path.GetFileName(folder) : "*.png")
         {
-            NotifyFilter = NotifyFilters.FileName,
-            IncludeSubdirectories = missing
+            NotifyFilter = missing ? NotifyFilters.DirectoryName : NotifyFilters.FileName
         };
+        var gate = new object();
+        bool attached = !missing;
+        string? first = null;
+        long attachedAt = 0;
+        void Attach()
+        {
+            lock (gate)
+            {
+                if (attached) return;
+                try
+                {
+                    var target = new DirectoryInfo(folder);
+                    if (!target.Exists || (target.Attributes & Unavailable) != 0 || !Local(folder)) return;
+                    watcher.EnableRaisingEvents = false;
+                    watcher.Path = folder;
+                    watcher.Filter = "*.png";
+                    watcher.NotifyFilter = NotifyFilters.FileName;
+                    watcher.EnableRaisingEvents = true;
+                    attached = true;
+                    // Windows can create the folder and first PNG together.
+                    // Reconcile one name only on a brand new directory, after
+                    // arming the watcher. The normal file age checks still apply.
+                    if (target.CreationTimeUtc < since) return;
+                    first = Directory.EnumerateFiles(folder, "*.png").FirstOrDefault();
+                    attachedAt = Environment.TickCount64;
+                    if (first != null) created(first);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or
+                    ObjectDisposedException or ArgumentException) { }
+            }
+        }
         void OnFile(object sender, FileSystemEventArgs args)
         {
-            if (string.Equals(Path.GetDirectoryName(args.FullPath), folder, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(args.FullPath, folder, StringComparison.OrdinalIgnoreCase)) Attach();
+            else if (string.Equals(Path.GetDirectoryName(args.FullPath), folder, StringComparison.OrdinalIgnoreCase))
+            {
+                lock (gate)
+                {
+                    if (string.Equals(first, args.FullPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        first = null;
+                        if (Environment.TickCount64 - attachedAt < 2000) return;
+                    }
+                }
                 created(args.FullPath);
+            }
         }
         watcher.Created += OnFile;
         watcher.Renamed += OnFile;
-        try { watcher.EnableRaisingEvents = true; return watcher; }
+        try
+        {
+            watcher.EnableRaisingEvents = true;
+            if (missing && Directory.Exists(folder)) Attach();
+            return watcher;
+        }
         catch { watcher.Dispose(); throw; }
     }
 
@@ -68,8 +123,7 @@ internal static class ScreenshotFolder
             !Local(Path.GetDirectoryName(path)!)) return null;
         var file = new FileInfo(path);
         if (!file.Exists) throw new IOException();
-        const FileAttributes unavailable = FileAttributes.Offline | (FileAttributes)0x00440000; // RECALL_ON_*
-        if ((file.Attributes & unavailable) != 0 ||
+        if ((file.Attributes & Unavailable) != 0 ||
             file.Attributes.HasFlag(FileAttributes.ReparsePoint) && file.LinkTarget != null ||
             file.CreationTimeUtc < since || file.LastWriteTimeUtc < since || file.Length > MaxBytes)
             return null;
@@ -98,4 +152,6 @@ internal static class ScreenshotFolder
 
     [DllImport("shell32.dll", ExactSpelling = true)]
     static extern int SHGetKnownFolderPath(in Guid id, uint flags, nint token, out nint path);
+    [DllImport("kernel32.dll")]
+    static extern void GetSystemTimeAsFileTime(out long time);
 }

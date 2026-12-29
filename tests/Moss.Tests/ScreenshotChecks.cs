@@ -46,12 +46,35 @@ internal static class ScreenshotChecks
                 "invalid, oversize, or network inputs");
 
             Exercise(temp.FullName);
+            FirstWrite(temp.FullName);
             CacheChecks(temp.FullName);
             WithoutCache(temp.FullName);
             RapidSnips(temp.FullName);
             SplitWrite(temp.FullName);
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    static void FirstWrite(string root)
+    {
+        string folder = Path.Combine(root, "FirstWrite");
+        string first = Path.Combine(folder, "Screenshot 1.png");
+        string next = Path.Combine(folder, "Screenshot 2.png");
+        var received = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var image = ImageOf(Color.Plum);
+        using var encoded = new MemoryStream();
+        image.Save(encoded, ImageFormat.Png);
+        byte[] png = encoded.ToArray();
+        using var watcher = ScreenshotFolder.Watch(folder, ScreenshotFolder.StartTime(), received.Enqueue)!;
+        Check(!watcher.IncludeSubdirectories && watcher.Filter == "FirstWrite",
+            "a missing Screenshots directory exposed unrelated image names");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(first, png);
+        Until(() => !received.IsEmpty);
+        Check(!watcher.IncludeSubdirectories && watcher.Path == folder, "the watcher stayed on Pictures");
+        File.WriteAllBytes(next, png);
+        Until(() => received.Contains(next));
+        Check(received.SequenceEqual([first, next]), "first save was missed or delivered twice");
     }
 
     static void RapidSnips(string root)
@@ -173,7 +196,8 @@ internal static class ScreenshotChecks
         string folder = Path.Combine(root, "Redirected");
         string cache = Path.Combine(root, "PocketSnips");
         string first = Path.Combine(folder, "Bildschirmfoto (1).PNG");
-        string old = Path.Combine(root, "old.png");
+        Directory.CreateDirectory(folder);
+        string old = Path.Combine(folder, "old.png");
         // Odd row stride, multiple RGB strips and a distinct final scanline.
         using var image = ImageOf(Color.Green, 1025, 370);
         image.Save(old, ImageFormat.Png);
@@ -195,12 +219,11 @@ internal static class ScreenshotChecks
             if (sequence == 2 && Interlocked.Increment(ref attempts) < 3) throw new IOException();
             return sequence == 1 ? ImageOf(Color.Green, 1025, 370) : ImageOf(Color.Orange);
         });
-        Check(emit == null && !Directory.Exists(folder), "construction started monitoring");
+        Check(emit == null, "construction started monitoring");
         collector.SetEnabled(true);
         var initial = emit!;
         collector.SetEnabled(true);
-        Check(initial != null && initial == emit && !Directory.Exists(folder), "enable is not idempotent");
-        Directory.CreateDirectory(folder);
+        Check(initial != null && initial == emit, "enable is not idempotent");
         File.Move(old, Path.Combine(folder, "renamed.png"));
         image.Save(Path.Combine(root, "unrelated.png"), ImageFormat.Png);
         File.WriteAllText(Path.Combine(folder, "text.png"), "not an image");
