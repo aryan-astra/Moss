@@ -18,13 +18,21 @@ Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% 
 
 **Try a swat.** Click beside your companion in the studio. Your pet reaches for that spot with the left or right paw. Middle-click to see both paws, or use Space while the preview has focus. On the desktop, quick double-clicks produce two swats.
 
-**Try a high reach.** Press above your companion and hold still for a moment. Once the first paw lifts, move across the preview to guide both paws. Release to let your pet settle. Drag straight away to rotate the view instead. On the desktop, hold and move the pointer to pull your companion along.
+**Guide the paws.** Press beside your companion and hold still for a moment. Once the first paw lifts, move across the preview to guide both paws. Release to let your pet settle. Drag straight away to rotate the view. On the desktop, hold and move the pointer to pull your companion along. Cats stay low, turn toward the grip and step in when you pull farther. Watch the tail follow the turn.
 
 **Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 47 pets, in the preview and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
 [Watch Inky climb, Waffle lean into a pat and Moss see stars](https://github.com/aryan-astra/Moss/blob/main/assets/reactions.gif)
 
 Use the six swatches above the pet to compare its edges against different colors or return to the animated meadow. This changes only the Studio preview. For sculpted pets, adjust **Looks → Face and coat → Softness** to change translucency and spring. Zero keeps the material solid. Softness applies across the collection.
+
+## Pull the Night light bulb
+
+Look near the top right of the display with your pointer. The little glass bulb starts tucked against a magnet. Grab the glass, pull it down about one bulb length and release. The bulb lights up when Windows confirms that **Night light** is on. One long pull switches it just once. Pull again to turn it off and let the cord wind back up.
+
+Drag a lit bulb back toward the magnet to park it without switching it off. You can click through the cord and the glow. Pause Moss or turn off **Settings → Appearance → Night light bulb** to hide the bulb. Hiding it or closing Moss leaves the current Windows setting alone.
+
+The bulb follows changes made in Windows and leaves the Night light schedule and strength alone. Use the tray's **Night light** menu to toggle by keyboard or open Windows settings. If Moss can't confirm a change on your system, use **Windows Night light settings** there.
 
 ## Try the Anime style
 
@@ -92,7 +100,7 @@ For other applications, Moss uses Windows UI Automation to check whether the foc
 | --- | --- |
 | Move, sweep or change direction | Follows at a walk, run, hop or bound |
 | Left, right or middle click away from a toy or pet | Reaches with the corresponding paw or both paws |
-| Hold and drag | Braces, lifts the body for high reaches and brings a second paw into the grip |
+| Hold and drag | Braces, brings the second paw into the grip and follows with the body |
 | Scroll | Rolls in the wheel direction |
 | Wiggle slowly or quickly away from the head | Purrs or takes a tumble |
 | Change output volume or mute | Speaks in a voice bubble |
@@ -105,7 +113,8 @@ New Windows profiles start with **Moss**, a **56 px** size, an **18 px** pointer
 
 - **Sound** and **Headphones** start on. Pet volume starts at 45%. Existing preferences, including mute, carry over. Use **Volume** for voices, footfalls, petting, toys and home sounds.
 - **Idle adventures** chooses a favorite toy, a surprise ball, a ledge or a home after 32–58 seconds of quiet. Approach a ball to join in. A pet on an outing returns to the pointer when you resume work.
-- A bird uses its wings on long climbs. Cats plant their claws, Inky alternates tentacle holds and Moss springs up in small hops. On an empty screen the desktop itself provides support.
+- Move the pointer upward to watch your pet turn. Birds fly and rabbits tuck their feet between bounds. Choose **Visit a window** to watch your pet travel to a ledge.
+- All 47 pets cast a soft shadow in both illustrated and sculpted views. It grows lighter as they leave the ground. While a pet moves, Moss targets the current display's refresh rate. It slows down at rest.
 - **Reduce motion** disables automatic outings, holds the preview still and replaces big leaps with gentle walks. Outline, particles and full-screen hiding have independent switches.
 
 ## On your computer
@@ -122,7 +131,7 @@ Run the lab from the repository root in PowerShell on Windows with the .NET SDK 
 ./scripts/DesignLab.ps1
 ```
 
-- Select a pet, then try **Wave** or **Stand**. Drag to rotate. In **Stand**, drag to guide the paws and use **Turn** for the camera. **Compare** draws the same moment in both styles.
+- Select a pet and try **Wave**. Drag to rotate. Choose **Reach** for cats or **Stand** for other pets to guide the paws by dragging. Use **Turn** for the camera. **Compare** draws the same moment in both styles.
 - Filter by **New pets** to try Possum, Otter and Bao. Use **Expand stage** to hide the side panels, **Center** to reset a reach, and Escape to bring the panels back.
 - Choose **Type** and **Try keyboard** to press the matching keys on the split keyboard. The preview reacts only while that control has focus. Escape stops it. The preview stores no typing history.
 - Drag the timeline to pause on a frame. **Save frame** exports a transparent PNG. **Toys** previews the desktop artwork on its own. These are silent poses and props. Live pointer following, sound and collisions run in the desktop app.
