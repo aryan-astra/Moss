@@ -71,3 +71,55 @@ test('a wave keeps moving in profile and clears the eyes on either turn', () => 
     }
   }
 });
+
+// Sample the actual native dance clock, including its full-body turn
+// for upright species and its reduced-motion guard.
+const desktop = new URL('desktop.js', source);
+let sampled;
+const mossArt = {
+  petNames: ['snorlax'], createFooting() {},
+  drawCompanion(c, p) { sampled = p; },
+};
+const { mossBuffer, mossFrame } = runInNewContext(
+  readFileSync(source, 'utf8') + readFileSync(desktop, 'utf8') + '\n({ mossBuffer, mossFrame })', { mossArt });
+
+function dance(heading, progress, still = false) {
+  mossBuffer.fill(0, 0, 38);
+  mossBuffer.set([18, progress * 3.15, progress, heading], 2);
+  mossBuffer[13] = +still;
+  mossFrame();
+  return sampled;
+}
+
+test('the dance alternates low taps over three stationary feet and nods toward the supporting paw', () => {
+  for (const pet of ['snorlax', 'midnight', 'munchkin', 'sphynx']) {
+    for (const heading of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const start = frame(pet, dance(heading, 0));
+      for (let i = 1; i <= 32; i++) {
+        const { head, paw, feet } = frame(pet, dance(heading, i / 128));
+        const support = feet.filter(f => f[2] > .999);
+        assert.equal(support.length, i % 16 ? 3 : 4, pet);
+        for (const [x, y] of support)
+          assert.ok(start.feet.some(f => Math.hypot(x - f[0], y - f[1]) < .01), pet);
+        assert.ok(Math.abs(head[1] - start.head[1]) < 3.5, pet);
+        if (i % 16 === 8) {
+          assert.ok(paw[1] > head[1] + 8, pet);
+          if (heading === 0) {
+            const side = i === 8 ? 1 : -1;
+            assert.ok(side * paw[0] > 5 && side * head[0] < -1, pet);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('reduced motion leaves the dance still with all four paws down', () => {
+  const rest = dance(.7, 0, true);
+  for (const progress of [.0625, .1875, .48, .91]) assert.deepEqual(dance(.7, progress, true), rest);
+  for (const pet of ['midnight', 'snorlax']) {
+    const start = frame(pet, rest);
+    assert.ok(start.feet.every(f => f[2] === 1), pet);
+    assert.deepEqual(frame(pet, { ...rest, stride: Math.PI, paw: 1 }), start);
+  }
+});

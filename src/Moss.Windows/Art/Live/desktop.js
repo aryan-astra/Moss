@@ -45,6 +45,7 @@ var mossFrame = (function () {
     var pulse = sin(pi * u), sway = 0, stretch = 0, paw = 0, spin = 0, sleep = 0;
     var tilt = .046 * sin(2 * t) + .16 * turn - .05 * b[11];
     var gaze = b[9], squash = 0, lift = 0, curl = 0, purr = 0;
+    var baseFacing = yaw;
     switch (act) {
       case 'left': case 'right': case 'both': case 'drag':
         side = act === 'left' ? -1 : act === 'right' ? 1 : 0;
@@ -97,8 +98,12 @@ var mossFrame = (function () {
         lift = act === 'pounce' && !following ? 4 * pulse : 0; break;
       case 'land': squash = .25 * pulse; break;
       case 'dance':
-        phase = 16 * pi * u; yaw += .5 * sin(phase * .5); tilt += .17 * cos(phase * .5) * sin(yaw);
-        side = 0; paw = .5 - .5 * cos(phase); travel = still ? 0 : 1; break;
+        side = 0;
+        if (!still) {
+          phase = 16 * pi * u; yaw += .5 * sin(phase * .5); tilt += .17 * cos(phase * .5) * sin(yaw);
+          paw = .5 - .5 * cos(phase); travel = 1;
+        }
+        break;
       case 'sleep': sleep = 1; break;
       case 'wake': sleep = 1 - ease(u * 2); stretch = pulse; break;
       case 'lie': sleep = .72 * ease(u * 3); break;
@@ -139,7 +144,7 @@ var mossFrame = (function () {
     var range = Math.max(1, Math.sqrt(ax * ax + ay * ay));
     beat = swipe || grip || climb || air ? 0 : clamp(beat) * (1 - sleep);
     var pose = {
-      action: act, time: t, facing: yaw, stride: phase, travel: travel,
+      action: act, time: t, facing: yaw, baseFacing: baseFacing, stride: phase, travel: travel,
       sprint: sprint, strideDistance: 24 + 24 * sprint, turn: turn, push: still ? 0 : b[20],
       jump: act === 'jump' ? air : 0, climb: climb, flying: b[15] === 2 ? air : 0,
       lift: act === 'jump' ? 0 : air, wallSide: b[12] < 0 ? -1 : 1, planned: !following,
