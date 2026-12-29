@@ -215,6 +215,7 @@ internal static class Program
     {
         FilePocketChecks.Run();
         PocketInviteChecks.Run();
+        PocketPlayChecks.Run();
         PocketMotionChecks.Run();
         PocketBadgeChecks.Run();
         PocketTransferChecks.Run();

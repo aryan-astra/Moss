@@ -107,7 +107,7 @@ internal sealed partial class PocketPanel : Form
         }
     }
 
-    // Keep the open panel stationary as the pet follows the cursor.
+    // Keep the open panel stationary as the pet circles the file list.
     internal void RefreshItems(IReadOnlyList<string> items, bool revealLast = false)
     {
         if (!Visible || waiting) return;

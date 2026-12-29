@@ -16,6 +16,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Toys toys = new();
     private readonly DirectPlay play;
     private readonly DesktopPocket pocket;
+    private readonly PocketPlay pocketPlay = new();
     private readonly ExplorerHint hint = new();
     private bool heldForPocket;
     private readonly NightLamp lamp;
@@ -395,11 +396,12 @@ internal sealed class CompanionApp : ApplicationContext
             ground = null;
             view.Hide();
         }
-        if (outing.Active || toys.Active || follower.Playing || play.Active || desk.Active)
+        if (outing.Active || toys.Active || follower.Playing || play.Active || desk.Active || pocketPlay.Active)
         {
             if (ground.HasValue) follower.Resume(ground.Value, scale);
             else follower.Reset();
         }
+        pocketPlay.Reset();
         desk.Reset();
         editorWindow = 0;
         outing.Stop(pack);
@@ -516,7 +518,7 @@ internal sealed class CompanionApp : ApplicationContext
             view.Silhouette, work, dpi, options.ReducedMotion, now, dt,
             reveal: play.TakePocketReveal(),
             interacting: play.Touching, canInvite: offerPocket && !input.Typing && !listening.Holding);
-        // The popup stays put while the pet follows the pointer. Its clicks,
+        // The popup stays put while the pet circles it. Its clicks,
         // scrolling and OLE drags belong to the file list, never to the paws.
         if (pocket.InMenu && play.Active) play.Reset();
         if (pocket.InMenu || tapped)
@@ -552,7 +554,7 @@ internal sealed class CompanionApp : ApplicationContext
             idle.Reset();
         }
         // A tray request can open the player without a button edge this tick.
-        bool allowHint = !hold && offerPocket && !outing.Active && !play.Active && !listening.Holding &&
+        bool allowHint = !hold && offerPocket && !pocket.InMenu && !outing.Active && !play.Active && !listening.Holding &&
             !sample.Busy && (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0;
         if (!allowHint)
         {
@@ -586,7 +588,7 @@ internal sealed class CompanionApp : ApplicationContext
         bool paw = next.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
         var reaction = reactions.Update(now, sample, next.Pose, options, input.Typing || sample.Speaking,
             play.Active || follower.Playing || toys.Active || outing.Active || listening.Wearing ||
-            listening.Holding || desk.Active || heldForPocket || next.Contact > 0);
+            listening.Holding || desk.Active || pocketPlay.Active || heldForPocket || next.Contact > 0);
         var area = desk.Active ? desk.Surface.Area : work;
         dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         var contact = paw ? toys.PawTarget(follower.GripPoint, next.Pose.Heading, follower.Grip) : target;
@@ -639,6 +641,16 @@ internal sealed class CompanionApp : ApplicationContext
 
     FollowerFrame Advance(PointerSample sample, float dt, double now)
     {
+        var panel = pocket.PanelBounds;
+        bool circle = !panel.IsEmpty && work.IntersectsWith(panel) && ground.HasValue &&
+            !lamp.HoldingBulb && !toys.Active && !follower.Playing;
+        if (circle && outing.Active) Return(keepPanel: true);
+        if (!circle && pocketPlay.Active)
+        {
+            pocketPlay.Reset();
+            if (ground.HasValue) follower.Resume(ground.Value, scale, ignoreHeld: true);
+            idle.Reset();
+        }
         // Only the globe owns this gesture. Leave other activities once,
         // then follow the hand without feeding the masked click to them.
         if (lamp.HoldingBulb)
@@ -698,6 +710,13 @@ internal sealed class CompanionApp : ApplicationContext
         // catch a surprise ball instead of cancelling it on the first motion.
         else if (automatic && toys.Active && input.Typing) Return();
         if (Work(sample, dt, now, out var typing)) return typing;
+        if (circle && ground.HasValue)
+        {
+            idle.Reset();
+            target = sample.Position;
+            // Repeated laps should stay quiet while the user manages files.
+            return pocketPlay.Step(panel, work, input.DpiScale, options, lastFrame, dt);
+        }
         if ((!outing.Active || automatic && outing.Resting) &&
             idle.Next(sample, dt, input.DpiScale, input.Typing || sample.Speaking || pocket.InMenu ||
             reactions.Pressure || toys.Active || follower.Playing,
@@ -770,6 +789,7 @@ internal sealed class CompanionApp : ApplicationContext
             new FollowerFrame(ground ?? sample.Position, new Pose(), 0);
         if (desk.TryStep(edit, writingArea, sample, options, start, now, dt, out next))
         {
+            pocketPlay.Reset();
             if (prior == default)
             {
                 play.Reset();
