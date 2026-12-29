@@ -140,9 +140,9 @@ internal sealed class DesktopPocket : IDisposable
             (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced, invite.Holding, revealScale);
         else sticker?.Hide();
         Rectangle badge = sticker?.Badge ?? default;
-        // Keep the rendered view available to verify a right-click on the
-        // cheek. A hidden envelope contributes no additional hit pixels.
-        if (!Receiving) return Count == 0 ? default : new(view, 0, badge, badge, default, false);
+        // Only a loaded pocket needs the painted silhouette for clicks.
+        // Don't rebuild it for motion between renders of the same pose.
+        if (!Receiving) return Count == 0 ? default : new(view, view.Revision, badge, badge, default, false);
         var bounds = badge.IsEmpty ? body : Rectangle.Union(body, badge);
         Rectangle entry = default;
         if (hovering)

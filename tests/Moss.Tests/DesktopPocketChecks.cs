@@ -7,10 +7,51 @@ internal static class DesktopPocketChecks
 {
     public static void Run()
     {
+        CheckEveryCompanion();
         foreach (var test in new[] { (false, 1f), (true, 1.5f), (false, 2f) })
             Exercise(test.Item1, test.Item2);
         foreach (var sculpted in new[] { false, true })
             Exercise(sculpted, 1.25f, "clippy");
+    }
+
+    static void CheckEveryCompanion()
+    {
+        var screen = SystemInformation.VirtualScreen;
+        var work = new Rectangle(screen.Left - 1250, screen.Top - 950, 1100, 790);
+        var origin = new Vector2(work.Left + 650, work.Top + 500);
+        using var view = new CompanionView();
+        using var toys = new Toys();
+        using var play = new DirectPlay(toys, _ => { });
+        using var pocket = new DesktopPocket(play.FaceHandle, _ => { }, message => throw new Exception(message));
+        pocket.AddScreenshot(@"Z:\Fixture\Sample.png");
+        double now = 0;
+        foreach (bool sculpted in new[] { false, true })
+        foreach (var pet in Roster.Companions)
+        {
+            var options = pet.Select(new Preferences { Sculpted = sculpted });
+            var frame = new FollowerFrame(origin, new Pose(Act.Sit, .5f, 1, Seated: 1), 0);
+            int prior = view.Revision;
+            now++;
+            for (int wait = 0; wait < 300 && prior == view.Revision; wait++)
+            {
+                view.Update(frame, origin, work, 1, options, now);
+                if (prior == view.Revision) Thread.Sleep(2);
+            }
+            Check(prior != view.Revision, $"no frame for {pet.Name}");
+            var hit = pocket.Show(view, work, 1, false, true);
+            play.Show(view.Head, default, true, false, pocket: hit);
+            var area = view.Silhouette;
+            int pixels = 0;
+            for (int y = area.Top; y < area.Bottom; y++)
+            for (int x = area.Left; x < area.Right; x++)
+            {
+                Point point = new(x, y);
+                bool target = play.HasPriority(point);
+                if (target != view.Painted(point, 184)) throw new Exception($"stale pointer mask for {pet.Name}");
+                if (target) pixels++;
+            }
+            Check(pixels > 100, $"no usable pocket target for {pet.Name}, sculpted={sculpted}");
+        }
     }
 
     static void Exercise(bool sculpted, float dpi, string? breed = null)
@@ -186,9 +227,30 @@ internal static class DesktopPocketChecks
         Poll(headSample, 2);
         Check(!hit.Enabled && !pocket.Holding && pocket.PanelBounds.IsEmpty, "hover exposed a loaded pocket");
         var right = new PointerSample(origin, Pressed: Buttons.Right);
+        const int down = 0x204, up = 0x205, twice = 0x206;
+        var silhouette = view.Silhouette;
+        var solid = (from y in Enumerable.Range(silhouette.Top, silhouette.Height)
+                     from x in Enumerable.Range(silhouette.Left, silhouette.Width)
+                     let p = new Point(x, y)
+                     where !ToyAreas.Inside(view.Head, p) && view.Painted(p, 184)
+                     select p).First();
+        var hole = (from y in Enumerable.Range(silhouette.Top, silhouette.Height)
+                    from x in Enumerable.Range(silhouette.Left, silhouette.Width)
+                    let p = new Point(x, y)
+                    where !view.Painted(p)
+                    select p).First();
+        Check(!play.HasPriority(hole) && play.HasPriority(solid), "painted silhouette did not match click surface");
+        Mouse(down, hole, 2);
+        Mouse(up, hole);
+        Check(!play.TakePocketReveal(), "empty space opened a pocket");
+        Mouse(down, solid, 2);
+        Mouse(up, solid);
+        Poll(play.Read(right));
+        Check(pocket.Holding && !hit.Badge.IsEmpty && sample.Pressed == Buttons.None, "body missed a right-click");
+        Poll(headSample, 5.6f);
+        Check(!pocket.Holding && hit.Badge.IsEmpty, "a still pointer kept the envelope open");
         Check(play.Read(right with { Position = headSample.Position }).Pressed == Buttons.Right &&
             !play.TakePocketReveal(), "a press delivered to another window revealed the letter");
-        const int down = 0x204, up = 0x205, twice = 0x206;
         Mouse(down, face, 2);
         Mouse(0x1f, face); // WM_CANCELMODE
         Check(!play.TakePocketReveal(), "a cancelled right-click was replayed");

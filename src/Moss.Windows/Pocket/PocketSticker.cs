@@ -6,7 +6,9 @@ internal readonly record struct PocketHit(CompanionView? View, int Revision, Rec
     Rectangle Badge, Rectangle Entry, bool Receiving)
 {
     public bool Enabled => View != null && !Bounds.IsEmpty;
-    public bool CanReveal(Point p) => !Receiving && !ToyAreas.Inside(Badge, p) && View?.Painted(p) == true;
+    // A drop can land on a soft fringe. Opening the pocket takes a solid
+    // pixel, so a translucent contact shadow can't block Explorer.
+    public bool CanReveal(Point p) => !Receiving && !ToyAreas.Inside(Badge, p) && View?.Painted(p, 184) == true;
     public bool Contains(Point p) => Enabled &&
         (Receiving && View!.Painted(p) || ToyAreas.Inside(Badge, p) || Entry.Contains(p));
 }

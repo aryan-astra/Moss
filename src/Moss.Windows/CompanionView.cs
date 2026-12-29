@@ -34,7 +34,8 @@ internal sealed class CompanionView : IDisposable
     float Growth => Pocket.Scale > 0 ? Pocket.Scale : 1;
     internal int Revision => revision;
     internal bool Painting => job != null;
-    internal bool Painted(Point p) => shown && window.PixelAt(p.X - position.X, p.Y - position.Y) >> 24 > 112;
+    internal bool Painted(Point p, byte threshold = 112) =>
+        shown && window.PixelAt(p.X - position.X, p.Y - position.Y) >> 24 > threshold;
     public nint Handle => shown ? window.Handle : 0;
     public Rectangle Headphones => HitBounds(headphones);
     public HeadsetTarget Headset => Headphones.IsEmpty ? default : new(Headphones, headset, revision);

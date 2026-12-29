@@ -79,7 +79,7 @@ internal sealed class PlayTarget : Overlay
         {
             if (!Exclude.IsEmpty || !previous.Exclude.IsEmpty || Lip != default || previous.Lip != default)
                 return false;
-            if (Headset.Bounds.IsEmpty && previous.Headset.Bounds.IsEmpty && !Pocket.Enabled && !previous.Pocket.Enabled)
+            if (Headset.Bounds.IsEmpty && previous.Headset.Bounds.IsEmpty && Pocket.View == null && previous.Pocket.View == null)
                 return true;
 
             // An unchanged frame can follow the pointer between renders.
@@ -98,9 +98,12 @@ internal sealed class PlayTarget : Overlay
             }
         }
 
-        public bool Contains(Point p) =>
-            ((Grip ? Area.Contains(p) : !Pocket.Receiving && ToyAreas.Inside(Area, p) || Pocket.Contains(p)) ||
-             Headset.Contains(p)) && (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
+        public bool Contains(Point p)
+        {
+            bool hit = Grip ? Area.Contains(p) : Pocket.View == null ? ToyAreas.Inside(Area, p) :
+                Pocket.Contains(p) || body.Contains(p) && Pocket.CanReveal(p);
+            return (hit || Headset.Contains(p)) && (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
+        }
     }
 
     public void Show(Rectangle ellipse, HeadsetTarget headset = default, ToyAreas exclude = default,
@@ -111,6 +114,8 @@ internal sealed class PlayTarget : Overlay
             ellipse.IsEmpty ? headset.Bounds : Rectangle.Union(ellipse, headset.Bounds);
         if (pocket.Enabled)
             bounds = bounds.IsEmpty ? pocket.Bounds : Rectangle.Union(bounds, pocket.Bounds);
+        if (pocket.View is { } view && !pocket.Receiving)
+            bounds = bounds.IsEmpty ? view.Silhouette : Rectangle.Union(bounds, view.Silhouette);
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             // A bubble can pop inside the down callback. Retire its hit area,
@@ -215,7 +220,7 @@ internal sealed class PlayTarget : Overlay
                 message.Result = 1;
                 return;
             // Decide on native down, before the pointer can leave the pet.
-            // Accept only an unmodified secondary press on painted cheek.
+            // Accept only an unmodified secondary press on the painted pet.
             case WmRightDown or WmRightDoubleClick when !Held && message.WParam is 0 or MkRightButton &&
                 Control.ModifierKeys == Keys.None && HitTest(point) && !shape.Headset.Contains(point) &&
                 shape.Pocket.CanReveal(point):
