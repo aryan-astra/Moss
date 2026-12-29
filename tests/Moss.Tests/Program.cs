@@ -137,6 +137,7 @@ internal static class Program
         FilePocketChecks.Run();
         PocketMotionChecks.Run();
         PocketBadgeChecks.Run();
+        PocketTransferChecks.Run();
         PersonalLookChecks.Run();
         UpdateChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
