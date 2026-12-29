@@ -54,7 +54,7 @@ public readonly record struct Personality(
             (Species.Bean, "dot") => new(1.22f, 115, TravelMode.Hop, Activity.Football, Act.Tumble, 409),
             (Species.Bear, "merlin") => new(.81f, 98, TravelMode.Hop, Activity.Bubble, Act.Wave, 304),
             (Species.Dog, "rocky") => new(1.13f, 108, TravelMode.Hop, Activity.Football, Act.Sniff, 398),
-            (Species.Bean, "f1") => new(1.07f, 115, TravelMode.Hop, Activity.Yarn, Act.Dance, 355),
+            (Species.Bean, "f1") => new(1.07f, 115, TravelMode.Hop, Activity.Yarn, Act.Speak, 355),
             _ => For(options.Pet)
         };
     }
