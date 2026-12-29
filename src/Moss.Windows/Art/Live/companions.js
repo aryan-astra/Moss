@@ -9016,9 +9016,10 @@ var mossArt = (function () {
         (0, visitorart_js_1.paint)(c, null, 1.14, '#ffada9');
         c.translate(tx, ty);
         c.rotate(-.22 - .06 * wag - .21 * p.climb - .16 * v.rest + .09 * beat + .14 * p.turn);
+        var stalkWidth = 1.2;
         if (!c.singleOutline)
-            (0, visitorart_js_1.arc)(c, visitorart_js_1.ink, 1.2, 0, 3, -.34, -6, .81, -19.43);
-        (0, visitorart_js_1.arc)(c, visitorart_js_1.honey, .57, 0, 3, -.34, -6, .81, -19.43);
+            (0, visitorart_js_1.arc)(c, visitorart_js_1.ink, stalkWidth, 0, 3, -.34, -6, .81, -19.43);
+        (0, visitorart_js_1.arc)(c, visitorart_js_1.honey, c.singleOutline ? stalkWidth : .57, 0, 3, -.34, -6, .81, -19.43);
         for (var i = 0; i < 6; i++) {
             var s = i % 2 === 0 ? 1 : -1;
             var y = -10.71 - i * 1.41;

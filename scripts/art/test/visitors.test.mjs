@@ -16,7 +16,7 @@ c.anchor = (kind, x, y, r) => {
   anchor(kind, x, y, r);
 };
 
-function frame(pet, change) {
+function frame(pet, change, singleOutline = false) {
   const pose = {
     action: 'idle', time: .25, facing: Math.PI/2, travel: 0, stride: 0, sprint: 0, turn: 0,
     push: 0, climb: 0, jump: 0, lift: 0, gazeX: 0, gazeY: 0, sleep: 0, blink: 0, tilt: 0,
@@ -24,6 +24,7 @@ function frame(pet, change) {
     purr: 0, dizzy: 0, drag: 0, ...change,
   };
   c.reset();
+  c.singleOutline = singleOutline;
   contacts = [];
   drawVisitor(c, pose, null, pet);
   const bytes = buffer.slice(0, c.finish());
@@ -31,6 +32,15 @@ function frame(pet, change) {
   assert.equal(contacts.length, 1, pet + ' must report one contact');
   return { stream: bytes, tip: contacts[0] };
 }
+
+test('Nib keeps the oat stalk solid without a separate ink border', () => {
+  const { stream } = frame('nib', { time: 3.1, facing: -1.37 }, true);
+  const stalk = stream.findIndex((op, i) => op === 7 && stream[i+1] === (0xffffbf44 | 0));
+  assert.ok(stalk >= 0, 'missing gold stalk');
+  // At a pixel boundary, each side needs enough coverage for MotionQa's alpha cutoff.
+  const width = stream[stalk+2] * 2.36 * (123 / 220);
+  assert.ok(width / 2 >= 160 / 255, 'stalk too thin at desktop size: ' + width);
+});
 
 test('each visitor responds to every look control, clothing, petting and the beat', () => {
   const portraits = [];

@@ -37,8 +37,10 @@ function harvest(c, v) {
   paint(c,null,1.14,'#ffada9');
   c.translate(tx,ty);
   c.rotate(-.22 - .06*wag - .21*p.climb - .16*v.rest + .09*beat + .14*p.turn);
-  if (!c.singleOutline) arc(c,ink,1.2, 0,3, -.34,-6, .81,-19.43);
-  arc(c,honey,.57, 0,3, -.34,-6, .81,-19.43);
+  // Without the ink border the thin core can disappear between desktop pixels.
+  const stalkWidth = 1.2;
+  if (!c.singleOutline) arc(c,ink,stalkWidth, 0,3, -.34,-6, .81,-19.43);
+  arc(c,honey,c.singleOutline ? stalkWidth : .57, 0,3, -.34,-6, .81,-19.43);
   for (let i = 0; i < 6; i++) {
     const s = i%2 === 0 ? 1 : -1;
     const y = -10.71 - i*1.41;
