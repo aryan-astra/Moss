@@ -9,7 +9,7 @@ using static System.FormattableString;
 // different output directories to compare a change at identical input ticks.
 internal static class MotionQa
 {
-    const int Rows = 8, Cell = 140, Margin = 140, Header = 48;
+    const int Rows = 8, Cell = 192, Margin = 150, Header = 48;
     const int PetSize = 56;
     const float Scale = PetSize * .01f;
     static readonly Rectangle Work = new(-1920, 0, 1920, 1080);
@@ -88,7 +88,7 @@ internal static class MotionQa
 
     static void SculptedSheet(PetRenderer art, Preferences options, string path)
     {
-        const int width = 294, height = 294, margin = 124;
+        const int width = 350, height = 428, margin = 124;
         const float dt = 1f / 60;
         float scale = options.Size * .01f;
         var start = new Vector2(-960, 650);
@@ -150,7 +150,9 @@ internal static class MotionQa
         void Hold(int row, Vector2 direction, Buttons button)
         {
             var follower = Settle(direction);
-            var pointer = Point.Round(new PointF(width / 2 + 84 * direction.X, height / 2 + 84 * direction.Y));
+            // Leave room on both sides of the same target. A grounded cat
+            // can cross above the grip while a hanging pet stays below it.
+            var pointer = Point.Round(new PointF(width / 2 + 56 * direction.X, height / 2 + 16 * direction.Y));
             for (int tick = 0; tick <= Samples[^1].Tick; ++tick)
             {
                 var cursor = start + direction * (5 * Math.Clamp(tick - 24, 0, 20));
@@ -278,7 +280,7 @@ internal static class MotionQa
             // Hold the cursor fixed on the sheet. Recentring on the artwork
             // would conceal a body snap while the paw crossed the target.
             int x = Margin + (Views.Length + col) * Cell;
-            int cx = x + Cell / 2, cy = y + 29;
+            int cx = x + Cell / 2, cy = y + 80;
             g.SetClip(new Rectangle(x, y, Cell, Cell));
             g.DrawImageUnscaled(image, cx + point.X - (int)cursor.X, cy + point.Y - (int)cursor.Y);
             g.DrawEllipse(Pens.DeepPink, cx - 3, cy - 3, 6, 6);
