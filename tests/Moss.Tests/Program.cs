@@ -22,6 +22,11 @@ internal static class Program
             LampChecks.Export(lampFolder);
             return;
         }
+        if (args is ["--pocket-qa", var pocketFolder])
+        {
+            PocketBadgeChecks.Export(pocketFolder);
+            return;
+        }
         if (args is ["--media-stress"])
         {
             MediaStressChecks.Run();
@@ -130,6 +135,8 @@ internal static class Program
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
         FilePocketChecks.Run();
+        PocketMotionChecks.Run();
+        PocketBadgeChecks.Run();
         PersonalLookChecks.Run();
         UpdateChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
