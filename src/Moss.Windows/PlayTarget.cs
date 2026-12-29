@@ -220,10 +220,10 @@ internal sealed class PlayTarget : Overlay
                 message.Result = 1;
                 return;
             // Decide on native down, before the pointer can leave the pet.
-            // Accept only an unmodified secondary press on the painted pet.
+            // Use the button, Shift and Ctrl flags from this event. Polling
+            // the keyboard separately can reject an earlier clean click.
             case WmRightDown or WmRightDoubleClick when !Held && message.WParam is 0 or MkRightButton &&
-                Control.ModifierKeys == Keys.None && HitTest(point) && !shape.Headset.Contains(point) &&
-                shape.Pocket.CanReveal(point):
+                HitTest(point) && !shape.Headset.Contains(point) && shape.Pocket.CanReveal(point):
                 PocketReveals = Math.Min(2, PocketReveals + 1);
                 return;
             case WmLeftDown or WmDoubleClick:

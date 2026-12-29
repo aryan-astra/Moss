@@ -246,7 +246,9 @@ internal static class DesktopPocketChecks
         Mouse(down, solid, 2);
         Mouse(up, solid);
         Poll(play.Read(right));
-        Check(pocket.Holding && !hit.Badge.IsEmpty && sample.Pressed == Buttons.None, "body missed a right-click");
+        Check(pocket.Holding && !hit.Badge.IsEmpty && sample.Pressed == Buttons.None,
+            $"body missed a right-click (sculpted={sculpted}, dpi={dpi}, hold={pocket.Holding}, " +
+            $"badge={hit.Badge}, press={sample.Pressed}, point={solid})");
         Poll(headSample, 5.6f);
         Check(!pocket.Holding && hit.Badge.IsEmpty, "a still pointer kept the envelope open");
         Check(play.Read(right with { Position = headSample.Position }).Pressed == Buttons.Right &&
@@ -264,9 +266,12 @@ internal static class DesktopPocketChecks
         Mouse(up, face);
         Check(!play.TakePocketReveal(), "an earcup click passed through to the pocket");
         Step();
-        Mouse(down, face, 10); // MK_RBUTTON | MK_CONTROL
-        Mouse(up, face);
-        Check(play.Read(right) == right && !play.TakePocketReveal(), "the pocket stole a modified click");
+        foreach (int flags in new[] { 10, 6, 3 }) // Ctrl, Shift, chord with primary
+        {
+            Mouse(down, face, flags);
+            Mouse(up, face);
+            Check(play.Read(right) == right && !play.TakePocketReveal(), "the pocket stole a modified click");
+        }
         Mouse(down, face, 2);
         Mouse(up, face);
         Poll(play.Read(right));
