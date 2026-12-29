@@ -60,6 +60,8 @@ internal sealed class NightLamp : Overlay
                 // Check the system again before indicating success.
                 refresh = true;
                 queued = false;
+                Lit = null;
+                cord.Park();
                 Unavailable?.Invoke();
             }
             if (state.HasValue)

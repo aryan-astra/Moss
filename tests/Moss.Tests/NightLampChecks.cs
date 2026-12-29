@@ -25,6 +25,7 @@ internal static class NightLampChecks
             Check(!lit && writes == 2, "Expected exactly two switch requests");
         }
         CheckSlowSwitch();
+        CheckUnavailable();
     }
 
     internal static void Exercise(float scale, Func<bool, Task<bool?>> request)
@@ -137,6 +138,26 @@ internal static class NightLampChecks
         read.SetResult(false);
         for (int j = 0; j < 10; j++) Step();
         Check(writes == 1 && failures == 1 && light.Lit == false, "Failed write retried or faked a glow");
+    }
+
+    static void CheckUnavailable()
+    {
+        int writes = 0, failures = 0;
+        using var lamp = new NightLamp(toggle =>
+        {
+            if (toggle) writes++;
+            return Task.FromResult<bool?>(null);
+        });
+        lamp.Unavailable += () => failures++;
+        var area = new Rectangle(SystemInformation.VirtualScreen.Left - 1400,
+            SystemInformation.VirtualScreen.Top - 1000, 1200, 860);
+        for (int i = 0; i < 2; i++) lamp.Update(default, area, 1, true, false, 0, .02f);
+        var target = lamp.Globe;
+        SendMessageW(target.Handle, 0x201, 0, 15 | (15 << 16));
+        SendMessageW(target.Handle, 0x202, 0, 15 | (126 << 16));
+        for (int i = 0; i < 250; i++) lamp.Update(default, area, 1, true, false, i * .02, .02f);
+        Check(failures == 1 && writes == 1 && lamp.Lit == null && lamp.Docked && !lamp.Active,
+            "An unsupported display should leave one notice and a parked, unlit bulb");
     }
 
     static void Check(bool ok, string message)
