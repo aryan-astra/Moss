@@ -12,6 +12,30 @@ internal sealed partial class SoundDesign
     // articulations, with a soft release at the cut even inside another layer.
     private static readonly ConcurrentDictionary<string, short[]> clips = new();
 
+    // Two individual beads followed by the continuous sound of the reel.
+    // Cache the short, overlapping grains. A fast pull should play through
+    // the existing mixer without restarting a device or looping a long tail.
+    private static readonly ConcurrentDictionary<int, float[]> chainGrains = new();
+
+    private static float[] Chain(float speed, int seed)
+    {
+        int band = speed switch { < 110 => 0, < 350 => 1, < 800 => 2, _ => 3 };
+        return chainGrains.GetOrAdd(band * 4 + (seed & 3), static index =>
+        {
+            int take = index % 4;
+            int speedBand = index / 4;
+            var foley = new SoundDesign(Species.Cat, null, 7907 + index);
+            if (speedBand == 0)
+                foley.Sample("Chain", .91 + .028 * take, start: .125 * (take % 2), length: .119);
+            else
+            {
+                double rate = .54 + .18 * speedBand;
+                foley.Sample("Chain", rate, start: .25 + .15 * take, length: .102 * rate);
+            }
+            return foley.Finish(.019 + .009 * speedBand);
+        });
+    }
+
     private static short[] LoadClip(string name)
     {
         using var stream = typeof(SoundDesign).Assembly.GetManifestResourceStream($"Voice.{name}");

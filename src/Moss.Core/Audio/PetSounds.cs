@@ -36,6 +36,8 @@ internal sealed class PetSounds : IDisposable
 
     public void Play(Species pet, Act action, string? breed = null) => Queue(new(pet, action, breed));
     public void Play(Species pet, SoundCue cue, string? breed = null) => Queue(new(pet, cue, breed));
+    public void PlayChain(Species pet, float speed) =>
+        Queue(new SoundEvent(pet, SoundCue.Chain) { ReelSpeed = speed });
 
     public void Prepare()
     {
@@ -297,6 +299,7 @@ internal sealed class PetSounds : IDisposable
 // Canonicalize those contacts before applying cooldowns.
 internal readonly record struct SoundEvent(Species Pet, Act? Action, SoundCue? Cue, string? Breed)
 {
+    public float ReelSpeed { get; init; }
     public SoundEvent(Species pet, SoundCue cue, string? breed = null) : this(pet, null, cue, breed) { }
     public SoundEvent(Species pet, Act action, string? breed = null) : this(pet, action, action switch
     {
@@ -325,6 +328,7 @@ internal sealed class SoundCooldown
         if (next.TryGetValue(key, out long due) && now < due) return false;
         int gap = sound.Cue switch
         {
+            SoundCue.Chain => 48,
             SoundCue.Bounce or SoundCue.Pop or SoundCue.Wood => 110,
             SoundCue.Step => 260,
             SoundCue.Drag or SoundCue.Flutter or SoundCue.YarnRoll => 420,

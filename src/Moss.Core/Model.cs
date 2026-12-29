@@ -31,7 +31,7 @@ public enum SoundCue
 {
     Toss, Bounce, Kick, Goal, Pop, Flutter, Jump, Land, Wood, Complete, Sparkle, Drag, Grab, Drop, Step,
     ButterflyCatch, ButterflyRelease, YarnGrab, YarnRoll, YarnToss, BubbleBlow, Enter, Exit, Rub,
-    Victory
+    Victory, Chain
 }
 
 // Only the appearance fields travel with a companion. A disabled entry

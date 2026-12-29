@@ -18,6 +18,7 @@ public static class AudioChecks
                 CheckRender(new SoundEvent(pet, cue));
         }
         CheckLevels();
+        CheckReel();
         CheckCooldown();
         CheckFelineGestures();
         CheckAllVoices();
@@ -40,7 +41,7 @@ public static class AudioChecks
             CompanionApp.EffectiveVolume(audible with { Sound = false }, false) == 0, "Mute must override playback");
         foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch",
             "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp", "Frog", "Capybara", "Shell",
-            "Fold", "Peep", "Paper", "Silk", "Snuffle", "Hoot" })
+            "Fold", "Peep", "Paper", "Silk", "Snuffle", "Hoot", "Chain" })
         {
             using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");
             Require(pcm is { Length: > 1000 and < 48000 } && pcm.Length % 2 == 0, $"Missing tactile layer {layer}");
@@ -48,6 +49,48 @@ public static class AudioChecks
     }
 
     private static readonly Act[] VoiceActions = [Act.Speak, Act.Pat, Act.Dizzy];
+
+    private static void CheckReel()
+    {
+        double previous = 0;
+        foreach (float speed in new[] { 40f, 165f, 500f, 950f })
+        {
+            var cue = new SoundEvent(Species.Bean, SoundCue.Chain) { ReelSpeed = speed };
+            var sound = CheckRender(cue);
+            double power = sound.Average(v => v * v);
+            Require(power > previous, $"Missing dynamics for {speed} px/s");
+            previous = power;
+            for (int i = 0; i < 4; ++i)
+            {
+                var take = SoundDesign.Render(cue, i);
+                Require(take.Length is > 1800 and < 3500 && take[0] == 0 && take[^1] == 0 &&
+                    take.All(v => float.IsFinite(v) && Math.Abs(v) <= .551f), "Broken chain sample");
+                Require(ReferenceEquals(take, SoundDesign.Render(cue with { Breed = "otter" }, i)),
+                    "The same chain sound was rebuilt for a different pet");
+            }
+        }
+
+        // A stationary hand and returning chain are silent. Continuous
+        // outward motion triggers a bounded rate regardless of display Hz.
+        foreach (int hz in new[] { 30, 60, 144, 360, 1000 })
+        {
+            var sound = new ReelFoley();
+            var p = new System.Numerics.Vector2(0, PullCord.RestLength);
+            sound.Reset(p, 0);
+            int ticks = 0;
+            for (int i = 1; i <= 3 * hz; ++i)
+            {
+                var point = p with { Y = p.Y + 480f * Math.Min(hz, Math.Min(i, 3 * hz - i)) / hz };
+                if (sound.PayOut(point, i / (double)hz) is not float speed) continue;
+                Require(i <= hz && Math.Abs(speed - 480) < 1, $"Unwinding sound on a return or hold at {hz} Hz");
+                ticks++;
+            }
+            Require(ticks is >= 10 and <= 15, $"Unexpected chain cadence at {hz} Hz");
+            sound.Reset(p, 4);
+            Require(sound.PayOut(p with { Y = 560 }, 4.5) == null, "A stalled clock fired a reel sound");
+            Require(sound.PayOut(p with { Y = 606 }, 4.52) > 800, "Missed a fast release between ticks");
+        }
+    }
 
     private static void CheckAllVoices()
     {
@@ -193,6 +236,9 @@ public static class AudioChecks
     private static void CheckCooldown()
     {
         var gate = new SoundCooldown();
+        var chain = new SoundEvent(Species.Bean, SoundCue.Chain);
+        Require(gate.Accept(chain, 0) && !gate.Accept(chain, 30) && gate.Accept(chain, 64),
+            "Chain retrigger window lost short bursts");
         var step = new SoundEvent(Species.Bean, SoundCue.Step);
         Require(gate.Accept(step, 0) && !gate.Accept(step, 35) && gate.Accept(step, 300), "Repeated steps");
         Require(gate.Accept(new(Species.Bean, Act.Kick), 301) &&
