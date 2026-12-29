@@ -15,6 +15,7 @@ internal static class WorkAlongChecks
         ChatBox();
         foreach (int fps in new[] { 30, 60, 144, 240 })
         {
+            TypingBurst(fps);
             var desk = new WorkAlong();
             var options = new Preferences { Pet = Species.Bean, Size = 64 };
             var focus = Editor;
@@ -105,6 +106,43 @@ internal static class WorkAlongChecks
                 Check(!Tick(), "Moved to an inaccessible client area");
             }
         }
+    }
+
+    static void TypingBurst(int fps)
+    {
+        var desk = new WorkAlong();
+        var activity = new EditActivity();
+        var window = new EditWindow(42, 43, 44);
+        var field = new Rectangle(-1650, 610, 1200, 120);
+        var options = new Preferences { Size = 64 };
+        FollowerFrame pet = new(Mouse.Position, new Pose(), 0);
+        // Model a provider posting edits 35 ms after the corresponding
+        // input. Discovery misses the first one. Later reports land on a
+        // 40 ms cadence independent of the monitor's refresh frequency.
+        const int start = 10000;
+        int last = start;
+        bool left = false, right = false;
+        for (int frame = 0; frame <= 3 * fps; frame++)
+        {
+            int elapsed = frame * 1000 / fps, now = start + elapsed;
+            int latest = start + elapsed / 100 * 100;
+            bool pulse = DesktopInput.Fresh((uint)last, (uint)latest, now);
+            last = latest;
+            int sample = elapsed / 40 * 40;
+            int change = sample >= 135 ? start + (sample - 35) / 100 * 100 + 35 : 0;
+            EditReport report = sample < 80 ? default : new(1, field, change);
+            var focus = activity.Update(now, pulse, false, window, default, report, start + sample);
+            if (desk.TryStep(focus, Surface, Mouse, options, pet, elapsed / 1000d, 1f / fps, out var next))
+                pet = next;
+            if (elapsed < 235) Check(!desk.Active, "Started before two distinct edits");
+            if (elapsed >= 350) Check(desk.Active, $"Lost the typing burst at {fps} Hz");
+            left |= desk.Frame.LeftTap > .75f;
+            right |= desk.Frame.RightTap > .75f;
+        }
+        Check(left && right && pet.Origin.Y < field.Top, $"Missing typing response at {fps} Hz");
+        var lost = activity.Update(start + 3010, true, false, window, default, default, start + 3010);
+        desk.TryStep(lost, Surface, Mouse, options, pet, 3.01, 1f / fps, out _);
+        Check(desk.Frame is { Open: < 1, LeftTap: 0, RightTap: 0 }, "Kept typing after losing verification");
     }
 
     static void ChatBox()
