@@ -101,8 +101,9 @@ internal sealed class PetRenderer : IDisposable
             Bounds = canvas.Bounds;
         }
         Headset = Headphones.IsEmpty ? null : mask;
-        if (options.Effects && pose.Action is not (Act.Idle or Act.Sit or Act.Walk or Act.Drag) &&
-            (pose.Action != Act.Run || options.Anime && !pose.ReducedMotion))
+        bool actionEffects = pose.Action is not (Act.Idle or Act.Sit or Act.Walk or Act.Drag) &&
+            (pose.Action != Act.Run || options.Anime && !pose.ReducedMotion);
+        if (options.Effects && (actionEffects || pose.Speech > 0 && !pose.ReducedMotion))
         {
             using var g = Graphics.FromImage(frame);
             g.ScaleTransform(size / 220f, size / 220f);

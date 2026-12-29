@@ -32,6 +32,11 @@ internal static class SpeechArtChecks
                 throw new Exception("Reduced motion animated the voice level");
 
             var effects = options with { Effects = true };
+            var speakingPose = seated with { Speech = .9f };
+            int face = Draw(options, speakingPose, tap);
+            var anchors = (renderer.Bounds, renderer.HeadBounds, renderer.Contact);
+            if (Draw(effects, speakingPose, tap) == face || anchors != (renderer.Bounds, renderer.HeadBounds, renderer.Contact))
+                throw new Exception("Missing voice marks or changed pointer bounds");
             foreach (var action in new[] { Act.Sleep, Act.Yawn, Act.Lie, Act.Wake, Act.Speak })
             {
                 var pose = seated with { Action = action, Progress = .45f };

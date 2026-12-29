@@ -18,6 +18,7 @@ internal static class Accents
     {
         if (!options.Effects) return;
         bool still = options.ReducedMotion || pose.ReducedMotion;
+        if (!still && pose.Speech > 0) Voice(g, head, bounds, options.Pet, pose.Heading, pose.Speech);
         float t = still ? 0 : pose.Time;
         float p = still ? .45f : pose.Progress;
         float top = Max(18, bounds.Top - 14);
@@ -154,6 +155,32 @@ internal static class Accents
                 Impact(g, paw, pose.Heading, false, (p - .19f) * 1.65f);
                 break;
         }
+    }
+
+    // Two ink curves grow with the syllable, clear of whiskers and earcups.
+    // Paint after measuring the silhouette so they never shift the pointer.
+    static void Voice(Graphics g, PointF head, RectangleF bounds, Species pet, float heading, float level)
+    {
+        float side = Sin(heading) < -.2f ? -1 : 1;
+        float edge = side > 0 ? bounds.Right - head.X : head.X - bounds.Left;
+        // A cat's swaying tail can extend well beyond the cheeks.
+        float reach = pet is Species.Cat or Species.BlackCat ? 38 : 60;
+        float x = head.X + side * (Math.Clamp(edge, 30, reach) + 8);
+        float y = Min(head.Y + 8, 113);
+        if (x < 18 || x > 202) return;
+        using var waves = new GraphicsPath();
+        for (int i = 0; i < 2; i++)
+        {
+            float start = x + side * i * (6 + 2 * level);
+            float h = (3 + 2.5f * level) * (1 + i);
+            float bend = start + side * .54f * h;
+            waves.StartFigure();
+            waves.AddBezier(start, y - h, bend, y - .5f * h, bend, y + .5f * h, start, y + h);
+        }
+        using var rim = RoundPen(Paper, 6);
+        using var ink = RoundPen(Ink, 3.1f);
+        g.DrawPath(rim, waves);
+        g.DrawPath(ink, waves);
     }
 
     static void Emphasis(Graphics g, float x, float y, float size)
