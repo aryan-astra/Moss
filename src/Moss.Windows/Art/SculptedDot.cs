@@ -47,6 +47,11 @@ internal sealed partial class Canvas3D
         dotGleamScale = 1 / (size * size);
         dotGleam = earInk >= 0 ? earInk : dye.Cream;
         Oval(center, radii, q, dye.Fur, Mark.Head);
+        // The lacquer shell is one surface. Its bottom crescent rolls on
+        // the floor, below the face used by the lamp and the pat target.
+        var shell = HeadBounds;
+        HeadBounds = new(shell.X + .055f * shell.Width, shell.Y + .04f * shell.Height,
+            .89f * shell.Width, .81f * shell.Height);
         if (outfit != Outfit.None) Neckwear(rig);
         for (int i = 0; i < 2; i++) DotHand(rig, pose, i);
     }
