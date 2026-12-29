@@ -87,14 +87,21 @@ internal static class AnimeChecks
         }
 
         // Above the supersampling cutoff, with the sticker and effects off,
-        // only ground shadows have partial alpha. A jump must clear them.
+        // only ground shadows have partial alpha. At the apex, leave a
+        // clear gap under the tucked feet and a faint cast on the floor.
         foreach (var pet in Enum.GetValues<Species>())
         {
             var anime = new Preferences { Sculpted = true, Softness = 0, Pet = pet, Anime = true, Effects = false, Outline = false };
             var ground = Copy(art.Render(anime, new Pose(), 1.5f));
-            var jump = Copy(art.Render(anime, new Pose(Act.Jump, Progress: .58f, Lift: 1), 1.5f));
-            if (!ground.Any(Shadow) || jump.Any(Shadow) || !jump.Any(p => p >>> 24 == 255))
-                throw new Exception($"Anime shadow missing or stayed airborne for {pet}");
+            var frame = art.Render(anime, new Pose(Act.Jump, Progress: .58f, Lift: 1), 1.5f);
+            var jump = Copy(frame);
+            int floor = (int)((147 + Choreography.JumpHeight) * 1.5f);
+            int first = (int)MathF.Ceiling(art.Bounds.Bottom * 1.5f);
+            if (!ground.Any(Shadow) || !jump.Any(p => p >>> 24 == 255) ||
+                jump.Take((first + 5) * frame.Width).Any(Shadow) ||
+                jump.Skip(first * frame.Width).Any(p => p >>> 24 > 10) ||
+                !jump.Skip(floor * frame.Width).Take(frame.Width).Any(p => p >>> 24 > 4))
+                throw new Exception($"Anime floor shadow missing, too dark or airborne for {pet}");
         }
     }
 

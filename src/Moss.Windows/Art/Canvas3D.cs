@@ -179,8 +179,8 @@ internal sealed partial class Canvas3D
     float shadowRadius;
     void Shadow(Vector3 center, float radius, float opacity)
     {
-        // The torso sets the width. Only low parts can shift the contact
-        // point, so raising a paw or leaning the head cannot cast a second spot.
+        // Only low parts can shift the contact. The silhouette of the
+        // whole body supplies the width and direction of the cast light.
         shadowRadius = Max(shadowRadius, radius);
         float pressure = 2 * opacity * Math.Clamp((22 - center.Y) / 16, 0, 1);
         if (pressure > 0) ground.Plant(Project(new(center.X, 0, center.Z)), pressure);
@@ -189,24 +189,16 @@ internal sealed partial class Canvas3D
     void DrawShadow()
     {
         if (shadowRadius == 0) return;
-        float radius = Math.Clamp(shadowRadius + 10, 36, 47);
-        var (cx, cy, rx, ry, density) = ground.Ellipse(scale, radius, shelter);
-        if (density < .001f) return;
-        shadowLeft = Math.Max(0, (int)(cx - rx));
-        shadowTop = Math.Max(0, (int)(cy - ry));
-        shadowRight = Math.Min(width - 1, (int)(cx + rx));
-        shadowBottom = Math.Min(width - 1, (int)(cy + ry));
+        var body = Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+        var footprint = ground.Project(depth, Far, width, body, shelter);
+        var area = Rectangle.Intersect(footprint.Area, new(0, 0, width, width));
+        shadowLeft = area.Left;
+        shadowTop = area.Top;
+        shadowRight = area.Right - 1;
+        shadowBottom = area.Bottom - 1;
         for (int y = shadowTop; y <= shadowBottom; y++)
-        {
-            float dy = (y + .5f - cy) / ry;
-            float height = 1 - dy * dy;
             for (int x = shadowLeft; x <= shadowRight; x++)
-            {
-                float dx = (x + .5f - cx) / rx;
-                float t = Math.Max(0, height - dx * dx);
-                shade[y * width + x] = density * t * t;
-            }
-        }
+                shade[y * width + x] = footprint.Opacity(x + .5f, y + .5f);
     }
 
     // Round only the inner corners where two tapered parts meet. Compute

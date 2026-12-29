@@ -70,25 +70,23 @@ public sealed class LiveArtists
     }
 }
 
-// The two cameras project feet differently. Average their planted positions
-// with the root on the floor, then draw one horizontal ellipse in screen space.
+// Both cameras provide a painted silhouette and projected sole positions.
+// Keep the floor independent of the camera's rotation and the sticker rim.
 internal struct GroundShadow
 {
-    float dx, dy, load, rise, weight, contact;
+    float dx, dy, load, rise, lift, travel;
 
     public void SetMotion(in Pose pose, bool reducedMotion = false)
     {
         // Release the feet at takeoff. The window follows the jump, while
         // the fading shadow stays on the landing surface.
         bool still = pose.ReducedMotion || reducedMotion;
-        float lift = still ? 0 : Math.Clamp(pose.Lift, 0, 1);
+        lift = still ? 0 : Math.Clamp(pose.Lift, 0, 1);
         rise = (pose.Action == Act.Jump ? Choreography.JumpHeight : 28) * lift;
-        weight = (1 - lift) * (1 - lift);
         // During a stride the root travels continuously but the supporting
         // paw switches sides. Ease onto the root to avoid a sideways jump.
-        float travel = still ? 0 : pose.TravelWeight >= 0
+        travel = still ? 0 : pose.TravelWeight >= 0
             ? Math.Clamp(pose.TravelWeight, 0, 1) : Choreography.Ease(pose.Speed / 70);
-        contact = Math.Max(0, 1 - rise / 7) * (1 - travel);
     }
 
     public void Plant(PointF sole, float pressure)
@@ -98,14 +96,80 @@ internal struct GroundShadow
         load += pressure;
     }
 
-    public readonly (float X, float Y, float Rx, float Ry, float Opacity) Ellipse(
-        float scale, float radius, float shelter, float inset = 0)
+    public readonly Footprint Project<T>(ReadOnlySpan<T> pixels, T empty, int size,
+        Rectangle body, float shelter, float inset = 0) where T : IEquatable<T>
     {
-        float blend = contact / (1 + load);
-        float x = 110 + dx * blend;
-        float y = 147 + inset + rise + Math.Clamp((dy - inset * load) * blend, -4, 4);
-        float rx = radius * scale;
-        return (x * scale, y * scale, rx, .225f * rx, (.22f + .18f * shelter) * weight);
+        float scale = size / 220f;
+        // Sample the unoutlined drawing on a fixed grid. Project the upper
+        // surfaces farther right under the same light as the sculpted coats.
+        // Its first two moments capture a lean or a long grip without giving
+        // every disconnected toe, ear and tail a separate hard shadow.
+        int step = Math.Max(1, (int)MathF.Round(2 * scale));
+        int count = 0;
+        float lateral = 0, sum = 0, squares = 0;
+        int left = body.Left / step * step;
+        for (int y = body.Top / step * step; y < body.Bottom; y += step)
+        {
+            float offset = .29f * (body.Bottom - y - .5f) / scale;
+            for (int x = left; x < body.Right; x += step)
+            {
+                if (pixels[y * size + x].Equals(empty)) continue;
+                float center = (x + .5f) / scale - 110;
+                lateral += center;
+                float u = center + offset;
+                sum += u;
+                squares += u * u;
+                count++;
+            }
+        }
+        count = Math.Max(1, count);
+        float mean = sum / count;
+        float spread = MathF.Sqrt(Math.Max(0, squares / count - mean * mean));
+        float floor = 147 + inset;
+        float edge = body.Bottom / scale - floor;
+        // A roll or bounding stride can lift the whole drawing even when
+        // the window itself stays on the floor.
+        float air = Math.Max(lift, Math.Clamp((-edge - 4) / Choreography.JumpHeight, 0, 1));
+        float radius = Math.Clamp(17 + 2.1f * spread, 34, 74) + 9 * air;
+
+        // The front of a thick sculpted paw can lie several units beyond
+        // its sole. Keep the contact under the visible edge at rest, then
+        // release it onto a fixed floor during strides and takeoff.
+        float grounded = 1 - Choreography.Ease(2 * air);
+        float blend = grounded * (1 - travel) / (1 + load);
+        float lean = .4f * body.Width / scale;
+        float cx = 110 + (dx + Math.Clamp(lateral / count, -lean, lean)) * blend;
+        cx = Math.Clamp(cx, radius + 2, 218 - radius);
+        float sole = Math.Clamp((dy - inset * load) * blend, -4, 4);
+        float rest = .9f * Math.Clamp(edge, -3, 16);
+        // When a moving grip reaches toward the viewer, extend the fade
+        // toward the near paw without dragging the far edge off the floor.
+        float front = grounded * travel * Math.Clamp(edge - 6, 0, 12);
+        float depth = 9 + .08f * radius + 5 * air + .4f * front;
+        float cy = floor + rise + .1f * sole + grounded * (rest * (1 - travel) + 3 * travel) + .4f * front;
+        float cast = cx + Math.Clamp(110 + mean - cx, -.4f * radius, .4f * radius);
+        cast = Math.Clamp(cast, radius + 2, 218 - radius);
+        float contact = (.095f + .18f * shelter) * grounded;
+        return new(cx * scale, cy * scale, cast * scale, radius * scale, depth * scale,
+            contact, .155f / (1 + 4 * air));
+    }
+
+    internal readonly record struct Footprint(float X, float Y, float Cast, float Radius,
+        float Depth, float Contact, float Diffuse)
+    {
+        public Rectangle Area => Rectangle.FromLTRB((int)(Math.Min(X, Cast) - Radius), (int)(Y - Depth),
+            (int)(Math.Max(X, Cast) + Radius) + 1, (int)(Y + Depth) + 1);
+
+        public float Opacity(float x, float y)
+        {
+            float v = (y - Y) / Depth;
+            if (MathF.Abs(v) >= 1) return 0;
+            float u = (x - Cast) / Radius;
+            float soft = Math.Max(0, 1 - u * u - v * v);
+            float p = (x - X) / Radius;
+            float close = Math.Max(0, 1 - 1.8f * p * p - 2.8f * v * v);
+            return Diffuse * soft * soft + Contact * close * close;
+        }
     }
 }
 
@@ -347,21 +411,14 @@ public abstract class LiveFrame
         float rim = options.Outline ? 1 - shelter : 0;
         float edgeShade = rimShadow * rim + .28f * shelter;
         ground.SetMotion(pose, options.ReducedMotion);
-        float radius = options.Pet is Species.Mouse or Species.Finch ? 36 : 44;
-        var (cx, cy, rx, ry, weight) = ground.Ellipse(scale, radius, shelter, inset);
-        if (weight == 0 && rim == 0 && shelter == 0) return;
+        var footprint = ground.Project(pixels, 0u, size, body, shelter, inset);
         int pad = (int)MathF.Ceiling(7 * scale) + 1;
-        var area = Rectangle.Inflate(body, pad, pad);
-        if (weight > 0)
-            area = Rectangle.Union(area, Rectangle.FromLTRB((int)(cx - rx), (int)(cy - ry),
-                (int)(cx + rx) + 1, (int)(cy + ry) + 1));
+        var area = Rectangle.Union(Rectangle.Inflate(body, pad, pad), footprint.Area);
         area.Intersect(new Rectangle(0, 0, size, size));
         if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
 
         for (int y = area.Top; y < area.Bottom; y++)
         {
-            float dy = (y + .5f - cy) / ry;
-            float height = 1 - dy * dy;
             float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
             float light = 1 - shelter * (.045f + .12f * low);
             int index = y * size + area.Left;
@@ -375,9 +432,7 @@ public abstract class LiveFrame
                         ((uint)(((pixel >> 8) & 255) * light) << 8) | (uint)((pixel & 255) * light);
                 if (pixel >= 0xff000000) continue;
 
-                float dx = (x + .5f - cx) / rx;
-                float t = Math.Max(0, height - dx * dx);
-                float shadow = weight * t * t, paper = 0;
+                float shadow = footprint.Opacity(x + .5f, y + .5f), paper = 0;
                 if (rim > 0 || shelter > 0)
                 {
                     float delta = distance[d] - 2.4f * scale;
