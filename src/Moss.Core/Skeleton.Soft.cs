@@ -15,11 +15,10 @@ public sealed partial class Skeleton
         float weight = pose.ReducedMotion ? .15f : pose.TravelWeight >= 0 ? pose.TravelWeight : Ease(pose.Speed / 50);
         Vector3 lean = Head - new Vector3(0, 61, 22);
         float stretch = 1 + .014f * breath + Math.Clamp(.009f * lean.Y, -.23f, .09f);
-        float rest = sprout && pose.Action is Act.Lie or Act.Sleep or Act.Wake ? curl : 0;
+        float rest = sprout && pose.Action == Act.Lie ? curl : 0;
         if (rest > 0)
         {
-            // The hood settles straight down on its lower edge. The neck
-            // turn that lets a four-legged pet curl up would bury this face.
+            // Lower the hood onto its rim for a deliberate lie-down.
             float inhale = Sin(1.55f * time);
             stretch += rest * (.875f + .026f * inhale - stretch);
             lean = Lerp(lean, new Vector3(0, 0, 4), rest);
@@ -88,11 +87,12 @@ public sealed partial class Skeleton
             if (sprout)
             {
                 tip = Head + Squash * (i < 2 ? new Vector3(side * 15.5f, -16, 28) : new Vector3(side * 10, -19, -8));
-                if (rest > 0 && i < 2)
+                if (Doze > 0 || rest > 0 && i < 2)
                 {
-                    // Keep both palms on the ground while the cheeks rise.
-                    var tucked = new Vector3(17 * side, 7.2f, Head.Z + 27);
-                    tip = Lerp(tip, tucked, rest);
+                    // Let the hood breathe above the planted palms.
+                    var tucked = i < 2 ? new Vector3(17 * side, 7.2f, Head.Z + 27)
+                        : new Vector3(10 * side, 6, Head.Z - 8);
+                    tip = Lerp(tip, tucked, Max(Doze, rest));
                 }
                 else if (moving)
                     tip.Y -= weight * 4 * Sin(pose.Phase - .4f);
@@ -155,8 +155,9 @@ public sealed partial class Skeleton
     {
         float angle = ArmAngle(i);
         Vector3 ray = new(Sin(angle), 0, Cos(angle));
-        float wave = pose.ReducedMotion ? 0 : Sin(3 * time + angle);
+        float wave = pose.ReducedMotion ? 0 : (1 - Doze) * Sin(3 * time + angle);
         var tip = ray * (30 + 1.4f * wave - 5 * curl) + UnitY * ((i < 2 ? 16 : 10) + 1.6f * wave);
+        tip.Y += Doze * (6 - tip.Y);
         if (pose.Action is Act.Walk or Act.Run or Act.Bound or Act.Drag ||
             pose.TravelWeight > .01f && pose.Action is Act.Idle or Act.Sniff)
         {
@@ -225,7 +226,7 @@ public sealed partial class Skeleton
             var radial = Transform(new Vector3(Sin(angle), 0, Cos(angle)), BodyRotation);
             var tangent = Transform(new Vector3(Cos(angle), 0, -Sin(angle)), BodyRotation);
             var down = Transform(-UnitY, BodyRotation);
-            float bend = pose.ReducedMotion ? 0 : Sin(3 * time + angle - .8f);
+            float bend = pose.ReducedMotion ? 0 : (1 - Doze) * Sin(3 * time + angle - .8f);
             Arms[i] = Head + 14 * Squash.X * radial + 17 * Squash.Y * down;
             Tips[i] = i < 4 ? Feet[i] : Transform(Tips[i], BodyRotation) + UnitY * support;
             Tips[i].Y = Max(6, Tips[i].Y);

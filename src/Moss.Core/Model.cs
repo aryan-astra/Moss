@@ -118,6 +118,18 @@ public readonly record struct Pose(
     // that paw is still working alone. Zero means both share the weight.
     public float SupportPaw { get; init; }
 
+    // A seated companion can nod off without yawning. Keep this gradual
+    // change in posture independent of the occasional blink.
+    public float? Drowsiness { get; init; }
+
+    internal float Doze => Math.Clamp(Action switch
+    {
+        Act.Sleep => 1,
+        // The follower can also wake from a partly closed, interrupted nod.
+        Act.Wake => Drowsiness ?? (1 - Choreography.Ease(Progress / .43f)),
+        _ => Drowsiness ?? 0
+    }, 0, 1);
+
     // Delayed steering for the tail tip. A scrubbed pose has no history
     // and uses its own Turn value throughout the chain.
     public float? TailTurn { get; init; }

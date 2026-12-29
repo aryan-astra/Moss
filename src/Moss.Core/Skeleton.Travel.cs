@@ -58,7 +58,7 @@ public sealed partial class Skeleton
 
     void Listen(Species pet, Pose pose)
     {
-        float beat = Math.Clamp(pose.Beat, 0, 1);
+        float beat = Math.Clamp(pose.Beat, 0, 1) * (1 - Doze);
         float bounce = beat * (pet switch
         {
             Species.Finch or Species.Bird or Species.Bean => 1.23f,

@@ -14,6 +14,7 @@ public static class RigChecks
         CheckAimedReach(rig);
         CheckCatReach(rig);
         CheckExpressions(rig);
+        CheckSeatedSleep(rig);
         CheckTails(rig);
         CheckSprout(rig);
         CheckTentacles(rig);
@@ -109,8 +110,8 @@ public static class RigChecks
 
     static void CheckExpressions(Skeleton rig)
     {
-        rig.Solve(Species.Cat, new(Act.Sleep, Progress: 1));
-        Check(rig.Lid == 1 && rig.Head.Y < 34 && rig.Tail[^1].Y < 10, "curled sleep");
+        rig.Solve(Species.Cat, new(Act.Lie, Progress: 1));
+        Check(rig.Lid == 0 && rig.Head.Y < 40 && rig.Feet[0].Z > 35, "manual lie-down");
         rig.Solve(Species.Cat, new(Act.Stretch, Progress: .5f));
         Check(rig.Hip.Y > rig.Head.Y && rig.Feet[0].Z > rig.Head.Z, "deep stretch");
         rig.Solve(Species.Cat, new(Act.Speak, Progress: .38f));
@@ -120,6 +121,52 @@ public static class RigChecks
         rig.Solve(Species.Cat, new(Act.Roll, Progress: .5f, ReducedMotion: true));
         Check(rig.BodyRotation == Quaternion.Identity && rig.Lid == 0 && rig.Mouth == 0,
             "reduced motion and reset between samples");
+    }
+
+    static void CheckSeatedSleep(Skeleton rig)
+    {
+        foreach (var pet in Roster.Companions)
+        {
+            void Sample(Pose pose) => rig.Solve(pet.Pet, pose, pet.Breed);
+            Sample(new(Act.Sit, Progress: 1));
+            var seated = rig.Head;
+            Sample(new(Act.Yawn, Progress: .5f));
+            Check(rig.Seat == 1 && rig.Mouth > .9f && rig.Head.Y >= seated.Y, $"{pet.Name} yawn");
+            Sample(new(Act.Yawn, Progress: 1));
+            Check(rig.Head == seated, $"{pet.Name} did not settle after yawning");
+            Sample(new(Act.Sleep));
+            var head = rig.Head;
+            var paws = rig.Feet.ToArray();
+            Check(rig.Seat == 1 && rig.Lid == 1 && seated.Y - head.Y is > 0 and < 6,
+                $"{pet.Name} lost its seated posture while sleeping");
+            foreach (var lead in new[] { Act.Sit, Act.Yawn })
+            {
+                Sample(new Pose(lead, Progress: 1, Seated: 1, Resting: 0, Beat: 1) { Drowsiness = 1 });
+                Check(rig.Head == head && rig.Feet.SequenceEqual(paws) && rig.Lid == 1,
+                    $"{pet.Name} snapped between {lead} and sleep");
+            }
+            Sample(new(Act.Wake));
+            Check(rig.Head == head && rig.Feet.SequenceEqual(paws) && rig.Lid == 1,
+                $"{pet.Name} snapped at the start of wake");
+            Sample(new(Act.Wake, Progress: 1));
+            Check(rig.Seat == 0 && rig.Lid == 0 && rig.Doze == 0, $"{pet.Name} did not wake up");
+
+            var nod = new Pose(Act.Sit, Progress: 1, StrideDistance: 24, Seated: 1, Resting: 0)
+                { Drowsiness = .4f };
+            Sample(nod);
+            var halfway = rig.Head;
+            Sample(nod with { Action = Act.Wake, Progress = 0, Blink = .4f });
+            Check(rig.Head == halfway && rig.Lid == .4f, $"{pet.Name} jumped on an interrupted nod");
+
+            var sleep = new Pose(Act.Sleep, Progress: 1);
+            Sample(sleep with { Time = 1, Seated = 1, Resting = 0, Twitch = 1, Gaze = 1 });
+            Check(rig.Head.Y - head.Y is > .45f and < 1 && rig.Feet.SequenceEqual(paws),
+                $"{pet.Name} missed a breath or moved its paws in sleep");
+            if (pet.Pet == Species.Octopus)
+                Check(rig.Tips.All(tip => tip.Y == 6), $"{pet.Name} kept paddling in sleep");
+            Sample(sleep with { Time = 1, ReducedMotion = true });
+            Check(rig.Head == head && rig.Feet.SequenceEqual(paws), $"{pet.Name} moved in reduced motion");
+        }
     }
 
     static void CheckAimedReach(Skeleton rig)

@@ -154,10 +154,10 @@ public sealed partial class Skeleton
                 Mouth = .29f * lean + .19f * nod;
                 break;
             case Act.Yawn:
-                Rest(Act.Lie, 1, breath);
+                Sit(pose.Seated >= 0 ? pose.Seated : 1, breath);
                 Mouth = Ease((p - .08f) / .32f) * Ease((.89f - p) / .27f);
-                Head += UnitY * (9 * Mouth);
-                pitch -= .46f * Mouth;
+                Head += UnitY * (4 * strength * Mouth);
+                pitch -= .34f * strength * Mouth;
                 Lid = Max(Lid, hold);
                 Ear -= .19f * hold;
                 break;

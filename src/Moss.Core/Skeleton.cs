@@ -34,6 +34,7 @@ public sealed partial class Skeleton
     public float Ear { get; private set; }
     public float Flight { get; private set; }
     internal float Seat { get; private set; }
+    internal float Doze { get; private set; }
     public float Blush { get; private set; }
 
     float yaw, pitch, tilt, roll, curl, wingBend, contact, wall;
@@ -51,6 +52,7 @@ public sealed partial class Skeleton
         shortTentacles = breed is "axolotl" or "hermit";
         wings = pet is Species.Bird or Species.Finch or Species.Duck or Species.Aviator or Species.Penguin;
         float time = pose.ReducedMotion ? 0 : pose.Time;
+        Doze = pose.Doze;
         float breath = Sin((pet switch
         {
             Species.Mouse or Species.Finch => 4.8f,
@@ -58,6 +60,7 @@ public sealed partial class Skeleton
             Species.Panda or Species.Bear => 1.85f,
             _ => 2.5f
         }) * time);
+        if (Doze > 0) breath += Doze * (.85f * Sin(1.55f * time) - breath);
         float height = pet switch
         {
             Species.Panda or Species.Bear => -5,
@@ -109,7 +112,16 @@ public sealed partial class Skeleton
             case Act.Sit:
                 Sit(pose.Seated >= 0 ? pose.Seated : Ease(p / .12f), breath);
                 break;
-            case Act.Lie or Act.Sleep or Act.Wake or Act.Stretch:
+            case Act.Sleep or Act.Wake:
+                float seat = pose.Action == Act.Sleep ? 1 : 1 - Ease(p);
+                Sit(pose.Seated >= 0 ? pose.Seated : seat, breath);
+                if (pose.Action == Act.Wake)
+                {
+                    Mouth = Ease(p * 3) * Ease((1 - p) * 2);
+                    pitch -= .32f * Mouth;
+                }
+                break;
+            case Act.Lie or Act.Stretch:
                 Rest(pose.Action, p, breath);
                 break;
             case Act.Left or Act.Right or Act.Both or Act.Drag:
@@ -184,6 +196,18 @@ public sealed partial class Skeleton
         if (pose.Beat > 0 && !pose.ReducedMotion && pose.Action is Act.Idle or Act.Sit or Act.Busy
             or Act.Dance or Act.Walk or Act.Run or Act.Bound)
             Listen(pet, pose);
+        if (Doze > 0)
+        {
+            // Nod from the neck after sitting, leaving the paws planted.
+            // Moss's face is low in the hood, just above the palms.
+            Head += new Vector3(0, -4.5f, 3) * Doze;
+            Chest += new Vector3(0, -1, 1) * Doze;
+            yaw *= 1 - Doze;
+            tilt += Doze * (.09f + .012f * breath - tilt);
+            pitch += (pet == Species.Bean ? .05f : .17f) * Doze;
+            Ear += Doze * (-.12f - Ear);
+            Lid = Max(Lid, Doze);
+        }
         if (pet is Species.Bean or Species.Octopus)
             SoftBody(pet, pose, time, breath);
         else if (pet is Species.Mouse or Species.Hedgehog or Species.Finch)
@@ -330,38 +354,17 @@ public sealed partial class Skeleton
             Mouth = bow * Ease((.7f - p) / .2f);
             return;
         }
-        float low = action switch
-        {
-            Act.Lie => Ease(p / .11f),
-            Act.Wake => Ease((1 - p) / .6f),
-            _ => 1
-        };
-        float tuck = action switch
-        {
-            Act.Sleep => Ease(p / .1f),
-            Act.Wake => 1 - Ease(p / .4f),
-            _ => 0
-        };
-        Hip = Lerp(Hip, new(-10 * tuck, 21, -12), low);
-        Chest = Lerp(Chest, new(6 * tuck, 20 + breath, 10), low);
-        Head = Lerp(Head, new(16 * tuck, 38 + .65f * breath - 9 * tuck, 28 - 15 * tuck), low);
+        float low = Ease(p / .11f);
+        Hip = Lerp(Hip, new(0, 21, -12), low);
+        Chest = Lerp(Chest, new(0, 20 + breath, 10), low);
+        Head = Lerp(Head, new(0, 38 + .65f * breath, 28), low);
         for (int i = 0; i < 4; i++)
         {
             int side = Side(i);
-            Vector3 folded = i < 2 ? new(side * 12 + 8 * tuck, 6, 37 - 14 * tuck)
-                : new(side * 18 - 10 * tuck, 6, -6);
+            Vector3 folded = i < 2 ? new(side * 12, 6, 37) : new(side * 18, 6, -6);
             Feet[i] = Lerp(Feet[i], folded, low);
         }
         curl = low;
-        yaw = yaw * (1 - tuck) - .62f * tuck;
-        tilt += .34f * tuck;
-        pitch += .32f * tuck;
-        Lid = Max(Lid, tuck);
-        if (action == Act.Wake)
-        {
-            Mouth = Ease(p * 3) * Ease((1 - p) * 2);
-            pitch -= .32f * Mouth;
-        }
     }
 
     void Reach(Species pet, Pose pose, float p, float time)
@@ -513,8 +516,8 @@ public sealed partial class Skeleton
         float sprint = pose.StrideDistance > 0 ? (pose.StrideDistance - 24) / 24 : Ease((pose.Speed - 100) / 300);
         float run = walk * (.3f + .7f * Math.Clamp(sprint, 0, 1));
         float turn = still ? 0 : pose.Turn, trail = still ? 0 : pose.TailTurn ?? turn;
-        float rest = pose.Resting >= 0 ? pose.Resting :
-            pose.Action is Act.Lie or Act.Sleep or Act.Wake ? curl : 0;
+        float rest = pose.Resting >= 0 ? pose.Resting : pose.Action == Act.Lie ? curl : 0;
+        float quiet = Max(rest, Doze);
         float wrap = Max(curl, Max(rest, pose.Seated));
         // A catch keeps the tail up after the hind feet stop. BraceCat
         // already expresses the reach along the animal's lateral axis.
@@ -528,7 +531,7 @@ public sealed partial class Skeleton
         float rate = dog ? 10.25f : mouse ? 4.5f : fox ? 1.58f : pet == Species.BlackCat ? 2.52f : 1.94f;
         float clock = rate * time + .63f * Sin((dog ? 3.08f : .77f) * time);
         float wag = dog ? (.58f + .33f * Sin(1.76f * time) + .13f * Cos(4.17f * time)) * (1 - .48f * run) : 0;
-        float flick = still ? 0 : (1 - rest) * (.55f * pose.Twitch +
+        float flick = still ? 0 : (1 - quiet) * (.55f * pose.Twitch +
             Ease((Sin(time * 1.1f) - .76f) / .24f) * Sin(time * 8.7f));
         Tail[0] = Hip + Transform(new Vector3(-5 * wrap, 3 - 8 * wrap - 10 * wall, -12), BodyRotation);
         Tail[0].Y = Max(6, Tail[0].Y);
@@ -577,16 +580,16 @@ public sealed partial class Skeleton
             if (!cat) angle += (.20f + 1.33f * u) * lag - .28f * across * u;
             angle += .24f * tip * flick;
             lift += .17f * tip * flick - (still ? 0 : .15f * pose.Push * u);
-            // At a sit, the tail rests beside the haunch. Tuck the tip
-            // around the front feet only while the body curls up to sleep.
+            // A seated cat's tail settles beside the haunch. Reserve the
+            // wrap around the front feet for the separate lying pose.
             float restingAngle = -1.4f - 3.26f * u;
             if (cat)
             {
                 float beside = .07f + 1.78f * Ease(u / .88f) + .26f * tip;
                 restingAngle = beside + (restingAngle + MathF.Tau - beside) * rest;
             }
-            angle += wrap * (restingAngle + .12f * sway * u * (1 - rest) + .25f * flick * tip - angle);
-            lift += wrap * (-.62f * (1 - Ease(u * 1.8f)) + (.07f * sway * (1 - rest) + .22f * flick) * tip - lift);
+            angle += wrap * (restingAngle + .12f * sway * u * (1 - quiet) + .25f * flick * tip - angle);
+            lift += wrap * (-.62f * (1 - Ease(u * 1.8f)) + (.07f * sway * (1 - quiet) + .22f * flick) * tip - lift);
             if (wall > 0)
             {
                 angle += wall * (.48f * sway - angle);

@@ -43,8 +43,12 @@ public static class TailMotionChecks
             var sleep = new Pose(Act.Sleep, Progress: 1);
             rig.Solve(pet, sleep);
             var tip = rig.Tail[^1];
-            rig.Solve(pet, sleep with { Time = 1.3f, Twitch = 1, TailTurn = 1 });
+            if (pet is Species.Cat or Species.BlackCat)
+                Check(tip.Y < 10, $"{pet} raised its tail in sleep");
+            rig.Solve(pet, sleep with { Time = 1.3f, Twitch = 1, TailTurn = 1, Seated = 1, Resting = 0 });
             Check(Distance(tip, rig.Tail[^1]) < .01f, $"{pet} twitched through sleep");
+            rig.Solve(pet, new(Act.Wake));
+            Check(Distance(tip, rig.Tail[^1]) < .01f, $"{pet} tail snapped on waking");
         }
     }
 
