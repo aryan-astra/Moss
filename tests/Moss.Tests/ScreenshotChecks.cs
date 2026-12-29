@@ -1,0 +1,134 @@
+using System.Drawing.Imaging;
+using Moss.Windows;
+
+internal static class ScreenshotChecks
+{
+    static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception("Pocket screenshots: " + message);
+    }
+
+    static void Until(Func<bool> done)
+    {
+        long end = Environment.TickCount64 + 5000;
+        while (!done() && Environment.TickCount64 < end)
+        {
+            Application.DoEvents();
+            Thread.Sleep(8);
+        }
+        Check(done(), "timed out waiting for a synthetic capture");
+    }
+
+    static Bitmap ImageOf(Color color)
+    {
+        var image = new Bitmap(37, 19);
+        using var surface = Graphics.FromImage(image);
+        surface.Clear(color);
+        return image;
+    }
+
+    public static void Run()
+    {
+        var temp = Directory.CreateTempSubdirectory("Moss-ScreenshotChecks-");
+        try
+        {
+            string package = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "WindowsApps", "Microsoft.ScreenSketch_11.1234.0.0_x64__8wekyb3d8bbwe", "SnippingTool", "SnippingTool.exe");
+            Check(ScreenshotClipboard.IsSnippingTool(package) &&
+                ScreenshotClipboard.IsSnippingTool(Path.Combine(Environment.SystemDirectory, "SnippingTool.exe")) &&
+                !ScreenshotClipboard.IsSnippingTool(Path.Combine(temp.FullName, "SnippingTool.exe")) &&
+                !ScreenshotClipboard.IsSnippingTool(package.Replace("8wekyb3d8bbwe", "anotherVendor")) &&
+                !ScreenshotClipboard.IsSnippingTool(Path.Combine(Environment.SystemDirectory, "mspaint.exe")),
+                "unknown bitmap sources must fail closed");
+            Check(!ScreenshotFolder.Fits(-1, 1) && !ScreenshotFolder.Fits(32768, 32768) &&
+                ScreenshotFolder.Fits(3840, 2160) && !ScreenshotFolder.Local(@"\\server\Screenshots"),
+                "invalid, oversize, or network inputs");
+
+            Exercise(temp.FullName);
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
+    // The source below is entirely synthetic. Never inspect the real clipboard
+    // or resolve the user's Screenshots folder while running these checks.
+    static void Exercise(string root)
+    {
+        string folder = Path.Combine(root, "Redirected");
+        string cache = Path.Combine(root, "PocketSnips");
+        string first = Path.Combine(folder, "Bildschirmfoto (1).PNG");
+        string old = Path.Combine(root, "old.png");
+        using var image = ImageOf(Color.Green);
+        image.Save(old, ImageFormat.Png);
+        File.SetCreationTimeUtc(old, DateTime.UtcNow.AddHours(-1));
+        var received = new List<string>();
+        int ui = Environment.CurrentManagedThreadId, attempts = 0;
+        bool wrongThread = false;
+        Action<uint>? emit = null;
+        using var collector = new ScreenshotCollector(path =>
+        {
+            wrongThread |= Environment.CurrentManagedThreadId != ui;
+            received.Add(path);
+        }, () => folder, cache, callback =>
+        {
+            emit = callback;
+            return new Subscription(() => emit = null);
+        }, sequence =>
+        {
+            if (sequence == 2 && Interlocked.Increment(ref attempts) < 3) throw new IOException();
+            return ImageOf(sequence == 1 ? Color.Green : Color.Orange);
+        });
+        Check(emit == null && !Directory.Exists(folder), "construction started monitoring");
+        collector.SetEnabled(true);
+        var initial = emit!;
+        collector.SetEnabled(true);
+        Check(initial != null && initial == emit && !Directory.Exists(folder), "enable is not idempotent");
+        Directory.CreateDirectory(folder);
+        File.Move(old, Path.Combine(folder, "renamed.png"));
+        image.Save(Path.Combine(root, "unrelated.png"), ImageFormat.Png);
+        File.WriteAllText(Path.Combine(folder, "text.png"), "not an image");
+        File.WriteAllText(Path.Combine(folder, "ignore.txt"), "not an image");
+        using (var locked = File.Open(first, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            emit!(1);
+            image.Save(locked, ImageFormat.Png);
+            Thread.Sleep(130);
+        }
+        Until(() => received.Count > 0);
+        Check(received.SequenceEqual([first]), "first save, lock retry or history filtering");
+
+        emit!(2);
+        Until(() => received.Count >= 2);
+        string copy = received[1];
+        Check(attempts == 3 && ScreenshotCollector.IsTemporary(copy) && !ScreenshotCollector.IsTemporary(first),
+            "autosave + clipboard did not pair, or the clipboard retry was lost");
+        using (var png = new Bitmap(copy))
+            Check(png.GetPixel(1, 1).ToArgb() == Color.Orange.ToArgb(), "generated PNG cannot be read");
+        collector.Release(first);
+        collector.Release(copy);
+        Check(!File.Exists(copy) && File.Exists(first), "release touched a saved file or leaked a snip");
+
+        string renamed = Path.Combine(folder, "Screenshot 2.png");
+        string partial = Path.ChangeExtension(renamed, ".part");
+        image.Save(partial, ImageFormat.Png);
+        File.Move(partial, renamed);
+        Until(() => received.Count == 3);
+        Check(received[2] == renamed, "a second, identical capture was lost");
+        emit!(3);
+        collector.Clear();
+        initial!(4);
+        emit!(5);
+        Until(() => received.Count == 4);
+        string final = received[3];
+        collector.SetEnabled(false);
+        Check(emit == null && File.Exists(final), "disable lost a held item or left a subscription");
+        collector.Dispose();
+        Check(!wrongThread, "delivery off the UI thread");
+        Check(File.Exists(first) && File.Exists(renamed), "dispose touched originals");
+        Check(!File.Exists(final), "dispose leaked a temporary copy");
+    }
+
+    sealed class Subscription(Action close) : IDisposable
+    {
+        public void Dispose() => close();
+    }
+}

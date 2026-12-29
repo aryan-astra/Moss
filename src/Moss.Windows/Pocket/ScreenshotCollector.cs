@@ -1,0 +1,164 @@
+using System.Drawing.Imaging;
+using System.Security.Cryptography;
+
+namespace Moss.Windows;
+
+internal sealed class ScreenshotCollector : IDisposable
+{
+    readonly Action<string> ready;
+    readonly Func<string?> folder;
+    readonly Func<Action<uint>, IDisposable> subscribe;
+    readonly Func<uint, Bitmap?> read;
+    readonly ScreenshotCache cache;
+    readonly SemaphoreSlim saved = new(1), snips = new(1);
+    readonly List<(long At, string Pixels, bool Snip)> recent = [];
+    FileSystemWatcher? watcher;
+    IDisposable? clipboard;
+    WindowsFormsSynchronizationContext? ui;
+    CancellationTokenSource? listening;
+    int pending;
+    bool cleaned, disposed;
+
+    internal ScreenshotCollector(Action<string> ready) : this(ready, ScreenshotFolder.Resolve,
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moss", "PocketSnips"),
+        callback => new ScreenshotClipboard(callback), ScreenshotClipboard.Read) { }
+
+    internal ScreenshotCollector(Action<string> ready, Func<string?> folder, string root,
+        Func<Action<uint>, IDisposable> subscribe, Func<uint, Bitmap?> read)
+    {
+        this.ready = ready;
+        this.folder = folder;
+        this.subscribe = subscribe;
+        this.read = read;
+        cache = new(root);
+    }
+
+    internal static bool IsTemporary(string path) => ScreenshotCache.IsTemporary(path);
+    internal void Release(string path) => cache.Release(path);
+
+    internal void SetEnabled(bool enabled)
+    {
+        if (disposed || enabled == (listening != null)) return;
+        if (!enabled)
+        {
+            listening!.Cancel();
+            listening.Dispose();
+            listening = null;
+            watcher?.Dispose();
+            watcher = null;
+            clipboard?.Dispose();
+            clipboard = null;
+            lock (recent) recent.Clear();
+            return;
+        }
+
+        ui ??= SynchronizationContext.Current as WindowsFormsSynchronizationContext ??
+            new WindowsFormsSynchronizationContext();
+        DateTime since = DateTime.UtcNow;
+        listening = new();
+        var token = listening.Token;
+        if (!cleaned)
+        {
+            cleaned = true;
+            _ = Task.Run(cache.CleanAbandoned);
+        }
+
+        void Queue(string? path, uint sequence)
+        {
+            if (Interlocked.Increment(ref pending) > 16 || token.IsCancellationRequested)
+            {
+                Interlocked.Decrement(ref pending);
+                return;
+            }
+            long at = Environment.TickCount64;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    string? item = await Collect(path, sequence, since, at, token);
+                    if (item == null) return;
+                    ui.Post(_ =>
+                    {
+                        if (token.IsCancellationRequested) Release(item);
+                        else ready(item);
+                    }, null);
+                }
+                catch (Exception) { } // Malformed images, inaccessible sources, shutdown.
+                finally { Interlocked.Decrement(ref pending); }
+            });
+        }
+
+        // Each source is optional. An unavailable folder must not inhibit snips.
+        try { watcher = ScreenshotFolder.Watch(folder(), path => Queue(path, 0)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        try { clipboard = subscribe(sequence => Queue(null, sequence)); }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    async Task<string?> Collect(string? path, uint sequence, DateTime since, long at, CancellationToken token)
+    {
+        // Serialize decoding within each source. A locked file cannot keep a
+        // fresh clipboard notification waiting behind it.
+        var lane = path == null ? snips : saved;
+        foreach (int delay in new[] { 0, 50, 100, 200, 400, 800 })
+        {
+            await Task.Delay(delay, token);
+            await lane.WaitAsync(token);
+            try
+            {
+                using var stream = path == null ? null : ScreenshotFolder.Open(path, since);
+                using var image = path == null ? read(sequence) : stream == null ? null : new Bitmap(stream);
+                if (image == null) return null;
+                string pixels = Fingerprint(image);
+                // Snipping Tool often posts both events. Give the user's
+                // original priority and pair identical pixels one-for-one.
+                if (path == null) await Task.Delay(800, token);
+                lock (recent)
+                {
+                    token.ThrowIfCancellationRequested();
+                    recent.RemoveAll(item => at - item.At > 5000);
+                    int other = recent.FindIndex(item => item.Snip != (path == null) &&
+                        Math.Abs(at - item.At) <= 5000 && item.Pixels == pixels);
+                    if (other >= 0) { recent.RemoveAt(other); return null; }
+                    if (recent.Count >= 16) recent.RemoveAt(0);
+                    recent.Add((at, pixels, path == null));
+                }
+                return path ?? cache.Save(image, token);
+            }
+            catch (IOException) { } // A writer or the clipboard still owns the data.
+            finally { lane.Release(); }
+        }
+        return null;
+    }
+
+    // Compare visible RGB pixels, ignoring encoder settings, row padding and
+    // the unused alpha channel in Windows bitmaps. Keep only a short-lived digest.
+    static unsafe string Fingerprint(Bitmap image)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var bits = image.LockBits(new Rectangle(Point.Empty, image.Size),
+            ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        try
+        {
+            for (int y = 0; y < bits.Height; y++)
+                hash.AppendData(new ReadOnlySpan<byte>((byte*)bits.Scan0 + y * bits.Stride, bits.Width * 3));
+            return $"{bits.Width}x{bits.Height} {Convert.ToHexString(hash.GetHashAndReset())}";
+        }
+        finally { image.UnlockBits(bits); }
+    }
+
+    internal void Clear()
+    {
+        bool restart = listening != null;
+        SetEnabled(false);
+        cache.Clear();
+        if (restart) SetEnabled(true);
+    }
+
+    public void Dispose()
+    {
+        SetEnabled(false);
+        disposed = true;
+        cache.Clear();
+    }
+}
