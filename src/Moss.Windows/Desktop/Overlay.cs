@@ -93,7 +93,7 @@ internal class Overlay : NativeWindow, IDisposable
 
     // The head and earcups change bounds as the pet turns. Reuse one
     // top-down DIB and update only the visible rectangle at its actual pitch.
-    protected unsafe void ShowMask<T>(Rectangle bounds, T mask) where T : struct, IHitMask
+    protected void ShowMask<T>(Rectangle bounds, T mask, Rectangle previous = default) where T : struct, IHitMask
     {
         ObjectDisposedException.ThrowIf(dc == 0, this);
         if (bounds.Width > size.Width || bounds.Height > size.Height)
@@ -102,14 +102,23 @@ internal class Overlay : NativeWindow, IDisposable
 
         // Layered windows pass zero-alpha pixels through to other processes.
         // Match the exact same pixel centers as HitTest, with no antialias halo.
-        var pixels = new Span<int>((void*)bits, checked(size.Width * size.Height));
+        // A new pose may blink or change color without changing a single
+        // hit pixel. Compare against the last mask in the DIB as we go.
+        bool changed = bounds.Size != previous.Size;
+        var pixels = FramePixels;
         for (int y = 0; y < bounds.Height; y++)
         {
             var row = pixels.Slice(y * size.Width, bounds.Width);
             for (int x = 0; x < bounds.Width; x++)
-                row[x] = mask.Contains(new(bounds.Left + x, bounds.Top + y)) ? 0x01010101 : 0;
+            {
+                uint value = mask.Contains(new(bounds.Left + x, bounds.Top + y)) ? 0x01010101u : 0;
+                if (row[x] == value) continue;
+                row[x] = value;
+                changed = true;
+            }
         }
-        Present(bounds.Location, bounds.Size, 255);
+        if (changed) Present(bounds.Location, bounds.Size, 255);
+        else if (bounds.Location != previous.Location) Move(bounds.Location);
     }
 
     protected void Present(Point topLeft, Size frameSize, byte opacity)

@@ -69,7 +69,32 @@ internal sealed class PlayTarget : Overlay
     readonly record struct Shape(Rectangle Area, HeadsetTarget Headset, ToyAreas Exclude, CottageLip Lip,
         bool Grip, PocketHit Pocket) : IHitMask
     {
-        public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default && !Pocket.Enabled;
+        // The view moves in place. Snapshot its origin separately from the
+        // pocket bounds, which also include the badge and drop entry.
+        readonly Rectangle body = Pocket.View?.Silhouette ?? default;
+
+        public bool CanMoveFrom(in Shape previous, int dx, int dy)
+        {
+            if (!Exclude.IsEmpty || !previous.Exclude.IsEmpty || Lip != default || previous.Lip != default)
+                return false;
+            if (Headset.Bounds.IsEmpty && previous.Headset.Bounds.IsEmpty && !Pocket.Enabled && !previous.Pocket.Enabled)
+                return true;
+
+            // An unchanged frame can follow the pointer between renders.
+            // A badge clamped to the screen edge may move independently.
+            return Headset.Mask == previous.Headset.Mask && Headset.Revision == previous.Headset.Revision &&
+                Pocket.View == previous.Pocket.View && Pocket.Revision == previous.Pocket.Revision &&
+                Follows(Area, previous.Area) && Follows(Headset.Bounds, previous.Headset.Bounds) &&
+                Follows(body, previous.body) && Follows(Pocket.Badge, previous.Pocket.Badge) &&
+                Follows(Pocket.Entry, previous.Pocket.Entry);
+
+            bool Follows(Rectangle current, Rectangle old)
+            {
+                if (!old.IsEmpty) old.Offset(dx, dy);
+                return current == old;
+            }
+        }
+
         public bool Contains(Point p) =>
             ((Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) || Headset.Contains(p) || Pocket.Contains(p)) &&
             (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
@@ -104,8 +129,11 @@ internal sealed class PlayTarget : Overlay
         retiring = false;
         var next = new Shape(ellipse, headset, exclude.Intersects(bounds) ? exclude : default, lip, horizontalGrip, pocket);
         if (bounds == shown && next == shape) return;
-        if (bounds.Size == shown.Size && next.Plain && shape.Plain) Move(bounds.Location);
-        else ShowMask(bounds, next);
+        if (bounds.Size == shown.Size && next.CanMoveFrom(shape, bounds.X - shown.X, bounds.Y - shown.Y))
+        {
+            if (bounds.Location != shown.Location) Move(bounds.Location);
+        }
+        else ShowMask(bounds, next, shown);
         shape = next;
         shown = bounds;
     }

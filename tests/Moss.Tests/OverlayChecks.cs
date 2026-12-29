@@ -155,6 +155,7 @@ internal static class OverlayChecks
             await WaitFor(1);
             if (!IsWindowVisible(view.Handle) || !area.Contains(frames[0].Head) || frames[0].Revision != 1)
                 throw new Exception("First frame and headset must arrive together on the owning thread");
+            CheckLoadedMask(view, idle, area, prefs);
 
             // Several samples before dispatch must produce just one follow-up
             // and neither completion may move back to an abandoned position.
@@ -191,6 +192,87 @@ internal static class OverlayChecks
         }
     }
 
+    static void CheckLoadedMask(CompanionView view, FollowerFrame idle, Rectangle area, Preferences prefs)
+    {
+        using var target = new PlayTarget((_, _) => throw new Exception("Unexpected pocket click"));
+        var dc = (nint)typeof(Overlay).GetField("dc", System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance)!.GetValue(target)!;
+        var body = view.Silhouette;
+        int revision = view.Revision;
+        var initial = Show();
+
+        // Move between idle renders. The cheek, headset, body, badge and
+        // drag entry all follow the same offset without changing the mask.
+        Move(240, -32);
+        if (!initial.SequenceEqual(Show()))
+            throw new Exception("Translating a loaded pocket changed its relative hit pixels");
+
+        // An OLE entry held under a stationary pointer must break reuse,
+        // even when the target dimensions and frame revision stay the same.
+        var anchored = Entry();
+        Move(240, -40);
+        var changed = Show(anchored);
+        if (initial.SequenceEqual(changed))
+            throw new Exception("The stationary drop entry followed the moving pet");
+
+        // Simulate a new frame with exactly the same mask, then restore
+        // that same surface after Windows has hidden it.
+        revision++;
+        if (!changed.SequenceEqual(Show(anchored)))
+            throw new Exception("An identical frame revision changed the pocket mask");
+        target.Hide();
+        if (!changed.SequenceEqual(Show(anchored)))
+            throw new Exception("A restored pocket lost its previous hit pixels");
+
+        void Move(int dx, int dy)
+        {
+            var moved = idle with { Origin = idle.Origin + new Vector2(dx, dy) };
+            view.Update(moved, idle.Origin, area, 1, prefs, .001);
+            var expected = body;
+            expected.Offset(dx, dy);
+            if (view.Revision != revision || view.Silhouette != expected)
+                throw new Exception("The idle pet did not move on its existing frame");
+        }
+
+        Rectangle Entry() => new(view.Silhouette.Right + 6, view.Silhouette.Top + 3, 7, 7);
+
+        bool[] Show(Rectangle? fixedEntry = null)
+        {
+            var current = view.Silhouette;
+            var badge = new Rectangle(current.Right + 2, current.Bottom - 20, 20, 20);
+            var bounds = Rectangle.Union(current, badge);
+            var pocket = new PocketHit(view, revision, bounds, badge, fixedEntry ?? Entry(), true);
+            var head = view.Head;
+            var headset = view.Headset;
+            target.Show(head, headset, pocket: pocket);
+            if (!IsWindowVisible(target.Handle) || !GetWindowRect(target.Handle, out var window) ||
+                Rectangle.FromLTRB(window.Left, window.Top, window.Right, window.Bottom) != target.Bounds)
+                throw new Exception("The loaded pocket window did not follow its hit bounds");
+
+            // Check Windows' actual DIB as well as the managed hit test.
+            var box = target.Bounds;
+            var pixels = new bool[box.Width * box.Height];
+            bool fur = false, gap = false;
+            for (int y = 0; y < box.Height; ++y)
+            for (int x = 0; x < box.Width; ++x)
+            {
+                var point = new Point(box.Left + x, box.Top + y);
+                bool face = ToyAreas.Inside(head, point) || headset.Contains(point);
+                bool hit = face || view.Painted(point) || ToyAreas.Inside(badge, point) || pocket.Entry.Contains(point);
+                if (target.HitTest(point) != hit || GetPixel(dc, x, y) != (hit ? 0x010101 : 0))
+                    throw new Exception($"Pocket mask disagrees with the rendered frame at {point}");
+                pixels[y * box.Width + x] = hit;
+                if (current.Contains(point) && !face)
+                {
+                    fur |= hit;
+                    gap |= !hit;
+                }
+            }
+            if (!fur || !gap) throw new Exception("Expected both hittable fur and transparent gaps outside the face");
+            return pixels;
+        }
+    }
+
     static void CheckLayers(nint view, Rectangle expected)
     {
         // Scan through unrelated topmost windows in either direction.
@@ -215,6 +297,8 @@ internal static class OverlayChecks
         }
     }
 
+    [DllImport("gdi32.dll")]
+    static extern int GetPixel(nint dc, int x, int y);
     [DllImport("user32.dll")]
     static extern nint GetWindow(nint window, uint direction);
     [StructLayout(LayoutKind.Sequential)]
