@@ -177,7 +177,11 @@ internal static class ScreenshotChecks
         image.Save(unrelated, ImageFormat.Png);
         string abandoned = Path.Combine(dir, $"Screenshot 2001-01-01 000000-000-{Path.GetFileName(dir)[..8]}.png");
         File.Copy(active, abandoned);
-        new ScreenshotCache(folder).CleanAbandoned();
+        using var disabled = new ScreenshotCollector(_ => throw new Exception("unexpected capture"),
+            () => throw new Exception("unexpected folder access"), folder,
+            _ => throw new Exception("unexpected listener"), _ => throw new Exception("unexpected read"));
+        disabled.SetEnabled(false);
+        Until(() => !File.Exists(abandoned));
         Check(File.Exists(active) && !File.Exists(abandoned) && File.Exists(unrelated),
             "abandoned cache cleanup crossed session or ownership boundaries");
         using (var reader = File.OpenRead(active))

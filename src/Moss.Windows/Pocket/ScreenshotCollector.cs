@@ -38,7 +38,15 @@ internal sealed class ScreenshotCollector : IDisposable
 
     internal void SetEnabled(bool enabled)
     {
-        if (disposed || enabled == (listening != null)) return;
+        if (disposed) return;
+        // An earlier session may have ended during a transfer. Clean only
+        // our private cache even if the startup preference is now off.
+        if (!cleaned)
+        {
+            cleaned = true;
+            _ = Task.Run(cache.CleanAbandoned);
+        }
+        if (enabled == (listening != null)) return;
         if (!enabled)
         {
             listening!.Cancel();
@@ -57,11 +65,6 @@ internal sealed class ScreenshotCollector : IDisposable
         DateTime since = ScreenshotFolder.StartTime();
         listening = new();
         var token = listening.Token;
-        if (!cleaned)
-        {
-            cleaned = true;
-            _ = Task.Run(cache.CleanAbandoned);
-        }
 
         void Queue(string? path, uint sequence)
         {
@@ -190,14 +193,14 @@ internal sealed class ScreenshotCollector : IDisposable
     internal void Clear()
     {
         bool restart = listening != null;
-        SetEnabled(false);
+        if (restart) SetEnabled(false);
         cache.Clear();
         if (restart) SetEnabled(true);
     }
 
     public void Dispose()
     {
-        SetEnabled(false);
+        if (listening != null) SetEnabled(false);
         disposed = true;
         cache.Clear();
     }
