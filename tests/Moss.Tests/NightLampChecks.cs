@@ -61,6 +61,21 @@ internal static class NightLampChecks
             for (int i = 0; i < 600 && lamp.Active; i++) Frame(area.Location);
             Check(!lamp.Active, "Lamp continued rendering at rest");
         }
+        void Stretch(bool lit)
+        {
+            Point start = Center();
+            var end = new Point(start.X, area.Bottom - 24);
+            Send(0x201, start);
+            for (int i = 1; i <= 180; ++i)
+            {
+                var y = start.Y + (int)((end.Y - start.Y) * (.5 - .5 * Math.Cos(Math.PI * i / 180)));
+                Frame(new(start.X, y), Buttons.Left);
+            }
+            Send(0x202, end);
+            Frame(end);
+            Rest();
+            Check(lamp.Lit == lit && Center() == start, "Slow full-height pull changed the switch");
+        }
         void Pull()
         {
             Point start = Center();
@@ -92,6 +107,7 @@ internal static class NightLampChecks
         Frame(area.Location);
         Check(!target.Held && lamp.Docked && !lamp.Lit!.Value, "Cancellation triggered a pull");
 
+        Stretch(false);
         Pull();
         WaitFor(true);
         // Moving on to a second display should neither teleport the
@@ -107,6 +123,7 @@ internal static class NightLampChecks
         Frame(area.Location);
         Rest();
         Check(!lamp.Docked && switches == 1, "First pull did not leave the bulb hanging");
+        Stretch(true);
         Pull();
         WaitFor(false);
         Rest();

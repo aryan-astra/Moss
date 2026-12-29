@@ -14,6 +14,7 @@ internal sealed class PullCord
     const float Tick = 1f / 240, Gravity = 1670;
     internal const int Links = 18;
     readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
+    readonly TugGesture tug = new();
     Vector2 velocity, grabOffset, start, previousHand;
     float remainder, spin, settling;
     bool pulled, fromDock, returning, reduced;
@@ -57,6 +58,7 @@ internal sealed class PullCord
         if (Held) return;
         start = previousHand = Center;
         grabOffset = Center - hand;
+        tug.Begin(hand);
         fromDock = Docked || returning;
         Held = Moving = true;
         Docked = returning = pulled = false;
@@ -64,11 +66,12 @@ internal sealed class PullCord
         settling = 0;
     }
 
-    // One switch click per deliberate downward tug, regardless of how
-    // many times the hand crosses the detent before the button comes up.
+    // Judge the user's hand before magnet attraction or reel physics can
+    // add velocity. Only a fresh grab can arm another switch.
     public bool Drag(Vector2 hand, float dt)
     {
         if (!Held) return false;
+        bool snapped = !pulled && tug.Step(hand, dt);
         Vector2 next = hand + grabOffset;
         next.Y = Max(17, next.Y);
         float gap = Vector2.Distance(next, Dock);
@@ -84,7 +87,7 @@ internal sealed class PullCord
             velocity = Vector2.Lerp(velocity, impulse, 1 - Exp(-28 * dt));
         }
         Center = previousHand = next;
-        if (pulled || Center.Y < start.Y + PullDistance || NearMagnet) return false;
+        if (!snapped || Center.Y < start.Y + PullDistance || NearMagnet) return false;
         pulled = true;
         return true;
     }

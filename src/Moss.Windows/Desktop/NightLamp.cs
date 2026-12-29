@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Moss.Core;
 
@@ -21,6 +22,7 @@ internal sealed class NightLamp : Overlay
     Rectangle screen, bounds;
     Vector2 anchor;
     float dpi = 1, heat;
+    long lastSample;
 
     public event Action? Unavailable;
     public event Action? Switched;
@@ -82,10 +84,16 @@ internal sealed class NightLamp : Overlay
     {
         var hand = Local(point);
         consumed = true;
-        if (down) cord.Take(hand);
+        if (down)
+        {
+            lastSample = Stopwatch.GetTimestamp();
+            cord.Take(hand);
+        }
         else
         {
-            if (cord.Drag(hand, 0)) Switch();
+            // A sharp flick may begin and end between two display ticks.
+            float elapsed = (float)Stopwatch.GetElapsedTime(lastSample).TotalSeconds;
+            if (cord.Drag(hand, elapsed)) Switch();
             cord.Release((Lit == true) ^ toggling ^ queued);
         }
         dirty = true;
@@ -127,6 +135,7 @@ internal sealed class NightLamp : Overlay
         if (handle.Held)
         {
             if (cord.Drag(Local(point), dt)) Switch();
+            lastSample = Stopwatch.GetTimestamp();
             handle.Reconcile(point, (sample.Held & Buttons.Left) != 0);
         }
         bool suppress = consumed || handle.Held || over && (sample.Pressed & Buttons.Left) != 0;

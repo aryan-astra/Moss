@@ -5,6 +5,8 @@ internal static class PullCordChecks
 {
     public static void Run()
     {
+        foreach (int hz in new[] { 30, 60, 90, 120, 144, 240, 360, 1000 })
+            CheckTugs(hz);
         foreach (int hz in new[] { 30, 60, 120, 144, 240, 360 })
         {
             float dt = 1f / hz;
@@ -78,6 +80,42 @@ internal static class PullCordChecks
                         "Unstable cord link");
             }
         }
+    }
+
+    static void CheckTugs(int hz)
+    {
+        float dt = 1f / hz;
+        var rig = new PullCord();
+        var start = rig.Center;
+        rig.Take(start);
+        for (int i = 1; i <= 2 * hz; ++i)
+        {
+            float t = i * dt * .5f;
+            // Even the fast middle of a full-screen pull has a gradual onset.
+            float y = 970 * (1 - MathF.Cos(t * MathF.PI));
+            Check(!rig.Drag(start + new Vector2(0, y), dt), $"Smooth stretch clicked at {hz} Hz");
+        }
+        for (int i = 1; i <= hz; ++i)
+            Check(!rig.Drag(start + new Vector2(0, 1940 - 500 * i * dt), dt), "Reverse movement clicked");
+        var middle = start + new Vector2(0, 1440);
+        for (int i = 0; i < hz / 3; ++i)
+            Check(!rig.Drag(middle, dt), "A stationary hand clicked");
+        int count = 0;
+        for (int repeat = 0; repeat < 2; ++repeat)
+        for (int i = 1; i <= hz / 3; ++i)
+            if (rig.Drag(middle + new Vector2(0, Math.Min(72, 1150 * i * dt)), dt)) count++;
+        Check(count == 1, $"A sharp tug after a long stretch must click once at {hz} Hz");
+
+        rig.Cancel();
+        rig.Take(start);
+        for (int i = 1; i <= hz * 3; ++i)
+            Check(!rig.Drag(start + new Vector2(0, 500 * i * dt), dt), "Steady hand clicked");
+        Check(!rig.Drag(start + new Vector2(400, 1570), dt), "Sideways jerk clicked");
+        Check(!rig.Drag(start + new Vector2(400, 1740), .3f), "A stalled frame clicked");
+        rig.Cancel();
+        rig.Take(start);
+        Check(!rig.Drag(start + new Vector2(0, 33), dt), "Incidental bump clicked");
+        Check(rig.Drag(start + new Vector2(0, 74), dt), $"Quick downward jerk missed at {hz} Hz");
     }
 
     static void Check(bool ok, string reason)
