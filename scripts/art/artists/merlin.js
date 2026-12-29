@@ -383,7 +383,7 @@ function arm(c,v,a) {
 
 export function drawMerlin(c,p,eyes,pet) {
   const x = cos(p.facing), z = sin(p.facing), beat = p.beat || 0;
-  const rest = max(p.sleep,p.curl,.45*(p.doze || 0));
+  const rest = max(p.sleep,p.curl,.06*(p.doze || 0));
   const walk = p.travel*(1-rest), hit = max(p.attack,p.drag), up = rise(p);
   const sway = walk*sin(2*p.stride-.32), ax = p.aimX || 0;
   const breath = .33*sin(2.36*p.time);

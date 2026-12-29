@@ -194,7 +194,7 @@ export function drawDot(c, p, eyes, pet) {
   const step = travel * (1 - climb), swish = step * sin(stride);
   const bounce = step * (.5 - .5 * cos(2 * stride));
   const squish = step * max(0, cos(2 * stride)) ** 3;
-  const height = 1 + .019 * breath - .22 * rest - .1 * purr - .08 * curl - .06 * beat
+  const height = 1 + .019 * breath - .22 * max(.45 * rest, p.sleep) - .1 * purr - .08 * curl - .06 * beat
     + .11 * stretch + .074 * jump + .11 * high + .048 * bounce - .091 * squish
     - .046 * g.wind - .048 * g.hit + .026 * speech;
   const rx = 18.42 / sqrt(height), ry = 17.12 * height;

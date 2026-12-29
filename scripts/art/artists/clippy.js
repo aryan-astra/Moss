@@ -137,7 +137,9 @@ function tip(v,s) {
 export function drawClippy(c,p,eyes,pet) {
   const look = p.look || {}, beat = p.beat || 0;
   const x = cos(p.facing), z = sin(p.facing), width = 1-.43*x*x;
-  const rest = max(p.sleep,p.doze || 0,p.curl*.82);
+  // The shared doze nod already lowers the eyes. Keep the wire upright
+  // during a seated nap and reserve the deep fold for lying down.
+  const rest = max(p.sleep,.08*(p.doze || 0),p.curl*.82);
   const hit = max(p.attack,p.drag), walk = p.travel*(1-rest), up = rise(p);
   const talk = p.action === 'speak' ? .5+.5*sin(17*p.time) : p.speech || p.yawn || 0;
   const wall = p.wallSide || p.side || 1;

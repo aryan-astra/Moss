@@ -12,6 +12,10 @@ import { drawWetland } from './wetlands.js';
 import { drawInky } from './inky.js';
 import { drawVisitor } from './visitors.js';
 import { drawRiverside } from './riverside.js';
+import { drawClippy } from './clippy.js';
+import { drawDot } from './dot.js';
+import { drawMerlin } from './merlin.js';
+import { drawRobot } from './robot.js';
 import { normalizeLook } from './look.js';
 export { normalizeLook };
 export { createFooting } from './footing.js';
@@ -37,6 +41,7 @@ const artists = {
   retriever: drawCanid, hamster: drawShore,
   quire: drawVisitor, vesper: drawVisitor, nib: drawVisitor, tamar: drawVisitor,
   possum: drawRiverside, otter: drawRiverside, bao: drawRiverside,
+  clippy: drawClippy, dot: drawDot, merlin: drawMerlin, rocky: drawCanid, f1: drawRobot,
 };
 export const petNames = Object.freeze(Object.keys(artists));
 const labels = {};
@@ -45,6 +50,7 @@ export const petLabels = Object.freeze(Object.assign(labels, {
   shorthair: 'British Shorthair', bobtail: 'Japanese Bobtail', fold: 'Scottish Fold',
   collie: 'Border Collie', terrier: 'Jack Russell', hermit: 'Hermit Crab',
   retriever: 'Golden Retriever', hamster: 'Golden Hamster',
+  dot: 'The Dot',
 }));
 
 export function sparkle(c, x, y, size) {
