@@ -147,8 +147,9 @@ internal static class ChaseChecks
     {
         foreach (int fps in new[] { 20, 60, 144 })
         foreach (int tempo in new[] { 50, 80, 150 })
+        foreach (bool reduced in new[] { false, true })
         {
-            var settings = new Preferences { Tempo = tempo, Pet = Species.BlackCat, Guest = true };
+            var settings = new Preferences { Tempo = tempo, Pet = Species.BlackCat, Guest = true, ReducedMotion = reduced };
             float dt = 1f / fps, tick = dt * tempo / 80;
             var follower = new Follower(83);
             Pose last = follower.Step(default, settings, 0).Pose;
@@ -159,27 +160,44 @@ internal static class ChaseChecks
                 if (t < 1.7f) Check(pose.Action == Act.Idle && pose.Seated == 0 && pose.Phase == 0,
                     "stepped or sat while settling");
                 if (t is > 2.6f and < 4) Check(pose.Action == Act.Sit && pose.Seated == 1, "did not settle");
-                if (t is > 12.01f and < 13.29f)
+                if (reduced && t is > 2.6f and < 14.99f)
+                    Check(pose.Action == Act.Sit && pose.Seated == 1, "reduced sitter stood up");
+                if (!reduced && t is > 12.01f and < 13.29f)
                     Check(pose.Action == Act.Stretch && MathF.Abs(pose.Progress - (t - 12) / 1.3f) < .002f,
                         $"stretch timing drift at {fps} Hz");
-                if (t is > 13.31f and < 13.99f) Check(pose.Action == Act.Lie, "skipped lying down");
+                if (t is > 13.31f and < 13.99f) Check(pose.Action == Act.Sit, "skipped settling back down");
+                if (t is > 14.41f and < 14.99f)
+                    Check(pose.Drowsiness > last.Drowsiness && pose.Blink == pose.Drowsiness && pose.Seated == 1,
+                        "eyes did not gradually close while seated");
                 if (t > 15.01f) Check(pose.Action == Act.Sleep && pose.Blink == 1, "sleep timing drift");
                 Check(MathF.Abs(pose.Seated - last.Seated) <= 10.01f * MathF.Max(dt, tick) &&
-                    MathF.Abs(pose.Resting - last.Resting) <= 1.68f * tick, "posture snapped between clips");
+                    pose.Resting == 0, "posture snapped or dropped between clips");
                 last = pose;
             }
-            Check(last.Resting == 1, "never finished curling up");
+            Check(last.Seated == 1, "did not sleep seated");
             var nudge = new PointerSample(new Vector2(6, 0));
             for (int i = 0; i * tick < .8f; i++)
             {
                 var pose = follower.Step(nudge, settings, dt).Pose;
-                if (i * tick < .64f) Check(pose.Action == Act.Wake, "wake cut short");
-                if (i * tick > .66f) Check(pose.Action != Act.Wake && pose.Resting == 0, "lingering wake");
+                if (i * tick < .64f)
+                    Check(pose.Action == Act.Wake && pose.Seated <= last.Seated && pose.Resting == 0 &&
+                          last.Seated - pose.Seated <= 2.32f * tick, "wake cut short or snapped upright");
+                if (i * tick > .66f) Check(pose.Action != Act.Wake && pose.Seated == 0, "lingering wake");
+                last = pose;
             }
 
             for (int i = 0; i * tick < 16; i++) follower.Step(nudge, settings, dt);
             var dash = follower.Step(new(new Vector2(490, 20)), settings, dt).Pose;
-            Check(dash.Action != Act.Wake && dash.Resting is > 0 and < 1, "slept through a sweep");
+            Check(dash.Action != Act.Wake && dash.Seated is > 0 and < 1 && dash.Resting == 0, "slept through a sweep");
+
+            follower.Reset();
+            Pose nod = default;
+            for (int i = 0; i * tick < 15 && nod.Doze < .4f; i++)
+                nod = follower.Step(default, settings, dt).Pose;
+            var interrupted = follower.Step(nudge, settings, dt).Pose;
+            Check(nod.Blink is > 0 and < 1 && interrupted.Action == Act.Wake &&
+                interrupted.Blink == nod.Blink && interrupted.Doze == nod.Doze && interrupted.Seated == 1,
+                "interrupted nod snapped awake");
         }
     }
 

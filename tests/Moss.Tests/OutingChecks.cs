@@ -101,6 +101,7 @@ public static class OutingChecks
             Check(outing.Active && !outing.Resting && outing.Current == kind, "incorrect corner departure");
             var wave = Until(outing, Act.Wave);
             Check(outing.Resting && wave.Origin == Excursion.Corner(Work, scale, kind), "wrong corner");
+            CheckRest(outing, wave.Origin);
         }
         Vector2 ledge = new(-1040, -375);
         outing.Start(Activity.Perch, Start, Work, scale, false, ledge);
@@ -125,14 +126,25 @@ public static class OutingChecks
 
     static void CheckRest(Outing outing, Vector2 point)
     {
-        foreach (var action in new[] { Act.Sit, Act.Lie, Act.Sleep })
-            Check(Until(outing, action).Origin == point && outing.Resting, $"moved during {action}");
+        var sitting = Until(outing, Act.Sit);
+        Check(sitting.Origin == point && outing.Resting, "moved while sitting");
+        for (int i = 0; i * Tick < 10 && sitting.Pose.Action == Act.Sit; i++)
+        {
+            var next = outing.Step(Tick);
+            Check(next.Origin == point && next.Pose.Action is Act.Sit or Act.Sleep &&
+                next.Pose.Seated >= sitting.Pose.Seated && next.Pose.Resting == 0, "lost seat during visit");
+            if (next.Pose.Action == Act.Sleep)
+                Check(sitting.Pose.Seated == 1 && sitting.Pose.Drowsiness > 0 &&
+                    sitting.Pose.Blink >= sitting.Pose.Drowsiness, "fell asleep without getting drowsy");
+            sitting = next;
+        }
         float previous = 0;
         for (int i = 0; i * Tick < Duration(Act.Sleep) * 3; i++)
         {
             var frame = outing.Step(Tick);
             Check(frame.Origin == point && frame.Pose.Action == Act.Sleep && frame.Pose.Gaze == 0 &&
-                frame.Pose.Progress >= previous && frame.Pose.Blink == 1, "sleeping pet unfolded or woke");
+                frame.Pose.Progress >= previous && frame.Pose.Blink == 1 &&
+                frame.Pose.Seated == 1 && frame.Pose.Resting == 0, "sleeping pet lost its seat or woke");
             previous = frame.Pose.Progress;
         }
     }
@@ -247,18 +259,26 @@ public static class OutingChecks
         Check(outing.Inside == 1 && sounds[k++].Cue == SoundCue.Enter, "missing second entry");
         Check(outing.LeaveHome() && outing.Leaving && !outing.Resting, "no wakeup");
         bool woke = false;
+        float seat = 1;
         for (int i = 0; i < 180 && outing.Active; ++i)
         {
             float depth = outing.Inside;
             var last = outing.Ground;
             Check(outing.LeaveHome(), "second request cancelled the exit");
             var frame = outing.Step(1f / 60);
-            woke |= frame.Pose.Action == Act.Wake;
+            if (frame.Pose.Action == Act.Wake)
+            {
+                woke = true;
+                Check(frame.Pose.Resting == 0 && frame.Pose.Seated <= seat && seat - frame.Pose.Seated < .06f,
+                    "snapped upright while waking");
+                seat = frame.Pose.Seated;
+            }
             Check(frame.Origin == outing.Ground && Vector2.Distance(last, frame.Origin) < 5 &&
                 outing.Inside <= depth && outing.Inside >= 0, "exit snapped back through the opening");
         }
         Check(!outing.Active && !outing.Leaving && outing.Inside == 0 && outing.Progress == 1 &&
-            !outing.LeaveHome() && woke != reduced && Math.Abs(outing.Ground.X - door.X) > 35 &&
+            !outing.LeaveHome() && woke != reduced && (reduced || seat < .01f) &&
+            Math.Abs(outing.Ground.X - door.X) > 35 &&
             sounds[k++].Cue == SoundCue.Exit, "failed to unnest and return outside");
         Check(sounds.Count == k, "construction sounds repeated");
         outing.Start(Activity.ClearHouse, inside, Work, 1, reduced, pet: pet);
@@ -322,6 +342,22 @@ public static class OutingChecks
         }
         Check(!outing.Active && outing.Inside == 0 &&
             cues.SequenceEqual([SoundCue.Enter, SoundCue.Enter, SoundCue.Exit]), "unbalanced doorway cues");
+
+        outing.Start(Activity.Home, Start, Work, scale, false, pet: pet);
+        var nod = Until(outing, Act.Sit, dt);
+        for (int i = 0; i < 3 * 120 && nod.Pose.Doze < .4f; ++i) nod = outing.Step(dt);
+        Check(nod.Pose.Action == Act.Sit && nod.Pose.Doze is > 0 and < 1 && outing.LeaveHome(),
+            "could not leave during a nod");
+        Check(outing.Step(0) == nod, "interrupted nod changed the departure pose");
+        for (int i = 0; i < 24; ++i)
+        {
+            var next = outing.Step(dt);
+            if (next.Pose.Action != Act.Sit) break;
+            Check(next.Pose.Seated <= nod.Pose.Seated && next.Pose.Doze <= nod.Pose.Doze &&
+                next.Pose.Blink <= nod.Pose.Blink, "sat back down while leaving");
+            nod = next;
+        }
+        Check(nod.Pose.Seated < .01f, "stood up abruptly before leaving");
     }
 
     static void InterruptAndPack()

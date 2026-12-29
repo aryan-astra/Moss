@@ -275,11 +275,12 @@ public static class MovementChecks
 
     private static void RestAndWake()
     {
-        foreach (var pet in Enum.GetValues<Species>())
+        foreach (var companion in Roster.Companions)
         {
             var habits = new HashSet<Act>();
             var sitTimes = new HashSet<int>();
-            var settings = Options with { Pet = pet };
+            var settings = companion.Select(Options);
+            string pet = companion.Name;
             for (int seed = 0; seed < 8; ++seed)
             {
                 var a = new Follower(seed);
@@ -290,15 +291,18 @@ public static class MovementChecks
                     var sample = a.Step(default, settings, .1f);
                     Check(sample == b.Step(default, settings, .1f), "idle seed drift");
                     var act = sample.Pose.Action;
+                    Check(act != Act.Lie && sample.Pose.Resting == 0, $"{pet} lay down automatically");
+                    if (act is Act.Yawn or Act.Sleep)
+                        Check(sample.Pose.Seated == 1, $"{pet} left its seat during {act}");
                     if (states.Count > 0 && states[^1] == act) continue;
-                    if (act == Act.Sit) sitTimes.Add(i);
+                    if (act == Act.Sit && states.Count == 1) sitTimes.Add(i);
                     habits.Add(act);
                     states.Add(act);
                 }
-                Check(states.Where(act => act is Act.Idle or Act.Sit or Act.Stretch or Act.Lie or Act.Sleep)
-                    .SequenceEqual([Act.Idle, Act.Sit, Act.Stretch, Act.Lie, Act.Sleep]), $"{pet} rest order");
+                Check(states.Where(act => act is Act.Idle or Act.Sit or Act.Stretch or Act.Sleep)
+                    .SequenceEqual([Act.Idle, Act.Sit, Act.Stretch, Act.Sit, Act.Sleep]), $"{pet} rest order");
             }
-            Check(sitTimes.Count > 1 && habits.Contains(Personality.For(pet).Habit), $"{pet} lost its habit");
+            Check(sitTimes.Count > 1 && habits.Contains(Personality.For(settings).Habit), $"{pet} lost its habit");
         }
 
         var follower = new Follower(39);
@@ -414,12 +418,19 @@ public static class MovementChecks
         var pet = new Affection();
         var click = new PointerSample(center, Pressed: Buttons.Left);
         var duck = Options with { Pet = Species.Duck, Size = 36 };
-        var nap = still with { Pose = new Pose(Act.Sleep, Progress: 1) };
-        pet.TryStep(new(center + Vector2.UnitX * 58), area, nap, duck, 1, Tick, out _);
-        for (int x = 57; x > 15; x--)
-            Check(pet.TryStep(new(center + Vector2.UnitX * x), area, nap, duck, 1, Tick, out var waiting)
-                  && waiting.Pose.Action == Act.Sleep, "approaching a sleeping duck moved the target");
-        pet.Reset();
+        foreach (var action in new[] { Act.Sit, Act.Sleep })
+        {
+            float blink = action == Act.Sit ? .6f : 1;
+            var pose = new Pose(action, Progress: 1, Blink: blink, Seated: 1, Resting: 0)
+                { Drowsiness = action == Act.Sit ? blink : 0 };
+            var nap = still with { Pose = pose };
+            pet.TryStep(new(center + Vector2.UnitX * 58), area, nap, duck, 1, Tick, out _);
+            for (int x = 57; x > 15; x--)
+                Check(pet.TryStep(new(center + Vector2.UnitX * x), area, nap, duck, 1, Tick, out var waiting) &&
+                      waiting.Pose.Action == action && waiting.Pose.Blink >= blink && waiting.Pose.Seated == 1,
+                    "approaching a drowsy duck woke it or moved the target");
+            pet.Reset();
+        }
         bool Step(PointerSample sample, float dt = Tick) =>
             pet.TryStep(sample, area, still, Options, 1, dt, out _);
         Check(!Step(click with { Position = center + new Vector2(14, 11) }), "rectangle corner counted as head");

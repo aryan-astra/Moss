@@ -7,13 +7,14 @@ namespace Moss.Core;
 public sealed class Follower(int? seed = null)
 {
     private const float DrawingScale = 2.36f;
+    private const float NodAt = 14.4f, SleepAt = 15;
     private readonly Random _random = seed is int value ? new(value) : Random.Shared;
     // Body and velocity stay in screen space across DPI changes. Only strides and
     // pointer gestures are measured in model and logical units, respectively.
     private Vector2 _body, _velocity, _previous, _restPoint, _pressPoint, _sinceStart;
     private Vector2 _trail;
     private float _heading, _course, _turn, _tailTurn, _gaze, _phase, _speed;
-    private float _drive, _travelWeight, _sitWeight, _restWeight;
+    private float _drive, _travelWeight, _sitWeight, _restWeight, _wakeBlink;
     private float _air, _wingPhase, _glide;
     private bool _placed, _resuming, _ignoreHeld;
     private double _clock;
@@ -46,7 +47,7 @@ public sealed class Follower(int? seed = null)
         _age = _idle = _still = _hold = _turn = _tailTurn = _gaze = _phase = _speed = _flick = _approach = 0;
         _velocity = default;
         _air = _wingPhase = _glide = 0;
-        _drive = _travelWeight = _sitWeight = _restWeight = 0;
+        _drive = _travelWeight = _sitWeight = _restWeight = _wakeBlink = 0;
         _direction = 1;
         _action = _gait = Act.Idle;
         _held = Buttons.None;
@@ -279,11 +280,12 @@ public sealed class Follower(int? seed = null)
         // Keep the body's posture continuous through a change of clip,
         // including when a click or a fast sweep interrupts a nap.
         float postureTick = animationDt / DefaultTempo;
-        bool sit = visible is Act.Sit or Act.Groom or Act.Wave;
-        float rest = visible switch { Act.Sleep => 1, Act.Lie or Act.Yawn => .71f, _ => 0 };
-        _sitWeight = Math.Clamp(_sitWeight + (sit ? postureTick / .34f : -dt / .15f), 0, 1);
-        float rise = visible == Act.Wake ? postureTick / .42f : dt / .14f;
-        _restWeight += Math.Clamp(rest - _restWeight, -rise, postureTick / .9f);
+        bool sit = visible is Act.Sit or Act.Groom or Act.Wave or Act.Yawn or Act.Sleep;
+        _sitWeight = visible == Act.Wake ? 1 - progress :
+            Math.Clamp(_sitWeight + (sit ? postureTick / .34f : -dt / .15f), 0, 1);
+        // Only an explicit Lie demonstration can leave a low posture to unwind.
+        float rest = visible == Act.Lie ? .71f : 0;
+        _restWeight += Math.Clamp(rest - _restWeight, -dt / .14f, postureTick / .9f);
         Vector2 aim = (input.Position - _body) / (DrawingScale * scale);
         // Keep the last grip direction through the opening stroke, even
         // if a released toy has already flown out from under the paws.
@@ -299,8 +301,19 @@ public sealed class Follower(int? seed = null)
                 SupportPaw = visible is Act.Drag or Act.Both ? MathF.CopySign(Ease(MathF.Abs(_support)), _support) : 0
             };
         pose = Animate(pose with { Time = (float)_clock, ReducedMotion = options.ReducedMotion });
-        if (!_demo && visible is Act.Lie or Act.Yawn)
-            pose = pose with { Blink = MathF.Max(pose.Blink, Ease((_idle - 14.4f) / .6f)) };
+        if (!_demo && visible is Act.Sit or Act.Yawn)
+        {
+            // Fade ordinary blinks before the final nod so a double blink
+            // cannot briefly reopen the eyes halfway to sleep.
+            float blink = pose.Blink * Ease((NodAt - _idle) / .25f);
+            float drowsy = Drowsiness;
+            pose = pose with { Blink = MathF.Max(blink, drowsy), Drowsiness = drowsy };
+        }
+        else if (!_demo && visible == Act.Wake)
+        {
+            float drowsy = pose.Blink * _wakeBlink;
+            pose = pose with { Blink = drowsy, Drowsiness = drowsy };
+        }
         pose = Flight(pose, pet, dt, (start.Y - _body.Y) / scale,
             moved && !input.Toy ? travel / dpi : default);
         // Only a real flick launches the body. A toy has its own impact
@@ -410,30 +423,30 @@ public sealed class Follower(int? seed = null)
         }
     }
 
+    private float Drowsiness => Ease((_idle - NodAt) / (SleepAt - NodAt));
+
     // Times are seconds at the default tempo. Sample age from the same
     // clock so a sparse tick crossing a boundary retains its overshoot.
     private (Act, float) Rest(bool reduced)
     {
         if (_idle == 0 || _idle < _sitAfter) return (Act.Idle, _idle * DefaultTempo);
+        if (_idle >= SleepAt) return (Act.Sleep, (_idle - SleepAt) * DefaultTempo);
+        if (reduced) return (Act.Sit, (_idle - _sitAfter) * DefaultTempo);
         if (_idle < 12)
         {
             // Fit the optional habits into the pause before stretching.
             float untilStretch = (12 - _idle) * DefaultTempo;
-            if (!reduced && _seated is Act seated && (untilStretch -= Duration(seated)) <= 0)
+            if (_seated is Act seated && (untilStretch -= Duration(seated)) <= 0)
                 return (seated, -untilStretch);
-            if (!reduced && _standing is Act standing && (untilStretch -= Duration(standing)) <= 0)
+            if (_standing is Act standing && (untilStretch -= Duration(standing)) <= 0)
                 return (standing, -untilStretch);
             return (Act.Sit, (_idle - _sitAfter) * DefaultTempo);
         }
-        if (_idle < 13.3f && !reduced)
+        if (_idle < 13.3f)
             return (Act.Stretch, Duration(Act.Stretch) * ((_idle - 12) / 1.3f));
-        if (_idle < 15)
-        {
-            if (!reduced && _yawn && _idle >= 14)
-                return (Act.Yawn, Duration(Act.Yawn) * (_idle - 14));
-            return (Act.Lie, (_idle - (reduced ? 12 : 13.3f)) * DefaultTempo);
-        }
-        return (Act.Sleep, (_idle - 15) * DefaultTempo);
+        if (_yawn && _idle >= 14)
+            return (Act.Yawn, Duration(Act.Yawn) * (_idle - 14));
+        return (Act.Sit, (_idle - 13.3f) * DefaultTempo);
     }
 
     private Act Gait(float speed, Preferences options, Personality pet)
@@ -733,11 +746,14 @@ public sealed class Follower(int? seed = null)
         }
         else if (input.Volume && _action != Act.Speak)
             Start(Act.Speak);
-        // Rise and stretch for a small nudge. A deliberate sweep goes
-        // straight into the chase, still blending out the curled pose.
-        else if (!_timed && _action is Act.Lie or Act.Yawn or Act.Sleep &&
+        // A small nudge opens the eyes from their current drowsy state.
+        // A deliberate sweep goes straight into the chase.
+        else if (!_timed && (_action is Act.Sleep or Act.Yawn || _action == Act.Sit && Drowsiness > 0) &&
             (moved || input.Busy) && delta.LengthSquared() < 44 * 44)
+        {
+            _wakeBlink = Drowsiness;
             Start(Act.Wake);
+        }
         else if (!_timed && !input.Busy && !input.Toy && !reduced)
         {
             if (_shake.Sample(delta, dt) is Act reaction)

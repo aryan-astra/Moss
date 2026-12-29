@@ -176,8 +176,6 @@ public sealed class Outing
             return frame;
         }
 
-        // Let the pet settle once. Repeating Lie or Sit from progress zero
-        // would make it stand up again every few seconds.
         float age = elapsed;
         if (!reduced)
         {
@@ -185,12 +183,8 @@ public sealed class Outing
             if (age < Duration(greet)) return Perform(greet, age);
             age -= Duration(greet);
         }
-        foreach (Act action in (ReadOnlySpan<Act>)[Act.Sit, Act.Lie])
-        {
-            if (age < Duration(action)) return Perform(action, age);
-            age -= Duration(action);
-        }
-        return Perform(Act.Sleep, age);
+        // At a corner the pet has already sat down to wave.
+        return Settle(age, 7.6f, seated: !reduced && Current != Activity.Perch);
     }
 
     FollowerFrame Nest()
@@ -223,33 +217,56 @@ public sealed class Outing
             }
             age -= .56f;
         }
-        if (age < .8f) return Perform(Act.Sit, age, glance);
-        if (age < 1.55f) return Perform(Act.Lie, age - .8f, glance);
-        return Perform(Act.Sleep, age - 1.55f, glance);
+        return Settle(age, 1.55f, glance);
+    }
+
+    FollowerFrame Settle(float age, float sleepAfter, float heading = 0, bool seated = false)
+    {
+        // Keep the breathing clock running and clamp both clips so a long
+        // visit never restarts the descent onto the haunches.
+        if (age >= sleepAfter)
+        {
+            float progress = Math.Min((age - sleepAfter) / Duration(Act.Sleep), 1);
+            return new(Ground, Animate(new(Act.Sleep, age, progress, heading,
+                ReducedMotion: reduced, Seated: 1, Resting: 0)), 0);
+        }
+        var pose = Preview(Act.Sit, age, heading);
+        float sit = Math.Min(age / Duration(Act.Sit), 1);
+        float drowsy = Ease(1 - (sleepAfter - age) / .6f);
+        float alert = reduced ? 0 : 1 - drowsy;
+        return new(Ground, pose with
+        {
+            ReducedMotion = reduced, Progress = sit, Seated = seated ? 1 : Ease(sit / .12f), Resting = 0,
+            Drowsiness = drowsy, Blink = Math.Max(pose.Blink, drowsy), Gaze = pose.Gaze * alert,
+            Turn = pose.Turn * alert, Twitch = pose.Twitch * alert
+        }, 0);
     }
 
     FollowerFrame Emerge()
     {
-        // Match the current amount of curl, including an interrupted lie-down.
-        // A request halfway through the doorway reverses from its real contact.
+        // Reverse an interrupted sit from its current height. A request
+        // halfway through the doorway reverses from its real contact.
         float wake = reduced ? 0 : homePose.Action switch
         {
             Act.Sleep => .46f,
-            Act.Lie => .29f,
             Act.Sit => .2f,
             _ => 0
         };
         if (elapsed < wake)
         {
             float t = elapsed / wake;
-            float heading = homePose.Heading * (1 - Ease(t));
+            float remaining = 1 - Ease(t);
+            float heading = homePose.Heading * remaining;
             if (homePose.Action == Act.Sit)
-                return Perform(Act.Sit, Math.Min(.12f, homePose.Progress) * (1 - t) * Duration(Act.Sit), heading);
-            float begin = homePose.Action == Act.Sleep
-                ? .4f * (1 - Math.Min(1, homePose.Progress / .1f))
-                : 1 - .6f * Math.Min(1, homePose.Progress / .11f);
-            float progress = begin + (1 - begin) * t;
-            return new(Ground, Animate(new(Act.Wake, elapsed, progress, heading)), 0);
+                return new(Ground, homePose with
+                {
+                    Time = homePose.Time + elapsed, Progress = homePose.Progress * remaining,
+                    Heading = heading, Seated = homePose.Seated * remaining, Blink = homePose.Blink * remaining,
+                    Drowsiness = homePose.Drowsiness * remaining,
+                    Gaze = homePose.Gaze * remaining, Turn = homePose.Turn * remaining
+                }, 0);
+            return new(Ground, Animate(new(Act.Wake, homePose.Time + elapsed, t, heading,
+                Seated: remaining, Resting: 0)), 0);
         }
         float distance = Vector2.Distance(departure, goal) / unit;
         float initial = wake == 0 ? homePose.Heading : 0;
@@ -423,7 +440,6 @@ public sealed class Outing
     FollowerFrame Perform(Act action, float time, float heading = 0, float direction = 1)
     {
         var pose = Preview(action, time, heading) with { ReducedMotion = reduced, Direction = direction };
-        if (action == Act.Sleep) pose = pose with { Progress = Math.Min(time / Duration(action), 1), Gaze = 0 };
         if (reduced) pose = pose with { Twitch = 0, Gaze = 0 };
         return new(Ground, pose, 0);
     }

@@ -95,11 +95,11 @@ public sealed class Affection
                 if (!hit && !crossed && Vector2.Dot(delta, to) < .55f * delta.Length() * to.Length()) return false;
                 if (!nearby && !crossed)
                 {
-                    // Waking changes the height of a sleeping head by a full
-                    // face. Stop that transition before a slow hand reaches it.
+                    // Hold the seated head in place as a slow hand approaches.
                     float reach = (options.Size * 1.25f + options.Gap) * dpi;
-                    if (previous.Pose.Action is not (Act.Lie or Act.Yawn or Act.Sleep) ||
-                        to.Length() > reach || delta.Length() > 700 * dt * dpi) return false;
+                    bool sleepy = previous.Pose.Action is Act.Lie or Act.Yawn or Act.Sleep ||
+                        previous.Pose is { Action: Act.Sit, Drowsiness: > 0 };
+                    if (!sleepy || to.Length() > reach || delta.Length() > 700 * dt * dpi) return false;
                 }
             }
             Active = true;
@@ -178,7 +178,9 @@ public sealed class Affection
             pose = new Pose(act, clock, age / Duration(act), heading, Gaze: gaze,
                 Direction: direction, ReducedMotion: options.ReducedMotion);
         }
-        next = new(resting.Origin, Animate(pose), 0);
+        pose = Animate(pose);
+        if (pose.Drowsiness is > 0) pose = pose with { Blink = pose.Drowsiness.Value };
+        next = new(resting.Origin, pose, 0);
         return true;
     }
 
