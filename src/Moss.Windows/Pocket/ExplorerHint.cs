@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Moss.Core;
 
 namespace Moss.Windows;
 
@@ -33,7 +34,8 @@ internal sealed class ExplorerHint
         target = offset = default;
     }
 
-    public Vector2 Update(Point cursor, Rectangle body, Rectangle work, float dpi, double now,
+    // Keep the visible origin with the pose inherited by a pat or media popup.
+    public FollowerFrame Update(FollowerFrame step, Point cursor, Rectangle body, Rectangle work, float dpi, double now,
         double still, float dt, bool reduced)
     {
         // Wait for a hover. Even in Explorer there's no window enumeration
@@ -74,7 +76,7 @@ internal sealed class ExplorerHint
             offset = reduced ? target : Vector2.Lerp(offset, target, 1 - MathF.Exp(-27 * dt));
             if (Vector2.DistanceSquared(offset, target) < .25f) offset = target;
         }
-        return offset;
+        return step with { Origin = step.Origin + offset };
     }
 
     // Choose the shortest exit that fits on this display. Do not chase

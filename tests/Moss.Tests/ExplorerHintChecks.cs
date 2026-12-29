@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Moss.Core;
 using Moss.Windows;
 
 internal static class ExplorerHintChecks
@@ -17,8 +18,13 @@ internal static class ExplorerHintChecks
             if (p != cursor || t != 7) throw new Exception("Probed the wrong window");
             return tip;
         });
-        Vector2 Update(double now, double still, bool reduced = false) =>
-            guard.Update(cursor, pet, work, 1, now, still, .016f, reduced);
+        var step = new FollowerFrame(new(-695, -350), new Pose(Act.Idle), 0);
+        FollowerFrame visible = step;
+        Vector2 Update(double now, double still, bool reduced = false)
+        {
+            visible = guard.Update(step, cursor, pet, work, 1, now, still, .016f, reduced);
+            return visible.Origin - step.Origin;
+        }
         for (int i = 0; i < 200; ++i)
             if (Update(.001 * i, 0) != default) throw new Exception("Moving cursor displaced the pet");
         if (source != 0 || probes != 0) throw new Exception("Polled windows during pointer motion");
@@ -31,12 +37,15 @@ internal static class ExplorerHintChecks
         Check(Update(1.79, 0) == settled, "Moved back over a fading tooltip");
         Check(Update(2.12, 0, true) == default, "Held on to an old tooltip");
         Check(Update(2.45, .33, true) == settled, "Reduced motion animated an exit");
+        var expected = step with { Origin = step.Origin + settled };
+        Check(visible == expected, "The held frame lost its visible position");
         guard.Reset();
+        CheckHandoff(visible, expected.Origin);
         Check(!guard.Shifted && Update(2.46, 0) == default, "An interaction kept its old offset");
         int lookups = 0;
         var other = new ExplorerHint(_ => { lookups++; return 0; },
             (_, _, _) => throw new Exception("Enumerated unrelated windows"));
-        for (int i = 0; i < 100; i++) other.Update(cursor, pet, work, 1, i, i, .016f, false);
+        for (int i = 0; i < 100; i++) other.Update(step, cursor, pet, work, 1, i, i, .016f, false);
         Check(lookups == 1, "Ordinary non-shell hover should only check once");
 
         foreach (var pos in new[] { work.Location, new Point(-80, -92), new Point(-780, -95), pet.Location })
@@ -49,6 +58,19 @@ internal static class ExplorerHintChecks
         }
         Check(ExplorerHint.Clearance(pet, work, work, 10) == default, "Pushed a pet offscreen");
         CheckNativeTip();
+    }
+
+    static void CheckHandoff(FollowerFrame visible, Vector2 expected)
+    {
+        var touch = new Affection();
+        var center = expected - new Vector2(0, 40);
+        var head = new RectangleF(center.X - 15, center.Y - 15, 30, 30);
+        var options = new Preferences();
+        touch.TryStep(new(center + Vector2.UnitX * 60), head, visible, options, 1, .016f, out _);
+        Check(touch.TryStep(new(center + Vector2.UnitX * 20), head, visible, options, 1, .016f, out var hover)
+            && hover.Origin == expected && !touch.Touching, "Approaching the shifted pet moved its head");
+        Check(touch.TryStep(new(center, Pressed: Buttons.Left), head, hover, options, 1, .016f, out var pat)
+            && pat.Origin == expected && pat.Pose.Action == Act.Pat, "A pat moved the shifted pet");
     }
 
     static void CheckNativeTip()
