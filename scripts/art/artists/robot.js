@@ -80,18 +80,21 @@ function chassis(c,v) {
   c.translate(hx,hy);
   c.rotate(roll);
   c.anchor('head',0,0,w,x);
-  // A small stabilizer fires while both boots are off the ground.
+  // The jet takes the load as the second boot lifts. Keep its tip at the
+  // floor while the chassis leans so the cast follows the hovering robot.
   if (v.hover) {
     c.save();
     c.translate(0,7);
+    c.rotate(-roll);
     c.scale(1,v.hover);
-    const end = 9+1.32*sin(p.time*19);
+    const pulse = sin(p.time*19);
+    const end = max(4,-hy-7*cos(roll)-.45+.35*pulse);
     c.beginPath();
     c.moveTo(-3,0);
-    c.quadraticCurveTo(-3.32,5,0,end);
-    c.quadraticCurveTo(3.32,5,3,0);
+    c.quadraticCurveTo(-3.32,.58*end,0,end);
+    c.quadraticCurveTo(3.32,.58*end,3,0);
     paint(c,wash(c,0,end,'#f4ffff','#63f8ec','#2190df'),.73);
-    oval(c,0,3.44,1.32,2.83,'#efffff');
+    oval(c,0,.39*end,1.32,(.31+.05*pulse)*end,'#efffff');
     panel(c,-4.5,-.6,9,3.22,1.52,wash(c,0,2.62,d.coat,d.steel,d.shade),.74);
     c.restore();
   }
@@ -193,8 +196,8 @@ function poseLeg(v,s) {
   const step = pawStep(p.stride+(s > 0 ? PI : 0),p.strideDistance || 24,.5-.13*p.sprint);
   const stride = step.forward*walk;
   const lift = max(p.jump,p.lift,p.curl,walk*step.lift,p.climb,open);
-  const seated = p.action === 'sit';
-  const spread = seated ? 7.2 : 13.18+1.27*rest;
+  const seated = p.action === 'wake' ? p.sit : p.action === 'sit' || p.action === 'sleep' || p.action === 'yawn' ? 1 : 0;
+  const spread = mix(13.18+1.27*rest,7.2,seated);
   let tx = spread*side + x*(1.5+stride) + 2.12*s*x*x*(1-walk);
   let ty = -3.92 + 2.26*near + .62*z*stride - 5.94*lift;
   [tx,ty] = contactPoint(p,0,s,tx,ty,lift,1,open > 0);
@@ -232,7 +235,7 @@ function poseLeg(v,s) {
 export function drawRobot(c,p,eyes,pet) {
   const yaw = p.facing+.11*p.turn+.1*(p.gazeY*cos(p.facing)-p.gazeX*sin(p.facing));
   const x = cos(yaw), z = sin(yaw), beat = p.beat || 0;
-  const rest = max(p.sleep,p.curl,.62*(p.doze || 0)), walk = p.travel*(1-rest);
+  const rest = max(p.sleep,p.curl,.06*(p.doze || 0)), walk = p.travel*(1-rest);
   const aimed = hasPawTarget(p), hit = max(p.attack,p.drag);
   const wall = p.wallSide || p.side || 1;
   const stride = walk*sin(p.stride), breath = sin(p.time*2.36);
