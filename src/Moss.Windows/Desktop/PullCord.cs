@@ -1,0 +1,206 @@
+using System.Numerics;
+using static System.MathF;
+
+namespace Moss.Windows;
+
+// Dimensions are logical pixels relative to the ceiling anchor. The spool
+// can pay out to any pointer position. After release gravity swings the
+// bob and a damped spring retracts the extra length.
+internal sealed class PullCord
+{
+    public static readonly Vector2 Dock = new(86, 20);
+    public const float RestLength = 106, Socket = 29, PullDistance = 38;
+    static readonly Vector2 Hang = new(0, RestLength);
+    const float Tick = 1f / 240, Gravity = 1670;
+    const int Links = 18;
+    readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
+    Vector2 velocity, grabOffset, start, previousHand;
+    float remainder, spin, settling;
+    bool pulled, fromDock, returning, reduced;
+
+    public bool Held { get; private set; }
+    public bool Docked { get; private set; }
+    public bool Moving { get; private set; }
+    public float Tilt { get; private set; }
+    public Vector2 Center { get; private set; }
+    public Vector2 Neck => Center - Socket * new Vector2(Sin(Tilt), Cos(Tilt));
+    public ReadOnlySpan<Vector2> Points => rope;
+    public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < 30 * 30;
+    public float Tension => Held && !pulled ? Math.Clamp((Center.Y - start.Y) / PullDistance, 0, 1) : 0;
+
+    public PullCord() => Settle(true);
+
+    void Settle(bool park)
+    {
+        Docked = returning = park;
+        Held = Moving = false;
+        velocity = default;
+        spin = remainder = settling = 0;
+        Center = park ? Dock : Hang;
+        Tilt = park ? PI / 2 : 0;
+        ResetRope();
+    }
+
+    void ResetRope()
+    {
+        Vector2 end = Neck;
+        for (int i = 0; i <= Links; ++i)
+        {
+            float t = i / (float)Links;
+            float sag = Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1) * 23;
+            rope[i] = prior[i] = t * end + Vector2.UnitY * (4 * t * (1 - t) * sag);
+        }
+    }
+
+    public void Take(Vector2 hand)
+    {
+        if (Held) return;
+        start = previousHand = Center;
+        grabOffset = Center - hand;
+        fromDock = Docked || returning;
+        Held = Moving = true;
+        Docked = returning = pulled = false;
+        velocity = default;
+        settling = 0;
+    }
+
+    // One switch click per deliberate downward tug, regardless of how
+    // many times the hand crosses the detent before the button comes up.
+    public bool Drag(Vector2 hand, float dt)
+    {
+        if (!Held) return false;
+        Vector2 next = hand + grabOffset;
+        next.Y = Max(17, next.Y);
+        float gap = Vector2.Distance(next, Dock);
+        if (gap < 30 && (!fromDock || pulled))
+        {
+            float u = 1 - gap / 30;
+            next = Vector2.Lerp(next, Dock, u * u * (3 - 2 * u));
+        }
+        if (dt > 0)
+        {
+            Vector2 impulse = (next - previousHand) / dt;
+            impulse *= Min(1, 950 / Max(1, impulse.Length()));
+            velocity = Vector2.Lerp(velocity, impulse, 1 - Exp(-28 * dt));
+        }
+        Center = previousHand = next;
+        if (pulled || Center.Y < start.Y + PullDistance || NearMagnet) return false;
+        pulled = true;
+        return true;
+    }
+
+    public void Release(bool lit)
+    {
+        if (!Held) return;
+        Held = false;
+        returning = NearMagnet || !lit || fromDock && !pulled && Vector2.Distance(Center, Dock) < 44;
+        settling = 0;
+        if (reduced) Settle(returning);
+    }
+
+    public void Park()
+    {
+        if (Held || Docked) return;
+        returning = Moving = true;
+        settling = 0;
+    }
+
+    public void Cancel() => Settle(Held ? fromDock : returning);
+
+    public void Advance(float seconds, bool reducedMotion)
+    {
+        reduced = reducedMotion;
+        if (!Moving) return;
+        if (reducedMotion)
+        {
+            if (!Held) Settle(returning);
+            else
+            {
+                Tilt = NearMagnet ? PI / 2 : Atan2(Center.X, Center.Y);
+                ResetRope();
+            }
+            return;
+        }
+
+        remainder += Math.Clamp(seconds, 0, .1f);
+        while (remainder >= Tick && Moving)
+        {
+            remainder -= Tick;
+            if (!Held) AdvanceBob();
+            if (!Moving) break;
+            float angle = Atan2(Center.X, Center.Y);
+            float attraction = Math.Clamp(1 - Vector2.Distance(Center, Dock) / 53, 0, 1);
+            angle += (PI / 2 - angle) * attraction;
+            spin += (435 * (angle - Tilt) - 31 * spin) * Tick;
+            Tilt += spin * Tick;
+            AdvanceRope();
+        }
+        // A fast pointer can jump a screen width in a single input sample.
+        // End points always coincide with their fittings, even at >240 Hz.
+        rope[Links] = Neck;
+    }
+
+    void AdvanceBob()
+    {
+        settling += Tick;
+        Vector2 goal = returning ? Dock : Hang;
+        float gap = Vector2.Distance(Center, goal);
+        if (returning)
+        {
+            // Attraction increases close to the keeper. A very small
+            // overshoot reads as a magnetic click, never a long bounce.
+            float k = 117 + 310 * Max(0, 1 - gap / 60);
+            velocity += (k * (Dock - Center) - 1.63f * Sqrt(k) * velocity) * Tick;
+        }
+        else
+        {
+            float length = Max(1, Center.Length());
+            Vector2 axis = Center / length;
+            float radial = Vector2.Dot(velocity, axis);
+            // The spring is preloaded so gravity balances it at rest.
+            // Brake the reel independently of the cord's tensile force.
+            // A full-height pull would otherwise fling the bob offscreen.
+            float tension = Max(0, Gravity + (length - RestLength) * 142);
+            velocity += (Vector2.UnitY * Gravity - axis * (tension + radial * 22)
+                - 3.9f * (velocity - radial * axis)) * Tick;
+        }
+        Center += velocity * Tick;
+        if (Center.Y < 17)
+        {
+            Center = new(Center.X, 17);
+            velocity.Y = Abs(velocity.Y) * .16f;
+        }
+        if (gap < .25f && velocity.LengthSquared() < 4 && Abs(spin) < .09f || settling > 4)
+            Settle(returning);
+    }
+
+    // Position-based chain with gravity and two pinned ends. Feed out the
+    // braid under tension and give it slack near the magnetic keeper.
+    void AdvanceRope()
+    {
+        var end = Neck;
+        var shift = end - rope[Links];
+        float distance = end.Length();
+        float slack = 16 * Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1);
+        float length = (distance + slack) / Links;
+        for (int i = 1; i < Links; i++)
+        {
+            float u = i / (float)Links;
+            var old = rope[i];
+            var p = old + u * shift;
+            rope[i] = p + .963f * (old - prior[i]) + Vector2.UnitY * (Gravity * Tick * Tick);
+            prior[i] = p;
+        }
+        rope[Links] = end;
+        for (int pass = 0; pass < 5; pass++)
+        for (int j = 0; j < Links; j++)
+        {
+            int i = (pass & 1) == 0 ? j : Links - 1 - j;
+            Vector2 delta = rope[i + 1] - rope[i];
+            float d = Max(.001f, delta.Length());
+            var correction = delta * ((d - length) / d);
+            if (i != 0) rope[i] += correction * (i == Links - 1 ? 1 : .5f);
+            if (i != Links - 1) rope[i + 1] -= correction * (i == 0 ? 1 : .5f);
+        }
+    }
+}
