@@ -1,0 +1,220 @@
+using Moss.Core;
+
+namespace Moss.Windows;
+
+// Explorer owns the drag. Moss only offers a stationary target at the
+// visible pet and requests local file references on an actual OLE drop.
+internal sealed class DesktopPocket : IDisposable
+{
+    readonly FilePocket files = new();
+    readonly PocketMotion motion = new();
+    readonly FileDropTarget drop;
+    readonly Action<SoundCue> cue;
+    readonly Action<string> notice;
+    readonly Func<Point, bool> fromShell;
+    PocketSticker? sticker;
+    PocketPanel? panel;
+    PocketShare? share;
+    bool hovering, down, transferring, disposed;
+    double releasedAt = -1;
+    float wait;
+
+    internal int Count => files.Count;
+    internal IFileDropTarget Target => drop;
+    internal bool Registered => drop.Registered;
+    internal bool Receiving { get; private set; }
+    internal bool InMenu => panel is { Visible: true } || transferring;
+    public bool Holding => Receiving || InMenu || wait > 0;
+    public bool Active => motion.Active || Receiving;
+    public PocketPose Pose { get; private set; } = new(1, 0, 0, 0, 0);
+
+    public DesktopPocket(nint face, Action<SoundCue> sound, Action<string> notify,
+        Func<Point, bool>? origin = null)
+    {
+        cue = sound;
+        notice = notify;
+        fromShell = origin ?? ExplorerDrag.MayStartAt;
+        drop = new FileDropTarget(face, Hover, Receive);
+    }
+
+    void Hover(bool over)
+    {
+        hovering = over;
+        if (over) Receiving = true;
+        motion.Hover(over);
+    }
+
+    void Receive(string[] paths)
+    {
+        if (disposed || InMenu) return;
+        files.Add(paths);
+        Receiving = false;
+        releasedAt = -1;
+        motion.Catch();
+        wait = .37f;
+        cue(SoundCue.Sparkle);
+    }
+
+    public void Read(PointerSample sample, bool eligible, bool tapped, Rectangle pet,
+        Rectangle area, float dpi, bool reduced, double now, float dt)
+    {
+        wait = Math.Max(0, wait - dt);
+        bool left = (sample.Held & Buttons.Left) != 0;
+        if (tapped && !sample.Busy && !sample.Volume && !sample.Toy && sample.Wheel == 0 &&
+            ((sample.Held | sample.Pressed) & ~Buttons.Left) == 0)
+            Open(pet, area, dpi, reduced);
+
+        // Latch the origin once. If the paw followed an Explorer drag it
+        // would park itself under the pointer and steal unrelated drops.
+        if (!down && left && eligible && !Receiving && !InMenu && drop.Registered &&
+            fromShell(new Point((int)sample.Position.X, (int)sample.Position.Y)))
+        {
+            Receiving = true;
+            releasedAt = -1;
+        }
+        down = left;
+        if (Receiving)
+        {
+            if (left) releasedAt = -1;
+            else if (releasedAt < 0) releasedAt = now;
+            // A mouse poll can beat OLE's synchronous Drop message.
+            else if (now - releasedAt >= (hovering ? .25 : .05))
+                CancelDrag();
+        }
+        Pose = motion.Step(dt, reduced);
+    }
+
+    public PocketHit Show(CompanionView view, Rectangle work, float dpi, bool reduced, bool enabled)
+    {
+        Rectangle body = view.Silhouette;
+        if (!enabled || body.IsEmpty || work.IsEmpty || InMenu)
+        {
+            sticker?.Hide();
+            return default;
+        }
+        if (Count > 0 || Pose.Welcome > 0)
+            (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced);
+        else sticker?.Hide();
+        if (!Receiving && Count == 0) return default;
+
+        Rectangle badge = sticker?.Badge ?? default;
+        var bounds = badge.IsEmpty ? body : Rectangle.Union(body, badge);
+        Rectangle entry = default;
+        if (hovering)
+        {
+            // Keep a stationary pointer just inside the changing outline
+            // through the bounce, even at an ear or a paw.
+            int pad = (int)MathF.Ceiling(4 * dpi);
+            if (Rectangle.Inflate(bounds, pad * 3, pad * 3).Contains(drop.Entry))
+            {
+                entry = new(drop.Entry.X - pad, drop.Entry.Y - pad, 2 * pad + 1, 2 * pad + 1);
+                bounds = Rectangle.Union(bounds, entry);
+            }
+        }
+        return new(view, view.Revision, bounds, badge, entry, Receiving);
+    }
+
+    public FollowerFrame React(FollowerFrame frame, float time, bool reduced)
+    {
+        if (InMenu || !Receiving && wait <= 0) return frame;
+        var pose = frame.Pose;
+        var action = Pose.Catch > 0 ? Act.Purr : Pose.Send > 0 ? Act.Wave : Act.Idle;
+        float progress = action == Act.Purr ? 1 - Pose.Catch : action == Act.Wave ? 1 - Pose.Send : 0;
+        return frame with
+        {
+            Contact = 0,
+            Pose = new Pose(action, time, progress, pose.Heading * (1 - Pose.Welcome),
+                Direction: pose.Direction, Gaze: Pose.Welcome * -.26f, ReducedMotion: reduced)
+        };
+    }
+
+    public void Open(Rectangle pet, Rectangle work, float dpi, bool reduced)
+    {
+        if (disposed || files.Count == 0 || InMenu || Receiving || pet.IsEmpty || work.IsEmpty) return;
+        if (panel == null || panel.IsDisposed)
+        {
+            panel = new PocketPanel { ShareEnabled = PocketShare.Supported };
+            panel.Requested += Request;
+        }
+        panel.Present(files.Paths, pet, work, dpi, reduced);
+    }
+
+    async void Request(PocketAction action, string[] paths)
+    {
+        if (disposed || transferring || panel == null) return;
+        transferring = true;
+        try
+        {
+            string? error = null;
+            switch (action)
+            {
+                case PocketAction.Clear:
+                    files.Clear();
+                    break;
+                case PocketAction.Remove:
+                    foreach (var path in paths) files.Remove(path);
+                    break;
+                case PocketAction.Share:
+                    share ??= new();
+                    error = await share.ShowAsync(panel.Handle, paths);
+                    break;
+                default:
+                    PocketTransfer.Result result;
+                    if (action == PocketAction.SendToFolder)
+                    {
+                        using var picker = new FolderBrowserDialog
+                        {
+                            Description = "Copy the selected items to a folder",
+                            UseDescriptionForTitle = true, ShowNewFolderButton = true
+                        };
+                        if (picker.ShowDialog(panel) != DialogResult.OK || disposed) return;
+                        result = await PocketTransfer.CopyToFolderAsync(paths, picker.SelectedPath, panel.Handle);
+                    }
+                    else result = await PocketTransfer.CopyToClipboardAsync(paths);
+                    if (!result.Success) error = result.Message;
+                    break;
+            }
+            if (disposed) return;
+            if (error != null) { notice(error); return; }
+            motion.Send();
+            wait = .5f;
+            cue(SoundCue.Complete);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (!disposed) notice("Moss couldn’t finish that action. Your items are still in the pocket.");
+        }
+        finally
+        {
+            if (!disposed && !panel.IsDisposed) panel.Hide();
+            transferring = false;
+        }
+    }
+
+    public void CancelDrag()
+    {
+        drop.Cancel();
+        Receiving = false;
+        releasedAt = -1;
+    }
+
+    public void Hide()
+    {
+        CancelDrag();
+        down = false;
+        wait = 0;
+        sticker?.Hide();
+        if (!transferring) panel?.Hide();
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        drop.Dispose();
+        share?.Dispose();
+        panel?.Dispose();
+        sticker?.Dispose();
+        files.Clear();
+    }
+}

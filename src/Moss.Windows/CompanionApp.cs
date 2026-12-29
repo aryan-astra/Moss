@@ -15,6 +15,8 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Cottage cottage = new();
     private readonly Toys toys = new();
     private readonly DirectPlay play;
+    private readonly DesktopPocket pocket;
+    private bool heldForPocket;
     private readonly NightLamp lamp;
     private readonly PetSounds sounds = new(signal => new XAudioOutput(signal));
     private readonly MediaMonitor media = new();
@@ -58,6 +60,8 @@ internal sealed class CompanionApp : ApplicationContext
     {
         this.signal = signal;
         play = new(toys, Cue);
+        pocket = new DesktopPocket(play.FaceHandle, Cue, text =>
+            tray.ShowBalloonTip(4500, "File pocket", text, ToolTipIcon.Info));
         lamp = new NightLamp();
         lamp.Switched += () => Cue(SoundCue.Grab);
         lamp.Unavailable += () => tray.ShowBalloonTip(5000, "Windows Night light",
@@ -76,6 +80,8 @@ internal sealed class CompanionApp : ApplicationContext
         toys.Sound += Cue;
         outing.Sound += Cue;
         menu.Items.Add("Open studio…", null, (_, _) => OpenStudio());
+        var pocketMenu = menu.Items.Add("File pocket", null, (_, _) =>
+            pocket.Open(view.Silhouette, work, input.DpiScale, options.ReducedMotion));
         foreach (var group in Roster.Groups)
         {
             var category = new ToolStripMenuItem(group.Key.ToString()) { Tag = group.Key };
@@ -143,6 +149,11 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add("Exit Moss", null, (_, _) => updates.Exit());
         menu.Opening += (_, _) =>
         {
+            pocket.CancelDrag();
+            play.TakePocketTap();
+            pocketMenu.Text = $"File pocket ({pocket.Count})…";
+            pocketMenu.Visible = pocket.Count > 0;
+            pocketMenu.Enabled = !paused && !pocket.InMenu && !view.Silhouette.IsEmpty;
             reactions.Reset();
             input.ResetWork();
             if (desk.Active) Hide();
@@ -359,6 +370,8 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Return(bool pack = false)
     {
+        pocket.Hide();
+        heldForPocket = false;
         afterExit = null;
         demoAfterExit = null;
         if (desk.Active && (desk.Surface.Area != work || desk.Surface.Dpi != input.DpiScale))
@@ -434,7 +447,8 @@ internal sealed class CompanionApp : ApplicationContext
         // Windows often hides its pointer while writing. Keep listening for
         // confirmed changes on this desktop, even while no pet is visible.
         bool typingHidden = input.HiddenPointer && (input.Edit is { Confirmed: true, Recent: true } || desk.Active);
-        if (suppressed || !input.Available && !typingHidden)
+        bool draggingFiles = pocket.Receiving && (sample.Held & Buttons.Left) != 0;
+        if (suppressed || !input.Available && !typingHidden && !draggingFiles)
         {
             // A studio preview may already have queued audio this frame.
             Hide(silence: !overStudio, keepProbe: !suppressed && input.HiddenPointer);
@@ -453,7 +467,7 @@ internal sealed class CompanionApp : ApplicationContext
             lastMotion = now;
         }
         if (!desk.Active) CheckDisplay();
-        if (!input.Available)
+        if (!input.Available && !draggingFiles)
         {
             // While the cursor is hidden an initial edit can prime the
             // desk, but should never draw the ordinary pointer follower.
@@ -470,11 +484,22 @@ internal sealed class CompanionApp : ApplicationContext
         sample = play.Read(sample);
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         var dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
+        bool offerPocket = ground.HasValue && CanPet(lastFrame) && !listening.Open && !view.Silhouette.IsEmpty;
+        bool tapped = play.TakePocketTap();
+        pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
+            view.Silhouette, work, dpi, options.ReducedMotion, now, dt);
+        if (heldForPocket && !pocket.Holding && ground.HasValue && !outing.Active && !desk.Active)
+        {
+            follower.Resume(ground.Value, scale);
+            idle.Reset();
+        }
+        heldForPocket = pocket.Holding;
+        if (heldForPocket && listening.Holding) listening.Dismiss();
         var wasHolding = listening.Holding;
         bool direct = play.PatPressed || play.HasPriority(point) && !listening.Open;
         if (direct && wasHolding) listening.Dismiss();
         bool wasWearing = listening.Wearing;
-        if (options.Media)
+        if (options.Media && !heldForPocket)
             listening.Update(state, sample, play.OverHeadphones(point) ? view.Headphones : Rectangle.Empty, view.Silhouette,
                 player.Visible ? player.Bounds : Rectangle.Empty, dpi, now, dt, options.ReducedMotion);
         if (wasWearing != listening.Wearing) view.Invalidate();
@@ -491,9 +516,9 @@ internal sealed class CompanionApp : ApplicationContext
             idle.Reset();
         }
         worldTime += dt * options.Tempo * .01f;
-        if (input.Available && (!listening.Holding || ground == null || desk.Active))
+        if (!heldForPocket && input.Available && (!listening.Holding || ground == null || desk.Active))
             lastFrame = Advance(sample, dt, now);
-        var next = lastFrame;
+        var next = pocket.React(lastFrame, worldTime, options.ReducedMotion);
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
         ground = next.Origin;
@@ -503,11 +528,12 @@ internal sealed class CompanionApp : ApplicationContext
         bool paw = next.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
         var reaction = reactions.Update(now, sample, next.Pose, options, input.Typing,
             play.Active || follower.Playing || toys.Active || outing.Active || listening.Wearing ||
-            listening.Holding || desk.Active || next.Contact > 0);
+            listening.Holding || desk.Active || heldForPocket || next.Contact > 0);
         var area = desk.Active ? desk.Surface.Area : work;
         dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         var contact = paw ? toys.PawTarget(follower.GripPoint, next.Pose.Heading, follower.Grip) : target;
         view.Light = lamp.Light;
+        view.Pocket = pocket.Pose;
         view.Update(paw ? next with { Contact = follower.Grip } : next,
             contact, area, dpi, options, now, outing.Inside, desk.Frame, reaction);
         if (outing.Progress > 0)
@@ -522,7 +548,7 @@ internal sealed class CompanionApp : ApplicationContext
             player.Present(state, listening.Anchor, area, dpi, options.ReducedMotion);
             displayed = state;
         }
-        bool quiet = !lamp.Active && !toys.Active && !desk.Active && !play.Active && !listening.Open &&
+        bool quiet = !lamp.Active && !pocket.Active && !toys.Active && !desk.Active && !play.Active && !listening.Open &&
             !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
             (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
             next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
@@ -536,8 +562,10 @@ internal sealed class CompanionApp : ApplicationContext
     void UpdateTargets()
     {
         if (cottage.Visible) cottage.PlaceBehind(view.Handle);
-        bool available = listening.Interactive && (listening.Holding || lastFrame.Contact == 0);
-        play.Show(view.Head, lastSample, CanPet(lastFrame), listening.Open, available ? view.Headset : default, cottage.Lip);
+        bool available = listening.Interactive && !pocket.Holding && (listening.Holding || lastFrame.Contact == 0);
+        bool canPet = CanPet(lastFrame) && !pocket.InMenu;
+        var hit = pocket.Show(view, work, input.DpiScale, options.ReducedMotion, canPet && !listening.Open);
+        play.Show(view.Head, lastSample, canPet, listening.Open, available ? view.Headset : default, cottage.Lip, hit);
     }
 
     void ClearPlayer()
@@ -728,6 +756,7 @@ internal sealed class CompanionApp : ApplicationContext
             input.Dispose();
             player.Dispose();
             media.Dispose();
+            pocket.Dispose();
             view.Dispose();
             lamp.Dispose();
             play.Dispose();

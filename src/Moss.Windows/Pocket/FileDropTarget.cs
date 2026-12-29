@@ -27,6 +27,7 @@ internal sealed class FileDropTarget : IFileDropTarget, IDisposable
     private int revision;
 
     public bool Registered { get; private set; }
+    public Point Entry { get; private set; }
 
     public FileDropTarget(nint handle, Action<bool> hover, Action<string[]> receive)
     {
@@ -62,6 +63,7 @@ internal sealed class FileDropTarget : IFileDropTarget, IDisposable
                 Cancel();
             else if (start == revision && !hovering)
             {
+                Entry = screen;
                 hovering = true;
                 hover(true);
             }

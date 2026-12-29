@@ -37,6 +37,8 @@ internal sealed class DirectPlay : IDisposable
     public bool Started => affection.Started;
     public bool Touching => affection.Touching;
     public bool PatPressed => pressedHere && !ear;
+    public nint FaceHandle => face.Handle;
+    public bool TakePocketTap() => face.TakePocketTap() && !ear;
 
     bool HoldingToy
     {
@@ -97,7 +99,7 @@ internal sealed class DirectPlay : IDisposable
     }
 
     public void Show(Rectangle head, PointerSample sample, bool canPet, bool panelOpen,
-        HeadsetTarget phones = default, CottageLip foreground = default)
+        HeadsetTarget phones = default, CottageLip foreground = default, PocketHit pocket = default)
     {
         bool clear = sample.Held == Buttons.None && !sample.Busy;
         var areas = clear && !panelOpen || HoldingToy ? toys.Targets : default;
@@ -109,8 +111,8 @@ internal sealed class DirectPlay : IDisposable
         }
         headset = clear || face.Held ? phones : default;
         lip = foreground;
-        bool pet = !toys.Active && !HoldingToy && (canPet && clear || face.Held);
-        face.Show(pet ? head : Rectangle.Empty, headset, areas, lip);
+        bool pet = !toys.Active && !HoldingToy && (canPet && (clear || pocket.Receiving) || face.Held);
+        face.Show(pet ? head : Rectangle.Empty, headset, areas, lip, pet ? pocket : default);
     }
 
     public bool TryPet(PointerSample sample, Rectangle head, FollowerFrame previous, Preferences options,

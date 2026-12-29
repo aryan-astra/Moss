@@ -21,7 +21,7 @@ internal sealed class CompanionView : IDisposable
     Sample latest;
     double submitted = double.NegativeInfinity;
     bool stale, shown, queued, dispatched;
-    float scale;
+    float scale, presentedGrowth = 1, submittedGrowth = 1;
     Act previous;
     WorkFrame previousDesk;
     ReactionKind previousReaction;
@@ -30,6 +30,10 @@ internal sealed class CompanionView : IDisposable
     Point position;
     public event Action? Presented;
     public LampLight Light { get; set; }
+    public PocketPose Pocket { get; set; }
+    float Growth => Pocket.Scale > 0 ? Pocket.Scale : 1;
+    internal int Revision => revision;
+    internal bool Painted(Point p) => shown && window.PixelAt(p.X - position.X, p.Y - position.Y) >> 24 > 112;
     public nint Handle => shown ? window.Handle : 0;
     public Rectangle Headphones => HitBounds(headphones);
     public HeadsetTarget Headset => Headphones.IsEmpty ? default : new(Headphones, headset, revision);
@@ -68,6 +72,8 @@ internal sealed class CompanionView : IDisposable
         Preferences options, double now, float inside = 0, WorkFrame desk = default,
         DesktopReaction reaction = default)
     {
+        if (Pocket.Lift != 0)
+            next = next with { Origin = next.Origin - new Vector2(0, dpi * Pocket.Lift) };
         latest = new(next, cursor, work, dpi, options, now, inside, desk, reaction);
         if (job != null)
         {
@@ -117,12 +123,12 @@ internal sealed class CompanionView : IDisposable
         // Animate movement on every input tick, including short ticks
         // around the nominal 15 ms cadence. Throttle only settled poses.
         double interval = RenderPeriod(pose, options.ReducedMotion,
-            desk != previousDesk || reaction.Kind != previousReaction, reaction.Kind);
+            desk != previousDesk || reaction.Kind != previousReaction || Growth != presentedGrowth, reaction.Kind);
         if (pose.Action == previous && now < submitted + interval) return false;
 
         float worldScale = options.Size * .01f * dpi;
         float roomScale = Math.Min(worldScale, Math.Min(work.Width / 288f, work.Height / 264f));
-        float requestedScale = worldScale + inside * (.92f * roomScale - worldScale);
+        float requestedScale = (worldScale + inside * (.92f * roomScale - worldScale)) * Growth;
         int size = (int)MathF.Round(requestedScale * 220);
         // Small frames resolve at double precision in Canvas3D. Avoid
         // a second resampling pass over whiskers and the rims of goggles.
@@ -135,6 +141,7 @@ internal sealed class CompanionView : IDisposable
         previous = pose.Action;
         previousDesk = desk;
         previousReaction = reaction.Kind;
+        submittedGrowth = Growth;
         submitted = now;
         Submit(options, pose, detail, inside, desk, reaction, size);
         return true;
@@ -162,6 +169,7 @@ internal sealed class CompanionView : IDisposable
         if (!stale)
         {
             scale = frame.Width / 220f;
+            presentedGrowth = submittedGrowth;
             paw = renderer.Contact;
             bounds = renderer.Bounds;
             head = renderer.HeadBounds;

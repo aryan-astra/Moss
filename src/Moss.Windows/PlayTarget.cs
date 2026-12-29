@@ -48,6 +48,9 @@ internal sealed class PlayTarget : Overlay
     private Shape shape;
     private bool retiring;
     private Point last;
+    private Rectangle tapBox;
+    private long tapUntil;
+    private bool tapped;
 
     public bool Held { get; private set; }
     public Rectangle Bounds => retiring ? Rectangle.Empty : shown;
@@ -62,20 +65,23 @@ internal sealed class PlayTarget : Overlay
 
     // One surface covers both the cheek and the visible earcups. Punch
     // through it where a toy overlaps, independent of window z-order.
-    readonly record struct Shape(Rectangle Area, HeadsetTarget Headset, ToyAreas Exclude, CottageLip Lip, bool Grip) : IHitMask
+    readonly record struct Shape(Rectangle Area, HeadsetTarget Headset, ToyAreas Exclude, CottageLip Lip,
+        bool Grip, PocketHit Pocket) : IHitMask
     {
-        public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default;
+        public bool Plain => Headset.Bounds.IsEmpty && Exclude.IsEmpty && Lip == default && !Pocket.Enabled;
         public bool Contains(Point p) =>
-            ((Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) || Headset.Contains(p)) &&
+            ((Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) || Headset.Contains(p) || Pocket.Contains(p)) &&
             (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
     }
 
     public void Show(Rectangle ellipse, HeadsetTarget headset = default, ToyAreas exclude = default,
-        CottageLip lip = default)
+        CottageLip lip = default, PocketHit pocket = default)
     {
         ObjectDisposedException.ThrowIf(Handle == 0, this);
         Rectangle bounds = headset.Bounds.IsEmpty ? ellipse :
             ellipse.IsEmpty ? headset.Bounds : Rectangle.Union(ellipse, headset.Bounds);
+        if (pocket.Enabled)
+            bounds = bounds.IsEmpty ? pocket.Bounds : Rectangle.Union(bounds, pocket.Bounds);
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             // A bubble can pop inside the down callback. Retire its hit area,
@@ -95,7 +101,7 @@ internal sealed class PlayTarget : Overlay
         // full mask even if a new toy appears at the previous coordinates.
         if (retiring) shown = Rectangle.Empty;
         retiring = false;
-        var next = new Shape(ellipse, headset, exclude.Intersects(bounds) ? exclude : default, lip, horizontalGrip);
+        var next = new Shape(ellipse, headset, exclude.Intersects(bounds) ? exclude : default, lip, horizontalGrip, pocket);
         if (bounds == shown && next == shape) return;
         if (bounds.Size == shown.Size && next.Plain && shape.Plain) Move(bounds.Location);
         else ShowMask(bounds, next);
@@ -105,12 +111,20 @@ internal sealed class PlayTarget : Overlay
 
     public bool HitTest(Point screen) => !retiring && shown.Contains(screen) && shape.Contains(screen);
 
+    public bool TakePocketTap()
+    {
+        bool result = tapped;
+        tapped = false;
+        return result;
+    }
+
     // A background window's capture can be limited outside its visible area.
     // Reconcile missed releases with the host's existing physical button poll.
     public void Reconcile(Point screen, bool leftDown)
     {
         if (!Held) return;
         last = screen;
+        if (!tapBox.Contains(screen)) tapUntil = 0;
         if (!leftDown) Release(screen);
     }
 
@@ -118,6 +132,7 @@ internal sealed class PlayTarget : Overlay
     {
         if (!Held) return;
         Held = false; // ReleaseCapture can synchronously deliver WM_CAPTURECHANGED.
+        tapUntil = 0;
         if (GetCapture() == Handle) ReleaseCapture();
         if (retiring) Hide();
         if (cancelled && cancel != null) cancel();
@@ -127,6 +142,7 @@ internal sealed class PlayTarget : Overlay
     public override void Hide()
     {
         retiring = false;
+        tapped = false;
         shown = Rectangle.Empty;
         Release(last, cancelled: true);
         base.Hide();
@@ -155,14 +171,26 @@ internal sealed class PlayTarget : Overlay
                 {
                     last = point;
                     Held = true;
+                    if (shape.Pocket.Enabled && !shape.Pocket.Receiving && !shape.Headset.Contains(point))
+                    {
+                        var slop = SystemInformation.DragSize;
+                        tapBox = new Rectangle(point, new Size(1, 1));
+                        tapBox.Inflate(slop.Width, slop.Height);
+                        tapUntil = Environment.TickCount64 + SystemInformation.DoubleClickTime;
+                    }
                     SetCapture(Handle);
                     onButton(point, true);
                 }
                 return;
             case WmMouseMove when Held:
                 last = point;
+                if (!tapBox.Contains(point)) tapUntil = 0;
                 return;
             case WmLeftUp:
+                // A rub may finish right where it started. Only a native up
+                // inside the original tap area can open a loaded pocket.
+                if (Held && !retiring && tapUntil > 0 && Environment.TickCount64 <= tapUntil && tapBox.Contains(point))
+                    tapped = true;
                 Release(point);
                 return;
             case WmCaptureChanged or WmCancelMode:
