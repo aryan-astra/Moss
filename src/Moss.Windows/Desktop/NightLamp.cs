@@ -25,9 +25,11 @@ internal sealed class NightLamp : Overlay
     int railStart, railLength, gripOffset;
     readonly Func<double> sampleTime;
     double lastSample;
+    readonly ReelFoley reel = new();
 
     public event Action? Unavailable;
     public event Action? Switched;
+    public event Action<float>? ChainPulled;
     public event Action<float>? PositionChanged;
     public bool? Lit { get; private set; }
     public LampLight Light { get; private set; }
@@ -134,14 +136,24 @@ internal sealed class NightLamp : Overlay
         {
             lastSample = sampleTime();
             cord.Take(hand);
+            reel.Reset(cord.Center, lastSample);
         }
         else
         {
             // A sharp flick may begin and end between two display ticks.
-            if (cord.Drag(hand, (float)(sampleTime() - lastSample), release: true)) Switch();
+            Pull(hand, release: true);
             cord.Release();
         }
         dirty = true;
+    }
+
+    void Pull(Vector2 hand, bool release = false)
+    {
+        double time = sampleTime();
+        bool toggle = cord.Drag(hand, (float)(time - lastSample), release);
+        lastSample = time;
+        if (reel.PayOut(cord.Center, time) is float speed) ChainPulled?.Invoke(speed);
+        if (toggle) Switch();
     }
 
     void Cancel()
@@ -189,9 +201,7 @@ internal sealed class NightLamp : Overlay
         {
             // Input uses real time even when the animation step is capped
             // after a slow frame or after waking the desktop.
-            double time = sampleTime();
-            if (cord.Drag(Local(point), (float)(time - lastSample))) Switch();
-            lastSample = time;
+            Pull(Local(point));
             handle.Reconcile(point, (sample.Held & Buttons.Left) != 0);
         }
         bool suppress = consumed || handle.Held || mount.Held || (over || overGrip) && (sample.Pressed & Buttons.Left) != 0;

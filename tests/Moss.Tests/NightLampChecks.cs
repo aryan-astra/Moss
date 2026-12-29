@@ -38,6 +38,8 @@ internal static class NightLampChecks
         using var lamp = new NightLamp(request, () => now);
         int switches = 0;
         lamp.Switched += () => switches++;
+        var sounds = new List<float>();
+        lamp.ChainPulled += sounds.Add;
         var target = lamp.Globe;
         Point Center()
         {
@@ -77,6 +79,7 @@ internal static class NightLampChecks
             area.Top + (int)MathF.Round(PullCord.RestLength * scale));
         void Stretch(bool lit)
         {
+            int before = sounds.Count;
             Point start = Center();
             var end = new Point(start.X, area.Bottom - 24);
             Send(0x201, start);
@@ -86,8 +89,12 @@ internal static class NightLampChecks
                 Frame(new(start.X, y), Buttons.Left);
             }
             Send(0x202, end);
+            int pulled = sounds.Count;
+            Check(pulled > before + 8 && sounds.All(s => s > 0 && float.IsFinite(s)),
+                "No chain sound during a long pull");
             Frame(end);
             Rest();
+            Check(sounds.Count == pulled, "A released bulb kept playing the reel");
             Check(lamp.Lit == lit && Hanging(), "Slow full-height pull switched or parked the bulb");
         }
         void Slide()
@@ -150,6 +157,7 @@ internal static class NightLampChecks
         Check(lamp.Docked && target.HitTest(dock), "Unparked default");
         Check(lamp.Light == default, "Unlit lamp emitted light");
         Slide();
+        Check(sounds.Count == 0, "Moving the mount unwound the chain");
         Check(!target.HitTest(new(dock.X - (int)(56 * scale), dock.Y)), "Cord blocked the desktop");
         var ordinary = Frame(area.Location, Buttons.Left);
         Check(ordinary.Pressed == Buttons.Left && ordinary.Held == Buttons.Left, "Ordinary clicks intercepted");

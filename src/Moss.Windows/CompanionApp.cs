@@ -72,6 +72,10 @@ internal sealed class CompanionApp : ApplicationContext
         });
         // Launching a preview alone never writes a preference file.
         options = Program.Preview(storage.Load(), args);
+        lamp.ChainPulled += speed =>
+        {
+            if (!paused && options.Sound) sounds.PlayChain(options.Pet, speed);
+        };
         lamp.Position = options.NightBulbPosition;
         lamp.PositionChanged += x => Change(options with { NightBulbPosition = x });
         ConfigurePlay();
