@@ -59,6 +59,7 @@ internal sealed partial class Canvas3D
         if (mark is Mark.PlainHead or Mark.PlainBody || pet == Species.Finch) return color;
         if (mark is Mark.Head or Mark.Body or Mark.Haunch)
         {
+            if (mark == Mark.Head && breed == "dot") return DotSurface(n);
             if (family == Family.Cat)
             {
                 int coat = CatPattern(n, color, mark);
