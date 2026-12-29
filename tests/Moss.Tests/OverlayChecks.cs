@@ -211,6 +211,19 @@ internal static class OverlayChecks
             System.Reflection.BindingFlags.Instance)!.GetValue(target)!;
         var body = view.Silhouette;
         int revision = view.Revision;
+        // A loaded pocket with its paper tucked away must leave the same
+        // native surface as an empty one, including the holes in the headset.
+        target.Show(view.Head, view.Headset, pocket: new(view, 0, default, default, default, false));
+        if (target.Bounds != Rectangle.Union(view.Head, view.Headphones))
+            throw new Exception("A hidden envelope enlarged the cheek target");
+        for (int y = 0; y < target.Bounds.Height; ++y)
+        for (int x = 0; x < target.Bounds.Width; ++x)
+        {
+            var p = new Point(target.Bounds.X + x, target.Bounds.Y + y);
+            bool hit = ToyAreas.Inside(view.Head, p) || view.Headset.Contains(p);
+            if (target.HitTest(p) != hit || GetPixel(dc, x, y) != (hit ? 0x010101 : 0))
+                throw new Exception($"A hidden envelope changed an interactive pixel at {p}");
+        }
         var initial = Show();
 
         // Move between idle renders. The cheek, headset, body, badge and

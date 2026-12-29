@@ -20,7 +20,7 @@ internal sealed class DesktopPocket : IDisposable
     Rectangle? dragBox;
     double releasedAt = -1;
     float wait;
-    float reveal = 1;
+    float revealScale = 1;
 
     internal int Count => files.Count;
     internal IFileDropTarget Target => drop;
@@ -28,9 +28,10 @@ internal sealed class DesktopPocket : IDisposable
     internal bool Receiving { get; private set; }
     internal bool TrackingDrag => dragBox.HasValue || Receiving;
     internal bool InMenu => panel is { Visible: true } || transferring;
+    internal Rectangle PanelBounds => panel is { Visible: true } ? panel.Bounds : Rectangle.Empty;
     internal bool HandlingInput => transferring || panel is { Visible: true, ContainsFocus: true };
     public bool Holding => TrackingDrag || invite.Holding || wait > 0;
-    public bool Active => motion.Active || Receiving || invite.Visible && reveal < 1;
+    public bool Active => motion.Active || Receiving || invite.Visible && revealScale < 1;
     internal Rectangle Badge => sticker?.Badge ?? Rectangle.Empty;
     public PocketPose Pose { get; private set; } = new(1, 0, 0, 0, 0);
 
@@ -80,7 +81,7 @@ internal sealed class DesktopPocket : IDisposable
 
     public void Read(PointerSample sample, bool eligible, bool tapped, Rectangle pet,
         Rectangle area, float dpi, bool reduced, double now, float dt,
-        bool onPet = false, bool interacting = false, bool canInvite = true)
+        bool reveal = false, bool interacting = false, bool canInvite = true)
     {
         wait = Math.Max(0, wait - dt);
         bool left = (sample.Held & Buttons.Left) != 0;
@@ -121,10 +122,10 @@ internal sealed class DesktopPocket : IDisposable
             var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
             bool pressing = (left || pressed) && !ToyAreas.Inside(Badge, point);
             invite.Step(now, point, pet, Badge, dpi,
-                canInvite && !InMenu, onPet, interacting || pressing || other || sample.Wheel != 0 || sample.Toy);
+                canInvite && !InMenu, reveal, interacting || pressing || other || sample.Wheel != 0 || sample.Toy);
         }
         Pose = motion.Step(dt, reduced);
-        reveal = reduced || Pose.Welcome > 0 || Pose.Catch > 0 ? 1 : invite.ScaleAt(now);
+        revealScale = reduced || Pose.Welcome > 0 || Pose.Catch > 0 ? 1 : invite.ScaleAt(now);
     }
 
     public PocketHit Show(CompanionView view, Rectangle work, float dpi, bool reduced, bool enabled)
@@ -136,10 +137,12 @@ internal sealed class DesktopPocket : IDisposable
             return default;
         }
         if (invite.Visible && Count > 0 || Pose.Welcome > 0)
-            (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced, invite.Holding, reveal);
+            (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced, invite.Holding, revealScale);
         else sticker?.Hide();
         Rectangle badge = sticker?.Badge ?? default;
-        if (!Receiving) return badge.IsEmpty ? default : new(view, 0, badge, badge, default, false);
+        // Keep the rendered view available to verify a right-click on the
+        // cheek. A hidden envelope contributes no additional hit pixels.
+        if (!Receiving) return Count == 0 ? default : new(view, 0, badge, badge, default, false);
         var bounds = badge.IsEmpty ? body : Rectangle.Union(body, badge);
         Rectangle entry = default;
         if (hovering)

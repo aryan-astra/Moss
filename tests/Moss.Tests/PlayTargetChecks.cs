@@ -29,6 +29,10 @@ internal static class PlayTargetChecks
             "Empty corner blocked a click");
         Send(handle, Down, 0, 0);
         Check(!toy.Held && edges.Count == 0, "A transparent pixel grabbed the pointer");
+        Send(handle, 0x204, 26, 26); // WM_RBUTTONDOWN
+        Send(handle, 0x205, 26, 26);
+        Check(!toy.TakePocketReveal() && !toy.Held && GetCapture() == 0 && edges.Count == 0,
+            "A toy intercepted a secondary click as a pocket request or grab");
 
         // Complete two clicks without running a frame or reading physical buttons.
         Send(handle, Down, 26, 26);

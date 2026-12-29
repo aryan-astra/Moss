@@ -13,6 +13,7 @@ internal sealed class DirectPlay : IDisposable
     readonly Action<SoundCue> cue;
     Point? press;
     bool ear, pressedHere, foreignPress;
+    bool holdingRight, repeatedRight;
     HeadsetTarget headset;
     CottageLip lip;
     double nextRub;
@@ -40,6 +41,7 @@ internal sealed class DirectPlay : IDisposable
     public nint FaceHandle => face.Handle;
     public bool HoldingPocket => face.HoldingPocket;
     public bool TakePocketTap() => face.TakePocketTap() && !ear;
+    public bool TakePocketReveal() => face.TakePocketReveal();
 
     bool HoldingToy
     {
@@ -75,6 +77,16 @@ internal sealed class DirectPlay : IDisposable
         bool down = (sample.Held & Buttons.Left) != 0;
         foreach (var target in targets) target?.Reconcile(point, down);
         face.Reconcile(point, down);
+        // DesktopInput buffers up to two raw downs, one per frame. A native
+        // double-click can arrive entirely between those frames. Consume only
+        // its right-button edges and hold, preserving the current cursor.
+        bool reveal = face.PocketReveals > 0;
+        if (reveal) affection.Reset();
+        bool owned = reveal || repeatedRight || holdingRight && (sample.Pressed & Buttons.Right) == 0;
+        repeatedRight = face.PocketReveals > 1;
+        holdingRight = owned && (sample.Held & Buttons.Right) != 0;
+        if (owned)
+            sample = sample with { Held = sample.Held & ~Buttons.Right, Pressed = sample.Pressed & ~Buttons.Right };
         pressedHere = press.HasValue;
         foreignPress = !pressedHere && !face.Held && ((sample.Pressed | sample.Held) & Buttons.Left) != 0;
         // A bubble can disappear before the player releases its click.
@@ -142,7 +154,7 @@ internal sealed class DirectPlay : IDisposable
         foreach (var target in targets) target?.Hide();
         face.Hide();
         press = null;
-        ear = pressedHere = foreignPress = false;
+        ear = pressedHere = foreignPress = holdingRight = repeatedRight = false;
         headset = default;
         lip = default;
         affection.Reset();

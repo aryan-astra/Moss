@@ -1,13 +1,11 @@
 namespace Moss.Windows;
 
 // Keep the invitation independent of the bag's animation and hit surface.
-// Dwell uses physical pointer samples, not the pet's own idle movement.
 internal sealed class PocketInvite
 {
-    const double Dwell = .78, Offer = 5.5, NewItem = 1.75, LeaveGrace = .58;
-    Point stillAt;
-    double since = -1, until, grace, quietUntil, awaySince = -1, appeared;
-    bool offered, pending, rearm;
+    const double Offer = 5.5, NewItem = 1.75, LeaveGrace = .58;
+    double until, grace, appeared;
+    bool pending;
 
     internal bool Visible { get; private set; }
     internal bool Holding { get; private set; }
@@ -25,19 +23,15 @@ internal sealed class PocketInvite
 
     internal void Dismiss()
     {
-        Holding = Visible = offered = pending = false;
-        since = awaySince = -1;
+        Holding = Visible = pending = false;
         until = grace = 0;
-        rearm = true;
     }
 
     internal void Step(double now, Point point, Rectangle pet, Rectangle badge, float dpi,
-        bool available, bool onPet, bool interacting)
+        bool available, bool reveal, bool interacting)
     {
-        Holding = false;
         if (interacting)
         {
-            quietUntil = now + 1.2;
             Dismiss();
             return;
         }
@@ -49,60 +43,35 @@ internal sealed class PocketInvite
             pending = queued;
             return;
         }
-        if (pending)
+        if (reveal || pending)
         {
+            if (!Visible) appeared = now;
+            Visible = true;
             pending = false;
-            if (Visible) until = Math.Max(until, now + NewItem);
-            else
+            if (reveal)
             {
-                appeared = now;
-                Visible = rearm = true;
-                until = now + NewItem;
+                // A click buys the entire trip to the envelope, even across
+                // empty desktop or after the pointer has already moved on.
+                Holding = true;
+                until = now + Offer;
                 grace = 0;
-                since = -1;
             }
+            else until = Math.Max(until, now + NewItem);
         }
+        if (!Visible) return;
 
+        // A new-item announcement follows the pet until approached. Give
+        // the hand a little room to overshoot this small target.
         int pad = (int)Math.Ceiling(12 * dpi);
         bool nearBadge = !badge.IsEmpty && Rectangle.Inflate(badge, pad, pad).Contains(point);
-        if (Visible)
+        if (!Holding && nearBadge)
         {
-            // Aiming from the cheek to the envelope crosses a strip of empty
-            // desktop. Hold position across that gap without capturing it.
-            if (!offered && nearBadge)
-            {
-                offered = true;
-                until = now + Offer;
-            }
-            if (offered && (nearBadge || Rectangle.Inflate(pet, pad, pad).Contains(point)))
-                grace = now + LeaveGrace;
-            if (now >= until || offered && now >= grace)
-                Dismiss();
-            else Holding = offered;
-            return;
+            Holding = true;
+            until = now + Offer;
+            grace = now + LeaveGrace;
         }
-        if (!onPet)
-        {
-            since = -1;
-            if (awaySince < 0) awaySince = now;
-            if (now - awaySince >= .22) rearm = false;
-            return;
-        }
-        awaySince = -1;
-        if (rearm || now < quietUntil) return;
-        int tolerance = (int)Math.Ceiling(3 * dpi);
-        if (since < 0 || Math.Abs(point.X - stillAt.X) > tolerance || Math.Abs(point.Y - stillAt.Y) > tolerance)
-        {
-            stillAt = point;
-            since = now;
-        }
-        // Affection already gives a moving hand a brief chance to stroke.
-        // Only brace for a deliberate pause. A real pat wins immediately.
-        Holding = now - since >= .17;
-        if (now - since < Dwell) return;
-        Visible = offered = rearm = true;
-        appeared = now;
-        until = now + Offer;
-        grace = now + LeaveGrace;
+        else if (grace > 0 && (nearBadge || Rectangle.Inflate(pet, pad, pad).Contains(point)))
+            grace = now + LeaveGrace;
+        if (now >= until || grace > 0 && now >= grace) Dismiss();
     }
 }

@@ -5,7 +5,8 @@ namespace Moss.Windows;
 internal readonly record struct PocketHit(CompanionView? View, int Revision, Rectangle Bounds,
     Rectangle Badge, Rectangle Entry, bool Receiving)
 {
-    public bool Enabled => View != null;
+    public bool Enabled => View != null && !Bounds.IsEmpty;
+    public bool CanReveal(Point p) => !Receiving && !ToyAreas.Inside(Badge, p) && View?.Painted(p) == true;
     public bool Contains(Point p) => Enabled &&
         (Receiving && View!.Painted(p) || ToyAreas.Inside(Badge, p) || Entry.Contains(p));
 }

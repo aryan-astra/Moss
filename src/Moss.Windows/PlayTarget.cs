@@ -41,6 +41,7 @@ internal sealed class PlayTarget : Overlay
 {
     private const int WmNcHitTest = 0x84, WmCancelMode = 0x1F, WmCaptureChanged = 0x215;
     private const int WmMouseMove = 0x200, WmLeftDown = 0x201, WmLeftUp = 0x202, WmDoubleClick = 0x203;
+    private const int WmRightDown = 0x204, WmRightDoubleClick = 0x206, MkRightButton = 0x0002;
     private readonly Action<Point, bool> onButton;
     private readonly Action? cancel;
     private readonly bool horizontalGrip;
@@ -54,6 +55,7 @@ internal sealed class PlayTarget : Overlay
 
     public bool Held { get; private set; }
     public bool HoldingPocket => Held && bodyPress;
+    public int PocketReveals { get; private set; }
     public Rectangle Bounds => retiring ? Rectangle.Empty : shown;
 
     public PlayTarget(Action<Point, bool> onButton, Action? cancel = null, bool horizontalGrip = false)
@@ -148,6 +150,13 @@ internal sealed class PlayTarget : Overlay
         return result;
     }
 
+    public bool TakePocketReveal()
+    {
+        bool result = PocketReveals > 0;
+        PocketReveals = 0;
+        return result;
+    }
+
     // A background window's capture can be limited outside its visible area.
     // Reconcile missed releases with the host's existing physical button poll.
     public void Reconcile(Point screen, bool leftDown)
@@ -181,6 +190,7 @@ internal sealed class PlayTarget : Overlay
     {
         retiring = false;
         tapped = false;
+        PocketReveals = 0;
         shown = Rectangle.Empty;
         Release(last, cancelled: true);
         base.Hide();
@@ -203,6 +213,13 @@ internal sealed class PlayTarget : Overlay
             case 0x0020 when horizontalGrip: // WM_SETCURSOR
                 Cursor.Current = Cursors.SizeWE;
                 message.Result = 1;
+                return;
+            // Decide on native down, before the pointer can leave the pet.
+            // Accept only an unmodified secondary press on painted cheek.
+            case WmRightDown or WmRightDoubleClick when !Held && message.WParam is 0 or MkRightButton &&
+                Control.ModifierKeys == Keys.None && HitTest(point) && !shape.Headset.Contains(point) &&
+                shape.Pocket.CanReveal(point):
+                PocketReveals = Math.Min(2, PocketReveals + 1);
                 return;
             case WmLeftDown or WmDoubleClick:
                 if (!Held && HitTest(point))
@@ -234,6 +251,7 @@ internal sealed class PlayTarget : Overlay
                 Release(point);
                 return;
             case WmCaptureChanged or WmCancelMode:
+                PocketReveals = 0;
                 Release(last, cancelled: true);
                 return;
         }

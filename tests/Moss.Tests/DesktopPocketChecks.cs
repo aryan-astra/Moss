@@ -9,14 +9,17 @@ internal static class DesktopPocketChecks
     {
         foreach (var test in new[] { (false, 1f), (true, 1.5f), (false, 2f) })
             Exercise(test.Item1, test.Item2);
+        foreach (var sculpted in new[] { false, true })
+            Exercise(sculpted, 1.25f, "clippy");
     }
 
-    static void Exercise(bool sculpted, float dpi)
+    static void Exercise(bool sculpted, float dpi, string? breed = null)
     {
         var screen = SystemInformation.VirtualScreen;
         var work = new Rectangle(screen.Left - 2300, screen.Top - 1440, 2000, 1200);
         var center = new Vector2(work.Left + 900, work.Top + 570);
         var settings = new Preferences { Pet = Species.Bean, Size = 90, Sculpted = sculpted };
+        if (breed != null) settings = Roster.Companions.Single(c => c.Breed == breed).Select(settings);
         var frame = new FollowerFrame(center, new Pose(), 0);
         var sample = new PointerSample(center);
         using var view = new CompanionView();
@@ -31,7 +34,8 @@ internal static class DesktopPocketChecks
         PocketHit hit = default;
         void Step(float dt = .016f)
         {
-            pocket.Read(sample, true, false, view.Silhouette, work, dpi, false, now += dt, dt);
+            pocket.Read(sample, true, false, view.Silhouette, work, dpi, false, now += dt, dt,
+                reveal: play.TakePocketReveal(), interacting: play.Touching);
             view.Pocket = pocket.Pose;
             view.Update(pocket.React(frame, (float)now, false), center, work, dpi, settings, now);
             hit = pocket.Show(view, work, dpi, false, true);
@@ -121,10 +125,10 @@ internal static class DesktopPocketChecks
         Wait(() => Math.Abs(view.Head.Width - normal) <= 1);
         Check(!pocket.Receiving && !pocket.Holding && !hit.Badge.IsEmpty, "pocket did not resume following");
 
-        void Mouse(int message, Point p)
+        void Mouse(int message, Point p, int flags = 0)
         {
             Check(GetWindowRect(play.FaceHandle, out var rect), "missing hit surface");
-            SendMessageW(play.FaceHandle, message, 0, ((p.X - rect.X) & 65535) | ((p.Y - rect.Y) << 16));
+            SendMessageW(play.FaceHandle, message, flags, ((p.X - rect.X) & 65535) | ((p.Y - rect.Y) << 16));
         }
         void Tap(Point at)
         {
@@ -171,6 +175,70 @@ internal static class DesktopPocketChecks
         Check(!hit.Badge.IsEmpty, "the envelope vanished before it could be seen");
         Step(.3f);
         Check(hit.Badge.IsEmpty && pocket.Count == 3 && !pocket.Holding, "a screenshot left its badge pinned");
+        // A wire or a profile can leave holes even near the projected cheek.
+        var face = (from y in Enumerable.Range(view.Head.Top, view.Head.Height)
+                    from x in Enumerable.Range(view.Head.Left, view.Head.Width)
+                    let p = new Point(x, y)
+                    where ToyAreas.Inside(view.Head, p) && view.Painted(p)
+                    orderby Math.Abs(cheek.X - x) + Math.Abs(cheek.Y - y)
+                    select p).First();
+        var headSample = new PointerSample(new(face.X, face.Y));
+        Poll(headSample, 2);
+        Check(!hit.Enabled && !pocket.Holding && pocket.PanelBounds.IsEmpty, "hover exposed a loaded pocket");
+        var right = new PointerSample(origin, Pressed: Buttons.Right);
+        Check(play.Read(right with { Position = headSample.Position }).Pressed == Buttons.Right &&
+            !play.TakePocketReveal(), "a press delivered to another window revealed the letter");
+        const int down = 0x204, up = 0x205, twice = 0x206;
+        Mouse(down, face, 2);
+        Mouse(0x1f, face); // WM_CANCELMODE
+        Check(!play.TakePocketReveal(), "a cancelled right-click was replayed");
+        Mouse(down, face, 2);
+        play.Reset();
+        Check(!play.TakePocketReveal(), "a hidden pet retained a right-click");
+        var cup = new HeadsetMask();
+        cup.Resize(1, 1)[0] = true;
+        play.Show(view.Head, sample, true, false, new(view.Head, cup, 1), pocket: hit);
+        Mouse(down, face, 2);
+        Mouse(up, face);
+        Check(!play.TakePocketReveal(), "an earcup click passed through to the pocket");
+        Step();
+        Mouse(down, face, 10); // MK_RBUTTON | MK_CONTROL
+        Mouse(up, face);
+        Check(play.Read(right) == right && !play.TakePocketReveal(), "the pocket stole a modified click");
+        Mouse(down, face, 2);
+        Mouse(up, face);
+        Poll(play.Read(right));
+        Check(sample == new PointerSample(origin) && !play.TakePocketReveal() && !play.PatPressed &&
+            !play.TakePocketTap() && pocket.Holding && !hit.Badge.IsEmpty && !pocket.InMenu,
+            "a quick secondary click missed the envelope, opened the panel or triggered a paw");
+        var pinned = hit.Badge;
+        Step(5.4f);
+        Check(hit.Badge == pinned && pocket.Holding, "envelope shifted or vanished before the click");
+        Tap(new(pinned.Left + pinned.Width / 2, pinned.Top + pinned.Height / 2));
+        play.Read(new(origin));
+        Step(.2f);
+        Check(!hit.Enabled && !pocket.Holding, "the secondary click persisted after its timeout");
+
+        Mouse(down, face, 2);
+        Mouse(up, face);
+        Mouse(twice, face, 2);
+        Mouse(up, face);
+        Poll(play.Read(right));
+        Poll(play.Read(right)); // DesktopInput delivers the repeated raw edge on the next frame.
+        Check(sample.Pressed == Buttons.None && !hit.Badge.IsEmpty && pocket.Holding,
+            "a double right-click leaked its second edge into a paw");
+        Poll(play.Read(right));
+        Check(sample == right && !pocket.Holding, "an unrelated right-click was swallowed");
+        Mouse(down, face, 2);
+        Poll(play.Read(right with { Held = Buttons.Right }));
+        Poll(play.Read(new(origin, Buttons.Right)));
+        Check(sample.Held == Buttons.None && pocket.Holding, "a held right-click turned into a drag");
+        Mouse(up, face);
+        Poll(play.Read(new(origin)));
+        Mouse(0x201, face);
+        Mouse(0x202, face);
+        Poll(play.Read(headSample));
+        Check(play.PatPressed && !hit.Enabled && !pocket.Holding, "the pocket stole a subsequent pat");
         pocket.AddScreenshot(@"Z:\Fixture\Second.png");
         Poll(new(origin));
         var shown = hit.Badge;
