@@ -285,10 +285,11 @@ internal sealed class PocketPanel : Form
         var (name, folderName) = Describe((string)files.Items[e.Index]!);
         name = Preview(name);
         folderName = Preview(folderName);
-        using var format = StringFormat.GenericTypographic;
-        format.FormatFlags = StringFormatFlags.NoWrap;
-        format.Trimming = StringTrimming.EllipsisCharacter;
-        format.LineAlignment = StringAlignment.Center;
+        using var format = new StringFormat(StringFormatFlags.NoWrap)
+        {
+            Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center,
+            Trimming = StringTrimming.EllipsisPath
+        };
         // GDI+ does not substitute the Windows emoji face for surrogate pairs.
         static string Typeface(string text, string fallback) =>
             text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') >= 0 ? "Segoe UI Emoji" : fallback;
@@ -297,14 +298,7 @@ internal sealed class PocketPanel : Form
         using var ink = new SolidBrush(Ink);
         using var muted = new SolidBrush(Muted);
         int left = many ? 37 : 12;
-        // EllipsisPath centres even short strings in GDI+. Use it only
-        // where preserving the extension or last directory requires it.
-        int available = w - left - 10;
-        if (g.MeasureString(name, strong, PointF.Empty, format).Width > available)
-            format.Trimming = StringTrimming.EllipsisPath;
         g.DrawString(name, strong, ink, new RectangleF(left, folderName.Length == 0 ? 12 : 4, w - left - 10, 20), format);
-        format.Trimming = g.MeasureString(folderName, body, PointF.Empty, format).Width > available
-            ? StringTrimming.EllipsisPath : StringTrimming.EllipsisCharacter;
         g.DrawString(folderName, body, muted, new RectangleF(left, 22, w - left - 10, 18), format);
         g.Restore(state);
     }
