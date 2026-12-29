@@ -16,8 +16,8 @@ internal static class Program
         if (args.Contains("--smoke-test")) return SmokeCheck.Run();
         // Isolate the version-dependent Windows settings handler from
         // the desktop process. Never activate Studio for a lamp request.
-        if (args is ["--night-light", "status" or "toggle"])
-            return NightLightBridge.ExitCode(NightLightHandler.Run(args[1] == "toggle"));
+        if (args is ["--night-light", "status" or "toggle" or "on" or "off"])
+            return NightLightBridge.ExitCode(NightLightHandler.Run(args[1]));
 
         // Installer hooks must finish before single-instance activation or any UI.
         // A second launch should open Studio, never restart a pet already at work.
