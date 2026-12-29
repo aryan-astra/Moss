@@ -8,6 +8,7 @@ internal sealed class DesktopPocket : IDisposable
 {
     readonly FilePocket files = new();
     readonly PocketMotion motion = new();
+    readonly PocketInvite invite = new();
     readonly FileDropTarget drop;
     readonly Action<SoundCue> cue;
     readonly Action<string> notice;
@@ -26,7 +27,7 @@ internal sealed class DesktopPocket : IDisposable
     internal bool Receiving { get; private set; }
     internal bool TrackingDrag => dragBox.HasValue || Receiving;
     internal bool InMenu => panel is { Visible: true } || transferring;
-    public bool Holding => TrackingDrag || InMenu || wait > 0;
+    public bool Holding => TrackingDrag || invite.Holding || wait > 0;
     public bool Active => motion.Active || Receiving;
     internal Rectangle Badge => sticker?.Badge ?? Rectangle.Empty;
     public PocketPose Pose { get; private set; } = new(1, 0, 0, 0, 0);
@@ -58,12 +59,14 @@ internal sealed class DesktopPocket : IDisposable
         Receiving = false;
         releasedAt = -1;
         motion.Catch();
+        invite.Announce();
         wait = .37f;
         cue(SoundCue.Sparkle);
     }
 
     public void Read(PointerSample sample, bool eligible, bool tapped, Rectangle pet,
-        Rectangle area, float dpi, bool reduced, double now, float dt)
+        Rectangle area, float dpi, bool reduced, double now, float dt,
+        bool onPet = false, bool interacting = false, bool canInvite = true)
     {
         wait = Math.Max(0, wait - dt);
         bool left = (sample.Held & Buttons.Left) != 0;
@@ -99,6 +102,13 @@ internal sealed class DesktopPocket : IDisposable
             if (!hovering || releasedAt >= 0 && now - releasedAt >= .25) CancelDrag();
             else if (releasedAt < 0) releasedAt = now;
         }
+        if (Count > 0 && !TrackingDrag)
+        {
+            var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
+            bool pressing = (left || pressed) && !ToyAreas.Inside(Badge, point);
+            invite.Step(now, point, pet, Badge, dpi,
+                canInvite && !InMenu, onPet, interacting || pressing || other || sample.Wheel != 0 || sample.Toy);
+        }
         Pose = motion.Step(dt, reduced);
     }
 
@@ -110,12 +120,11 @@ internal sealed class DesktopPocket : IDisposable
             sticker?.Hide();
             return default;
         }
-        if (Count > 0 || Pose.Welcome > 0)
-            (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced);
+        if (invite.Visible && Count > 0 || Pose.Welcome > 0)
+            (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced, invite.Holding);
         else sticker?.Hide();
-        if (!Receiving && Count == 0) return default;
-
         Rectangle badge = sticker?.Badge ?? default;
+        if (!Receiving) return badge.IsEmpty ? default : new(view, 0, badge, badge, default, false);
         var bounds = badge.IsEmpty ? body : Rectangle.Union(body, badge);
         Rectangle entry = default;
         if (hovering)
@@ -134,7 +143,7 @@ internal sealed class DesktopPocket : IDisposable
 
     public FollowerFrame React(FollowerFrame frame, float time, bool reduced)
     {
-        if (InMenu || !Receiving && wait <= 0) return frame;
+        if (InMenu || !Receiving && wait <= 0 && !invite.Holding) return frame;
         var pose = frame.Pose;
         var action = Pose.Catch > 0 ? Act.Purr : Pose.Send > 0 ? Act.Wave : Act.Idle;
         float progress = action == Act.Purr ? 1 - Pose.Catch : action == Act.Wave ? 1 - Pose.Send : 0;
@@ -149,6 +158,9 @@ internal sealed class DesktopPocket : IDisposable
     public void Open(Rectangle pet, Rectangle work, float dpi, bool reduced)
     {
         if (disposed || files.Count == 0 || InMenu || Receiving || pet.IsEmpty || work.IsEmpty) return;
+        invite.Dismiss();
+        wait = 0;
+        sticker?.Hide();
         if (panel == null || panel.IsDisposed)
         {
             panel = new PocketPanel { ShareEnabled = PocketShare.Supported };
@@ -220,6 +232,7 @@ internal sealed class DesktopPocket : IDisposable
     public void Hide()
     {
         CancelDrag();
+        invite.Dismiss();
         wait = 0;
         sticker?.Hide();
         if (!transferring) panel?.Hide();

@@ -439,7 +439,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (signal.WaitOne(0)) OpenStudio();
         if (paused) return;
 
-        var sample = input.Read(options.WorkAlong && !menu.Visible && !lamp.HoldingBulb &&
+        var sample = input.Read(options.WorkAlong && !menu.Visible && !pocket.InMenu && !lamp.HoldingBulb &&
             !toys.Active && !follower.Playing && (!outing.Active || automatic) && !listening.Holding,
             options.HideFullscreen);
         var state = media.Current;
@@ -498,7 +498,13 @@ internal sealed class CompanionApp : ApplicationContext
         bool offerPocket = ground.HasValue && CanPet(lastFrame) && !listening.Open && !view.Silhouette.IsEmpty;
         bool tapped = play.TakePocketTap();
         pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
-            view.Silhouette, work, dpi, options.ReducedMotion, now, dt);
+            view.Silhouette, work, dpi, options.ReducedMotion, now, dt,
+            onPet: pocket.Count > 0 && offerPocket && view.Painted(point) && !play.OverHeadphones(point),
+            interacting: play.Touching || input.Typing, canInvite: offerPocket && !listening.Holding);
+        // The popup stays put while the pet follows the pointer. Its clicks,
+        // scrolling and OLE drags belong to the file list, never to the paws.
+        if (pocket.InMenu || tapped)
+            sample = new PointerSample(sample.Position);
         bool hold = pocket.Holding || play.HoldingPocket;
         if (heldForPocket && !hold && ground.HasValue && !outing.Active && !desk.Active)
         {
@@ -583,9 +589,7 @@ internal sealed class CompanionApp : ApplicationContext
             !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
             (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
             next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
-        if (pocket.InMenu && !pocket.Active && !lamp.Active && !listening.Wearing)
-            timer.Interval = 45;
-        else if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
+        if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
             timer.Interval = next.Pose.Action == Act.Sleep && !listening.Wearing ? 45 : 25;
         else timer.SetActive(desk.Active ? editorDisplay.RefreshRate : input.RefreshRate);
     }
@@ -636,7 +640,7 @@ internal sealed class CompanionApp : ApplicationContext
             if (outing.RefreshWindows(Ledges.Terrain(work, scale))) play.Reset();
         }
 
-        if (ground.HasValue && CanPet(lastFrame))
+        if (ground.HasValue && CanPet(lastFrame) && !pocket.InMenu)
         {
             bool stopped = play.Active;
             if (play.TryPet(sample, view.Head, lastFrame,
@@ -674,7 +678,7 @@ internal sealed class CompanionApp : ApplicationContext
         else if (automatic && toys.Active && input.Typing) Return();
         if (Work(sample, dt, now, out var typing)) return typing;
         if ((!outing.Active || automatic && outing.Resting) &&
-            idle.Next(sample, dt, input.DpiScale, input.Typing || reactions.Pressure || toys.Active || follower.Playing,
+            idle.Next(sample, dt, input.DpiScale, input.Typing || pocket.InMenu || reactions.Pressure || toys.Active || follower.Playing,
             options, outing.Progress == 1) is Activity activity && activity != outing.Current)
             Begin(activity, sample.Position, true);
 

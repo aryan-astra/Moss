@@ -7,7 +7,7 @@ internal readonly record struct PocketHit(CompanionView? View, int Revision, Rec
 {
     public bool Enabled => View != null;
     public bool Contains(Point p) => Enabled &&
-        (View!.Painted(p) || ToyAreas.Inside(Badge, p) || Entry.Contains(p));
+        (Receiving && View!.Painted(p) || ToyAreas.Inside(Badge, p) || Entry.Contains(p));
 }
 
 internal sealed class PocketSticker : Overlay
@@ -24,7 +24,7 @@ internal sealed class PocketSticker : Overlay
     public PocketSticker() => draw = Paint;
 
     public void ShowBeside(Rectangle body, Rectangle work, float dpi, int items,
-        PocketPose motion, bool reducedMotion)
+        PocketPose motion, bool reducedMotion, bool pin = false)
     {
         if (body.IsEmpty || work.IsEmpty || items == 0 && motion.Welcome <= 0)
         {
@@ -38,6 +38,10 @@ internal sealed class PocketSticker : Overlay
         int cx = Math.Clamp(body.Right - size / 10, work.Left + half, Math.Max(work.Left + half, work.Right - half));
         int cy = Math.Clamp(body.Bottom - size / 5, work.Top + half, Math.Max(work.Top + half, work.Bottom - half));
         var next = new Rectangle(cx - half, cy - half, size, size);
+        if (pin && !box.IsEmpty && work.Contains(box)) next = box;
+        size = next.Width;
+        cx = next.Left + size / 2;
+        cy = next.Top + size / 2;
         int r = (int)MathF.Ceiling(size * .32f);
         Badge = new(cx - r, cy - r, r * 2, r * 2);
         if (next.Size == box.Size && count == items && pose == motion && reducedMotion == still)

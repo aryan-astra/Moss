@@ -132,8 +132,11 @@ internal static class DesktopPocketChecks
             Mouse(0x202, at);
             Check(play.TakePocketTap() && !play.TakePocketTap(), "tap did not request the pocket exactly once");
         }
-        Tap(cheek);
+        Mouse(0x201, cheek);
+        Mouse(0x202, cheek);
+        Check(!play.TakePocketTap() && !play.HoldingPocket, "a pat on the cheek opened the pocket");
         var bag = new Point(hit.Badge.Left + hit.Badge.Width / 2, hit.Badge.Top + hit.Badge.Height / 2);
+        Tap(bag);
         Mouse(0x201, bag);
         var bagPress = play.Read(new(new(bag.X, bag.Y), Buttons.Left, Buttons.Left));
         Check(play.HoldingPocket, "pressing the bag would trigger a paw instead");

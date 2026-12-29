@@ -96,7 +96,7 @@ internal sealed class PlayTarget : Overlay
         }
 
         public bool Contains(Point p) =>
-            ((Pocket.Enabled ? Pocket.Contains(p) : Grip ? Area.Contains(p) : ToyAreas.Inside(Area, p)) ||
+            ((Grip ? Area.Contains(p) : !Pocket.Receiving && ToyAreas.Inside(Area, p) || Pocket.Contains(p)) ||
              Headset.Contains(p)) && (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
     }
 
@@ -208,13 +208,14 @@ internal sealed class PlayTarget : Overlay
                 {
                     last = point;
                     Held = true;
-                    if (shape.Pocket.Enabled && !shape.Pocket.Receiving && !shape.Headset.Contains(point))
+                    if (!shape.Pocket.Receiving && ToyAreas.Inside(shape.Pocket.Badge, point) && !shape.Headset.Contains(point))
                     {
-                        bodyPress = !ToyAreas.Inside(shape.Area, point);
+                        bodyPress = true;
                         var slop = SystemInformation.DragSize;
                         tapBox = new Rectangle(point, new Size(1, 1));
-                        tapBox.Inflate(slop.Width, slop.Height);
-                        tapUntil = Environment.TickCount64 + SystemInformation.DoubleClickTime;
+                        tapBox.Inflate(Math.Max(slop.Width, shape.Pocket.Badge.Width / 4),
+                            Math.Max(slop.Height, shape.Pocket.Badge.Height / 4));
+                        tapUntil = Environment.TickCount64 + Math.Max(1100, SystemInformation.DoubleClickTime);
                     }
                     SetCapture(Handle);
                     onButton(point, true);

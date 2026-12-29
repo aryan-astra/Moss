@@ -27,6 +27,11 @@ internal static class Program
             PocketBadgeChecks.Export(pocketFolder);
             return;
         }
+        if (args is ["--pocket-checks"])
+        {
+            PocketChecks();
+            return;
+        }
         if (args is ["--media-stress"])
         {
             MediaStressChecks.Run();
@@ -135,10 +140,7 @@ internal static class Program
         AnimeChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
-        FilePocketChecks.Run();
-        PocketMotionChecks.Run();
-        PocketBadgeChecks.Run();
-        PocketTransferChecks.Run();
+        PocketChecks();
         PersonalLookChecks.Run();
         UpdateChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
@@ -153,10 +155,7 @@ internal static class Program
             OverlayChecks.Run();
             MediaPopupChecks.Run();
             PlayTargetChecks.Run();
-            FileDropChecks.Run();
             ExplorerHintChecks.Run();
-            DesktopPocketChecks.Run();
-            PocketPanelChecks.Run();
             NightLampChecks.Run();
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
@@ -197,6 +196,22 @@ internal static class Program
             if (canvas.GetPixel(0, 0).ToArgb() != background.ToArgb())
                 throw new Exception($"Stale studio pixels in {control.GetType().Name}");
         }
+    }
+
+    static void PocketChecks()
+    {
+        FilePocketChecks.Run();
+        PocketInviteChecks.Run();
+        PocketMotionChecks.Run();
+        PocketBadgeChecks.Run();
+        PocketTransferChecks.Run();
+        if (Environment.UserInteractive)
+        {
+            FileDropChecks.Run();
+            DesktopPocketChecks.Run();
+            PocketPanelChecks.Run();
+        }
+        Console.WriteLine("File pocket checks passed");
     }
 
     static void RasterChecks()
