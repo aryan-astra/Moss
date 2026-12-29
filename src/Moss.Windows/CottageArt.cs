@@ -38,7 +38,7 @@ internal sealed partial class CottageArt(Graphics g) : IDisposable
             float rest = pose.Action switch
             {
                 Act.Lie => Min(1, pose.Progress / .11f),
-                Act.Sleep => 1,
+                Act.Sit or Act.Sleep => pose.Doze,
                 Act.Wake => 1 - pose.Progress,
                 _ => 0
             };

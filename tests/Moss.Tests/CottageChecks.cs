@@ -77,7 +77,10 @@ public static class CottageChecks
         var previews = new HashSet<string>();
         var arriving = CottageArt.Visit.From(.5f, new(Act.Walk), false);
         var settled = CottageArt.Visit.From(1, new(Act.Sit), false);
+        var nodding = CottageArt.Visit.From(1, new Pose(Act.Sit) { Drowsiness = .5f }, false);
         var asleep = CottageArt.Visit.From(1, new(Act.Sleep), false);
+        Check(nodding.Warmth < settled.Warmth && nodding.Warmth > asleep.Warmth,
+            "Home light should dim gradually as the pet nods off");
         Check(asleep.Interval > settled.Interval && default(CottageArt.Visit).Interval > asleep.Interval,
             "Unoccupied and sleeping homes refresh less often");
         Check(CottageArt.Visit.From(.5f, new(Act.Walk), true) == default, "Reduced motion skips moving decor");
