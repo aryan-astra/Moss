@@ -159,8 +159,7 @@ internal sealed class CompanionApp : ApplicationContext
             pocket.CancelDrag();
             play.TakePocketTap();
             play.TakePocketReveal();
-            pocketMenu.Text = $"File pocket ({pocket.Count})…";
-            pocketMenu.Visible = pocket.Count > 0;
+            pocketMenu.Text = pocket.Count == 0 ? "File pocket…" : $"File pocket ({pocket.Count})…";
             pocketMenu.Enabled = !paused && !pocket.InMenu && !view.Silhouette.IsEmpty;
             reactions.Reset();
             input.ResetWork();

@@ -23,7 +23,7 @@ internal static class DesktopPocketChecks
         using var toys = new Toys();
         using var play = new DirectPlay(toys, _ => { });
         using var pocket = new DesktopPocket(play.FaceHandle, _ => { }, message => throw new Exception(message));
-        pocket.AddScreenshot(@"Z:\Fixture\Sample.png");
+        // Keep this session empty, just like starting Moss before the first drop.
         double now = 0;
         foreach (bool sculpted in new[] { false, true })
         foreach (var pet in Roster.Companions)
@@ -41,6 +41,8 @@ internal static class DesktopPocketChecks
             var hit = pocket.Show(view, work, 1, false, true);
             play.Show(view.Head, default, true, false, pocket: hit);
             var area = view.Silhouette;
+            Point? face = null, body = null;
+            int closest = int.MaxValue;
             int pixels = 0;
             for (int y = area.Top; y < area.Bottom; y++)
             for (int x = area.Left; x < area.Right; x++)
@@ -48,9 +50,32 @@ internal static class DesktopPocketChecks
                 Point point = new(x, y);
                 bool target = play.HasPriority(point);
                 if (target != view.Painted(point, 184)) throw new Exception($"stale pointer mask for {pet.Name}");
-                if (target) pixels++;
+                if (!target) continue;
+                pixels++;
+                int distance = Math.Abs(x - (view.Head.Left + view.Head.Width / 2)) +
+                    Math.Abs(y - (view.Head.Top + view.Head.Height / 2));
+                if (distance < closest) { closest = distance; face = point; }
+                if (!ToyAreas.Inside(view.Head, point)) body = point;
             }
             Check(pixels > 100, $"no usable pocket target for {pet.Name}, sculpted={sculpted}");
+            foreach (Point p in new[] { face, body }.OfType<Point>().Distinct())
+            {
+                Check(GetWindowRect(play.FaceHandle, out var rect), "missing pet window");
+                int at = ((p.X - rect.X) & 65535) | ((p.Y - rect.Y) << 16);
+                SendMessageW(play.FaceHandle, 0x204, 2, at);
+                SendMessageW(play.FaceHandle, 0x205, 0, at);
+                var sample = play.Read(new(new(p.X, p.Y), Pressed: Buttons.Right));
+                pocket.Read(sample, false, false, area, work, 1, false, now += .02, .02f,
+                    reveal: play.TakePocketReveal());
+                var shown = pocket.Show(view, work, 1, false, true);
+                Check(!shown.Badge.IsEmpty && pocket.Holding && pocket.Count == 0 && sample.Pressed == Buttons.None,
+                    $"first right-click missed {pet.Name} at {p}, sculpted={sculpted}");
+                play.Show(view.Head, sample, true, false, pocket: shown);
+                Check(play.HasPriority(new(shown.Badge.Left + shown.Badge.Width / 2, shown.Badge.Top + shown.Badge.Height / 2)),
+                    $"empty envelope had no click target for {pet.Name}");
+                pocket.Hide();
+                play.Show(view.Head, default, true, false, pocket: hit);
+            }
         }
     }
 
@@ -99,6 +124,14 @@ internal static class DesktopPocketChecks
         Wait(() => !view.Head.IsEmpty);
         int normal = view.Head.Width;
         Point cheek = new(view.Head.Left + normal / 2, view.Head.Top + view.Head.Height / 2);
+        // The centre of a wire character can be a transparent hole.
+        if (!view.Painted(cheek, 184))
+            cheek = (from y in Enumerable.Range(view.Head.Top, view.Head.Height)
+                     from x in Enumerable.Range(view.Head.Left, view.Head.Width)
+                     let p = new Point(x, y)
+                     where ToyAreas.Inside(view.Head, p) && view.Painted(p, 184)
+                     orderby Math.Abs(cheek.X - x) + Math.Abs(cheek.Y - y)
+                     select p).First();
         var origin = center - new Vector2(250, 100);
         var size = SystemInformation.DragSize;
         var edge = origin - new Vector2(size.Width / 2, size.Height / 2);
@@ -220,7 +253,7 @@ internal static class DesktopPocketChecks
         var face = (from y in Enumerable.Range(view.Head.Top, view.Head.Height)
                     from x in Enumerable.Range(view.Head.Left, view.Head.Width)
                     let p = new Point(x, y)
-                    where ToyAreas.Inside(view.Head, p) && view.Painted(p)
+                    where ToyAreas.Inside(view.Head, p) && view.Painted(p, 184)
                     orderby Math.Abs(cheek.X - x) + Math.Abs(cheek.Y - y)
                     select p).First();
         var headSample = new PointerSample(new(face.X, face.Y));

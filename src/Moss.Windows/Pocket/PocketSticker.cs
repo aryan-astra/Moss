@@ -29,7 +29,7 @@ internal sealed class PocketSticker : Overlay
     public void ShowBeside(Rectangle body, Rectangle work, float dpi, int items,
         PocketPose motion, bool reducedMotion, bool pin, float amount)
     {
-        if (body.IsEmpty || work.IsEmpty || items == 0 && motion.Welcome <= 0)
+        if (body.IsEmpty || work.IsEmpty)
         {
             Hide();
             return;
@@ -38,8 +38,11 @@ internal sealed class PocketSticker : Overlay
         int size = Math.Max(1, (int)MathF.Round(48 * factor));
         int half = size / 2;
         // Keep the paper just clear of the cheek, attached at hip height.
-        int cx = Math.Clamp(body.Right - size / 10, work.Left + half, Math.Max(work.Left + half, work.Right - half));
-        int cy = Math.Clamp(body.Bottom - size / 5, work.Top + half, Math.Max(work.Top + half, work.Bottom - half));
+        int x = body.Right - size / 10;
+        if (x + size - half > work.Right && body.Left - work.Left > work.Right - body.Right)
+            x = body.Left + size / 10;
+        int cx = Math.Clamp(x, work.Left + half, Math.Max(work.Left + half, work.Right - size + half));
+        int cy = Math.Clamp(body.Bottom - size / 5, work.Top + half, Math.Max(work.Top + half, work.Bottom - size + half));
         var next = new Rectangle(cx - half, cy - half, size, size);
         if (pin && !box.IsEmpty && work.Contains(box)) next = box;
         size = next.Width;

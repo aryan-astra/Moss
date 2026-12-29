@@ -250,7 +250,7 @@ internal sealed class PlayTarget : Overlay
                 return;
             case WmLeftUp:
                 // A rub may finish right where it started. Only a native up
-                // inside the original tap area can open a loaded pocket.
+                // inside the original tap area can open the pocket.
                 if (Held && !retiring && tapUntil > 0 && Environment.TickCount64 <= tapUntil && tapBox.Contains(point))
                     tapped = true;
                 Release(point);

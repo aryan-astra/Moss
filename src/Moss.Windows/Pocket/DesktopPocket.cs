@@ -117,7 +117,7 @@ internal sealed class DesktopPocket : IDisposable
             if (!hovering || releasedAt >= 0 && now - releasedAt >= .25) CancelDrag();
             else if (releasedAt < 0) releasedAt = now;
         }
-        if (Count > 0 && !TrackingDrag)
+        if (!TrackingDrag)
         {
             var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
             bool pressing = (left || pressed) && !ToyAreas.Inside(Badge, point);
@@ -136,13 +136,13 @@ internal sealed class DesktopPocket : IDisposable
             sticker?.Hide();
             return default;
         }
-        if (invite.Visible && Count > 0 || Pose.Welcome > 0)
+        if (invite.Visible || Pose.Welcome > 0)
             (sticker ??= new()).ShowBeside(body, work, dpi, Count, Pose, reduced, invite.Holding, revealScale);
         else sticker?.Hide();
         Rectangle badge = sticker?.Badge ?? default;
-        // Only a loaded pocket needs the painted silhouette for clicks.
-        // Don't rebuild it for motion between renders of the same pose.
-        if (!Receiving) return Count == 0 ? default : new(view, view.Revision, badge, badge, default, false);
+        // The whole painted pet accepts a secondary click, including before
+        // the first file. Only the envelope itself accepts a primary tap.
+        if (!Receiving) return new(view, view.Revision, badge, badge, default, false);
         var bounds = badge.IsEmpty ? body : Rectangle.Union(body, badge);
         Rectangle entry = default;
         if (hovering)
@@ -179,7 +179,7 @@ internal sealed class DesktopPocket : IDisposable
 
     public void Open(Rectangle pet, Rectangle work, float dpi, bool reduced)
     {
-        if (disposed || files.Count == 0 || InMenu || Receiving || pet.IsEmpty || work.IsEmpty) return;
+        if (disposed || InMenu || Receiving || pet.IsEmpty || work.IsEmpty) return;
         invite.Dismiss();
         wait = 0;
         sticker?.Hide();
