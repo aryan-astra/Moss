@@ -225,6 +225,7 @@ internal static class PullCordChecks
     static void CheckChain(PullCord rig)
     {
         Check(rig.Center.Y >= PullCord.Dock.Y && float.IsFinite(rig.Tilt), "Unstable pendulum");
+        Check(rig.Neck.Y >= 1.99f, "Socket clipped the ceiling");
         var links = rig.Points;
         Check(links[0] == PullCord.Outlet && Vector2.Distance(links[^1], rig.Neck) < .01f, "Unpinned cord");
         for (int j = 1; j < links.Length; j++)

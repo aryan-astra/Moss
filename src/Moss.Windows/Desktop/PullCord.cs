@@ -37,6 +37,9 @@ internal sealed class PullCord
     public Vector2 Center { get; private set; }
     public Vector2 Neck => Center - Socket * new Vector2(Sin(Tilt), Cos(Tilt));
     public Vector2 Lens => Center + 5 * new Vector2(Sin(Tilt), Cos(Tilt));
+    // Clear the projecting ferrule as a sideways throw rolls upright at
+    // the ceiling. The horizontal keeper can still sit flush at its socket.
+    float Ceiling => Max(Dock.Y, Socket * Cos(Tilt) + 2);
     public ReadOnlySpan<Vector2> Points => rope;
     internal static bool InMagnetRange(Vector2 point) =>
         Vector2.DistanceSquared(point, Dock) < MagnetRadius * MagnetRadius;
@@ -136,6 +139,8 @@ internal sealed class PullCord
         bool snapped = !pulled && tug.Step(hand, dt, release);
         Vector2 next = hand + grabOffset;
         next.X = Math.Clamp(next.X, left, right);
+        // Hit-test the hand before the moving ferrule clears the ceiling.
+        // The visual correction must not shrink the keeper's capture area.
         next.Y = Math.Clamp(next.Y, Dock.Y, bottom);
         float gap = Vector2.Distance(next, Dock);
         if (gap >= MagnetRadius) leftKeeper = true;
@@ -209,6 +214,7 @@ internal sealed class PullCord
             {
                 spin = 0;
                 Tilt = NearMagnet ? PI / 2 : Atan2(Center.X, Center.Y - Outlet.Y);
+                Center = Center with { Y = Max(Ceiling, Center.Y) };
                 ResetRope();
             }
             return;
@@ -227,12 +233,13 @@ internal sealed class PullCord
                 ? 940 * (angle - Tilt) - 49 * spin
                 : 265 * (angle - Tilt) - 17 * spin) * Tick;
             Tilt += spin * Tick;
+            if (Center.Y < Socket + 2) Center = Center with { Y = Max(Ceiling, Center.Y) };
             AdvanceRope();
         }
         // On displays faster than the solver, spread any remaining grip
         // or base motion across the chain without injecting Verlet energy.
         // A moved rail can already have shortened the available travel.
-        Center = new(Math.Clamp(Center.X, left, right), Math.Clamp(Center.Y, Dock.Y, bottom));
+        Center = new(Math.Clamp(Center.X, left, right), Math.Clamp(Center.Y, Ceiling, bottom));
         var shift = Neck - rope[Links];
         if (shift != default)
         {
@@ -294,9 +301,9 @@ internal sealed class PullCord
             Center = new(Center.X, bottom);
             velocity.Y = -Abs(velocity.Y) * .24f;
         }
-        if (Center.Y < Dock.Y)
+        if (Center.Y < Ceiling)
         {
-            Center = new(Center.X, Dock.Y);
+            Center = new(Center.X, Ceiling);
             velocity.Y = Abs(velocity.Y) * .39f;
             if (stop == Stop.Keeper) velocity.X *= .64f;
         }
