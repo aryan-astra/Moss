@@ -2,7 +2,9 @@
 
 [Stable downloads](https://github.com/aryan-astra/Moss/releases/latest) · [Published gallery](https://github.com/aryan-astra/Moss#meet-the-companions) · [Play online](https://getmoss.pages.dev/)
 
-This source preview includes 47 pets. Look for Quire the paper crane under **Birds**, Vesper the garden moth, Nib the harvest mouse and Bao the sesame bun under **Small**, and Tamar the coati, Possum and Otter under **Wild**. The linked galleries show the last published release.
+This Windows preview includes 52 companions. Open **Companions → Office** to meet Clippy, The Dot, Merlin, Rocky and F1. Each has an illustrated and a sculpted model.
+
+Look for Quire the paper crane under **Birds**, Vesper the garden moth, Nib the harvest mouse and Bao the sesame bun under **Small**, and Tamar the coati, Possum and Otter under **Wild**. The linked galleries show the last published release.
 
 ## Start on Windows
 
@@ -22,7 +24,7 @@ Open **Looks → Face and coat** to set colors and adjust eyes or ears from 75% 
 
 **Guide the paws.** Press beside your companion and hold still for a moment. Once the first paw lifts, move across the preview to guide both paws. Release to let your pet settle. Drag straight away to rotate the view. On the desktop, hold and move the pointer to pull your companion along. Cats stay low, turn toward the grip and step in when you pull farther. Watch the tail follow the turn.
 
-**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 47 pets, in the preview and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
+**Try patting the duck.** Move toward Waffle, Skipper or Ducky, then click or rub the head to see a blush and hearts. Wiggle quickly back and forth over the cheeks for dizzy stars. This works with all 52 companions, in the preview and on the desktop. The **Pat** and **Dizzy** buttons give you a preview without the gesture.
 
 [Watch Inky climb, Waffle lean into a pat and Moss see stars](https://github.com/aryan-astra/Moss/blob/main/assets/reactions.gif)
 
@@ -46,7 +48,7 @@ The bulb follows changes made in Windows and leaves the Night light schedule and
 
 ## Try the Anime style
 
-Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 47 pets switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
+Choose **Companions → Anime** in the studio or toggle **Anime style** in the tray menu. All 52 companions switch together, keeping your coat choice, home and activities. Look for sparkling eyes and details like Maple’s leaf or Boba’s bamboo. Choose **Original** to switch back.
 
 [Watch five Anime reactions](https://github.com/aryan-astra/Moss/blob/main/assets/spring.gif)
 
@@ -74,9 +76,9 @@ Look for the hand cursor over a toy or your companion's head. Use your primary m
 
 When you hover over a file in Explorer, Moss steps aside if it detects a file tip overlapping your pet. It leaves room for the tip to fade without changing Windows settings.
 
-Drag a file or folder from Explorer onto your pet. It grows to catch the drop and shows a little envelope for about two seconds. To bring it back, rest the pointer on your pet for just under a second. Your pet waits about five seconds while you aim. Click the envelope or choose **File pocket** in the tray menu. Clicking or stroking the pet itself still gives it a pat.
+Drag a file or folder from Explorer onto your pet. It grows to catch the drop and shows an envelope for about two seconds. With files in the pocket, **right-click the pet once** to bring the envelope back. Your pet waits for 5½ seconds. Click the envelope to open the pocket, or choose **File pocket** in the tray menu. Hovering alone keeps it closed. You can still pat the head or use the headphone controls.
 
-The pocket stays in place while your pet follows the pointer. Drop more items into the open panel or drag a thumbnail out to another app or folder. Dragging a checked row copies the checked group. Dragging an unchecked row copies just that item.
+The pocket stays in place. Your pet circles it, turning back at screen edges. With **Reduced motion** enabled, your pet sits instead. Scroll to see more than four items. Drop more items into the panel or drag a thumbnail out to another app or folder. Dragging a checked row copies the checked group. Dragging an unchecked row copies just that item.
 
 - Use the copy icon beside an item to copy it, then paste with **Ctrl + V**. **Copy all** includes every item, even unchecked rows.
 - Check rows to act on a group. The bottom controls select all, copy, copy to a folder or remove. With one item, the folder and remove icons sit beside the title. Removing an item leaves your original in place.
@@ -146,7 +148,7 @@ New Windows profiles start with **Moss**, a **56 px** size, an **18 px** pointer
 - **Sound** and **Headphones** start on. Pet volume starts at 45%. Existing preferences, including mute, carry over. Use **Volume** for voices, footfalls, petting, toys and home sounds.
 - **Idle adventures** chooses a favorite toy, a surprise ball, a ledge or a home after 32–58 seconds of quiet. Approach a ball to join in. A pet on an outing returns to the pointer when you resume work.
 - Move the pointer upward to watch your pet turn. Birds fly and rabbits tuck their feet between bounds. Choose **Visit a window** to watch your pet travel to a ledge.
-- All 47 pets cast a soft shadow in both illustrated and sculpted views. It grows lighter as they leave the ground. While a pet moves, Moss targets the current display's refresh rate. It slows down at rest.
+- All 52 companions cast a soft shadow in both illustrated and sculpted views. It grows lighter as they leave the ground. While a pet moves, Moss targets the current display's refresh rate. It slows down at rest.
 - **Reduce motion** disables automatic outings, holds the preview still and replaces big leaps with gentle walks. Outline, particles and full-screen hiding have independent switches.
 
 ## On your computer
