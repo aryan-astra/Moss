@@ -625,7 +625,7 @@ internal sealed class CompanionApp : ApplicationContext
             }
             idle.Reset();
             target = sample.Position;
-            var reach = follower.HoldAt(target, options, dt, input.DpiScale);
+            var reach = follower.HoldAt(target, options, dt, input.DpiScale, input.MonitorBounds);
             SoundFrame(reach.Pose);
             return reach;
         }

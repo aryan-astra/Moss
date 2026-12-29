@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Numerics;
 using static Moss.Core.Choreography;
 
@@ -83,15 +84,15 @@ public sealed class Follower(int? seed = null)
     }
 
     public FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale = 1) =>
-        Step(input, options, dt, dpiScale, pinHold: false);
+        Step(input, options, dt, dpiScale, null);
 
     // A captured object uses the normal click-to-grab timing, but the paws
     // should meet it even if the hand stays still. Keep this local to the
     // animation so the consumed press never reaches another desktop target.
-    internal FollowerFrame HoldAt(Vector2 target, Preferences options, float dt, float dpiScale) =>
-        Step(new(target, Buttons.Left), options, dt, dpiScale, pinHold: true);
+    internal FollowerFrame HoldAt(Vector2 target, Preferences options, float dt, float dpiScale, Rectangle display) =>
+        Step(new(target, Buttons.Left), options, dt, dpiScale, display);
 
-    private FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale, bool pinHold)
+    private FollowerFrame Step(PointerSample input, Preferences options, float dt, float dpiScale, Rectangle? gripDisplay)
     {
         dt = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
         float dpi = float.IsFinite(dpiScale) ? Math.Clamp(dpiScale, .5f, 8) : 1;
@@ -122,7 +123,15 @@ public sealed class Follower(int? seed = null)
             _resuming = false;
             _placed = true;
         }
-        if (pinHold) _ignoreHeld = false;
+        float ceiling = 0;
+        if (gripDisplay is Rectangle display)
+        {
+            // Catch a high object from below with the body toward screen
+            // center. Ease back into the ordinary drag as it descends.
+            float high = Ease((100 - (input.Position.Y - display.Top) / scale) / 60);
+            ceiling = input.Position.X < display.Left + display.Width * .5f ? -high : high;
+            _ignoreHeld = false;
+        }
         if (_ignoreHeld)
         {
             _ignoreHeld = input.Held != Buttons.None;
@@ -155,12 +164,12 @@ public sealed class Follower(int? seed = null)
             input = input with { Position = _restPoint };
         Vector2 travel = input.Position - _previous;
         React(input, travel / dpi, moved, dt, dpi, options, pet);
-        if (pinHold && _action == Act.Drag) _pulling = true;
+        if (gripDisplay.HasValue && _action == Act.Drag) _pulling = true;
         if (!input.Toy && !_timed && !input.Busy && !options.ReducedMotion && _held == Buttons.None)
             Investigate(input.Position, travel, radius, scale, dpi, dt, pet);
         // A stationary tap on a settled pet should move the limb without
         // suddenly turning the whole body away from the viewer.
-        if (moved || input.Toy || _gait != Act.Idle) _still = 0;
+        if (moved || input.Toy || _gait != Act.Idle || ceiling != 0) _still = 0;
         else if (!PawStrike && _action != Act.Drag)
         {
             if (_still <= .4f && _still + dt > .4f) _restPoint = input.Position;
@@ -180,22 +189,25 @@ public sealed class Follower(int? seed = null)
         float previousHeading = _heading;
         var previousGrip = GripPoint;
         if (pulling && _grip == 0)
-            _gripHeading = MathF.Atan2(_previous.X - start.X, _previous.Y - start.Y);
-        var (distance, rotation) = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy, pulling);
+            _gripHeading = ceiling != 0 ? _heading : MathF.Atan2(_previous.X - start.X, _previous.Y - start.Y);
+        var (distance, rotation) = Follow(travel, radius, scale, dpi, dt, options, pet, !input.Toy, pulling, ceiling);
         _previous = input.Position;
 
         if (pulling)
         {
-            // Limit the extra reach independently of the ordinary pursuit.
+            // The feline rigs brace against the floor. Take the lower lip
+            // of the globe so the head clears more of the screen edge.
+            bool feline = options.Pet is Species.Cat or Species.BlackCat;
+            float low = feline ? 7 * dpi * MathF.Abs(ceiling) : 0;
             // A pointer warp still has to go through the follower's spring.
-            Vector2 reachPoint = Limit(input.Position - _body, radius + 128 * dpi);
+            Vector2 reachPoint = Limit(input.Position + Vector2.UnitY * low - _body, radius + 128 * dpi);
             // Bound the hand's travel in screen space. On a reversal the
             // spring can still be moving in the opposite direction.
             float reachStep = 1050 * dpi * dt + Vector2.Distance(_body, start);
             var prior = previousGrip - _body;
             _gripOffset = _grip == 0 ? reachPoint : prior + Limit(reachPoint - prior, reachStep);
             _grip = MathF.Min(1, _grip + dt / .17f);
-            AimGrip(previousHeading, options.ReducedMotion, dt);
+            AimGrip(previousHeading, options.ReducedMotion, dt, feline ? 0 : ceiling);
         }
         else
         {
@@ -357,8 +369,19 @@ public sealed class Follower(int? seed = null)
     private static Vector2 Limit(Vector2 value, float length) =>
         value.LengthSquared() > length * length ? value * (length / value.Length()) : value;
 
-    private void AimGrip(float previousHeading, bool reduced, float dt)
+    private void AimGrip(float previousHeading, bool reduced, float dt, float overhead)
     {
+        // Upright companions can raise their arms without turning their
+        // backs. Follow the same angular speed limit as an ordinary pickup.
+        if (overhead != 0)
+        {
+            float up = MathF.CopySign(2.84f, overhead);
+            float goal = _heading + MathF.IEEERemainder(up - _heading, MathF.Tau) * MathF.Abs(overhead);
+            float gap = MathF.IEEERemainder(goal - _gripHeading, MathF.Tau);
+            float step = (reduced ? 9 : 18) * dt;
+            _gripHeading = MathF.IEEERemainder(_gripHeading + Math.Clamp(gap, -step, step), MathF.Tau);
+            return;
+        }
         // Once aligned, turn around the anchor as one unit, even when
         // the pointer crosses the free follower's position on reversal.
         if (MathF.Abs(MathF.IEEERemainder(previousHeading - _gripHeading, MathF.Tau)) < .001f)
@@ -472,7 +495,7 @@ public sealed class Follower(int? seed = null)
     }
 
     private (float Distance, float Rotation) Follow(Vector2 travel, float radius, float scale, float dpi, float dt,
-        Preferences options, Personality pet, bool pointer, bool pulling)
+        Preferences options, Personality pet, bool pointer, bool pulling, float ceiling)
     {
         if (dt <= 0) return default;
         // Interpolate sparse pointer samples, so corners and turn rates remain
@@ -565,6 +588,11 @@ public sealed class Follower(int? seed = null)
                 _trail = end - Vector2.Normalize(steer) * lead;
             }
             float aim = pointer || pulling ? _course : MathF.Atan2(normal.X, normal.Y);
+            if (ceiling != 0)
+            {
+                float reach = options.Pet is Species.Cat or Species.BlackCat ? 2.05f : .52f;
+                aim += MathF.IEEERemainder(MathF.CopySign(reach, ceiling) - aim, MathF.Tau) * MathF.Abs(ceiling);
+            }
             // Side-to-side turns show the face even if a small upward
             // component would make turning through the back slightly shorter.
             float arc = aim - _heading;
