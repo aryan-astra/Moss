@@ -162,6 +162,15 @@ internal static class DesktopPocketChecks
         Check(!pocket.TrackingDrag && !hit.Receiving, "a missing OLE Drop left the pocket armed");
         pocket.Hide();
         Check(pocket.Count == 2, "hiding lost the session pocket");
+        pocket.AddScreenshot(@"Z:\Fixture\Screenshot.png");
+        pocket.AddScreenshot(@"Z:\Fixture\Screenshot.png");
+        Poll(new(origin));
+        Check(pocket.Count == 3 && !hit.Badge.IsEmpty && !pocket.Holding && !pocket.InMenu,
+            "the screenshot announcement should appear once without seizing input");
+        Step(1.6f);
+        Check(!hit.Badge.IsEmpty, "the envelope vanished before it could be seen");
+        Step(.3f);
+        Check(hit.Badge.IsEmpty && pocket.Count == 3 && !pocket.Holding, "a screenshot left its badge pinned");
     }
 
     static void Check(bool ok, string message)

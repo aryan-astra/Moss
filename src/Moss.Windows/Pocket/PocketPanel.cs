@@ -25,6 +25,7 @@ internal sealed partial class PocketPanel : Form
     private float scale = 1;
     private long opened;
     private bool waiting, changing, dragging, dropping;
+    private IReadOnlyList<string>? pending;
     private Rectangle work;
     private int restingY, travel;
 
@@ -105,7 +106,12 @@ internal sealed partial class PocketPanel : Form
     // Keep the open panel stationary as the pet follows the cursor.
     internal void RefreshItems(IReadOnlyList<string> items, bool revealLast = false)
     {
-        if (!Visible || waiting || dragging) return;
+        if (!Visible || waiting) return;
+        if (dragging)
+        {
+            pending = items;
+            return;
+        }
         if (items.Count == 0) { Dismiss(); return; }
         var checkedPaths = Many ? files.SelectedItems.Cast<string>().ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
         int first = Math.Max(0, files.TopIndex);
@@ -239,7 +245,16 @@ internal sealed partial class PocketPanel : Form
         {
             Failed?.Invoke("Moss couldn’t start the drag. The files are still in your pocket.");
         }
-        finally { dragging = false; }
+        finally
+        {
+            dragging = false;
+            if (pending != null)
+            {
+                var next = pending;
+                pending = null;
+                RefreshItems(next, revealLast: true);
+            }
+        }
     }
 
     private void CopyRow(int index)
@@ -280,6 +295,7 @@ internal sealed partial class PocketPanel : Form
         files.Cancel();
         thumbnails?.Dispose();
         thumbnails = null;
+        pending = null;
         paths = [];
         labels = [];
         files.Items.Clear();

@@ -5,6 +5,21 @@ internal static class SpeechArtChecks
 {
     public static void Run()
     {
+        var follower = new Follower();
+        var pointer = new PointerSample(new(600, 400));
+        var settings = new Preferences();
+        FollowerFrame Advance(bool speaking)
+        {
+            FollowerFrame next = default;
+            for (int i = 0; i < 1800; i++)
+                next = follower.Step(pointer with { Speaking = speaking }, settings, 1f / 60);
+            return next;
+        }
+        if (Advance(false).Pose.Action != Act.Sleep ||
+            follower.Step(pointer with { Speaking = true }, settings, 1f / 60).Pose.Action != Act.Wake ||
+            Advance(true).Pose.Action != Act.Sit || Advance(false).Pose.Action != Act.Sleep)
+            throw new Exception("Speech did not wake a resting pet, keep it seated, then allow another nap");
+
         using var renderer = new PetRenderer();
         var seated = new Pose(Act.Sit, Time: .5f, Progress: 1, Seated: 1);
         var tap = new WorkFrame(1, LeftTap: 1, LeftCap: 14);

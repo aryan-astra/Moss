@@ -32,6 +32,11 @@ internal static class Program
             PocketChecks();
             return;
         }
+        if (args is ["--work-checks"])
+        {
+            WorkChecks();
+            return;
+        }
         if (args is ["--media-stress"])
         {
             MediaStressChecks.Run();
@@ -101,10 +106,8 @@ internal static class Program
         LampLightChecks.Run();
         MovementChecks.Run();
         PursuitChecks.Run();
-        EditFocusChecks.Run();
-        WorkAlongChecks.Run();
+        WorkChecks();
         ReactionChecks.Run();
-        WorkArtChecks.Run();
         Console.WriteLine("Movement, gestures and timing passed");
         ExcursionChecks.Run();
         LedgeChecks.Run();
@@ -198,6 +201,16 @@ internal static class Program
         }
     }
 
+    static void WorkChecks()
+    {
+        EditFocusChecks.Run();
+        WorkAlongChecks.Run();
+        WorkArtChecks.Run();
+        SpeechChecks.Run();
+        SpeechArtChecks.Run();
+        Console.WriteLine("Desktop editing, typing, speech and combined animation passed");
+    }
+
     static void PocketChecks()
     {
         FilePocketChecks.Run();
@@ -206,6 +219,7 @@ internal static class Program
         PocketBadgeChecks.Run();
         PocketTransferChecks.Run();
         PocketThumbnailChecks.Run();
+        ScreenshotChecks.Run();
         if (Environment.UserInteractive)
         {
             FileDropChecks.Run();

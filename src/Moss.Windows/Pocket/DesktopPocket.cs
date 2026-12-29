@@ -15,6 +15,7 @@ internal sealed class DesktopPocket : IDisposable
     readonly Func<Point, bool> fromShell;
     PocketSticker? sticker;
     PocketPanel? panel;
+    ScreenshotCollector? screenshots;
     bool hovering, transferring, disposed;
     Rectangle? dragBox;
     double releasedAt = -1;
@@ -38,6 +39,18 @@ internal sealed class DesktopPocket : IDisposable
         notice = notify;
         fromShell = origin ?? ExplorerDrag.MayStartAt;
         drop = new FileDropTarget(face, Hover, Receive, () => !InMenu && !disposed);
+    }
+
+    internal void SetScreenshots(bool enabled)
+    {
+        if (!disposed) (screenshots ??= new(AddScreenshot)).SetEnabled(enabled);
+    }
+
+    internal void AddScreenshot(string path)
+    {
+        if (disposed || files.Add([path]) == 0) return;
+        if (panel is { Visible: true }) panel.RefreshItems(files.Paths, revealLast: true);
+        else invite.Announce();
     }
 
     void Hover(bool over)
@@ -195,7 +208,8 @@ internal sealed class DesktopPocket : IDisposable
             switch (action)
             {
                 case PocketAction.Remove:
-                    foreach (var path in paths) files.Remove(path);
+                    foreach (var path in paths)
+                        if (files.Remove(path)) screenshots?.Release(path);
                     break;
                 default:
                     PocketTransfer.Result result;
@@ -256,6 +270,7 @@ internal sealed class DesktopPocket : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        screenshots?.Dispose();
         drop.Dispose();
         panel?.Dispose();
         sticker?.Dispose();

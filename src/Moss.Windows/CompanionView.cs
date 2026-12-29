@@ -124,7 +124,8 @@ internal sealed class CompanionView : IDisposable
         // Animate movement on every input tick, including short ticks
         // around the nominal 15 ms cadence. Throttle only settled poses.
         double interval = RenderPeriod(pose, options.ReducedMotion,
-            desk != previous.Desk || reaction.Kind != previous.Reaction.Kind || Growth != presentedGrowth, reaction.Kind);
+            desk != previous.Desk || reaction.Kind != previous.Reaction.Kind || Growth != presentedGrowth ||
+            pose.Speech != previous.Pose.Speech, reaction.Kind);
         if (pose.Action == previous.Pose.Action && now < submitted + interval) return false;
 
         float worldScale = options.Size * .01f * dpi;

@@ -21,6 +21,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly NightLamp lamp;
     private readonly PetSounds sounds = new(signal => new XAudioOutput(signal));
     private readonly MediaMonitor media = new();
+    private readonly SpeechMonitor speech = new();
     private readonly Listening listening = new();
     private readonly MediaPopup player;
     private readonly PreferenceStore storage = new();
@@ -232,11 +233,18 @@ internal sealed class CompanionApp : ApplicationContext
     void ConfigurePlay()
     {
         guestVoice = options.Guest ? Roster.Current(options).Id : null;
-        media.SetEnabled(options.Media && !paused);
+        ConfigureMonitors();
         SetVolume(media.Current.Playing);
         toys.Tempo = options.Tempo;
         toys.ReducedMotion = options.ReducedMotion;
         toys.Effects = options.Effects;
+    }
+
+    void ConfigureMonitors()
+    {
+        media.SetEnabled(options.Media && !paused);
+        speech.SetEnabled(options.MicReactions && !paused);
+        pocket.SetScreenshots(options.PocketScreenshots && !paused);
     }
 
     internal static int EffectiveVolume(Preferences options, bool playing) =>
@@ -286,7 +294,7 @@ internal sealed class CompanionApp : ApplicationContext
     {
         if (menu.Visible) menu.Close();
         paused = !paused;
-        media.SetEnabled(options.Media && !paused);
+        ConfigureMonitors();
         if (paused)
         {
             sounds.Stop();
@@ -500,11 +508,13 @@ internal sealed class CompanionApp : ApplicationContext
         pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
             view.Silhouette, work, dpi, options.ReducedMotion, now, dt,
             onPet: pocket.Count > 0 && offerPocket && view.Painted(point) && !play.OverHeadphones(point),
-            interacting: play.Touching || input.Typing, canInvite: offerPocket && !listening.Holding);
+            interacting: play.Touching, canInvite: offerPocket && !input.Typing && !listening.Holding);
         // The popup stays put while the pet follows the pointer. Its clicks,
         // scrolling and OLE drags belong to the file list, never to the paws.
         if (pocket.InMenu || tapped)
             sample = new PointerSample(sample.Position);
+        float voice = options.MicReactions ? speech.Level : 0;
+        if (voice > 0) sample = sample with { Speaking = true };
         bool hold = pocket.Holding || play.HoldingPocket;
         if (heldForPocket && !hold && ground.HasValue && !outing.Active && !desk.Active)
         {
@@ -557,6 +567,8 @@ internal sealed class CompanionApp : ApplicationContext
             else if (hint.Shifted) hint.Reset();
         }
         var next = pocket.React(lastFrame, worldTime, options.ReducedMotion);
+        if (voice > 0)
+            next = next with { Pose = next.Pose with { Speech = options.ReducedMotion ? .68f : voice } };
         if (listening.Wearing)
             next = next with { Pose = next.Pose with { Listening = true, Beat = listening.Beat } };
         ground = next.Origin;
@@ -564,7 +576,7 @@ internal sealed class CompanionApp : ApplicationContext
         // A tap reaches from where the pet is standing. Pin the rendered paw
         // to the pointer only while a drag eases in or out, or for a toy hit.
         bool paw = next.Pose.Action is Act.Left or Act.Right or Act.Both or Act.Drag;
-        var reaction = reactions.Update(now, sample, next.Pose, options, input.Typing,
+        var reaction = reactions.Update(now, sample, next.Pose, options, input.Typing || sample.Speaking,
             play.Active || follower.Playing || toys.Active || outing.Active || listening.Wearing ||
             listening.Holding || desk.Active || heldForPocket || next.Contact > 0);
         var area = desk.Active ? desk.Surface.Area : work;
@@ -658,7 +670,7 @@ internal sealed class CompanionApp : ApplicationContext
         }
 
         if (outing.Leaving && automatic && afterExit.HasValue &&
-            idle.Interrupted(sample, input.DpiScale, dt, false, input.Typing))
+            idle.Interrupted(sample, input.DpiScale, dt, false, input.Typing || sample.Speaking))
         {
             // Finish stepping out, but don't toss a surprise toy over new work.
             automatic = false;
@@ -668,7 +680,7 @@ internal sealed class CompanionApp : ApplicationContext
         {
             var head = view.Head;
             Vector2? goal = head.IsEmpty ? null : new(head.Left + head.Width / 2f, head.Top + head.Height / 2f);
-            if (idle.Interrupted(sample, input.DpiScale, dt, outing.Resting, input.Typing, goal))
+            if (idle.Interrupted(sample, input.DpiScale, dt, outing.Resting, input.Typing || automatic && sample.Speaking, goal))
             {
                 if (!outing.LeaveHome()) Return();
                 else idle.Reset();
@@ -679,7 +691,8 @@ internal sealed class CompanionApp : ApplicationContext
         else if (automatic && toys.Active && input.Typing) Return();
         if (Work(sample, dt, now, out var typing)) return typing;
         if ((!outing.Active || automatic && outing.Resting) &&
-            idle.Next(sample, dt, input.DpiScale, input.Typing || pocket.InMenu || reactions.Pressure || toys.Active || follower.Playing,
+            idle.Next(sample, dt, input.DpiScale, input.Typing || sample.Speaking || pocket.InMenu ||
+            reactions.Pressure || toys.Active || follower.Playing,
             options, outing.Progress == 1) is Activity activity && activity != outing.Current)
             Begin(activity, sample.Position, true);
 
@@ -810,6 +823,7 @@ internal sealed class CompanionApp : ApplicationContext
             input.Dispose();
             player.Dispose();
             media.Dispose();
+            speech.Dispose();
             pocket.Dispose();
             view.Dispose();
             lamp.Dispose();

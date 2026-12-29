@@ -275,6 +275,8 @@ public sealed class Follower(int? seed = null)
         {
             if (_idle == 0) PlanRest(pet);
             _idle += animationDt / DefaultTempo;
+            // A conversation still allows the pet to sit, but not to doze off.
+            if (input.Speaking) _idle = Math.Min(_idle, 4);
         }
         if (!_timed)
         {
@@ -792,7 +794,7 @@ public sealed class Follower(int? seed = null)
         // A small nudge opens the eyes from their current drowsy state.
         // A deliberate sweep goes straight into the chase.
         else if (!_timed && (_action is Act.Sleep or Act.Yawn || _action == Act.Sit && Drowsiness > 0) &&
-            (moved || input.Busy) && delta.LengthSquared() < 44 * 44)
+            (moved || input.Busy || input.Speaking) && delta.LengthSquared() < 44 * 44)
         {
             _wakeBlink = Drowsiness;
             Start(Act.Wake);
