@@ -30,7 +30,7 @@ object Tones(Preferences options)
 var roster = JsonSerializer.SerializeToUtf8Bytes(new
 {
     pets = Roster.Companions.Select(c => new {
-        c.Id, c.Name, c.Kind, c.Trait, group = c.Group.ToString(),
+        c.Id, c.Name, c.Kind, c.Trait, group = c.Group.ToString(), feline = Frame.IsFeline(c),
         natural = Tones(c.Select(new())), anime = Tones(c.Select(new() { Anime = true })),
         flies = Personality.For(c.Select(new())).Travel == TravelMode.Fly
     }),
@@ -102,6 +102,9 @@ while (true)
 
 internal sealed class Frame(NameValueCollection query, string? paws)
 {
+    // Tiger and Lion share the cat rig but appear in the Wild group.
+    public static bool IsFeline(Companion pet) => pet.Pet is Species.Cat or Species.BlackCat;
+
     float Number(string key, float fallback, float min, float max) =>
         float.TryParse(query[key], NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && float.IsFinite(n)
             ? Math.Clamp(n, min, max) : fallback;
@@ -159,7 +162,8 @@ internal sealed class Frame(NameValueCollection query, string? paws)
             // Keep the paws on the held target through the middle of the loop.
             float lift = Math.Clamp(MathF.Min(t, 3 - t) / .84f, 0, 1);
             lift = lift * lift * (3 - 2 * lift);
-            pose = pose with { AimY = Number("aimY", 6 - 48 * lift, -52, 34), AimX = Number("reach", 0, -42, 42),
+            float aimY = IsFeline(pet) ? 18 - 14 * lift : 6 - 48 * lift;
+            pose = pose with { AimY = Number("aimY", aimY, -52, 34), AimX = Number("reach", 0, -42, 42),
                 Progress = 1, Speed = 0, Turn = 0, SupportPaw = 0 };
         }
         if (work) pose = pose with { Seated = 1 };

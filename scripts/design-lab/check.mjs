@@ -22,7 +22,15 @@ async function render(args) {
 test('Both renderers accept the full roster and keep the same wave time', async () => {
   assert.equal(catalog.pets.length,47);
   assert.deepEqual(catalog.pets.slice(-3).map(p=>p.id),['possum','otter','bao']);
-  assert.equal((await (await get('/revision')).json()).error, null);
+  // The first source compilation can still be running while the embedded
+  // artwork answers frame requests. Wait for the live artists to load.
+  let revision = await (await get('/revision')).json();
+  for (let i=0; !revision.version && !revision.error && i<100; i++) {
+    await new Promise(resolve=>setTimeout(resolve,100));
+    revision = await (await get('/revision')).json();
+  }
+  assert.equal(revision.error,null);
+  assert.ok(revision.version>0,'Design Lab is still loading the artwork');
   for (const {id:pet} of catalog.pets) {
     const live = await render({pet, action:'Wave'});
     const sculpted = await render({pet, action:'Wave', sculpted:true});
@@ -60,6 +68,21 @@ test('Focused typing poses match separate hands and expire without leaving state
     assert.ok(rest.equals(await pose('0,0,0,0')));
     for(const invalid of ['x','A,0,0,0','26,0,1,0','1,171,0,0']) {
       assert.equal((await fetch(url,{headers:{'X-Moss-Paws':invalid}})).status,400);
+    }
+  }
+});
+
+test('Saved Stand studies guide cat paws low while other pets still reach overhead', async () => {
+  const cats = catalog.pets.filter(p=>p.feline);
+  assert.equal(cats.length,13);
+  assert.ok(cats.every(p=>['Cat','Black cat','Big cat'].includes(p.kind)));
+  for (const sculpted of [false,true]) {
+    for (const {id:pet} of [...cats, {id:'moss'}]) {
+      const pose = { pet, action:'Stand', time:1.2, sculpted };
+      const aimY = pet==='moss' ? -42 : 4;
+      const demo = await render(pose);
+      assert.ok(demo.equals(await render({ ...pose, aimY })),pet);
+      assert.ok(!demo.equals(await render({ ...pose, reach:23 })),pet);
     }
   }
 });

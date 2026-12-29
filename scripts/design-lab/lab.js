@@ -278,9 +278,13 @@ function pawPose(now) {
     return p.cap+','+Math.max(20,ms);
   }).join(',');
 }
+// Keep Stand as the saved action so old studies and review links still open.
+function poseName(name) {
+  return name==='Stand' && pet.feline ? 'Reach' : name;
+}
 function moves() {
   const choices = ['Idle','Wave','Stand','Walk','Run','Jump','Type'];
-  const label = k => k==='Run' && pet.flies ? 'Fly' : k;
+  const label = k => k==='Run' && pet.flies ? 'Fly' : poseName(k);
   $('moves').replaceChildren();
   if(toy) {
     const state=toy==='Bubble'?'Burst':'Held';
@@ -481,7 +485,7 @@ $('export').onclick=()=>{
   const ctx=c.getContext('2d');
   ctx.drawImage($('one'),0,0);
   if(!$('two').hidden)ctx.drawImage($('two'),$('one').width,0);
-  c.toBlob(blob=>download(blob,(toy||pet.name+' '+action)+'.png'));
+  c.toBlob(blob=>download(blob,(toy||pet.name+' '+poseName(action))+'.png'));
 };
 // Never queue obsolete poses. Both images are presented together so a slow
 // frame cannot show the illustrated paws ahead of the sculpted ones.
