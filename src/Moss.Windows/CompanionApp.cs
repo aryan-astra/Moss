@@ -382,9 +382,9 @@ internal sealed class CompanionApp : ApplicationContext
         nextLedgeCheck = now + .45;
     }
 
-    void Return(bool pack = false)
+    void Return(bool pack = false, bool keepPanel = false)
     {
-        pocket.Hide();
+        pocket.Hide(keepPanel);
         hint.Reset();
         heldForPocket = false;
         afterExit = null;
@@ -414,9 +414,13 @@ internal sealed class CompanionApp : ApplicationContext
         reactions.Reset();
         if (!keepProbe) input.ResetWork();
         ClearPlayer();
-        if (hidden && !outing.Active && !toys.Active && !follower.Playing) return;
+        if (hidden && !outing.Active && !toys.Active && !follower.Playing)
+        {
+            if (!keepProbe && pocket.InMenu) pocket.Hide();
+            return;
+        }
         hidden = true;
-        Return();
+        Return(keepPanel: keepProbe);
         if (silence) sounds.Stop();
         view.Hide();
         cottage.Hide();
@@ -431,7 +435,9 @@ internal sealed class CompanionApp : ApplicationContext
         if (input.WorkArea == work && nextScale == scale) return;
         if (!work.IsEmpty) ClearPlayer();
         reactions.Reset();
-        Return(pack: true);
+        // The popup belongs to its original monitor. Following an Explorer
+        // drag to another display must not dismantle its drop target.
+        Return(pack: true, keepPanel: true);
         work = input.WorkArea;
         scale = nextScale;
         ground = null;
@@ -447,7 +453,7 @@ internal sealed class CompanionApp : ApplicationContext
         if (signal.WaitOne(0)) OpenStudio();
         if (paused) return;
 
-        var sample = input.Read(options.WorkAlong && !menu.Visible && !pocket.InMenu && !lamp.HoldingBulb &&
+        var sample = input.Read(options.WorkAlong && !menu.Visible && !pocket.HandlingInput && !lamp.HoldingBulb &&
             !toys.Active && !follower.Playing && (!outing.Active || automatic) && !listening.Holding,
             options.HideFullscreen);
         var state = media.Current;
@@ -463,7 +469,7 @@ internal sealed class CompanionApp : ApplicationContext
         // Windows often hides its pointer while writing. Keep listening for
         // confirmed changes on this desktop, even while no pet is visible.
         bool typingHidden = input.HiddenPointer && (input.Edit is { Confirmed: true, Recent: true } || desk.Active);
-        bool draggingFiles = pocket.TrackingDrag && (sample.Held & Buttons.Left) != 0;
+        bool draggingFiles = (pocket.TrackingDrag || pocket.InMenu) && (sample.Held & Buttons.Left) != 0;
         if (suppressed || !input.Available && !typingHidden && !draggingFiles)
         {
             // A studio preview may already have queued audio this frame.
@@ -511,6 +517,7 @@ internal sealed class CompanionApp : ApplicationContext
             interacting: play.Touching, canInvite: offerPocket && !input.Typing && !listening.Holding);
         // The popup stays put while the pet follows the pointer. Its clicks,
         // scrolling and OLE drags belong to the file list, never to the paws.
+        if (pocket.InMenu && play.Active) play.Reset();
         if (pocket.InMenu || tapped)
             sample = new PointerSample(sample.Position);
         float voice = options.MicReactions ? speech.Level : 0;

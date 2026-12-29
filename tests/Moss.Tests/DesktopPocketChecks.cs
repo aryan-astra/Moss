@@ -171,6 +171,22 @@ internal static class DesktopPocketChecks
         Check(!hit.Badge.IsEmpty, "the envelope vanished before it could be seen");
         Step(.3f);
         Check(hit.Badge.IsEmpty && pocket.Count == 3 && !pocket.Holding, "a screenshot left its badge pinned");
+        pocket.AddScreenshot(@"Z:\Fixture\Second.png");
+        Poll(new(origin));
+        var shown = hit.Badge;
+        Check(shown.Width >= 28 * dpi && shown.Height >= 28 * dpi, "the small envelope was too hard to hit");
+        var middle = new Vector2(shown.Left + shown.Width / 2, shown.Top + shown.Height / 2);
+        Poll(new(middle));
+        Check(pocket.Holding && hit.Badge == shown, "the envelope moved away when approached");
+        foreach (var act in new[] { Act.Sit, Act.Lie, Act.Sleep })
+        {
+            var asleep = frame with { Pose = new Pose(act, 1, .7f, .15f, Seated: 1, Resting: .75f) };
+            var still = pocket.React(asleep, 2, false);
+            Check(still == (asleep with { Pose = asleep.Pose with { Time = 2 } }),
+                "aiming for the envelope changed a resting pose");
+        }
+        pocket.Hide(keepPanel: true);
+        Check(!pocket.Holding && pocket.Badge.IsEmpty && pocket.Count == 4, "crossing displays lost pocket items");
     }
 
     static void Check(bool ok, string message)

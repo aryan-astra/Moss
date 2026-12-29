@@ -27,6 +27,7 @@ internal sealed class DesktopPocket : IDisposable
     internal bool Receiving { get; private set; }
     internal bool TrackingDrag => dragBox.HasValue || Receiving;
     internal bool InMenu => panel is { Visible: true } || transferring;
+    internal bool HandlingInput => transferring || panel is { Visible: true, ContainsFocus: true };
     public bool Holding => TrackingDrag || invite.Holding || wait > 0;
     public bool Active => motion.Active || Receiving;
     internal Rectangle Badge => sticker?.Badge ?? Rectangle.Empty;
@@ -157,6 +158,10 @@ internal sealed class DesktopPocket : IDisposable
     {
         if (InMenu || !Receiving && wait <= 0 && !invite.Holding) return frame;
         var pose = frame.Pose;
+        // Looking at the envelope is not a wake-up gesture. Keep the original
+        // floor, shoulder height and breathing while the click target is held.
+        if (!Receiving && wait <= 0 && pose.Action is Act.Idle or Act.Sit or Act.Lie or Act.Sleep)
+            return frame with { Pose = pose with { Time = time } };
         var action = Pose.Catch > 0 ? Act.Purr : Pose.Send > 0 ? Act.Wave : Act.Idle;
         float progress = action == Act.Purr ? 1 - Pose.Catch : action == Act.Wave ? 1 - Pose.Send : 0;
         return frame with
@@ -257,13 +262,15 @@ internal sealed class DesktopPocket : IDisposable
         releasedAt = -1;
     }
 
-    public void Hide()
+    public void Hide(bool keepPanel = false)
     {
         CancelDrag();
         invite.Dismiss();
         wait = 0;
         sticker?.Hide();
-        if (!transferring) panel?.Hide();
+        if (!transferring && panel is { Visible: true } &&
+            (!keepPanel || !Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(panel.Bounds))))
+            panel.Hide();
     }
 
     public void Dispose()

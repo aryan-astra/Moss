@@ -83,6 +83,7 @@ internal sealed class PlayTarget : Overlay
             // An unchanged frame can follow the pointer between renders.
             // A badge clamped to the screen edge may move independently.
             return Headset.Mask == previous.Headset.Mask && Headset.Revision == previous.Headset.Revision &&
+                Pocket.Receiving == previous.Pocket.Receiving &&
                 Pocket.View == previous.Pocket.View && Pocket.Revision == previous.Pocket.Revision &&
                 Follows(Area, previous.Area) && Follows(Headset.Bounds, previous.Headset.Bounds) &&
                 Follows(body, previous.body) && Follows(Pocket.Badge, previous.Pocket.Badge) &&

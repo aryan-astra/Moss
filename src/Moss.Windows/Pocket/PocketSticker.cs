@@ -42,7 +42,9 @@ internal sealed class PocketSticker : Overlay
         size = next.Width;
         cx = next.Left + size / 2;
         cy = next.Top + size / 2;
-        int r = (int)MathF.Ceiling(size * .32f);
+        // Leave the small paper at its natural scale. Give it a forgiving
+        // pointer target even on the smallest pet and at high display scales.
+        int r = (int)MathF.Ceiling(Math.Max(14 * dpi, size * .32f));
         Badge = new(cx - r, cy - r, r * 2, r * 2);
         if (next.Size == box.Size && count == items && pose == motion && reducedMotion == still)
         {
