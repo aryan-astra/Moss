@@ -257,6 +257,7 @@ internal sealed partial class Canvas3D
     }
 
     // Two-pass chamfer field unites overlapping parts into a single sticker.
+    // The sentinel and every distance derived from it are finite.
     void Silhouette(int padding)
     {
         int a = Math.Max(1, left - padding), b = Math.Min(width - 2, right + padding);
@@ -268,18 +269,18 @@ internal sealed partial class Canvas3D
         {
             int i = row * width + a;
             for (int col = a; col <= b; col++, i++)
-                distance[i] = depth[i] != Far ? 0 : Math.Min(
-                    1 + Math.Min(distance[i - 1], distance[i - width]),
-                    1.4142f + Math.Min(distance[i - width - 1], distance[i - width + 1]));
+                distance[i] = depth[i] != Far ? 0 : float.MinNative(
+                    1 + float.MinNative(distance[i - 1], distance[i - width]),
+                    1.4142f + float.MinNative(distance[i - width - 1], distance[i - width + 1]));
         }
         for (int row = d; row >= c; row--)
         {
             int i = row * width + b;
             for (int col = b; col >= a; col--, i--)
                 if (distance[i] > 0)
-                    distance[i] = Math.Min(distance[i], Math.Min(
-                        1 + Math.Min(distance[i + 1], distance[i + width]),
-                        1.4142f + Math.Min(distance[i + width + 1], distance[i + width - 1])));
+                    distance[i] = float.MinNative(distance[i], float.MinNative(
+                        1 + float.MinNative(distance[i + 1], distance[i + width]),
+                        1.4142f + float.MinNative(distance[i + width + 1], distance[i + width - 1])));
         }
     }
 
@@ -311,7 +312,7 @@ internal sealed partial class Canvas3D
     float SoftSlope(float local, float back, float front, float extent)
     {
         if (Abs(back) > 14 || Abs(front) > 14) return local;
-        float blend = .84f * Math.Clamp(1 - Abs(front - back) / 28, 0, 1);
+        float blend = .84f * float.ClampNative(1 - Abs(front - back) / 28, 0, 1);
         return local + blend * ((front + back) * extent - local);
     }
 
@@ -331,8 +332,8 @@ internal sealed partial class Canvas3D
                 float t = d - depth[i - up], b = depth[i + up] - d;
                 dx = SoftSlope(dx, l, h, normalScale);
                 dy = SoftSlope(dy, t, b, normalScale);
-                occlusion = Min(.068f, (Max(0, -t - 4) + .6f * Max(0, -l - 5) + .25f * Max(0, h - 5)
-                    + .2f * Max(0, b - 5)) * .003f);
+                occlusion = float.MinNative(.068f, (float.MaxNative(0, -t - 4) + .6f * float.MaxNative(0, -l - 5)
+                    + .25f * float.MaxNative(0, h - 5) + .2f * float.MaxNative(0, b - 5)) * .003f);
             }
         }
         float nz = 1 / Sqrt(1 + dx * dx + dy * dy);
@@ -344,7 +345,7 @@ internal sealed partial class Canvas3D
         float gloss = 0;
         if (softness > 0)
         {
-            float spot = Max(0, (light - .91f) * 11);
+            float spot = float.MaxNative(0, (light - .91f) * 11);
             gloss = softness * (.115f * edge + .25f * spot * spot);
         }
         if (anime)
@@ -353,7 +354,7 @@ internal sealed partial class Canvas3D
             return gloss > 0 ? Blend(cel, 0xfff9e5, gloss) : cel;
         }
         float value = .864f + .156f * light - occlusion;
-        float sheen = Max(0, (light - .76f) * 4.16f);
+        float sheen = float.MaxNative(0, (light - .76f) * 4.16f);
         float specular = edge * 7 + 5 * sheen;
         if ((c & Enamel) != 0)
         {
@@ -403,14 +404,14 @@ internal sealed partial class Canvas3D
         if (outline)
         {
             float delta = distance[i] - 2.45f * scale;
-            paper = (1 - shelter) * Math.Clamp(1 - delta, 0, 1);
-            opacity = Math.Max(opacity, .22f * (1 - shelter) * Math.Clamp(1 - delta / (scale * 2.8f), 0, 1));
+            paper = (1 - shelter) * float.ClampNative(1 - delta, 0, 1);
+            opacity = float.MaxNative(opacity, .22f * (1 - shelter) * float.ClampNative(1 - delta / (scale * 2.8f), 0, 1));
         }
         if (shelter > 0)
         {
             // Replace the paper rim with soft contact against the recess.
-            float close = Math.Clamp(1 - distance[i] / (scale * 7), 0, 1);
-            opacity = Max(opacity, .28f * shelter * close * close);
+            float close = float.ClampNative(1 - distance[i] / (scale * 7), 0, 1);
+            opacity = float.MaxNative(opacity, .28f * shelter * close * close);
         }
         if (paper + opacity == 0) return 0;
         opacity *= 1 - paper;

@@ -174,9 +174,9 @@ internal struct GroundShadow
             float v = (y - Y) / Depth;
             if (MathF.Abs(v) >= 1) return 0;
             float u = (x - Cast) / Radius;
-            float soft = Math.Max(0, 1 - u * u - v * v);
+            float soft = float.MaxNative(0, 1 - u * u - v * v);
             float p = (x - X) / Radius;
-            float close = Math.Max(0, 1 - 1.8f * p * p - 2.8f * v * v);
+            float close = float.MaxNative(0, 1 - 1.8f * p * p - 2.8f * v * v);
             return Diffuse * soft * soft + Contact * close * close;
         }
     }
@@ -422,12 +422,16 @@ public abstract class LiveFrame
         ground.SetMotion(pose, options.ReducedMotion);
         var footprint = ground.Project(pixels, 0u, size, body, shelter, inset, deepShadow);
         int pad = (int)MathF.Ceiling(7 * scale) + 1;
-        var area = Rectangle.Union(Rectangle.Inflate(body, pad, pad), footprint.Area);
+        var floorBounds = footprint.Area;
+        var area = Rectangle.Union(Rectangle.Inflate(body, pad, pad), floorBounds);
         area.Intersect(new Rectangle(0, 0, size, size));
-        if (rim > 0 || shelter > 0) Silhouette(pixels, size, area);
+        bool edges = rim > 0 || shelter > 0;
+        if (edges) Silhouette(pixels, size, area);
+        else area.Intersect(floorBounds);
 
         for (int y = area.Top; y < area.Bottom; y++)
         {
+            bool floorRow = y >= floorBounds.Top && y < floorBounds.Bottom;
             float low = Math.Clamp((y / scale - 103) / 42, 0, 1);
             float light = 1 - shelter * (.045f + .12f * low);
             int index = y * size + area.Left;
@@ -441,14 +445,14 @@ public abstract class LiveFrame
                         ((uint)(((pixel >> 8) & 255) * light) << 8) | (uint)((pixel & 255) * light);
                 if (pixel >= 0xff000000) continue;
 
-                float cast = footprint.Opacity(x + .5f, y + .5f);
+                float cast = floorRow ? footprint.Opacity(x + .5f, y + .5f) : 0;
                 float shadow = cast, paper = 0;
-                if (rim > 0 || shelter > 0)
+                if (edges)
                 {
                     float delta = distance[d] - 2.4f * scale;
-                    paper = rim * Math.Clamp(1 - delta, 0, 1);
-                    float close = Math.Max(0, 1 - distance[d] / (7 * scale));
-                    shadow = Math.Max(shadow, edgeShade * close * close);
+                    paper = rim * float.ClampNative(1 - delta, 0, 1);
+                    float close = float.MaxNative(0, 1 - distance[d] / (7 * scale));
+                    shadow = float.MaxNative(shadow, edgeShade * close * close);
                 }
                 if (paper == 0 && shadow == 0) continue;
                 // Destination-over in premultiplied space. Fractional
@@ -467,6 +471,7 @@ public abstract class LiveFrame
 
     // Two-pass chamfer distance from the union of all painted parts. Seed
     // it with fractional coverage so slowly moving curves have a stable rim.
+    // All distances are finite, so the native minimum is sufficient here.
     void Silhouette(ReadOnlySpan<uint> pixels, int size, Rectangle area)
     {
         int stride = area.Width + 2, n = stride * (area.Height + 2);
@@ -483,17 +488,17 @@ public abstract class LiveFrame
             for (int x = area.Left; x < area.Right; x++, i++, src++)
             {
                 uint alpha = pixels[src] >> 24;
-                distance[i] = alpha > 0 ? 1 - alpha / 255f : Math.Min(
-                    1 + Math.Min(distance[i - 1], distance[i - stride]),
-                    1.4142f + Math.Min(distance[i - stride - 1], distance[i - stride + 1]));
+                distance[i] = alpha > 0 ? 1 - alpha / 255f : float.MinNative(
+                    1 + float.MinNative(distance[i - 1], distance[i - stride]),
+                    1.4142f + float.MinNative(distance[i - stride - 1], distance[i - stride + 1]));
             }
         }
         i = n - stride - 2;
         for (int y = area.Bottom; y > area.Top; y--, i -= 2)
             for (int x = area.Right; x > area.Left; x--, i--)
                 if (distance[i] > 1)
-                    distance[i] = Math.Min(distance[i], Math.Min(
-                        1 + Math.Min(distance[i + 1], distance[i + stride]),
-                        1.4142f + Math.Min(distance[i + stride - 1], distance[i + stride + 1])));
+                    distance[i] = float.MinNative(distance[i], float.MinNative(
+                        1 + float.MinNative(distance[i + 1], distance[i + stride]),
+                        1.4142f + float.MinNative(distance[i + stride - 1], distance[i + stride + 1])));
     }
 }
