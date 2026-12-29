@@ -225,6 +225,7 @@ internal static class Program
             FileDropChecks.Run();
             DesktopPocketChecks.Run();
             PocketPanelChecks.Run();
+            PocketShadowChecks.Run();
         }
         Console.WriteLine("File pocket checks passed");
     }
