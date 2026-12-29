@@ -23,6 +23,7 @@ public static class ToyChecks
         }
         CheckInput();
         CheckCapture();
+        CheckYarnGrip();
         CheckNativeOwnership();
         CheckPointerMotion();
         CheckBubble();
@@ -31,6 +32,72 @@ public static class ToyChecks
         CheckIndividualBubbles();
         CheckCushion();
         CheckArt();
+    }
+
+    static void CheckYarnGrip()
+    {
+        const float dpi = 1.5f, dt = 1f / 60;
+        var area = new Rectangle(-2400, -120, 2400, 1350);
+        var start = new Point(-1200, 510);
+        var options = new Preferences { Pet = Species.BlackCat, Size = 75 };
+        using var toy = new Toys(onDesktop: false, nativeCapture: true);
+        var follower = new Follower(17);
+        var frame = follower.Step(new(new(start.X, start.Y)), options, 0, dpi);
+        PointerSample Tick(Point at, Buttons edge = Buttons.None)
+        {
+            // Native capture owns the press even if the raw poll missed it.
+            var sample = toy.Update(new(new(at.X, at.Y), Pressed: edge), dt, area, dpi,
+                frame.Origin, options.Size * .01f * dpi);
+            frame = follower.Step(sample, options, dt, dpi);
+            return sample;
+        }
+
+        toy.Toss(Activity.Yarn, start, area, dpi);
+        var hand = new Point(start.X + 15, start.Y);
+        toy.Press(hand);
+        if (Tick(hand, Buttons.Left).Pressed != Buttons.None || frame.Pose.Action is Act.Left or Act.Drag)
+            throw new Exception("A yarn tap started a strike or grip");
+        hand.X += 4;
+        if (Tick(hand).Held != Buttons.None) throw new Exception("Sub-threshold jitter caught the yarn");
+        hand.X++;
+        if (Tick(hand).Held != Buttons.Left || frame.Pose.Action != Act.Drag)
+            throw new Exception("A slow yarn drag waited for a second gesture");
+
+        foreach (int direction in new[] { 1, -1 })
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                hand.X += direction * 6;
+                var sample = Tick(hand);
+                if (sample.Position != new Vector2(hand.X - 15, hand.Y) || frame.Pose.Action != Act.Drag)
+                    throw new Exception("Turning lost the yarn or changed its grab point");
+            }
+            var paw = toy.PawTarget(follower.GripPoint, frame.Pose.Heading, follower.Grip);
+            float inset = direction * (toy.Position.X - paw.X) / dpi;
+            if (follower.Grip != 1 || frame.Pose.SupportPaw != 0 || inset is < 9 or > 14)
+                throw new Exception($"Both paws must meet the near side of the yarn ({inset})");
+        }
+        toy.Release(hand);
+        var released = Tick(hand, Buttons.Left);
+        if ((released.Pressed | released.Held) != Buttons.None || follower.Grip is <= 0 or >= 1)
+            throw new Exception("A yarn throw replayed the press or snapped the grip");
+        float offset = toy.PawTarget(default, frame.Pose.Heading, follower.Grip).Length() / dpi;
+        if (offset is <= 9 or >= 11) throw new Exception("Yarn contact snapped off the rim on release");
+        for (int i = 0; i < 15; i++) Tick(hand);
+        if (follower.Grip != 0 || toy.Position.X >= released.Position.X)
+            throw new Exception("The flying yarn stuck to the paws or lost its momentum");
+        if (Tick(Center(toy.HitBounds), Buttons.Right).Pressed != Buttons.Right ||
+            !toy.Active || toy.PawTarget(default, 0, 1) != default)
+            throw new Exception("A new gesture inherited the previous yarn grip");
+
+        toy.Toss(Activity.Yarn, start, area, dpi);
+        toy.Press(start);
+        for (int i = 0; i < 32; i++) Tick(start);
+        if (frame.Pose.Action != Act.Drag || follower.Grip != 1)
+            throw new Exception("A stationary long hold never cupped the yarn");
+        toy.CancelGrab();
+        if (Tick(start).Toy || toy.PawTarget(default, 0, 1) != default)
+            throw new Exception("Cancelled yarn kept its paw target");
     }
 
     static void CheckNativeOwnership()
@@ -256,7 +323,9 @@ public static class ToyChecks
             }
             var before = toy.Position;
             var moved = new Point(press.X + 130, press.Y - 95);
-            Tick(new(new(moved.X, moved.Y), Buttons.Left));
+            var carried = Tick(new(new(moved.X, moved.Y), Buttons.Left));
+            if (carried.Held != (kind == Activity.Yarn ? Buttons.Left : Buttons.None))
+                throw new Exception($"Unexpected paw grip on {kind}");
             var release = toy.Position;
             if (!toy.Held || Vector2.Distance(release, before + new Vector2(130, -95)) > .01f)
                 throw new Exception($"Dropped {kind} during capture");

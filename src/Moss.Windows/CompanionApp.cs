@@ -455,8 +455,9 @@ internal sealed class CompanionApp : ApplicationContext
             listening.Holding || desk.Active || next.Contact > 0);
         var area = desk.Active ? desk.Surface.Area : work;
         dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
+        var contact = paw ? toys.PawTarget(follower.GripPoint, next.Pose.Heading, follower.Grip) : target;
         view.Update(paw ? next with { Contact = follower.Grip } : next,
-            paw ? follower.GripPoint : target, area, dpi, options, now, outing.Inside, desk.Frame, reaction);
+            contact, area, dpi, options, now, outing.Inside, desk.Frame, reaction);
         if (outing.Progress > 0)
         {
             cottage.Show(options.Pet, new(outing.Door.X, outing.Door.Y), work, scale,

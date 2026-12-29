@@ -31,7 +31,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     private float dpi, time, rotation, retreat, idle, flight, duration, windup, celebration;
     private float pointerDelay, petDelay, bounceDelay, hover, gripTime, rollDelay;
     private int side, taps, goals, nativePresses;
-    private bool held, dragged, nativeDown, rawBubbleDown, autoDismiss;
+    private bool held, dragged, yarnGrip, nativeDown, rawBubbleDown, autoDismiss;
 
     public bool Active { get; private set; }
     public Activity Kind { get; private set; }
@@ -44,6 +44,16 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
     private Vector2 Target => Kind == Activity.Bubble ? bubbles[focus].Center : center;
     internal Vector2 Position => origin + Target * dpi;
     internal Vector2 Contact { get; private set; }
+    private bool Carrying => dragged || gripTime > .23f;
+
+    // Follow the ball's center, but close the paws over the near edge of
+    // the wool. Use the follower's eased grip point even after a throw.
+    internal Vector2 PawTarget(Vector2 point, float heading, float strength)
+    {
+        if (!yarnGrip || strength <= 0) return point;
+        return point - new Vector2(Sin(heading), Cos(heading)) * (11 * dpi * strength);
+    }
+
     public bool Held => held;
     public bool CanGrab => Active && celebration <= 0 && (Kind != Activity.Bubble || bubbles[focus].Live);
     private float Reach => Kind switch
@@ -248,6 +258,13 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
             MeetPet();
 
         if (!AtRest || center != start || strand.Moving) Draw();
+        // Only the toy owns the click. Once a hold or drag has ruled out
+        // a tap, tell the follower to carry the yarn without a new strike.
+        // Keep the offset through release, never into another gesture.
+        if (held || (real.Held | real.Pressed) != Buttons.None)
+            yarnGrip = held && Kind == Activity.Yarn && Carrying;
+        if (held && yarnGrip)
+            real = real with { Held = real.Held | Buttons.Left };
         return AtRest ? real : real with { Position = origin + target * dpi, Toy = true };
     }
 
@@ -367,7 +384,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         if (!held)
         {
             if (Kind == Activity.Butterfly) Dart(true);
-            else if (dragged || gripTime > .23f)
+            else if (Carrying)
                 Sound?.Invoke(Kind == Activity.Yarn && velocity.Length() > 130 ? SoundCue.YarnToss : SoundCue.Drop);
             else Tap();
             pointerDelay = .24f;
@@ -692,7 +709,7 @@ internal sealed class Toys(bool onDesktop = true, bool nativeCapture = false) : 
         foreach (var b in bubbles) b.Art?.Hide();
         surfaces = [];
         nativePresses = 0;
-        Active = held = dragged = nativeDown = rawBubbleDown = autoDismiss = false;
+        Active = held = dragged = yarnGrip = nativeDown = rawBubbleDown = autoDismiss = false;
     }
 
     public void Dispose()
