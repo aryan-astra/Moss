@@ -26,11 +26,11 @@ internal sealed class NightLamp : Overlay
     int railStart, railLength, gripOffset;
     readonly Func<double> sampleTime;
     double lastSample;
-    readonly ReelFoley reel = new();
+    readonly ReelFoley reel = new(), rail = new();
 
     public event Action? Unavailable;
     public event Action? Switched;
-    public event Action<float>? ChainPulled;
+    public event Action<SoundCue, float>? Sound;
     public event Action<float>? PositionChanged;
     public bool? Lit { get; private set; }
     public LampLight Light { get; private set; }
@@ -56,6 +56,7 @@ internal sealed class NightLamp : Overlay
         sampleTime = clock ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         handle = new PlayTarget(Button, Cancel);
         mount = new PlayTarget(Grip, UndoSlide, horizontalGrip: true);
+        cord.Latched += () => Sound?.Invoke(SoundCue.Latch, 0);
         draw = Paint;
         if (handler == null) monitor = new();
         request = handler ?? (toggle => Task.Run(() => NightLightBridge.Request(toggle)));
@@ -69,12 +70,20 @@ internal sealed class NightLamp : Overlay
         if (down)
         {
             gripOffset = point.X - (int)anchor.X;
+            rail.Reset((anchor.X - railStart) / dpi, sampleTime());
             return;
         }
-        Place(point.X - gripOffset);
+        Slide(point.X);
         if (railLength <= 0 || anchor.X == SavedX) return;
         position = (anchor.X - railStart) / railLength;
         PositionChanged?.Invoke(position);
+    }
+
+    void Slide(int hand)
+    {
+        Place(hand - gripOffset);
+        if (rail.Slide((anchor.X - railStart) / dpi, sampleTime()) is float speed)
+            Sound?.Invoke(SoundCue.Rail, speed);
     }
 
     void UndoSlide()
@@ -146,6 +155,7 @@ internal sealed class NightLamp : Overlay
         {
             // A sharp flick may begin and end between two display ticks.
             Pull(hand, release: true);
+            reel.Release(cord.Center, lastSample);
             cord.Release();
         }
         dirty = true;
@@ -156,7 +166,8 @@ internal sealed class NightLamp : Overlay
         double time = sampleTime();
         bool toggle = cord.Drag(hand, (float)(time - lastSample), release);
         lastSample = time;
-        if (reel.PayOut(cord.Center, time) is float speed) ChainPulled?.Invoke(speed);
+        if (reel.Pull(cord.Center, time) is float speed)
+            Sound?.Invoke(speed > 0 ? SoundCue.Chain : SoundCue.Rewind, Math.Abs(speed));
         if (toggle) Switch();
     }
 
@@ -209,7 +220,7 @@ internal sealed class NightLamp : Overlay
         bool over = handle.HitTest(point), overGrip = mount.HitTest(point);
         if (mount.Held)
         {
-            Place(point.X - gripOffset);
+            Slide(point.X);
             mount.Reconcile(point, (sample.Held & Buttons.Left) != 0);
         }
         else if (handle.Held)
@@ -234,6 +245,8 @@ internal sealed class NightLamp : Overlay
             if (reduced) heat = target;
             else heat += Math.Clamp(target - heat, -dt * 5, dt * 8);
             cord.Advance(dt, reduced);
+            if (!cord.Held && reel.Wind(cord.Center, sampleTime()) is float speed)
+                Sound?.Invoke(SoundCue.Rewind, speed);
             if (repaint || !cord.Moving || Changed()) PresentCord();
         }
         return sample;

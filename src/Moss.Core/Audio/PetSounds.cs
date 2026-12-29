@@ -36,8 +36,8 @@ internal sealed class PetSounds : IDisposable
 
     public void Play(Species pet, Act action, string? breed = null) => Queue(new(pet, action, breed));
     public void Play(Species pet, SoundCue cue, string? breed = null) => Queue(new(pet, cue, breed));
-    public void PlayChain(Species pet, float speed) =>
-        Queue(new SoundEvent(pet, SoundCue.Chain) { ReelSpeed = speed });
+    public void PlayLamp(Species pet, SoundCue cue, float speed) =>
+        Queue(new SoundEvent(pet, cue) { ReelSpeed = speed });
 
     public void Prepare()
     {
@@ -328,7 +328,8 @@ internal sealed class SoundCooldown
         if (next.TryGetValue(key, out long due) && now < due) return false;
         int gap = sound.Cue switch
         {
-            SoundCue.Chain => 48,
+            SoundCue.Chain or SoundCue.Rewind or SoundCue.Rail => 48,
+            SoundCue.Latch => 75,
             SoundCue.Bounce or SoundCue.Pop or SoundCue.Wood => 110,
             SoundCue.Step => 260,
             SoundCue.Drag or SoundCue.Flutter or SoundCue.YarnRoll => 420,

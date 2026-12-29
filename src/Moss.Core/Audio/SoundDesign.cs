@@ -77,6 +77,8 @@ internal sealed partial class SoundDesign
     internal static float[] Render(SoundEvent sound, int seed)
     {
         if (sound.Cue == SoundCue.Chain) return Chain(sound.ReelSpeed, seed);
+        if (sound.Cue is SoundCue.Rewind or SoundCue.Rail or SoundCue.Latch)
+            return Mechanism(sound.Cue.Value, sound.ReelSpeed, seed);
         var design = new SoundDesign(sound.Pet, sound.Breed, seed);
         double level = sound.Cue is { } cue ? design.Activity(cue) : design.Action(sound.Action!.Value);
         return design.Finish(level);

@@ -39,7 +39,19 @@ internal static class NightLampChecks
         int switches = 0;
         lamp.Switched += () => switches++;
         var sounds = new List<float>();
-        lamp.ChainPulled += sounds.Add;
+        int rewinds = 0, slides = 0, latches = 0;
+        lamp.Sound += (cue, speed) =>
+        {
+            if (cue != SoundCue.Latch) Check(speed > 0 && float.IsFinite(speed), "Invalid travel speed");
+            switch (cue)
+            {
+                case SoundCue.Chain: sounds.Add(speed); break;
+                case SoundCue.Rail: slides++; break;
+                case SoundCue.Rewind: rewinds++; break;
+                case SoundCue.Latch: latches++; break;
+                default: throw new Exception($"Unexpected lamp sound {cue}");
+            }
+        };
         var target = lamp.Globe;
         Point Center()
         {
@@ -90,11 +102,15 @@ internal static class NightLampChecks
             }
             Send(0x202, end);
             int pulled = sounds.Count;
+            int previous = rewinds;
             Check(pulled > before + 8 && sounds.All(s => s > 0 && float.IsFinite(s)),
                 "No chain sound during a long pull");
             Frame(end);
             Rest();
-            Check(sounds.Count == pulled, "A released bulb kept playing the reel");
+            Check(sounds.Count == pulled && rewinds > previous, "Expected winding rather than payout on return");
+            int settled = rewinds;
+            for (int i = 0; i < 16; i++) Frame(end);
+            Check(rewinds == settled, "Motor kept running after the reel stopped");
             Check(lamp.Lit == lit && Hanging(), "Slow full-height pull switched or parked the bulb");
         }
         void Slide()
@@ -162,7 +178,8 @@ internal static class NightLampChecks
         Check(lamp.Docked && target.HitTest(dock), "Unparked default");
         Check(lamp.Light == default, "Unlit lamp emitted light");
         Slide();
-        Check(sounds.Count == 0, "Moving the mount unwound the chain");
+        Check(sounds.Count == 0 && slides > 0 && rewinds == 0 && latches == 0,
+            "Moving the rail should play only the carriage sound");
         Check(!target.HitTest(new(dock.X - (int)(56 * scale), dock.Y)), "Cord blocked the desktop");
         var ordinary = Frame(area.Location, Buttons.Left);
         Check(ordinary.Pressed == Buttons.Left && ordinary.Held == Buttons.Left, "Ordinary clicks intercepted");
@@ -197,7 +214,7 @@ internal static class NightLampChecks
         Check(lamp.Tucked && !lamp.Docked && Center().Y == area.Top + (int)MathF.Round(PullCord.Stow.Y * scale)
             && target.Bounds.Top >= lamp.Mount.Bounds.Bottom, "The recessed globe covered the rail");
         ReleaseAt(Center());
-        Check(lamp.Tucked && switches == 0, "A tap ejected the recessed bulb");
+        Check(lamp.Tucked && switches == 0 && latches == 1, "A tap ejected or re-latched the recessed bulb");
         ReleaseAt(new(Center().X, Center().Y + (int)(13 * scale)));
         Check(Hanging() && switches == 0, "A short pull failed to free the recessed bulb");
         var near = new Point(dock.X - (int)(16 * scale), dock.Y);
@@ -217,11 +234,11 @@ internal static class NightLampChecks
         Check(dx * dx + dy * dy < 22 * 22 * scale * scale, "The released bulb did not swing past the magnet");
         Frame(area.Location);
         Rest();
-        Check(Hanging() && lamp.Lit == false, "An off status caught the swinging bulb on the magnet");
+        Check(Hanging() && lamp.Lit == false && latches == 1, "A free swing triggered the magnetic catch");
 
         Stretch(false);
         ReleaseAt(near);
-        Check(lamp.Docked && Center() == dock && lamp.Lit == false && switches == 0,
+        Check(lamp.Docked && Center() == dock && lamp.Lit == false && switches == 0 && latches == 2,
             "The right magnet missed an unlit bulb");
         Pull();
         WaitFor(true);
@@ -242,7 +259,7 @@ internal static class NightLampChecks
             Vector2.Distance(lamp.Light.Source, new Vector2(Center().X, Center().Y + 5 * scale)) <= 1,
             "The source did not follow the illuminated diffuser");
         ReleaseAt(near);
-        Check(lamp.Docked && Center() == dock && lamp.Lit == true, "Parking a lit bulb changed the switch");
+        Check(lamp.Docked && Center() == dock && lamp.Lit == true && latches == 3, "Parking a lit bulb changed the switch");
         ReleaseAt(far);
         Check(Hanging() && switches == 1, "Pulling just outside the magnet failed to free the bulb");
         Stretch(true);

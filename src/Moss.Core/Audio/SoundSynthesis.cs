@@ -16,6 +16,36 @@ internal sealed partial class SoundDesign
     // Cache the short, overlapping grains. A fast pull should play through
     // the existing mixer without restarting a device or looping a long tail.
     private static readonly ConcurrentDictionary<int, float[]> chainGrains = new();
+    private static readonly ConcurrentDictionary<(SoundCue Cue, int Speed, int Take), float[]> mechanics = new();
+
+    // The winding cassette and the rail have very different speeds. Cross
+    // short overlapping cuts of each recording, leaving the latch a one-shot.
+    private static float[] Mechanism(SoundCue cue, float speed, int seed)
+    {
+        int band = cue switch
+        {
+            SoundCue.Latch => 0,
+            SoundCue.Rail => speed switch { < 90 => 0, < 310 => 1, < 750 => 2, _ => 3 },
+            _ => speed switch { < 300 => 0, < 950 => 1, < 2600 => 2, _ => 3 }
+        };
+        return mechanics.GetOrAdd((cue, band, seed & 3), static key =>
+        {
+            var (cue, band, take) = key;
+            var foley = new SoundDesign(Species.Cat, null, 3943 + 4 * band + take);
+            if (cue == SoundCue.Latch)
+            {
+                foley.Sample("Magnet", .84 + .025 * take, start: .034);
+                foley.Hit(.011, .075, 185, .044);
+                return foley.Finish(.036);
+            }
+
+            bool rail = cue == SoundCue.Rail;
+            double rate = rail ? .67 + .14 * band : .87 + .19 * band;
+            double start = rail ? .154 * take : .053 + .17 * take;
+            foley.Sample(rail ? "Rail" : "Wind", rate, start: start, length: (rail ? .137 : .106) * rate);
+            return foley.Finish(rail ? .008 + .004 * band : .016 + .007 * band);
+        });
+    }
 
     private static float[] Chain(float speed, int seed)
     {

@@ -42,7 +42,7 @@ public static class AudioChecks
             CompanionApp.EffectiveVolume(audible with { Sound = false }, false) == 0, "Mute must override playback");
         foreach (string layer in new[] { "Cushion", "Wool", "Wings", "Bubble", "Timber", "Hinge", "Latch",
             "Paw", "PawBrush", "Mew", "Mrow", "Trill", "Chirp", "Frog", "Capybara", "Shell",
-            "Fold", "Peep", "Paper", "Silk", "Snuffle", "Hoot", "Chain" })
+            "Fold", "Peep", "Paper", "Silk", "Snuffle", "Hoot", "Chain", "Wind", "Magnet", "Rail" })
         {
             using var pcm = typeof(PetSounds).Assembly.GetManifestResourceStream($"Voice.{layer}");
             Require(pcm is { Length: > 1000 and < 48000 } && pcm.Length % 2 == 0, $"Missing tactile layer {layer}");
@@ -89,25 +89,50 @@ public static class AudioChecks
             }
         }
 
-        // A stationary hand and returning chain are silent. Continuous
-        // outward motion triggers a bounded rate regardless of display Hz.
+        foreach (SoundCue cue in new[] { SoundCue.Rewind, SoundCue.Rail })
+        {
+            double level = 0;
+            foreach (float speed in cue == SoundCue.Rail
+                ? new[] { 60, 200, 450, 850 } : new[] { 60, 305, 950, 3200 })
+            {
+                var sample = new SoundEvent(Species.Cat, cue) { ReelSpeed = speed };
+                var clip = CheckRender(sample);
+                double rms = Math.Sqrt(clip.Average(x => x * x));
+                Require(rms > level && rms < .048 && clip.Length < SoundMixer.Rate * .16,
+                    $"Noisy or unresponsive {cue} at {speed}");
+                Require(ReferenceEquals(clip, SoundDesign.Render(sample with { Pet = Species.Bean }, 41)),
+                    $"Redundant {cue} render");
+                level = rms;
+            }
+        }
+
+        // Travel in each direction triggers a bounded cadence regardless
+        // of display Hz. Holding the globe or a stopped rail stays silent.
         foreach (int hz in new[] { 30, 60, 144, 360, 1000 })
         {
             var sound = new ReelFoley();
             var p = new System.Numerics.Vector2(0, PullCord.RestLength);
             sound.Reset(p, 0);
-            int ticks = 0;
+            int ticks = 0, reverse = 0;
             for (int i = 1; i <= 3 * hz; ++i)
             {
                 var point = p with { Y = p.Y + 480f * Math.Min(hz, Math.Min(i, 3 * hz - i)) / hz };
-                if (sound.PayOut(point, i / (double)hz) is not float speed) continue;
-                Require(i <= hz && Math.Abs(speed - 480) < 1, $"Unwinding sound on a return or hold at {hz} Hz");
-                ticks++;
+                if (sound.Pull(point, i / (double)hz) is not float speed) continue;
+                Require(i <= hz ? Math.Abs(speed - 480) < 1 : i > hz * 2 && Math.Abs(speed + 480) < 1,
+                    $"Wrong reel direction or rattle at rest at {hz} Hz");
+                if (speed > 0) ticks++; else reverse++;
             }
-            Require(ticks is >= 10 and <= 15, $"Unexpected chain cadence at {hz} Hz");
+            Require(ticks is >= 10 and <= 15 && reverse is >= 10 and <= 15, $"Unexpected chain cadence at {hz} Hz");
             sound.Reset(p, 4);
-            Require(sound.PayOut(p with { Y = 560 }, 4.5) == null, "A stalled clock fired a reel sound");
-            Require(sound.PayOut(p with { Y = 606 }, 4.52) > 800, "Missed a fast release between ticks");
+            Require(sound.Pull(p with { Y = 560 }, 4.5) == null, "A stalled clock fired a reel sound");
+            Require(sound.Pull(p with { Y = 606 }, 4.52) > 800, "Missed a fast release between ticks");
+            sound.Release(p with { Y = 606 }, 4.52);
+            Require(sound.Wind(p with { Y = 575 }, 4.56) > 700, "Missed the motor after release");
+            Require(sound.Wind(p, 4.68) > 3000, "Missed the end of a fast return");
+            Require(sound.Wind(p with { Y = 68 }, 4.79) == null, "Played the motor on the rebound");
+            sound.Reset(2, 5);
+            Require(sound.Slide(4, 5.02) == null && sound.Slide(-37, 5.05) > 1200 &&
+                sound.Slide(-37, 5.14) == null, "Rail direction or stop");
         }
     }
 
