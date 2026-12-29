@@ -55,6 +55,25 @@ internal class Overlay : NativeWindow, IDisposable
         Present(topLeft, frameSize, opacity);
     }
 
+    // Long pulls can span the entire monitor. Paint straight into the
+    // DIB instead of allocating and copying another full-sized bitmap.
+    // Grow in blocks and release the large buffer after the cord retracts.
+    protected void PaintLayer(Rectangle bounds, Action<Graphics> draw)
+    {
+        ObjectDisposedException.ThrowIf(dc == 0, this);
+        if (bounds.Width > size.Width || bounds.Height > size.Height ||
+            (long)size.Width * size.Height > 4L * bounds.Width * bounds.Height)
+            ResizeBuffer(new((bounds.Width + 127) & ~127, (bounds.Height + 127) & ~127));
+        using (var frame = new Bitmap(bounds.Width, bounds.Height, size.Width * 4,
+                   PixelFormat.Format32bppPArgb, bits))
+        using (var g = Graphics.FromImage(frame))
+        {
+            g.Clear(Color.Transparent);
+            draw(g);
+        }
+        Present(bounds.Location, bounds.Size, 255);
+    }
+
     protected interface IHitMask
     {
         bool Contains(Point screen);

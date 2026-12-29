@@ -86,6 +86,7 @@ public sealed record Preferences
     public bool Sound { get; init; } = true;
     public bool Media { get; init; } = true;
     public bool HideFullscreen { get; init; } = true;
+    public bool ShowNightBulb { get; init; } = true;
     public bool Explore { get; init; } = true;
     public bool Reactions { get; init; } = true;
     public bool WorkAlong { get; init; } = true;

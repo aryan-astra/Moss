@@ -9,6 +9,7 @@ internal sealed class PointerDisplay
     private long nextMetrics, nextFullscreen;
 
     public Rectangle WorkArea { get; private set; }
+    public Rectangle Bounds => bounds;
     public float DpiScale { get; private set; } = 1;
     public int RefreshRate { get; private set; } = 60;
     public bool Fullscreen { get; private set; }

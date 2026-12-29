@@ -134,6 +134,7 @@ internal static class Program
             OverlayChecks.Run();
             MediaPopupChecks.Run();
             PlayTargetChecks.Run();
+            NightLampChecks.Run();
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
             StyleControlChecks.Run();

@@ -13,7 +13,7 @@ public static class StorageChecks
             string legacy = Path.Combine(directory, "settings.json");
             var store = new PreferenceStore(directory);
             var initial = new Preferences { Pet = Species.Bean, Sculpted = true };
-            Check(store.Load() == initial && initial.Gap == 18 && Roster.Current(initial).Id == "moss"
+            Check(store.Load() == initial && initial.Gap == 18 && initial.ShowNightBulb && Roster.Current(initial).Id == "moss"
                 && !Directory.Exists(directory), "Read-only first launch with Moss");
 
             var first = new Preferences
@@ -31,6 +31,7 @@ public static class StorageChecks
                 Sound = false,
                 Media = false,
                 HideFullscreen = false,
+                ShowNightBulb = false,
                 Explore = false,
                 Tempo = 115,
                 Volume = 70

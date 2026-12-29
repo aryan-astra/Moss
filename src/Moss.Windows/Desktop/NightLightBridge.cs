@@ -23,7 +23,7 @@ internal static class NightLightBridge
             WindowStyle = ProcessWindowStyle.Hidden
         };
         if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-            start.ArgumentList.Add(typeof(Program).Assembly.Location);
+            start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Moss.dll"));
         start.ArgumentList.Add("--night-light");
         start.ArgumentList.Add(toggle ? "toggle" : "status");
         try

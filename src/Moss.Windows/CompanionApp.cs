@@ -15,6 +15,7 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly Cottage cottage = new();
     private readonly Toys toys = new();
     private readonly DirectPlay play;
+    private readonly NightLamp lamp;
     private readonly PetSounds sounds = new(signal => new XAudioOutput(signal));
     private readonly MediaMonitor media = new();
     private readonly Listening listening = new();
@@ -57,6 +58,10 @@ internal sealed class CompanionApp : ApplicationContext
     {
         this.signal = signal;
         play = new(toys, Cue);
+        lamp = new NightLamp();
+        lamp.Switched += () => Cue(SoundCue.Grab);
+        lamp.Unavailable += () => tray.ShowBalloonTip(5000, "Windows Night light",
+            "Moss couldn't confirm the change. Open Night light settings from the Moss tray menu.", ToolTipIcon.Info);
         player = new MediaPopup(action =>
         {
             if (displayed is { } expected) media.Execute(action, expected);
@@ -85,6 +90,23 @@ internal sealed class CompanionApp : ApplicationContext
         sculpted.Click += (_, _) => Change(options with { Sculpted = !options.Sculpted });
         menu.Items.Add(sculpted);
         menu.Items.Add(nowPlaying);
+        var light = new ToolStripMenuItem("Night light");
+        var switchLight = light.DropDownItems.Add("Toggle Night light", null, (_, _) => lamp.Switch());
+        var showBulb = new ToolStripMenuItem("Show pull bulb");
+        showBulb.Click += (_, _) => Change(options with { ShowNightBulb = !options.ShowNightBulb });
+        light.DropDownItems.Add(showBulb);
+        light.DropDownItems.Add("Windows Night light settings…", null, (_, _) =>
+        {
+            try
+            {
+                using var settings = Process.Start(new ProcessStartInfo("ms-settings:nightlight") { UseShellExecute = true });
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                tray.ShowBalloonTip(3500, "Night light", "Open Settings → System → Display → Night light.", ToolTipIcon.Info);
+            }
+        });
+        menu.Items.Add(light);
         MediaSnapshot? menuSession = null;
         nowPlaying.DropDownItems.Add("Show player", null, (_, _) =>
         {
@@ -124,6 +146,13 @@ internal sealed class CompanionApp : ApplicationContext
             pause.Text = paused ? "Resume" : "Pause";
             anime.Checked = options.Anime;
             sculpted.Checked = options.Sculpted;
+            showBulb.Checked = options.ShowNightBulb;
+            switchLight.Enabled = !paused;
+            switchLight.Text = lamp.Lit switch
+            {
+                true => "Turn Night light off", false => "Turn Night light on", null => "Toggle Night light"
+            };
+            lamp.RefreshStatus();
             var state = menuSession = media.Current;
             nowPlaying.Enabled = options.Media && !paused && state.HasPlayer;
             foreach (ToolStripMenuItem transport in nowPlaying.DropDownItems)
@@ -206,6 +235,8 @@ internal sealed class CompanionApp : ApplicationContext
         if (!next.Reactions || petChanged) reactions.Reset();
         if (!next.Media || petChanged || next.Size != options.Size) ClearPlayer();
         bool hello = next.Sound && !options.Sound;
+        if (!next.ShowNightBulb) lamp.Hide();
+        else if (!options.ShowNightBulb) lamp.RefreshStatus();
         options = next;
         ConfigurePlay();
         if (hello && !paused) sounds.Play(options.Pet, Act.Speak, guestVoice);
@@ -231,9 +262,14 @@ internal sealed class CompanionApp : ApplicationContext
         if (paused)
         {
             sounds.Stop();
+            lamp.Hide();
             Hide(silence: false);
         }
-        else input.Discard();
+        else
+        {
+            input.Discard();
+            lamp.RefreshStatus();
+        }
         UpdateTray();
         if (paused) timer.Interval = 180;
         else timer.SetActive(input.RefreshRate);
@@ -379,8 +415,11 @@ internal sealed class CompanionApp : ApplicationContext
         SetVolume(state.Playing);
         bool overStudio = studio is { Visible: true, IsDisposed: false, ContainsFocus: true, WindowState: not FormWindowState.Minimized }
             && studio.Bounds.Contains((int)sample.Position.X, (int)sample.Position.Y);
-        bool suppressed = input.WorkArea.IsEmpty || options.HideFullscreen && input.Fullscreen ||
-            overStudio && !follower.Playing;
+        bool hiddenDisplay = input.WorkArea.IsEmpty || options.HideFullscreen && input.Fullscreen;
+        sample = lamp.Update(sample, input.MonitorBounds, input.DpiScale,
+            options.ShowNightBulb && !hiddenDisplay && (input.Available || input.HiddenPointer),
+            options.ReducedMotion, now, dt);
+        bool suppressed = hiddenDisplay || overStudio && !follower.Playing;
         // Windows often hides its pointer while writing. Keep listening for
         // confirmed changes on this desktop, even while no pet is visible.
         bool typingHidden = input.HiddenPointer && (input.Edit is { Confirmed: true, Recent: true } || desk.Active);
@@ -388,7 +427,8 @@ internal sealed class CompanionApp : ApplicationContext
         {
             // A studio preview may already have queued audio this frame.
             Hide(silence: !overStudio, keepProbe: !suppressed && input.HiddenPointer);
-            timer.Interval = 45;
+            if (lamp.Active) timer.SetActive(input.RefreshRate);
+            else timer.Interval = 45;
             return;
         }
         if (menu.Visible)
@@ -470,7 +510,7 @@ internal sealed class CompanionApp : ApplicationContext
             player.Present(state, listening.Anchor, area, dpi, options.ReducedMotion);
             displayed = state;
         }
-        bool quiet = !toys.Active && !desk.Active && !play.Active && !listening.Wearing &&
+        bool quiet = !lamp.Active && !toys.Active && !desk.Active && !play.Active && !listening.Wearing &&
             !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
             (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
             next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
@@ -677,6 +717,7 @@ internal sealed class CompanionApp : ApplicationContext
             player.Dispose();
             media.Dispose();
             view.Dispose();
+            lamp.Dispose();
             play.Dispose();
             sounds.Dispose();
             toys.Dispose();

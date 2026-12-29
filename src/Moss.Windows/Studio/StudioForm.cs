@@ -300,6 +300,8 @@ internal sealed partial class StudioForm : Form
         AddSwitch("Particles", 1, 434, p => p.Effects, b => options with { Effects = b });
         AddSwitch("Headphones", 0, 470, p => p.Media, b => options with { Media = b },
             "Show headphones during playback. Click them to open media controls.");
+        AddSwitch("Night light bulb", 1, 470, p => p.ShowNightBulb, b => options with { ShowNightBulb = b },
+            "Pull the glass bulb down to switch Windows Night light. Drag it back to the magnet to park it.");
     }
 
     private void AddSlider(string name, int min, int max, string unit, int y,

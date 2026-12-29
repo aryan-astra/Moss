@@ -28,6 +28,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     private long lastMouse, typingUntil;
 
     public Rectangle WorkArea => display.WorkArea;
+    public Rectangle MonitorBounds => display.Bounds;
     public float DpiScale => display.DpiScale;
     public int RefreshRate => display.RefreshRate;
     public bool Fullscreen => display.Fullscreen;
