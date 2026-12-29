@@ -128,7 +128,9 @@ internal sealed class NightLamp : Overlay
                 Lit = null;
                 Unavailable?.Invoke();
             }
-            if (state.HasValue)
+            // An initial status read may finish after the first tug. Don't
+            // flash that pre-tug value while the actual switch is pending.
+            if (state.HasValue && (toggling || !queued))
             {
                 Lit = state;
                 if (toggling) Switched?.Invoke();

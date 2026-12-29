@@ -10,8 +10,11 @@ internal static class NightLightHandler
     const string Tile = "SystemSettings_Display_BlueLight_ManualToggleQuickAction";
     const int SingleThreaded = 0, BooleanSetting = 3;
 
-    public static bool? Run(bool toggle)
+    public static bool? Run(bool toggle) => Run(toggle ? "toggle" : "status");
+
+    public static bool? Run(string command)
     {
+        if (command is not ("status" or "toggle" or "on" or "off")) return null;
         if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA || RoInitialize(SingleThreaded) < 0)
             return null;
 
@@ -26,12 +29,14 @@ internal static class NightLightHandler
                     return null;
                 using var key = new HString("Value");
                 var current = ReadWhenReady(item, key.Value, null);
-                if (!toggle || current is not bool on) return current;
+                if (command == "status" || current is not bool on) return current;
+                bool desired = command == "toggle" ? !on : command == "on";
+                if (on == desired) return current;
 
-                var boxed = MarshalInspectable<object>.FromManaged(!on);
+                var boxed = MarshalInspectable<object>.FromManaged(desired);
                 try { item.SetValue(key.Value, boxed); }
                 finally { MarshalInspectable<object>.DisposeAbi(boxed); }
-                return ReadWhenReady(item, key.Value, !on);
+                return ReadWhenReady(item, key.Value, desired);
             }
             finally { Marshal.ReleaseComObject(item); }
         }
@@ -53,8 +58,8 @@ internal static class NightLightHandler
                 var value = item.GetValue(property);
                 try
                 {
-                    if (MarshalInspectable<object>.FromAbi(value) is not bool on) return null;
-                    if (previous == on && (desired == null || desired == on)) return on;
+                    bool? on = MarshalInspectable<object>.FromAbi(value) as bool?;
+                    if (on.HasValue && previous == on && (desired == null || desired == on)) return on;
                     previous = on;
                 }
                 finally { MarshalInspectable<object>.DisposeAbi(value); }

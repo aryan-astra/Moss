@@ -26,6 +26,8 @@ internal static class NightLampChecks
             Check(!lit && writes == 2, "Expected exactly two switch requests");
             Check(reads >= 3, "The lamp missed a status refresh");
         }
+        CheckFirstPull();
+        CheckConfirmation();
         CheckSlowSwitch();
         CheckUnavailable();
     }
@@ -281,6 +283,79 @@ internal static class NightLampChecks
             "Re-enabling the bulb or refreshing an off status changed the free bulb");
         var foreground = GetForegroundWindow();
         Check(foreground != target.Handle && foreground != lamp.Handle, "Lamp stole focus");
+    }
+
+    static void CheckFirstPull()
+    {
+        var startup = new TaskCompletionSource<bool?>();
+        var confirmation = new TaskCompletionSource<bool?>();
+        int reads = 0, writes = 0, switches = 0, failures = 0;
+        double now = 0;
+        Task<bool?> Worker(string command)
+        {
+            if (command == "status")
+            {
+                if (++reads == 1) return startup.Task;
+                if (reads == 3) return confirmation.Task;
+                return Task.FromResult<bool?>(writes == 2);
+            }
+            Check(command == "on", "First pull reversed a stale startup reading");
+            writes++;
+            // The first setter echoes success without changing the system.
+            return Task.FromResult<bool?>(true);
+        }
+        Task<bool?>? pending = null;
+        using var lamp = new NightLamp(toggle => pending = NightLightBridge.Request(toggle, Worker), () => now);
+        lamp.Switched += () => switches++;
+        lamp.Unavailable += () => failures++;
+        var area = new Rectangle(SystemInformation.VirtualScreen.Left - 1400,
+            SystemInformation.VirtualScreen.Top - 1000, 1200, 860);
+        void Frame() => lamp.Update(default, area, 1, true, true, now += .02, .02f);
+        Frame();
+        var bulb = lamp.Globe;
+        int x = bulb.Bounds.Width / 2, y = bulb.Bounds.Height / 2;
+        SendMessageW(bulb.Handle, 0x201, 0, x | (y << 16));
+        now += .02;
+        SendMessageW(bulb.Handle, 0x202, 0, x | ((y + 111) << 16));
+        Frame();
+        Check(reads == 1 && writes == 0, "The first tug raced startup");
+        startup.SetResult(true);
+        pending!.GetAwaiter().GetResult();
+        Frame();
+        Frame();
+        Check(writes == 1 && switches == 0 && lamp.Lit != true && lamp.Light == default,
+            "A stale initial reading or setter acknowledgment lit the bulb");
+        confirmation.SetResult(false);
+        pending!.GetAwaiter().GetResult();
+        for (int i = 0; i < 10; i++) Frame();
+        Check(writes == 2 && switches == 1 && failures == 0 && lamp.Lit == true && lamp.Light.Heat == 1,
+            "A missed first write required another tug or emitted more than one switch cue");
+    }
+
+    static void CheckConfirmation()
+    {
+        static void Verify(bool? expected, params (string Command, bool? Reply)[] script)
+        {
+            int step = 0;
+            Task<bool?> Worker(string command)
+            {
+                Check(step < script.Length && command == script[step].Command,
+                    $"Unexpected Night light command {command} at step {step}");
+                return Task.FromResult(script[step++].Reply);
+            }
+            bool? result = NightLightBridge.Request(true, Worker).GetAwaiter().GetResult();
+            Check(result == expected && step == script.Length, "Unconfirmed Night light result");
+        }
+        // The setter timed out but Windows applied it, or caught up on the second read.
+        Verify(false, ("status", true), ("off", null), ("status", false));
+        Verify(true, ("status", false), ("on", true), ("status", false), ("status", true));
+        // Unknown state must not cause any speculative write or retry.
+        Verify(null, ("status", null));
+        Verify(null, ("status", false), ("on", true), ("status", null));
+        Verify(null, ("status", true), ("off", false), ("status", true), ("status", null));
+        // A driver that never applies a command cannot start a retry loop.
+        Verify(null, ("status", true), ("off", false), ("status", true), ("status", true),
+            ("off", false), ("status", true));
     }
 
     static void CheckSlowSwitch()
