@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using Moss.Windows;
 
@@ -19,7 +20,9 @@ internal static class PocketPanelChecks
         using var panel = new PocketPanel();
         Check(!panel.Arrange([], Pet, Area, 1) && !panel.Arrange(paths, Pet, Rectangle.Empty, 1),
             "accepted an empty pocket or invalid work area");
+        Layout(panel, [paths[1]]);
         Layout(panel, paths);
+        Layout(panel, [.. paths, .. Enumerable.Range(1, 20).Select(i => $@"Z:\drafts\{i}.png")]);
 
         var list = panel.Controls.OfType<ListBox>().Single();
         var requests = new List<(PocketAction Action, string[] Paths)>();
@@ -33,13 +36,17 @@ internal static class PocketPanelChecks
         Check(requests.Single().Paths[0] == nested, "shortened the transfer path during preview");
         requests.Clear();
         panel.Arrange(paths, Pet, Area, 1);
-        Click((Button)panel.Controls["SelectAll"]!);
-        Check(list.SelectedItems.Count == 0 && !ActionButton(panel, PocketAction.Copy).Enabled &&
+        var select = (Button)panel.Controls["SelectAll"]!;
+        Check(select.AccessibleName == "Deselect all", "mislabelled the initial selection toggle");
+        Click(select);
+        Check(select.AccessibleName == "Select all" && list.SelectedItems.Count == 0 &&
+            !ActionButton(panel, PocketAction.Copy).Enabled &&
             !ActionButton(panel, PocketAction.Remove).Enabled && !ActionButton(panel, PocketAction.Share).Enabled &&
             !ActionButton(panel, PocketAction.SendToFolder).Enabled,
             "offered actions without a selection");
         StudioKey.Press(list, Keys.Control | Keys.A);
-        Check(list.SelectedItems.Count == paths.Length, "Ctrl+A missed items");
+        Check(list.SelectedItems.Count == paths.Length && select.AccessibleName == "Deselect all",
+            "Ctrl+A missed items or left an outdated selection toggle");
         StudioKey.Press(list, Keys.Escape);
         Check(list.Items.Count == 0 && requests.Count == 0 && !panel.IsDisposed,
             "Escape retained paths, dispatched an action or disposed the panel");
@@ -86,23 +93,70 @@ internal static class PocketPanelChecks
 
     private static void Layout(PocketPanel panel, string[] paths)
     {
-        int originalWidth = 0;
-        foreach (float dpi in new[] { 1f, 1.25f, 2f, 1f })
+        var list = panel.Controls.OfType<ListBox>().Single();
+        var original = Size.Empty;
+        foreach (bool share in new[] { false, true })
         {
-            Check(panel.Arrange(paths, Pet, Area, dpi) && !panel.Visible && Area.Contains(panel.Bounds),
-                $"escaped the work area at {dpi}x");
-            if (originalWidth == 0) originalWidth = panel.Width;
-            Check(Math.Abs(panel.Width - originalWidth * dpi) <= 1, $"accumulated scaling at {dpi}x");
+            panel.ShareEnabled = share;
+            var pet = share ? Pet : new Rectangle(Area.Location, Pet.Size);
+            foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f, 1f })
+            {
+                Arrange(pet, Area, dpi);
+                if (original.IsEmpty) original = panel.Size;
+                Check(panel.Width <= 300 * dpi && panel.Height <= (paths.Length == 1 ? 165 : 320) * dpi,
+                    $"grew beyond compact size for {paths.Length} items at {dpi}x: {panel.Size}");
+                Check(Math.Abs(panel.Width - original.Width * dpi) <= 1 &&
+                    Math.Abs(panel.Height - original.Height * dpi) <= 2, $"accumulated scaling at {dpi}x");
+                Check(list.Height == Math.Min(paths.Length, 4) * list.ItemHeight,
+                    $"showed the wrong number of rows at {dpi}x");
+                Check(!panel.Bounds.IntersectsWith(pet), $"covered the pet with space beside it at {dpi}x");
+            }
+
+            var narrow = new Rectangle(1600, 32, 280, 340);
+            Arrange(new(narrow.Right - Pet.Width, narrow.Bottom - Pet.Height, Pet.Width, Pet.Height), narrow, 2);
+            var small = new Rectangle(-700, -500, 320, 240);
+            Arrange(new(small.Location, Pet.Size), small, 2);
         }
 
-        var small = new Rectangle(-700, -500, 320, 240);
-        var edge = new Rectangle(small.Location, Pet.Size);
-        Check(panel.Arrange(paths, edge, small, 2) && small.Contains(panel.Bounds), "overflowed a small display");
-        var list = panel.Controls.OfType<ListBox>().Single();
-        Check(list.Items.Cast<string>().SequenceEqual(paths), "shortened the paths stored in the list");
-        foreach (Control control in panel.Controls)
-            Check(control.Width > 0 && control.Height > 0 && panel.ClientRectangle.Contains(control.Bounds),
-                $"clipped {control.Name} on a small display");
+        void Arrange(Rectangle pet, Rectangle area, float dpi)
+        {
+            string context = $"{paths.Length} items, Share {panel.ShareEnabled}, {area.Size} at {dpi}x";
+            Check(panel.Arrange(paths, pet, area, dpi) && !panel.Visible && area.Contains(panel.Bounds),
+                $"escaped the work area for {context}");
+            Check(list.Items.Cast<string>().SequenceEqual(paths) && list.SelectedItems.Count == paths.Length,
+                $"lost paths or selection for {context}");
+            Check(list.Height >= list.ItemHeight && list.Height % list.ItemHeight == 0,
+                $"clipped a row for {context}");
+            var active = new List<Control>();
+            foreach (Control control in panel.Controls)
+            {
+                // Visible is always false under a hidden form. WinForms only serializes
+                // Visible when the child itself is explicitly hidden.
+                bool hidden = TypeDescriptor.GetProperties(control)[nameof(Control.Visible)]!.ShouldSerializeValue(control);
+                bool expectedHidden = control.Name switch
+                {
+                    "SelectAll" or nameof(PocketAction.Clear) => paths.Length == 1,
+                    nameof(PocketAction.Share) => !panel.ShareEnabled,
+                    _ => false
+                };
+                Check(hidden == expectedHidden, $"wrong visibility of {control.Name} for {context}");
+                if (hidden) continue;
+                string? name = control.AccessibleName;
+                Check(!string.IsNullOrWhiteSpace(name) && control.TabStop && control.Enabled,
+                    $"inaccessible {control.Name} for {context}");
+                Check(control.Width >= 24 && control.Height >= 24 && panel.ClientRectangle.Contains(control.Bounds),
+                    $"clipped or undersized {name} for {context}");
+                Check(!active.Any(other => other.Bounds.IntersectsWith(control.Bounds)),
+                    $"overlapping {name} for {context}");
+                active.Add(control);
+            }
+        }
+
+        if (paths.Length > 1) DrawRows(list);
+    }
+
+    private static void DrawRows(ListBox list)
+    {
         // A hidden native list can skip owner-draw notifications during DrawToBitmap.
         // Render both names with identical state. Only their parent paths should differ.
         var draw = typeof(ListBox).GetMethod("OnDrawItem", BindingFlags.Instance | BindingFlags.NonPublic)!

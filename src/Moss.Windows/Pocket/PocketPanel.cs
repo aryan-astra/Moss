@@ -9,14 +9,13 @@ internal enum PocketAction { Copy, SendToFolder, Share, Remove, Clear }
 
 internal sealed class PocketPanel : Form
 {
-    private const int PanelWidth = 390, RowHeight = 54, Footer = 102;
+    private const int PanelWidth = 292, Header = 46, SelectionBar = 26, RowHeight = 44, Footer = 70;
     private readonly PocketBadge badge = new();
-    private readonly ToolTip hint = new() { InitialDelay = 400, ShowAlways = true };
     private readonly System.Windows.Forms.Timer fade = new() { Interval = 16 };
     private readonly ListBox files = new()
     {
         AccessibleName = "Items in the file pocket", BorderStyle = BorderStyle.None,
-        DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Cursor = Cursors.Hand,
+        DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false,
         BackColor = Paper, ForeColor = Ink
     };
     private readonly PocketButton copy = new("Copy files", PocketAction.Copy);
@@ -47,32 +46,22 @@ internal sealed class PocketPanel : Form
         Controls.AddRange([files, select, copy, folder, share, remove, clear, close]);
         files.DrawItem += DrawFile;
         files.SelectedIndexChanged += (_, _) => UpdateSelection();
-        files.MouseMove += (_, e) =>
-        {
-            int i = files.IndexFromPoint(e.Location);
-            string path = i < 0 ? "" : Preview((string)files.Items[i]!);
-            if (hint.GetToolTip(files) != path) hint.SetToolTip(files, path);
-        };
-        files.MouseLeave += (_, _) => hint.SetToolTip(files, null);
-        files.MouseWheel += (_, _) => hint.SetToolTip(files, null);
         select.Click += (_, _) => SelectFiles(files.SelectedItems.Count != files.Items.Count);
         close.Click += (_, _) => Dismiss();
         foreach (var button in Controls.OfType<PocketButton>())
             if (button.Action is { } action) button.Click += (_, _) => Request(action);
 
-        Hint(close, "Close pocket (Esc)");
-        Hint(copy, "Copy the selection to the clipboard, ready to paste.");
-        Hint(folder, "Choose a folder for a copy of the selection.");
-        Hint(share, "Choose an app in Windows Share to send the selected files.");
-        Hint(remove, "Remove only the selection from this pocket. Originals stay in place.");
-        Hint(clear, "Empty the whole pocket. Originals stay in place.");
+        close.AccessibleDescription = "Close pocket (Esc)";
+        copy.AccessibleDescription = "Copy the selection to the clipboard, ready to paste.";
+        folder.AccessibleDescription = "Choose a folder for a copy of the selection.";
+        share.AccessibleDescription = "Choose an app in Windows Share to send the selected files.";
+        remove.AccessibleDescription = "Remove only the selection from this pocket. Originals stay in place.";
+        clear.AccessibleDescription = "Empty the whole pocket. Originals stay in place.";
         fade.Tick += (_, _) =>
         {
             Opacity = Math.Min(1, .4 + (Environment.TickCount64 - opened) / 180d);
             if (Opacity >= 1) fade.Stop();
         };
-
-        void Hint(Control control, string text) => hint.SetToolTip(control, control.AccessibleDescription = text);
     }
 
     internal void Present(IReadOnlyList<string> paths, Rectangle pet, Rectangle workArea, float dpi, bool reducedMotion)
@@ -102,12 +91,12 @@ internal sealed class PocketPanel : Form
         if (paths.Count == 0 || pet.Width <= 0 || pet.Height <= 0 || workArea.Width <= 0 || workArea.Height <= 0)
             return false;
         bool many = paths.Count > 1;
-        int header = many ? 98 : 68;
+        int header = Header + (many ? SelectionBar : 0);
         scale = Math.Min(float.IsFinite(dpi) && dpi > 0 ? dpi : 1,
             Math.Min(workArea.Width / (float)PanelWidth, workArea.Height / (float)(header + RowHeight + Footer)));
         int Px(int n) => (int)MathF.Round(n * scale);
         int row = Math.Clamp(Px(RowHeight), 1, 255);
-        int rows = Math.Clamp((workArea.Height - Px(header) - Px(Footer)) / row, 1, Math.Min(5, paths.Count));
+        int rows = Math.Clamp((workArea.Height - Px(header) - Px(Footer)) / row, 1, Math.Min(4, paths.Count));
         int bottom = Px(header) + rows * row;
         int w = Math.Max(1, Px(PanelWidth)), h = Math.Min(workArea.Height, bottom + Px(Footer));
         int left = pet.Left - workArea.Left, right = workArea.Right - pet.Right, gap = Px(8);
@@ -117,24 +106,26 @@ internal sealed class PocketPanel : Form
             ? pet.Bottom + gap : pet.Top - gap - h;
         SuspendLayout();
         Bounds = new(Math.Clamp(x, workArea.Left, workArea.Right - w), Math.Clamp(y, workArea.Top, workArea.Bottom - h), w, h);
-        using var outline = RoundPath(ClientRectangle, 17 * scale);
+        using var outline = RoundPath(ClientRectangle, 14 * scale);
         Region = new Region(outline);
         files.Items.Clear();
         files.SelectionMode = many ? SelectionMode.MultiSimple : SelectionMode.One;
-        files.SetBounds(Px(16), Px(header), w - 2 * Px(16), rows * row);
+        files.Cursor = many ? Cursors.Hand : Cursors.Default;
+        files.SetBounds(Px(9), Px(header), w - 2 * Px(9), rows * row);
         files.ItemHeight = row;
         files.AccessibleDescription = many ? "Use the arrow keys to move, Space to toggle and Ctrl+A to select all."
             : "One item selected.";
-        close.Place(scale, Px(338), Px(14), 36, 36);
+        close.Place(scale, Px(252), Px(8), 30, 30);
         select.Visible = clear.Visible = many;
-        select.Place(scale, Px(258), Px(62), 116);
+        // Anchor the button to the list edge even when the two heights round up independently.
+        select.Place(scale, Px(190), Px(Header + SelectionBar) - Px(SelectionBar), 92, SelectionBar);
         share.Visible = ShareEnabled;
-        int top = bottom + Px(12);
-        copy.Place(scale, Px(16), top, ShareEnabled ? 104 : 150, 42);
-        folder.Place(scale, Px(ShareEnabled ? 126 : 172), top, ShareEnabled ? 150 : 202, 42);
-        share.Place(scale, Px(282), top, 92, 42);
-        remove.Place(scale, Px(many ? 16 : 105), bottom + Px(58), 180);
-        clear.Place(scale, Px(258), bottom + Px(58), 116);
+        int top = bottom + Px(6);
+        copy.Place(scale, Px(10), top, ShareEnabled ? 94 : 110, 32);
+        folder.Place(scale, Px(ShareEnabled ? 108 : 124), top, ShareEnabled ? 112 : 158, 32);
+        share.Place(scale, Px(224), top, 58, 32);
+        remove.Place(scale, Px(many ? 10 : 72), bottom + Px(40), 148, 26);
+        clear.Place(scale, Px(190), bottom + Px(40), 92, 26);
         files.BeginUpdate();
         files.Items.AddRange(paths.ToArray());
         SelectFiles(true);
@@ -207,7 +198,6 @@ internal sealed class PocketPanel : Form
             foreach (Control child in Controls) child.Enabled = true;
         }
         fade.Stop();
-        hint.SetToolTip(files, null);
         files.Items.Clear();
     }
 
@@ -242,17 +232,17 @@ internal sealed class PocketPanel : Form
         float height = ClientSize.Height / scale;
         g.Clear(Pine);
         Prepare(g, ClientSize, PanelWidth, (int)MathF.Round(height));
-        Round(g, new(1.5f, 1.5f, PanelWidth - 3, height - 3), 16, Line);
-        Round(g, new(1.5f, 1.5f, PanelWidth - 3, height - 5), 16, Paper);
+        Round(g, new(1, 1, PanelWidth - 2, height - 2), 13, Paper);
         var state = g.Save();
-        g.TranslateTransform(10, 9);
+        g.TranslateTransform(5, 5);
+        g.ScaleTransform(.8f, .8f);
         badge.Draw(g, 1, new(1, 0, 0, 0, 0), reducedMotion: true);
         g.Restore(state);
-        Label(g, "File pocket", new(60, 10, 260, 27), Pine, 20, Face.Title);
-        Label(g, waiting ? "Waiting for Windows…" : "Empties when Moss closes.", new(60, 35, 260, 19), Muted, 13);
+        Label(g, "File pocket", new(44, 4, 204, 22), Pine, 16, Face.Title);
+        Label(g, waiting ? "Waiting for Windows…" : "Empties when Moss closes.", new(44, 24, 204, 18), Muted, 12);
         if (files.Items.Count > 1)
             Label(g, $"{files.SelectedItems.Count} of {files.Items.Count} selected",
-                new(22, 62, 230, 32), Ink, 14, Face.Strong);
+                new(20, Header, 168, SelectionBar), Ink, 13, Face.Strong);
     }
 
     internal static (string Name, string Folder) Describe(string path)
@@ -284,26 +274,38 @@ internal sealed class PocketPanel : Form
         bool focus = (e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0;
         using var paper = new SolidBrush(Paper);
         g.FillRectangle(paper, 0, 0, w, RowHeight);
-        Round(g, new(2, 2, w - 4, RowHeight - 4), 10, picked ? Sage : Paper, focus ? Pine : Line, focus ? 2 : 1);
-        Round(g, new(14, 18, 18, 18), 5, picked ? Pine : Paper, picked ? Pine : Track, 1.5f);
-        if (picked) Tick(g, 23, 27, OnPine);
+        Round(g, new(2, 2, w - 4, RowHeight - 4), 8, picked ? Sage : Paper, focus ? Pine : Line, focus ? 2 : 1);
+        bool many = files.Items.Count > 1;
+        if (many)
+        {
+            Round(g, new(12, 14, 16, 16), 4, picked ? Pine : Paper, picked ? Pine : Track, 1.5f);
+            if (picked) Tick(g, 20, 22, OnPine);
+        }
 
         var (name, folderName) = Describe((string)files.Items[e.Index]!);
         name = Preview(name);
         folderName = Preview(folderName);
         using var format = StringFormat.GenericTypographic;
         format.FormatFlags = StringFormatFlags.NoWrap;
-        format.Trimming = StringTrimming.EllipsisPath;
+        format.Trimming = StringTrimming.EllipsisCharacter;
         format.LineAlignment = StringAlignment.Center;
         // GDI+ does not substitute the Windows emoji face for surrogate pairs.
         static string Typeface(string text, string fallback) =>
             text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') >= 0 ? "Segoe UI Emoji" : fallback;
-        using var strong = new Font(Typeface(name, "Segoe UI Semibold"), 14, GraphicsUnit.Pixel);
+        using var strong = new Font(Typeface(name, "Segoe UI Semibold"), 13, GraphicsUnit.Pixel);
         using var body = new Font(Typeface(folderName, "Segoe UI"), 12, GraphicsUnit.Pixel);
         using var ink = new SolidBrush(Ink);
         using var muted = new SolidBrush(Muted);
-        g.DrawString(name, strong, ink, new RectangleF(44, folderName.Length == 0 ? 16 : 6, w - 58, 22), format);
-        g.DrawString(folderName, body, muted, new RectangleF(44, 27, w - 58, 19), format);
+        int left = many ? 37 : 12;
+        // EllipsisPath centres even short strings in GDI+. Use it only
+        // where preserving the extension or last directory requires it.
+        int available = w - left - 10;
+        if (g.MeasureString(name, strong, PointF.Empty, format).Width > available)
+            format.Trimming = StringTrimming.EllipsisPath;
+        g.DrawString(name, strong, ink, new RectangleF(left, folderName.Length == 0 ? 12 : 4, w - left - 10, 20), format);
+        format.Trimming = g.MeasureString(folderName, body, PointF.Empty, format).Width > available
+            ? StringTrimming.EllipsisPath : StringTrimming.EllipsisCharacter;
+        g.DrawString(folderName, body, muted, new RectangleF(left, 22, w - left - 10, 18), format);
         g.Restore(state);
     }
 
@@ -321,7 +323,7 @@ internal sealed class PocketPanel : Form
             DoubleBuffered = true;
         }
 
-        internal void Place(float scale, int x, int y, int w, int h = 32)
+        internal void Place(float scale, int x, int y, int w, int h)
         {
             width = w;
             height = h;
@@ -339,45 +341,23 @@ internal sealed class PocketPanel : Form
             Color ink = !Enabled ? HighContrast ? SystemColors.GrayText : Muted : primary ? OnPine : Pine;
             Color fill = primary ? hot && !Capture ? Leaf : Pine : hot ? Capture ? Mint : Sage : Paper;
             if (framed || hot)
-                Round(g, new(1, 1, width - 2, height - 2), 10, fill, hot || primary ? Pine : Line);
-            if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, width - 8, height - 8), 7, ink);
+                Round(g, new(1, 1, width - 2, height - 2), 8, fill, hot || primary ? Pine : Line);
+            if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, width - 8, height - 8), 5, ink);
 
-            using var pen = new Pen(ink, 1.65f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-            float center = height / 2f;
             if (Name == "Close")
             {
-                g.DrawLine(pen, 13, 13, 23, 23);
-                g.DrawLine(pen, 23, 13, 13, 23);
+                using var pen = new Pen(ink, 1.65f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLine(pen, 10, 10, 20, 20);
+                g.DrawLine(pen, 20, 10, 10, 20);
                 return;
             }
-            bool icon = framed || Action == PocketAction.Remove;
-            int indent = icon ? 24 : 0;
-            Label(g, Text, new(indent, 0, width - indent, height), ink, 14, Face.Strong, StringAlignment.Center);
-            if (!icon) return;
-            g.TranslateTransform(width / 2f - (Action switch
+            int indent = Action == PocketAction.Copy ? 18 : 0;
+            Label(g, Text, new(indent, 0, width - indent, height), ink, 13, Face.Strong, StringAlignment.Center);
+            if (Action == PocketAction.Copy)
             {
-                PocketAction.Copy => 41, PocketAction.SendToFolder => 60,
-                PocketAction.Share => 36, _ => 74
-            }), center - 8);
-            switch (Action)
-            {
-                case PocketAction.Copy:
-                    Round(g, new(1, 1, 10, 10), 2, fill, ink, 1.6f);
-                    Round(g, new(5, 5, 10, 10), 2, fill, ink, 1.6f);
-                    break;
-                case PocketAction.SendToFolder:
-                    g.DrawPolygon(pen, new Point[] { new(0, 2), new(6, 2), new(8, 4), new(16, 4), new(16, 14), new(0, 14) });
-                    g.DrawLine(pen, 0, 7, 16, 7);
-                    break;
-                case PocketAction.Share:
-                    g.DrawLines(pen, new Point[] { new(2, 7), new(2, 15), new(15, 15), new(15, 7) });
-                    g.DrawLines(pen, new Point[] { new(4, 5), new(8, 1), new(12, 5) });
-                    g.DrawLine(pen, 8, 1, 8, 10);
-                    break;
-                case PocketAction.Remove:
-                    g.DrawEllipse(pen, 1, 1, 14, 14);
-                    g.DrawLine(pen, 5, 8, 11, 8);
-                    break;
+                float x = width / 2f - 37;
+                Round(g, new(x, 10, 9, 9), 2, fill, ink, 1.4f);
+                Round(g, new(x + 4, 14, 9, 9), 2, fill, ink, 1.4f);
             }
         }
     }
@@ -387,7 +367,6 @@ internal sealed class PocketPanel : Form
         if (disposing)
         {
             fade.Dispose();
-            hint.Dispose();
             badge.Dispose();
         }
         base.Dispose(disposing);
