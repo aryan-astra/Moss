@@ -129,6 +129,7 @@ internal static class Program
         AnimeChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
+        FilePocketChecks.Run();
         PersonalLookChecks.Run();
         UpdateChecks.Run();
         Console.WriteLine("Storage and recovery checks passed");
@@ -143,6 +144,7 @@ internal static class Program
             OverlayChecks.Run();
             MediaPopupChecks.Run();
             PlayTargetChecks.Run();
+            FileDropChecks.Run();
             NightLampChecks.Run();
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
