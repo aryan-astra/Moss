@@ -157,6 +157,7 @@ internal sealed class CompanionApp : ApplicationContext
         {
             pocket.CancelDrag();
             play.TakePocketTap();
+            play.TakePocketReveal();
             pocketMenu.Text = $"File pocket ({pocket.Count})…";
             pocketMenu.Visible = pocket.Count > 0;
             pocketMenu.Enabled = !paused && !pocket.InMenu && !view.Silhouette.IsEmpty;
@@ -513,7 +514,7 @@ internal sealed class CompanionApp : ApplicationContext
         bool tapped = play.TakePocketTap();
         pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
             view.Silhouette, work, dpi, options.ReducedMotion, now, dt,
-            onPet: pocket.Count > 0 && offerPocket && view.Painted(point) && !play.OverHeadphones(point),
+            reveal: play.TakePocketReveal(),
             interacting: play.Touching, canInvite: offerPocket && !input.Typing && !listening.Holding);
         // The popup stays put while the pet follows the pointer. Its clicks,
         // scrolling and OLE drags belong to the file list, never to the paws.
