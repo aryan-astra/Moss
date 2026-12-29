@@ -14,6 +14,7 @@ internal sealed class PullCord
     static readonly Vector2 Hang = new(0, RestLength);
     const double Step = 1d / 240;
     const float Tick = (float)Step, Gravity = 2900, Spring = 178, MagnetRadius = 22;
+    internal static readonly float UnloadedLength = RestLength - Outlet.Y - Gravity / Spring;
     internal const int Links = 18;
     readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
     readonly TugGesture tug = new();
@@ -31,7 +32,9 @@ internal sealed class PullCord
     public Vector2 Neck => Center - Socket * new Vector2(Sin(Tilt), Cos(Tilt));
     public Vector2 Lens => Center + 5 * new Vector2(Sin(Tilt), Cos(Tilt));
     public ReadOnlySpan<Vector2> Points => rope;
-    public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < MagnetRadius * MagnetRadius;
+    internal static bool InMagnetRange(Vector2 point) =>
+        Vector2.DistanceSquared(point, Dock) < MagnetRadius * MagnetRadius;
+    public bool NearMagnet => InMagnetRange(Center);
     float Attraction => Held || returning ? Max(0, 1 - Vector2.Distance(Center, Dock) / MagnetRadius) : 0;
 
     public PullCord() => Settle(true);
@@ -79,8 +82,7 @@ internal sealed class PullCord
     // at the keeper. Bias a vertical fold sideways so the links don't stack.
     Vector2 Bow(Vector2 end, float distance, out float span)
     {
-        float unloaded = RestLength - Outlet.Y - Socket - Gravity / Spring;
-        span = Max(distance, unloaded + 5 * Attraction);
+        span = Max(distance, UnloadedLength - Socket + 5 * Attraction);
         if (span == distance) return default;
         float sag = Sqrt(3f / 16 * (span * span - distance * distance));
         float side = Max(0, 1 - Abs(end.X) / 30);

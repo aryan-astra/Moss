@@ -132,12 +132,17 @@ internal static class NightLampChecks
         void Pull()
         {
             Point start = Center();
+            int before = sounds.Count;
+            bool parked = lamp.Docked;
             Send(0x201, start);
             Check(target.Held, "Native bulb handle did not acquire capture");
-            // A short downward flick, braking while the grip is still held.
-            Point flick = new(start.X, start.Y + (int)(82 * scale));
+            // A short tug from the keeper loads the spring even before the
+            // chain reaches its normal hanging length.
+            int ticks = parked ? 5 : 8;
+            Point flick = new(start.X, start.Y + (int)((parked ? 45 : 82) * scale));
             for (int i = 1; i <= 18; ++i)
-                Frame(new(start.X, start.Y + (flick.Y - start.Y) * Math.Min(i, 8) / 8), Buttons.Left);
+                Frame(new(start.X, start.Y + (flick.Y - start.Y) * Math.Min(i, ticks) / ticks), Buttons.Left);
+            Check(sounds.Count > before, "The reel was silent during a short downward tug");
             Point bottom = new(area.Right - 30, area.Bottom - 43);
             for (int j = 1; j <= 16; j++)
             {
@@ -162,7 +167,11 @@ internal static class NightLampChecks
         var ordinary = Frame(area.Location, Buttons.Left);
         Check(ordinary.Pressed == Buttons.Left && ordinary.Held == Buttons.Left, "Ordinary clicks intercepted");
         Send(0x201, dock);
+        Frame(new(dock.X + (int)(14 * scale), dock.Y), Buttons.Left);
+        Frame(dock, Buttons.Left);
+        Frame(new(dock.X, dock.Y + (int)(23 * scale)), Buttons.Left);
         Frame(new(dock.X, dock.Y + 10), Buttons.Left);
+        Check(sounds.Count == 0, "A wobble at the keeper or lifting slack rattled the reel");
         Send(0x01f, dock); // WM_CANCELMODE
         Frame(area.Location);
         Check(!target.Held && lamp.Docked && !lamp.Lit!.Value, "Cancellation triggered a pull");
