@@ -151,6 +151,15 @@ internal sealed partial class Canvas3D
         }
         switch (family)
         {
+            case Family.Assistant:
+                switch (breed)
+                {
+                    case "clippy": PaperClip(rig, pose); break;
+                    case "dot": RedDot(rig, pose); break;
+                    case "merlin": Wizard(rig, pose); break;
+                    case "f1": Robot(rig, pose); break;
+                }
+                return;
             case Family.Tidepool: Tidepool(rig, pose); return;
             case Family.Visitor: Visitor(rig, pose); return;
             case Family.Friend: Friend(rig, pose); return;
@@ -184,7 +193,7 @@ internal sealed partial class Canvas3D
             else Tail(rig);
             Torso(rig);
             for (int i = 0; i < 4; i++) Paw(rig, pose, i);
-            if (anime && outfit == Outfit.None && (pet == Species.Dog || Feline && !guest)) Collar(rig);
+            if (anime && outfit == Outfit.None && (pet == Species.Dog && breed != "rocky" || Feline && !guest)) Collar(rig);
         }
         Neckwear(rig);
         if (family == Family.Cat) CatFace(rig, pose);
@@ -247,6 +256,7 @@ internal sealed partial class Canvas3D
             Species.Cat when breed == "sphynx" => (17, 18),
             Species.Dog when breed is "pug" or "spitz" or "retriever" => (23, 22),
             Species.Dog when breed == "dachshund" => (17, 16),
+            Species.Dog when breed == "rocky" => (18, 18),
             _ => (21, 20)
         };
         // A continuous coat follows the spine, including during a bow or curl.

@@ -7,7 +7,7 @@ internal sealed partial class Canvas3D
 {
     // Family is resolved once per frame. The depth and pigment passes
     // never have to look up a breed or interpret a color string per pixel.
-    enum Family { Resident, Cat, Dog, Friend, Visitor, Tidepool }
+    enum Family { Resident, Cat, Dog, Friend, Visitor, Tidepool, Assistant }
     Family family;
     bool guest;
     string? breed;
@@ -35,6 +35,7 @@ internal sealed partial class Canvas3D
         breed = guest ? options.Breed : null;
         family = breed switch
         {
+            "clippy" or "dot" or "merlin" or "f1" => Family.Assistant,
             "hermit" or "frog" or "axolotl" => Family.Tidepool,
             "quire" or "vesper" or "nib" or "tamar" or "possum" or "otter" or "bao" => Family.Visitor,
             "hamster" or "capybara" => Family.Friend,
@@ -55,6 +56,13 @@ internal sealed partial class Canvas3D
             Family.Visitor => VisitorPalette(),
             Family.Friend => FriendPalette(),
             Family.Tidepool => TidepoolPalette(),
+            Family.Assistant => breed switch
+            {
+                "clippy" => new(0xb5c1db, 0x677394, 0xf5f9ff, 0x434d6b),
+                "dot" => new(0xef1232, 0xae0b27, 0xff8b69, 0x241528),
+                "merlin" => new(0x25488f, 0x172862, 0x537dd0, 0x101844),
+                _ => new(0xc9d6ec, 0x455574, 0xf8fdff, 0x419bc5)
+            },
             _ => Dyes(pet, Coat.Natural)
         };
         if (anime && !guest) dye = ComicPalette(pet, options.Coat, dye);

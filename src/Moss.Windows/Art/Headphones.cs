@@ -37,6 +37,9 @@ internal sealed partial class Canvas3D
         {
             (span, crown, sweep) = pet switch
             {
+                Species.Bean when breed == "clippy" => (25, 48, 0),
+                Species.Bean when breed == "dot" => (35, 35, 7),
+                Species.Bear when breed == "merlin" => (23, 24, 10),
                 Species.Bean => (39, 33, 11),
                 Species.Octopus => (32, 31, 5),
                 Species.Mouse => (24, 21, 11),
@@ -52,6 +55,7 @@ internal sealed partial class Canvas3D
             crown *= rig.Squash.Y;
         }
         float padY = fitted ? 2.5f : 1, padZ = fitted ? -1 : 3;
+        if (breed == "clippy") (padY, padZ) = (16, 4);
         var cupSize = new Vector3(fitted ? .76f * size : size, size, size);
         float beat = pose.ReducedMotion || !float.IsFinite(pose.Beat) ? 0 : Math.Clamp(pose.Beat, 0, 1);
         const int cushion = 0x302c41;

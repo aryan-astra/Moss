@@ -30,6 +30,11 @@ internal sealed partial class WorkArt
         {
             switch (p.Breed)
             {
+                case "clippy": return new(Dye(0xb5c1db), 13, 125, 4.4f, Shape.Curl);
+                case "dot": return new(Dye(0xef1232), 21, 130, 6.6f, Shape.Flipper);
+                case "merlin": return new(0xffbd9f, 21, 119, 5.9f, Arm: Dye(0x25488f));
+                case "rocky": return new(Dye(p.Anime ? 0xffef85 : 0xffeb91), 10, 125, 6.2f);
+                case "f1": return new(0xfff4da, 17, 128, 8, Shape.Flipper, 0xe33943);
                 case "possum": return new(0xffb7b0, 10, 126, 5.8f, Arm: Dye(0x99a6bb));
                 case "otter": return new(0x583036, 12, 126, 6.7f, Arm: Dye(0xb66b42));
                 case "bao": return new(0xffdc88, 14, 131, 7.5f, Arm: Dye(0xf4a449));
