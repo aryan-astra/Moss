@@ -45,8 +45,32 @@ internal static class ScreenshotChecks
                 "invalid, oversize, or network inputs");
 
             Exercise(temp.FullName);
+            CacheChecks(temp.FullName);
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    static void CacheChecks(string root)
+    {
+        string folder = Path.Combine(root, "PocketSnips");
+        var cache = new ScreenshotCache(folder);
+        using var image = ImageOf(Color.Teal);
+        string active = cache.Save(image, default)!;
+        string dir = Path.GetDirectoryName(active)!;
+        string unrelated = Path.Combine(dir, "Screenshot original.png");
+        image.Save(unrelated, ImageFormat.Png);
+        string abandoned = Path.Combine(dir, $"Screenshot 2001-01-01 000000-000-{Path.GetFileName(dir)[..8]}.png");
+        File.Copy(active, abandoned);
+        new ScreenshotCache(folder).CleanAbandoned();
+        Check(File.Exists(active) && !File.Exists(abandoned) && File.Exists(unrelated),
+            "abandoned cache cleanup crossed session or ownership boundaries");
+        using (var reader = File.OpenRead(active))
+        {
+            cache.Clear();
+            Check(File.Exists(active), "in-progress reader was disturbed");
+        }
+        Until(() => !File.Exists(active));
+        Check(File.Exists(unrelated), "clearing a snip removed another file");
     }
 
     // The source below is entirely synthetic. Never inspect the real clipboard

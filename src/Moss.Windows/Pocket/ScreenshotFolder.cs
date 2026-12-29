@@ -19,7 +19,7 @@ internal static class ScreenshotFolder
 
     // A locally available OneDrive file can be a cloud reparse point.
     // Reject links and unhydrated data without opening the target.
-    internal static bool Local(string path)
+    internal static bool Local(string path, bool allowCloud = true)
     {
         if (FilePocket.PathKey(path) is not { Length: > 3 } key ||
             new DriveInfo(key[..3]).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
@@ -29,7 +29,8 @@ internal static class ScreenshotFolder
         {
             current = Path.Combine(current, part);
             var entry = new DirectoryInfo(current);
-            if (entry.Exists && entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget != null)
+            if (entry.Exists && entry.Attributes.HasFlag(FileAttributes.ReparsePoint) &&
+                (!allowCloud || entry.LinkTarget != null))
                 return false;
         }
         return true;
@@ -68,7 +69,8 @@ internal static class ScreenshotFolder
         var file = new FileInfo(path);
         if (!file.Exists) throw new IOException();
         const FileAttributes unavailable = FileAttributes.Offline | (FileAttributes)0x00440000; // RECALL_ON_*
-        if ((file.Attributes & unavailable) != 0 || file.LinkTarget != null ||
+        if ((file.Attributes & unavailable) != 0 ||
+            file.Attributes.HasFlag(FileAttributes.ReparsePoint) && file.LinkTarget != null ||
             file.CreationTimeUtc < since || file.LastWriteTimeUtc < since || file.Length > MaxBytes)
             return null;
 

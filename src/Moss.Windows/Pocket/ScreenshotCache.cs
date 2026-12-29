@@ -25,7 +25,7 @@ internal sealed class ScreenshotCache(string root)
 
     internal string? Save(Bitmap image, CancellationToken token)
     {
-        if (!ScreenshotFolder.Local(session) || token.IsCancellationRequested) return null;
+        if (!ScreenshotFolder.Local(session, allowCloud: false) || token.IsCancellationRequested) return null;
         long remaining;
         lock (held)
         {
@@ -55,7 +55,7 @@ internal sealed class ScreenshotCache(string root)
         }
         finally
         {
-            if (created && !kept) Remove(path);
+            if (created && !kept) _ = RemoveAsync(path);
         }
     }
 
@@ -65,7 +65,7 @@ internal sealed class ScreenshotCache(string root)
         {
             if (!held.Remove(path, out var file)) return;
             file.Dispose();
-            Remove(file.Name);
+            _ = RemoveAsync(file.Name);
         }
     }
 
@@ -82,27 +82,40 @@ internal sealed class ScreenshotCache(string root)
     {
         try
         {
-            if (!ScreenshotFolder.Local(root) || !Directory.Exists(root)) return;
+            if (!ScreenshotFolder.Local(root, allowCloud: false) || !Directory.Exists(root)) return;
             foreach (string dir in Directory.EnumerateDirectories(root).Take(64))
             {
                 if (dir == session || !Guid.TryParseExact(Path.GetFileName(dir), "N", out _) ||
-                    !ScreenshotFolder.Local(dir)) continue;
+                    !ScreenshotFolder.Local(dir, allowCloud: false)) continue;
                 foreach (string path in Directory.EnumerateFiles(dir, "Screenshot *.png").Take(MaxFiles))
-                    if (IsTemporary(path)) Remove(path);
+                    if (IsTemporary(path)) TryRemove(path);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    static void Remove(string path)
+    static async Task RemoveAsync(string path)
     {
+        // A share target can still be finishing a read after it is dismissed.
+        if (TryRemove(path)) return;
+        foreach (int delay in new[] { 200, 500, 1200, 3000 })
+        {
+            await Task.Delay(delay).ConfigureAwait(false);
+            if (TryRemove(path)) return;
+        }
+    }
+
+    static bool TryRemove(string path)
+    {
+        string dir = Path.GetDirectoryName(path)!;
         try
         {
-            string dir = Path.GetDirectoryName(path)!;
-            if (!ScreenshotFolder.Local(dir) || new FileInfo(path).LinkTarget != null) return;
+            if (!ScreenshotFolder.Local(dir, allowCloud: false) || new FileInfo(path).LinkTarget != null) return true;
             File.Delete(path);
-            Directory.Delete(dir, recursive: false);
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        try { Directory.Delete(dir, recursive: false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return true;
     }
 }
