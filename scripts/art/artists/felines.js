@@ -81,7 +81,8 @@ function ear(c, p, coat, s, turn, front) {
   const tuck = max(p.curl, unit(4 * (p.dizzy || 0)), (p.attack || 0) * unit(-front * 3));
   const height = size - 1.24 * tuck * max(0, size - 1);
   c.scale(s * (1 - .37 * farEar) * sqrt(natural * size), natural * height * (1 - .12 * farEar));
-  c.rotate(.26 * flick + .46 * p.sleep + .16 * p.purr - .39 * turn * s * p.sprint);
+  c.rotate(.26 * flick + .46 * p.sleep + .16 * p.purr - .39 * turn * s * p.sprint
+    + (.24 + .72 * max(0, natural - 1)) * p.overhead);
   c.beginPath();
   c.moveTo(-5, -.8);
   c.bezierCurveTo(-3, -4.15, 2.2, -9.88, 3.4, -9.35);
@@ -310,7 +311,7 @@ function tail(c, p, coat, hip, x, z, gather) {
   const trail = 3.32 * (p.turn || 0) + p.tilt;
   const sway = 1.62 * swing(.64) + .7 * trail;
   const flick = 2.61 * swing(1.6) + 1.48 * trail + 1.21 * (p.beat || 0);
-  const lift = 1 - sit;
+  const lift = (1 - sit) * (1 - .22 * p.overhead);
   const a = hip;
   const b = [a[0] + reach * (.89 - .58 * sit) + .58 * swing(0), a[1] + 2.48 + 6.8 * sit - .63 * sway];
   const d = [a[0] + reach * (1.15 + .23 * sit - .43 * run) + sway,
@@ -615,13 +616,13 @@ function paw(c, p, coat, leg, x) {
 // Keep the midpoint reachable by both wrists. In coordinates along the
 // target ray, the two shoulder offsets are mirrored. The farther shoulder
 // sets the available length, including the spacing between the two pads.
-function gripPoint(hub, root, nose, tx, ty, span, offsetX, offsetY) {
+function gripPoint(hub, root, nose, tx, ty, span, offsetX, offsetY, overhead) {
   const dx = tx - hub[0], dy = ty - hub[1];
   const sx = root[0] - hub[0] - offsetX, sy = root[1] - hub[1] - offsetY;
   const along = abs(dx * sx + dy * sy) / max(.001, hypot(dx, dy));
   const across2 = sx * sx + sy * sy - along * along;
   const range = sqrt(max(0, span * span - across2)) - along;
-  return clearFace(...hub, tx, ty, range, ...nose, 15 + abs(offsetX), 11.6 + abs(offsetY));
+  return clearFace(...hub, tx, ty, range, ...nose, 15 + abs(offsetX) - 3.2 * overhead, 11.6 + abs(offsetY));
 }
 
 // The target steers the wrists in screen space. Its height tips the
@@ -632,7 +633,7 @@ export function reachPose(p) {
     // paws are down. The adapter sets travel to zero in reduced motion.
     const dance = p.travel;
     return { ...p, dance, facing: p.baseFacing ?? p.facing, travel: 0, sprint: 0,
-      side: Math.sign(sin(.5 * p.stride)), paw: dance * p.paw, drag: 0, press: 0, high: 0, steer: 0 };
+      side: Math.sign(sin(.5 * p.stride)), paw: dance * p.paw, drag: 0, press: 0, high: 0, steer: 0, overhead: 0 };
   }
   let paw = p.paw;
   if (p.action === 'speak' && !paw && !p.travel && !p.climb)
@@ -641,7 +642,7 @@ export function reachPose(p) {
   const ax = p.aimX || 0, ay = p.aimY || 0;
   const high = unit((18 - ay) / 36);
   const steer = ax / max(23, hypot(ax, ay)) * sin(p.facing) ** 2;
-  return { ...p, paw, press, steer, high, dance: 0 };
+  return { ...p, paw, press, steer, high, dance: 0, overhead: (p.overhead || 0) * press };
 }
 
 // Roll toward the supporting forepaw. The hips counterbalance it, then
@@ -674,6 +675,12 @@ export function shiftWeight(p, hip, chest, head, leg = 0) {
   hip[1] = mix(hip[1], -11.24 - 2.4 * z - .68 * leg + sway, .64 * press);
   reach(chest, 9.8, 8.65 + 1.65 * high, 4.8 * steer);
   reach(head, 11.21, 15.8 + 3.12 * high, 2.8 * steer + .54 * p.gazeX);
+  // Reach under the high globe from the shoulder. Draw the chin back
+  // out of the wrist's path without levering the pelvis off the floor.
+  chest[0] += 2.85 * x * p.overhead;
+  chest[1] -= 2.65 * p.overhead;
+  head[0] -= 3.6 * x * p.overhead;
+  head[1] += 2.38 * p.overhead;
 }
 
 // Rotate both sockets with the rib cage. At profile their separation
@@ -731,19 +738,23 @@ export function forepaw(p, root, nose, foot, s, wave, hub = root) {
     // the jaw, leaving room to steer sideways into a moving catch.
     const localTap = p.planned && !p.aimX && !p.aimY;
     const across = localTap ? (p.side || p.supportPaw || 0) * 12 * sin(p.facing) : 15.6 * steer;
-    const center = hub[0] + 14.32 * forward + across;
-    const height = 5.12 * sin(p.facing) - 3.86 - (4.62 + 2.63 * forward * forward) * high;
+    let center = hub[0] + 14.32 * forward + across;
+    let height = 5.12 * sin(p.facing) - 3.86 - (4.62 + 2.63 * forward * forward) * high;
+    if (p.overhead) {
+      center = mix(center, hub[0] + 13.28 * Math.tanh(3 * forward), p.overhead);
+      height = mix(height, hub[1] - 11.3, p.overhead);
+    }
     const progress = unit(press / wave);
     const curve = sin(PI * progress);
     tx = mix(tx, center, progress) + 1.62 * lateral * curve;
     ty = mix(ty, height, progress) - 1.57 * curve;
-    [tx, ty] = clearFace(...root, tx, ty, span, ...nose, 14.7, 11.6);
+    [tx, ty] = clearFace(...root, tx, ty, span, ...nose, 14.7 - 3.2 * p.overhead, 11.6);
     const join = !p.side || p.drag ? supportWeight(p, -s) : 0;
     if (join) {
       // Solve the midpoint once in the shoulder frame. The second paw
       // closes from outside while the leading pad keeps the same grip.
       const sx = lateral * 2.17, sy = -s * forward * 1.47;
-      const pair = gripPoint(hub, root, nose, center, height, span, sx, sy);
+      const pair = gripPoint(hub, root, nose, center, height, span, sx, sy, p.overhead);
       tx = mix(tx, pair[0] + sx, progress * join);
       ty = mix(ty, pair[1] + sy, progress * join);
     }

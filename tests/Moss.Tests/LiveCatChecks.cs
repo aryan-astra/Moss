@@ -10,6 +10,7 @@ internal static class LiveCatChecks
         int[] Frame(Pose pose) => Copy(art.Render(options, pose, .56f));
         var walk = new Pose(Act.Walk, Time: .25f, Phase: 1.2f, Speed: 96,
             StrideDistance: 24, TravelWeight: 1, Seated: 0, Resting: 0);
+        CheckLampReach(art, options, label);
 
         // A screen diagonal and its equivalent studio angle must plant
         // the same foot, even when facing away or crossing the yaw seam.
@@ -48,6 +49,26 @@ internal static class LiveCatChecks
             throw new Exception($"Moving legs or lean in reduced motion for {label}");
 
         static bool Near(PointF a, PointF b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) < .01f;
+    }
+
+    static void CheckLampReach(PetRenderer art, Preferences options, string label)
+    {
+        // At 56% size the parked bulb's lower lip is 21 px from the top.
+        // Reserve four model units for the sticker above the painted ears.
+        foreach (float heading in new[] { -2.05f, 2.05f })
+        foreach (bool still in new[] { false, true })
+        {
+            var grip = new Pose(Act.Drag, Time: .6f, Progress: 1, Heading: heading,
+                AimX: 37 * MathF.Sin(heading), AimY: 37 * MathF.Cos(heading),
+                StrideDistance: 24, TravelWeight: 0, Seated: 0, Resting: 0, ReducedMotion: still);
+            art.Render(options, grip, .56f);
+            var lowerPaw = art.Contact;
+            var head = art.Head;
+            art.Render(options, grip with { Overhead = 1 }, .56f);
+            float height = art.Contact.Y - art.Bounds.Top;
+            if (height > 33 || art.Contact.Y >= lowerPaw.Y || art.Head.Y <= head.Y)
+                throw new Exception($"Lamp reach clipped or unbraced for {label} at {heading} ({height:F2})");
+        }
     }
 
     static void CheckTurn(PetRenderer art, Preferences options, Pose walk)

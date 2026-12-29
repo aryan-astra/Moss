@@ -109,7 +109,7 @@ export function drawCat(c, p, iris) {
     const swish = awake * sin(2.35 * time - .4) + .72 * move * sin(stride - .8) + dance * sin(.5 * stride - .6);
     const drift = awake * sin(2.35 * time - 1.2) + .72 * move * sin(stride - 1.6) + dance * sin(.5 * stride - 1.26);
     const diagonal = clamp(-2 * forward * depth);
-    const lift = (1 - .37 * diagonal) * (1 - 1.7 * climb);
+    const lift = (1 - .37 * diagonal) * (1 - 1.7 * climb) * (1 - .22 * p.overhead);
     // Slow beats travel from the root to the tuft. A sprint unfurls the
     // hook into a low wave, while sitting lays it along the ground.
     function knot(reach, height, across, floorX, floorY) {
@@ -290,9 +290,9 @@ export function drawCat(c, p, iris) {
       c.translate(sign * (1.3 + 4.05 * abs(view)) - look * 1.7, -3.7);
       const farEar = clamp(sign * look);
       c.scale(sign * (1 - .37 * farEar), 1 - .17 * farEar);
-      c.rotate(.12 + .22 * flick + .42 * gather - back + (.12 + .04 * sign) * beat);
+      c.rotate(.12 + .22 * flick + .42 * gather - back + (.12 + .04 * sign) * beat + .31 * p.overhead);
       if (earSize !== 1) {
-        const fold = max(climb, clamp(4 * (p.dizzy || 0))) * max(0, earSize - 1);
+        const fold = max(climb, p.overhead, clamp(4 * (p.dizzy || 0))) * max(0, earSize - 1);
         c.scale(earSize, earSize - fold);
       }
       if (earColor) c.fillStyle = earColor;
