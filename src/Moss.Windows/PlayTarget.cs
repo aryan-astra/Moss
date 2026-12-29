@@ -41,7 +41,8 @@ internal sealed class PlayTarget : Overlay
 {
     private const int WmNcHitTest = 0x84, WmCancelMode = 0x1F, WmCaptureChanged = 0x215;
     private const int WmMouseMove = 0x200, WmLeftDown = 0x201, WmLeftUp = 0x202, WmDoubleClick = 0x203;
-    private const int WmRightDown = 0x204, WmRightDoubleClick = 0x206, MkRightButton = 0x0002;
+    private const int WmRightDown = 0x204, WmRightUp = 0x205, WmRightDoubleClick = 0x206;
+    private const int WmContextMenu = 0x7B, MkRightButton = 0x0002;
     private readonly Action<Point, bool> onButton;
     private readonly Action? cancel;
     private readonly bool horizontalGrip;
@@ -51,7 +52,7 @@ internal sealed class PlayTarget : Overlay
     private Point last;
     private Rectangle tapBox;
     private long tapUntil;
-    private bool tapped, bodyPress, pendingUp;
+    private bool tapped, bodyPress, pendingUp, rightHeld, pendingRightUp;
 
     public bool Held { get; private set; }
     public bool HoldingPocket => Held && bodyPress;
@@ -164,8 +165,13 @@ internal sealed class PlayTarget : Overlay
 
     // A background window's capture can be limited outside its visible area.
     // Reconcile missed releases with the host's existing physical button poll.
-    public void Reconcile(Point screen, bool leftDown)
+    public void Reconcile(Point screen, bool leftDown, bool rightDown = false)
     {
+        if (rightHeld)
+        {
+            if (!rightDown && pendingRightUp) ReleaseRight();
+            else pendingRightUp = !rightDown;
+        }
         if (!Held) return;
         last = screen;
         if (!tapBox.Contains(screen)) tapUntil = 0;
@@ -177,6 +183,13 @@ internal sealed class PlayTarget : Overlay
             return;
         }
         if (!leftDown) Release(screen);
+    }
+
+    private void ReleaseRight()
+    {
+        if (!rightHeld) return;
+        rightHeld = pendingRightUp = false;
+        if (GetCapture() == Handle) ReleaseCapture();
     }
 
     private void Release(Point screen, bool cancelled = false)
@@ -197,6 +210,7 @@ internal sealed class PlayTarget : Overlay
         tapped = false;
         PocketReveals = 0;
         shown = Rectangle.Empty;
+        ReleaseRight();
         Release(last, cancelled: true);
         base.Hide();
     }
@@ -222,12 +236,21 @@ internal sealed class PlayTarget : Overlay
             // Decide on native down, before the pointer can leave the pet.
             // Use the button, Shift and Ctrl flags from this event. Polling
             // the keyboard separately can reject an earlier clean click.
-            case WmRightDown or WmRightDoubleClick when !Held && message.WParam is 0 or MkRightButton &&
-                HitTest(point) && !shape.Headset.Contains(point) && shape.Pocket.CanReveal(point):
+            case WmRightDown or WmRightDoubleClick when !Held && !rightHeld && message.WParam is 0 or MkRightButton &&
+                shape.Pocket is { View: not null, Receiving: false } && HitTest(point):
+                // Keep the matching up on this window even if the pet changes
+                // pose or the pointer heads for the envelope before release.
+                rightHeld = true;
+                SetCapture(Handle);
                 PocketReveals = Math.Min(2, PocketReveals + 1);
                 return;
+            case WmRightUp when rightHeld || shape.Pocket.View != null:
+                ReleaseRight();
+                return; // Don't ask DefWindowProc to open a context menu.
+            case WmContextMenu when shape.Pocket.View != null:
+                return;
             case WmLeftDown or WmDoubleClick:
-                if (!Held && HitTest(point))
+                if (!Held && !rightHeld && HitTest(point))
                 {
                     last = point;
                     Held = true;
@@ -255,8 +278,13 @@ internal sealed class PlayTarget : Overlay
                     tapped = true;
                 Release(point);
                 return;
+            case WmCaptureChanged when !rightHeld && !Held:
+                // ReleaseCapture also notifies us synchronously on a normal
+                // up. That must not erase a quick click before the next tick.
+                return;
             case WmCaptureChanged or WmCancelMode:
                 PocketReveals = 0;
+                ReleaseRight();
                 Release(last, cancelled: true);
                 return;
         }

@@ -511,12 +511,16 @@ internal sealed class CompanionApp : ApplicationContext
         if (!lamp.HoldingBulb) sample = directSample;
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         var dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
-        bool offerPocket = ground.HasValue && CanPet(lastFrame) && !listening.Open && !view.Silhouette.IsEmpty;
+        bool availablePocket = PocketAvailable;
+        bool offerPocket = availablePocket && CanPet(lastFrame) && !listening.Open;
         bool tapped = play.TakePocketTap();
-        pocket.Read(sample, offerPocket && !play.HasPriority(point), offerPocket && tapped,
-            view.Silhouette, work, dpi, options.ReducedMotion, now, dt,
-            reveal: play.TakePocketReveal(),
-            interacting: play.Touching, canInvite: offerPocket && !input.Typing && !listening.Holding);
+        bool reveal = play.TakePocketReveal();
+        // Patting and automatic announcements can wait for an idle pose.
+        // A deliberate secondary click works during a gesture or typing too.
+        pocket.Read(sample, offerPocket && !play.HasPriority(point), availablePocket && tapped,
+            view.Silhouette, desk.Active ? desk.Surface.Area : work, dpi, options.ReducedMotion, now, dt,
+            reveal: reveal, interacting: play.Touching,
+            canInvite: availablePocket && (reveal || pocket.Holding || offerPocket && !input.Typing));
         // The popup stays put while the pet circles it. Its clicks,
         // scrolling and OLE drags belong to the file list, never to the paws.
         if (pocket.InMenu && play.Active) play.Reset();
@@ -623,7 +627,8 @@ internal sealed class CompanionApp : ApplicationContext
         bool available = listening.Interactive && !pocket.Holding && !pocket.InMenu &&
             (listening.Holding || lastFrame.Contact == 0);
         bool canPet = CanPet(lastFrame) && !pocket.InMenu;
-        var hit = pocket.Show(view, work, input.DpiScale, options.ReducedMotion, canPet && !listening.Open);
+        var hit = pocket.Show(view, desk.Active ? desk.Surface.Area : work, desk.Active ? desk.Surface.Dpi : input.DpiScale,
+            options.ReducedMotion, PocketAvailable);
         play.Show(view.Head, lastSample, canPet, listening.Open, available ? view.Headset : default, cottage.Lip, hit);
     }
 
@@ -633,6 +638,8 @@ internal sealed class CompanionApp : ApplicationContext
         displayed = null;
         if (player.Visible) player.Hide();
     }
+
+    bool PocketAvailable => ground.HasValue && !lamp.HoldingBulb && !pocket.InMenu && !view.Silhouette.IsEmpty;
 
     bool CanPet(FollowerFrame frame) =>
         !lamp.HoldingBulb && !desk.Active && !toys.Active && !follower.Playing && (!outing.Active || outing.Resting) &&

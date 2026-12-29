@@ -297,7 +297,7 @@ internal static class DesktopPocketChecks
         play.Show(view.Head, sample, true, false, new(view.Head, cup, 1), pocket: hit);
         Mouse(down, face, 2);
         Mouse(up, face);
-        Check(!play.TakePocketReveal(), "an earcup click passed through to the pocket");
+        Check(play.TakePocketReveal(), "headphones blocked a secondary click on the face");
         Step();
         foreach (int flags in new[] { 10, 6, 3 }) // Ctrl, Shift, chord with primary
         {
@@ -305,8 +305,15 @@ internal static class DesktopPocketChecks
             Mouse(up, face);
             Check(play.Read(right) == right && !play.TakePocketReveal(), "the pocket stole a modified click");
         }
+        // Exercise the opposite ordering to an ordinary left click. The raw
+        // switch arrives before the native down, while the pet is mid-gesture.
+        var early = play.Read(headSample with { Held = Buttons.Right, Pressed = Buttons.Right });
+        play.Show(view.Head, early, false, false, pocket: hit);
+        Check(!play.TakePocketReveal() && play.HasPriority(face), "polling removed or activated the native target");
         Mouse(down, face, 2);
-        Mouse(up, face);
+        Check(GetCapture() == play.FaceHandle, "the pet did not capture the secondary press");
+        Mouse(up, new((int)origin.X, (int)origin.Y));
+        Check(GetCapture() != play.FaceHandle, "the pet held the mouse after an outside release");
         Poll(play.Read(right));
         Check(sample == new PointerSample(origin) && !play.TakePocketReveal() && !play.PatPressed &&
             !play.TakePocketTap() && pocket.Holding && !hit.Badge.IsEmpty && !pocket.InMenu,
@@ -332,13 +339,18 @@ internal static class DesktopPocketChecks
         Mouse(down, face, 2);
         Poll(play.Read(right with { Held = Buttons.Right }));
         Poll(play.Read(new(origin, Buttons.Right)));
-        Check(sample.Held == Buttons.None && pocket.Holding, "a held right-click turned into a drag");
+        Check(sample.Held == Buttons.None && pocket.Holding && GetCapture() == play.FaceHandle,
+            "a held right-click turned into a drag or lost capture");
         Mouse(up, face);
         Poll(play.Read(new(origin)));
         Mouse(0x201, face);
         Mouse(0x202, face);
         Poll(play.Read(headSample));
         Check(play.PatPressed && !hit.Enabled && !pocket.Holding, "the pocket stole a subsequent pat");
+        Mouse(down, face, 2);
+        Poll(play.Read(right));
+        Poll(play.Read(new(origin)));
+        Check(GetCapture() != play.FaceHandle, "a lost secondary up trapped the cursor");
         pocket.AddScreenshot(@"Z:\Fixture\Second.png");
         Poll(new(origin));
         var shown = hit.Badge;
@@ -366,4 +378,6 @@ internal static class DesktopPocketChecks
     static extern bool GetWindowRect(nint hwnd, out Rectangle bounds);
     [DllImport("user32.dll")]
     static extern nint SendMessageW(nint hwnd, int msg, nint wp, nint lp);
+    [DllImport("user32.dll")]
+    static extern nint GetCapture();
 }

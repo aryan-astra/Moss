@@ -76,7 +76,7 @@ internal sealed class DirectPlay : IDisposable
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
         bool down = (sample.Held & Buttons.Left) != 0;
         foreach (var target in targets) target?.Reconcile(point, down);
-        face.Reconcile(point, down);
+        face.Reconcile(point, down, (sample.Held & Buttons.Right) != 0);
         // DesktopInput buffers up to two raw downs, one per frame. A native
         // double-click can arrive entirely between those frames. Consume only
         // its right-button edges and hold, preserving the current cursor.
@@ -124,8 +124,15 @@ internal sealed class DirectPlay : IDisposable
         }
         headset = clear || face.Held ? phones : default;
         lip = foreground;
-        bool pet = !toys.Active && !HoldingToy && (canPet && (clear || pocket.Receiving) || face.Held);
-        face.Show(pet ? head : Rectangle.Empty, headset, areas, lip, pet ? pocket : default);
+        bool free = !HoldingToy;
+        bool pet = free && !toys.Active && (canPet && (clear || pocket.Receiving) || face.Held);
+        // A poll can see the switch before Windows delivers WM_RBUTTONDOWN.
+        // Keep the painted target under that press, but never infer a pocket
+        // request from the global button state. Only the HWND can request it.
+        bool overPet = sample.Held == Buttons.Right &&
+            face.HitTest(new((int)sample.Position.X, (int)sample.Position.Y));
+        bool offer = free && (sample.Held == Buttons.None || overPet || face.Held || pocket.Receiving);
+        face.Show(pet ? head : Rectangle.Empty, headset, areas, lip, offer ? pocket : default);
     }
 
     public bool TryPet(PointerSample sample, Rectangle head, FollowerFrame previous, Preferences options,
