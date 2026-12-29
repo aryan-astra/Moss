@@ -158,6 +158,7 @@ internal static class Program
             NightLampChecks.Run();
             DirectPlayChecks.Run();
             StudioTouchChecks.Run();
+            StudioMenuChecks.Run();
             StyleControlChecks.Run();
             StudioLookChecks.Run();
             PersonalLookChecks.Studio();

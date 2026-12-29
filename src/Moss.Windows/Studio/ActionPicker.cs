@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Drawing.Drawing2D;
 using Moss.Core;
 using static Moss.Windows.StudioArt;
 
@@ -8,6 +9,7 @@ internal class StudioButton : Button
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Primary { get; init; }
+    protected virtual bool Expanded => false;
 
     public StudioButton(string title)
     {
@@ -23,7 +25,7 @@ internal class StudioButton : Button
         g.Clear(Linen);
         int w = Primary ? 268 : 216, h = Primary ? 46 : 42;
         Prepare(g, ClientSize, w, h);
-        bool hot = Enabled && Hover(this);
+        bool hot = Enabled && (Expanded || Hover(this));
         Color ink = !Enabled ? Muted : Primary ? OnPine : Ink;
         Color fill = !Enabled ? Sage : Primary ? hot && !Capture ? Leaf : Pine : hot ? Capture ? Mint : Sage : Paper;
         Round(g, new(1, 1, w - 2, h - 2), 12, fill, Primary && Enabled ? fill : hot ? Pine : Line);
@@ -38,10 +40,15 @@ internal class StudioButton : Button
         }
         else
         {
-            Label(g, "Action", new(14, 0, 52, h), Muted, 14);
-            Label(g, Text, new(68, 0, 113, h), ink, 15, Face.Strong, StringAlignment.Far);
-            using var pen = new Pen(ink, 1.7f);
-            g.DrawLines(pen, new Point[] { new(191, 19), new(196, 24), new(201, 19) });
+            Label(g, "Action", new(14, 0, 49, h), Muted, 14);
+            using var divider = new Pen(Line);
+            g.DrawLine(divider, 66, 11, 66, 31);
+            Label(g, Text, new(78, 0, 101, h), ink, 15, Face.Strong);
+            Round(g, new(181, 10, 23, 22), 7, Expanded ? Pine : hot ? Mint : Sage);
+            using var pen = new Pen(Expanded ? OnPine : Pine, 1.8f)
+                { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            int dy = Expanded ? -2 : 2;
+            g.DrawLines(pen, new Point[] { new(188, 21 - dy), new(192, 21 + dy), new(196, 21 - dy) });
         }
         if (Focused && ShowFocusCues) FocusRing(g, new(5, 5, w - 10, h - 10), 8, ink);
     }
@@ -49,8 +56,15 @@ internal class StudioButton : Button
 
 internal sealed class ActionPicker : StudioButton
 {
-    private readonly ContextMenuStrip menu = new() { ShowImageMargin = false, ShowCheckMargin = true };
+    internal StudioPopup Menu { get; } = new()
+    {
+        AccessibleName = "Preview actions",
+        ShowImageMargin = false,
+        ShowCheckMargin = true
+    };
+    protected override bool Expanded => Menu.Visible;
     private readonly Dictionary<Act, ToolStripMenuItem> actions = [];
+    private readonly List<Act?> order = [];
     // A demonstration has no desktop Act. Keep it outside the action enum.
     private readonly ToolStripMenuItem work = new("Work along")
     {
@@ -64,42 +78,46 @@ internal sealed class ActionPicker : StudioButton
     {
         this.choose = choose;
         AccessibleRole = AccessibleRole.ButtonDropDown;
-        AccessibleDescription = "Press Enter to open the action menu. Use Up or Down to try the previous or next action.";
-        // Short submenus also fit a compact desktop at high scaling.
-        foreach (var action in Enum.GetValues<Act>())
+        AccessibleDescription = "Press Enter to browse actions. Use Up or Down to preview the previous or next action.";
+        // Keep arrow navigation in the same order as the menu, independent of enum ordinals.
+        foreach (var category in Enum.GetValues<Act>().GroupBy(Category))
         {
-            string groupName = action switch
+            var group = new ToolStripMenuItem(category.Key) { Name = category.Key };
+            Menu.Items.Add(group);
+            foreach (var action in category)
             {
-                Act.Idle or Act.Sit or Act.Lie or Act.Sleep or Act.Wake or Act.Yawn or Act.Stretch => "Rest",
-                Act.Walk or Act.Run or Act.Bound or Act.Jump or Act.Land or Act.Pounce => "Move",
-                Act.Left or Act.Right or Act.Both or Act.Drag or Act.Kick or Act.Wave => "Paws",
-                Act.Pat or Act.Dizzy => "Petting",
-                Act.Groom or Act.Sniff or Act.Purr or Act.Speak or Act.Shake or Act.Busy => "Expressions",
-                _ => "Play"
-            };
-            if (menu.Items[groupName] is not ToolStripMenuItem group)
-            {
-                group = new ToolStripMenuItem(groupName) { Name = groupName };
-                menu.Items.Add(group);
+                var item = new ToolStripMenuItem(action switch
+                {
+                    Act.Left => "Left paw",
+                    Act.Right => "Right paw",
+                    Act.Both => "Both paws",
+                    Act.Lie => "Lie down",
+                    Act.Wake => "Wake up",
+                    _ => action.ToString()
+                });
+                item.Click += (_, _) => SelectAction(action);
+                group.DropDownItems.Add(item);
+                actions.Add(action, item);
+                order.Add(action);
             }
-            var item = new ToolStripMenuItem(action switch
-            {
-                Act.Left => "Left paw",
-                Act.Right => "Right paw",
-                Act.Both => "Both paws",
-                Act.Lie => "Lie down",
-                Act.Wake => "Wake up",
-                _ => action.ToString()
-            });
-            item.Click += (_, _) => SelectAction(action);
-            group.DropDownItems.Add(item);
-            actions.Add(action, item);
         }
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(work);
+        Menu.Items.Add(new ToolStripSeparator());
+        Menu.Items.Add(work);
+        order.Add(null);
         work.Click += (_, _) => SelectAction(null);
         MarkSelected(Act.Idle);
+        Menu.Attach(this);
     }
+
+    private static string Category(Act action) => action switch
+    {
+        Act.Idle or Act.Sit or Act.Lie or Act.Sleep or Act.Wake or Act.Yawn or Act.Stretch => "Rest",
+        Act.Walk or Act.Run or Act.Bound or Act.Jump or Act.Land or Act.Pounce => "Move",
+        Act.Left or Act.Right or Act.Both or Act.Drag or Act.Kick or Act.Wave => "Paws",
+        Act.Pat or Act.Dizzy => "Petting",
+        Act.Groom or Act.Sniff or Act.Purr or Act.Speak or Act.Shake or Act.Busy => "Expressions",
+        _ => "Play"
+    };
 
     public void SelectAction(Act? action)
     {
@@ -111,19 +129,39 @@ internal sealed class ActionPicker : StudioButton
 
     private void MarkSelected(Act? action)
     {
+        if (current == action) return;
+        var next = action is Act act ? actions[act] : work;
         Selected.Checked = false;
-        if (Selected.OwnerItem is ToolStripMenuItem previous) previous.Checked = false;
+        if (Selected.OwnerItem is ToolStripMenuItem previous && previous != next.OwnerItem)
+        {
+            previous.Checked = false;
+            previous.ShortcutKeyDisplayString = "";
+            previous.AccessibleName = previous.Text;
+        }
         current = action;
-        Selected.Checked = true;
-        if (Selected.OwnerItem is ToolStripMenuItem group) group.Checked = true;
-        Text = Selected.Text;
+        next.Checked = true;
+        if (next.OwnerItem is ToolStripMenuItem group)
+        {
+            group.Checked = true;
+            group.ShortcutKeyDisplayString = next.Text;
+            group.AccessibleName = $"{group.Text}, current action {next.Text}";
+        }
+        Text = next.Text;
         AccessibleName = action.HasValue ? $"Preview action, {Text}" : "Work along, preview only";
+        if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.NameChange, -1);
     }
 
     protected override void OnClick(EventArgs e)
     {
         base.OnClick(e);
-        menu.Show(this, new Point(0, Height));
+        if (!Menu.ShouldOpen(e)) return;
+        var area = Screen.FromControl(this).WorkingArea;
+        var bounds = RectangleToScreen(ClientRectangle);
+        int gap = Math.Max(2, Height / 10);
+        int below = area.Bottom - bounds.Bottom;
+        bool above = below < Menu.PreferredSize.Height + gap && bounds.Top - area.Top > below;
+        Menu.Show(this, new Point(0, above ? -gap : Height + gap),
+            above ? ToolStripDropDownDirection.AboveRight : ToolStripDropDownDirection.BelowRight);
         (Selected.OwnerItem ?? Selected).Select();
     }
 
@@ -132,10 +170,8 @@ internal sealed class ActionPicker : StudioButton
         if (keyData is Keys.Down or Keys.Up)
         {
             int step = keyData == Keys.Down ? 1 : -1;
-            int count = actions.Count + 1;
-            int index = current is Act action ? (int)action : actions.Count;
-            int next = (index + step + count) % count;
-            SelectAction(next == actions.Count ? null : (Act)next);
+            int next = (order.IndexOf(current) + step + order.Count) % order.Count;
+            SelectAction(order[next]);
             return true;
         }
         if (keyData != Keys.F4 && keyData != (Keys.Alt | Keys.Down))
@@ -146,7 +182,7 @@ internal sealed class ActionPicker : StudioButton
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) menu.Dispose();
+        if (disposing) Menu.Dispose();
         base.Dispose(disposing);
     }
 }
