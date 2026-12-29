@@ -36,8 +36,13 @@ internal sealed class StudioMore : Button
         "Type or click in the focused preview to move the paws.\n" +
         "Escape returns to your action. Reduce motion keeps the keys still.\n\n" +
         "Night light\n" +
-        "Pull the bulb down to switch Windows Night light. Pull again to turn it off.\n" +
-        "Drag it back to the magnet to park it without switching.\n\n" +
+        "Tug the bulb sharply downward to switch Windows Night light.\n" +
+        "Slide the ridged plate along the top edge to move the mount.\n" +
+        "Pull slowly to stretch the chain. Park the bulb at the magnet.\n\n" +
+        "File pocket\n" +
+        "Drop local files from Explorer on your desktop pet.\n" +
+        "Click the pet or pocket to copy or share the files.\n" +
+        "The pocket empties when Moss closes. Originals stay in place.\n\n" +
         "Studio shortcuts\n" +
         "Ctrl+Tab or Ctrl+1–4    Switch sections\n" +
         "Up or Down    Change the preview when Action has focus\n" +

@@ -28,9 +28,11 @@ Use the six swatches above the pet to compare its edges against different colors
 
 ## Pull the Night light bulb
 
-Look near the top right of the display with your pointer. The little glass bulb starts tucked against a magnet. Grab the glass, pull it down about one bulb length and release. The bulb lights up when Windows confirms that **Night light** is on. One long pull switches it just once. Pull again to turn it off and let the cord wind back up.
+Look in the upper left for a small steel bulb with a smoked lens on a ball chain. Slide the ridged metal plate along the top edge to move it. The magnet follows the plate, and Moss remembers the position. To reset it, choose **Night light → Move bulb to top left** in the tray menu.
 
-Drag a lit bulb back toward the magnet to park it without switching it off. You can click through the cord and the glow. Pause Moss or turn off **Settings → Appearance → Night light bulb** to hide the bulb. Hiding it or closing Moss leaves the current Windows setting alone.
+Grab the sphere and give it a **sharp downward jerk** to switch Windows **Night light**. A slow pull won’t switch it, no matter how far you pull. You can follow a slow pull with a quick downward tug without letting go. The switch clicks once per grab. To switch back, release, grab again and repeat the tug.
+
+The bulb casts a warm glow on nearby pets only when Windows confirms Night light is on. Drag the bulb back to the magnet to park it without switching it off. You can click through the chain and glow. Pause Moss or turn off **Settings → Appearance → Night light bulb** to hide it. Hiding the bulb or closing Moss leaves the Windows setting alone.
 
 The bulb follows changes made in Windows and leaves the Night light schedule and strength alone. Use the tray's **Night light** menu to toggle by keyboard or open Windows settings. If Moss can't confirm a change on your system, use **Windows Night light settings** there.
 
@@ -58,7 +60,17 @@ Open **Play** and pick an activity. The studio minimizes so you can watch. Choos
 | Visit a window | Climb, hop or fly to a clear ledge. If none is available, the pet heads to the top of the display. |
 | Home | Build a home, go back for a nap, or pack it up. Your companion gathers and arranges its own materials. |
 
-Look for the hand cursor over a toy or your companion's head. Use your primary mouse button, including if you’ve swapped buttons in Windows. A drag that starts in another window passes through Moss. Click away to leave an outing, or move away once your pet has settled.
+Look for the hand cursor over a toy or your companion's head. Use your primary mouse button, including if you’ve swapped buttons in Windows. Click away to leave an outing, or move away once your pet has settled.
+
+## File pocket
+
+Drag local files or folders from File Explorer or the desktop. Your pet waits while you drag. Hover over its body to see it bounce and grow, then drop the files. Click your pet, its little bag or **File pocket** in the tray menu to choose what to send. Click individual rows to change the selection.
+
+- Choose **Copy files**, open the destination folder and press **Ctrl + V**. Dropping files alone leaves your clipboard unchanged.
+- Choose **Copy to folder…** to send copies directly to a folder you pick.
+- For supported files, choose **Share…** and pick an app in Windows Share.
+
+The pocket keeps file paths in memory until you exit Moss. **Remove from pocket** and **Clear pocket** leave the originals in place. If you move or rename an original, drop it again from its new location. The pocket accepts local drive paths, up to 4,096 items per drop. Network shares and virtual items such as email attachments need a local copy first.
 
 ## A home for every pet
 
