@@ -24,6 +24,14 @@ internal readonly record struct WorkSurface(Rectangle Client, Rectangle Area, fl
             var desk = new RectangleF(point.X - margin, point.Y - 129 * scale, 2 * margin, 158 * scale);
             return avoid.IsEmpty || !desk.IntersectsWith(avoid);
         }
+        // A chat composer can span both bottom corners without exposing a
+        // system caret. Keep the whole desk above the field in that case.
+        if (!Safe(left) && !Safe(right))
+        {
+            float above = avoid.Top - 35 * scale;
+            if (above - 129 * scale < visible.Top) return null;
+            left.Y = right.Y = above;
+        }
         // Never race the pointer from one corner to the next. Only a new
         // caret overlap or a moving window may displace a seated companion.
         if (previous is Vector2 spot && (spot == left || spot == right) && Safe(spot)) return spot;

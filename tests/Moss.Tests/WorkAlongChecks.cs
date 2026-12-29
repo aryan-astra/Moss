@@ -12,7 +12,8 @@ internal static class WorkAlongChecks
     public static void Run()
     {
         ContactTiming();
-        foreach (int fps in new[] { 30, 60, 144 })
+        ChatBox();
+        foreach (int fps in new[] { 30, 60, 144, 240 })
         {
             var desk = new WorkAlong();
             var options = new Preferences { Pet = Species.Bean, Size = 64 };
@@ -104,6 +105,21 @@ internal static class WorkAlongChecks
                 Check(!Tick(), "Moved to an inaccessible client area");
             }
         }
+    }
+
+    static void ChatBox()
+    {
+        // Browser chat fields frequently have no Win32 caret and span both
+        // lower corners. The desk still fits just above the composer.
+        var field = Editor with { Caret = Rectangle.Empty, Bounds = new(-1650, 610, 1200, 120) };
+        var seat = Surface.Seat(field, Mouse.Position, 1, null);
+        Check(seat is Vector2 spot && spot.Y + 29 < field.Bounds.Top &&
+            spot.Y - 129 >= Surface.Client.Top && spot.X == Surface.Client.Left + 82,
+            "No safe seat above a full-width chat box");
+        Check(Surface.Seat(field, new(-1640, 720), 1, seat) == seat, "Chased the mouse over a chat box");
+        var cramped = Surface with { Client = new(-1660, 510, 1220, 230) };
+        Check(cramped.Seat(field with { Bounds = new(-1650, 630, 1200, 100) }, Mouse.Position, 1, null) == null,
+            "The keyboard covered the input or escaped the window");
     }
 
     static void ContactTiming()
