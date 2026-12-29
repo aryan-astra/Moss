@@ -38,6 +38,7 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
     public EditFocus Edit { get; private set; }
     public bool HotkeyRegistered { get; }
     public event Action? ToggleRequested;
+    public event Action? PointerActivity;
 
     public DesktopInput()
     {
@@ -213,10 +214,14 @@ internal sealed class DesktopInput : NativeWindow, IDisposable
         if (GetRawInputData(handle, RidInput, out var packet, ref bytes, (uint)sizeof(RawHeader))
             != sizeof(MousePacket) || packet.Header.Type != 0) return;
 
+        bool first = !mouseActivity;
         mouseActivity = true;
         ushort flags = packet.ButtonFlags;
         presses.Add(flags);
         if ((flags & Wheels) != 0) wheel += packet.ButtonData;
+        // A high-polling-rate mouse can deliver many packets between frames.
+        // Only the first needs to wake the idle animation clock.
+        if (first) PointerActivity?.Invoke();
     }
 
     private static bool RegisterMouse(uint flags, nint target)

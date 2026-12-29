@@ -174,6 +174,11 @@ internal sealed class CompanionApp : ApplicationContext
         UpdateTray();
         tray.Visible = true;
         input.ToggleRequested += Toggle;
+        input.PointerActivity += () =>
+        {
+            if (!paused && !hidden && !menu.Visible && timer.ActiveRate == 0)
+                timer.SetActive(input.RefreshRate);
+        };
         view.Presented += UpdateTargets;
         timer.Tick += Tick;
         timer.Start();
@@ -510,12 +515,12 @@ internal sealed class CompanionApp : ApplicationContext
             player.Present(state, listening.Anchor, area, dpi, options.ReducedMotion);
             displayed = state;
         }
-        bool quiet = !lamp.Active && !toys.Active && !desk.Active && !play.Active && !listening.Wearing &&
+        bool quiet = !lamp.Active && !toys.Active && !desk.Active && !play.Active && !listening.Open &&
             !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
             (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
             next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
         if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
-            timer.Interval = next.Pose.Action == Act.Sleep ? 45 : 25;
+            timer.Interval = next.Pose.Action == Act.Sleep && !listening.Wearing ? 45 : 25;
         else timer.SetActive(desk.Active ? editorDisplay.RefreshRate : input.RefreshRate);
     }
 
