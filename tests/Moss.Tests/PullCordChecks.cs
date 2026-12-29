@@ -9,6 +9,8 @@ internal static class PullCordChecks
             CheckTugs(hz);
         foreach (int hz in new[] { 30, 60, 120, 144, 240, 360 })
         {
+            CheckRebound(hz, 120);
+            CheckRebound(hz, 1950);
             float dt = 1f / hz;
             var rig = new PullCord();
             Check(rig.Docked && !rig.Moving && rig.Center == PullCord.Dock, "Default keeper");
@@ -63,7 +65,7 @@ internal static class PullCordChecks
                 for (int i = 0; rig.Moving && i < hz * 5; ++i)
                 {
                     rig.Advance(dt, false);
-                    Check(rig.Center.Y >= 16 && float.IsFinite(rig.Tilt), "Unstable pendulum");
+                    Check(rig.Center.Y >= PullCord.Dock.Y && float.IsFinite(rig.Tilt), "Unstable pendulum");
                     CheckChain();
                 }
                 Check(rig.Docked == docked && !rig.Moving &&
@@ -79,6 +81,39 @@ internal static class PullCordChecks
                     Check(float.IsFinite(links[j].LengthSquared()) && links[j].Y > -38,
                         "Unstable cord link");
             }
+        }
+    }
+
+    static void CheckRebound(int hz, int distance)
+    {
+        float dt = 1f / hz;
+        foreach (bool park in new[] { true, false })
+        {
+            var rig = new PullCord();
+            Vector2 rest = park ? PullCord.Dock : new(0, PullCord.RestLength);
+            var p = rest + Vector2.UnitY * distance;
+            rig.Take(rig.Center);
+            rig.Drag(p, dt);
+            for (int j = 0; j < hz; ++j)
+            {
+                rig.Drag(p, dt);
+                rig.Advance(dt, false);
+            }
+            rig.Release(!park);
+            float lowest = distance, rebound = 0;
+            for (int j = 0; rig.Moving && j < hz * 4; ++j)
+            {
+                rig.Advance(dt, false);
+                float gap = rig.Center.Y - rest.Y;
+                if (j == 0) Check(distance - gap <= 4000 * dt * dt + .15f, "Massless reel launch");
+                lowest = Math.Min(lowest, gap);
+                // A low-rate display can skip the exact impact sample.
+                if (gap > lowest) rebound = Math.Max(rebound, gap);
+            }
+            Check(!rig.Moving && rig.Center == rest, "Unsettled reel");
+            Check(park ? lowest >= 0 && rebound is > 2 and < 8
+                : lowest is < -8 and > -24 && rebound is > 1 and < 7,
+                $"Uncontrolled bounce at {hz} Hz ({distance}, {park}, {lowest}, {rebound})");
         }
     }
 

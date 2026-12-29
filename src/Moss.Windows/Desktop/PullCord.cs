@@ -11,7 +11,7 @@ internal sealed class PullCord
     public static readonly Vector2 Dock = new(86, 20);
     public const float RestLength = 106, Socket = 29, PullDistance = 38;
     static readonly Vector2 Hang = new(0, RestLength);
-    const float Tick = 1f / 240, Gravity = 1670;
+    const float Tick = 1f / 240, Gravity = 2900;
     internal const int Links = 18;
     readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
     readonly TugGesture tug = new();
@@ -73,7 +73,7 @@ internal sealed class PullCord
         if (!Held) return false;
         bool snapped = !pulled && tug.Step(hand, dt);
         Vector2 next = hand + grabOffset;
-        next.Y = Max(17, next.Y);
+        next.Y = Max(Dock.Y, next.Y);
         float gap = Vector2.Distance(next, Dock);
         if (gap < 30 && (!fromDock || pulled))
         {
@@ -83,8 +83,8 @@ internal sealed class PullCord
         if (dt > 0)
         {
             Vector2 impulse = (next - previousHand) / dt;
-            impulse *= Min(1, 950 / Max(1, impulse.Length()));
-            velocity = Vector2.Lerp(velocity, impulse, 1 - Exp(-28 * dt));
+            impulse *= Min(1, 820 / Max(1, impulse.Length()));
+            velocity = Vector2.Lerp(velocity, impulse, 1 - Exp(-21 * dt));
         }
         Center = previousHand = next;
         if (!snapped || Center.Y < start.Y + PullDistance || NearMagnet) return false;
@@ -134,7 +134,8 @@ internal sealed class PullCord
             float angle = Atan2(Center.X, Center.Y);
             float attraction = Math.Clamp(1 - Vector2.Distance(Center, Dock) / 53, 0, 1);
             angle += (PI / 2 - angle) * attraction;
-            spin += (435 * (angle - Tilt) - 31 * spin) * Tick;
+            // The neck trails the hand, then swings through vertical.
+            spin += (265 * (angle - Tilt) - 17 * spin) * Tick;
             Tilt += spin * Tick;
             AdvanceRope();
         }
@@ -150,32 +151,41 @@ internal sealed class PullCord
         float gap = Vector2.Distance(Center, goal);
         if (returning)
         {
-            // Attraction increases close to the keeper. A very small
-            // overshoot reads as a magnetic click, never a long bounce.
-            float k = 117 + 310 * Max(0, 1 - gap / 60);
-            velocity += (k * (Dock - Center) - 1.63f * Sqrt(k) * velocity) * Tick;
+            // A finite reel force keeps a long return from teleporting.
+            // Keep some impact speed for the steel-on-steel rebound.
+            var force = 245 * (Dock - Center) - 16 * velocity;
+            velocity += force * (Tick * Min(1, 6000 / Max(1, force.Length())));
+            velocity *= Min(1, ReelLimit(gap, 315) / Max(1, velocity.Length()));
         }
         else
         {
             float length = Max(1, Center.Length());
             Vector2 axis = Center / length;
             float radial = Vector2.Dot(velocity, axis);
-            // The spring is preloaded so gravity balances it at rest.
-            // Brake the reel independently of the cord's tensile force.
-            // A full-height pull would otherwise fling the bob offscreen.
-            float tension = Max(0, Gravity + (length - RestLength) * 142);
-            velocity += (Vector2.UnitY * Gravity - axis * (tension + radial * 22)
-                - 3.9f * (velocity - radial * axis)) * Tick;
+            // The chain can pull but cannot push. Dampen the pendulum
+            // independently so the bob swings after the reel takes up slack.
+            float stretch = length - RestLength;
+            float tension = Math.Clamp(Gravity + stretch * 178 + radial * 11.7f, 0, Gravity + 6000);
+            var tangent = velocity - radial * axis;
+            velocity += (Vector2.UnitY * Gravity - axis * tension - 3.65f * tangent) * Tick;
+            float inward = -Vector2.Dot(velocity, axis);
+            velocity += Max(0, inward - ReelLimit(stretch - 32, 440)) * axis;
         }
         Center += velocity * Tick;
-        if (Center.Y < 17)
+        if (Center.Y < Dock.Y)
         {
-            Center = new(Center.X, 17);
-            velocity.Y = Abs(velocity.Y) * .16f;
+            Center = new(Center.X, Dock.Y);
+            velocity.Y = Abs(velocity.Y) * .39f;
+            if (returning) velocity.X *= .64f;
         }
-        if (gap < .25f && velocity.LengthSquared() < 4 && Abs(spin) < .09f || settling > 4)
+        if (gap < .25f && velocity.LengthSquared() < 4 && Abs(spin) < .09f || settling > 6)
             Settle(returning);
     }
+
+    // v² = v₀² + 2as. Brake a full-screen pull before the final spring
+    // travel so it rebounds by the same amount as a short one.
+    static float ReelLimit(float travel, float landingSpeed) =>
+        Min(2550, Sqrt(landingSpeed * landingSpeed + 9000 * Max(0, travel)));
 
     // Position-based chain with gravity and two pinned ends. Feed out the
     // braid under tension and give it slack near the magnetic keeper.
