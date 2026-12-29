@@ -100,6 +100,20 @@ internal sealed partial class SoundDesign
         }
     }
 
+    // Roll off the sharp contact above 1.3 kHz only during travel. Step also
+    // layers into taps and landings, which keep their original attack.
+    private double SoftenFootfalls(double target)
+    {
+        float blend = (float)(1 - Math.Exp(-Math.Tau * 1300 / Rate));
+        float low = 0;
+        for (int i = 0; i < mix.Length; i++)
+        {
+            low += blend * (mix[i] - low);
+            mix[i] = low;
+        }
+        return target; // Finish normalizes the filtered clip to this RMS.
+    }
+
     private void Sniff(double at, double amount)
     {
         Brush(at, .105, body.Throat * 1.48, amount);
@@ -115,9 +129,9 @@ internal sealed partial class SoundDesign
         {
             case Act.Idle: Brush(0, .23, .62 * h, .4); return .007;
             case Act.Busy: Brush(0, .11, h, .65, 19); return .008;
-            case Act.Walk: Step(0, .9); Step(.243, .7, .95); return .018;
-            case Act.Run: Step(0, .95); Step(.122, .85, .91); Step(.252, .68); return .023;
-            case Act.Bound: Step(0, .8); Brush(.04, .17, h, .7); Step(.276, 1); return .031;
+            case Act.Walk: Step(0, .9); Step(.243, .7, .95); return SoftenFootfalls(.0072);
+            case Act.Run: Step(0, .95); Step(.122, .85, .91); Step(.252, .68); return SoftenFootfalls(.010);
+            case Act.Bound: Step(0, .8); Brush(.04, .17, h, .7); Step(.276, 1); return SoftenFootfalls(.013);
             case Act.Sit: Brush(0, .16, h, .7); Step(.093, .66); return .021;
             case Act.Lie: Brush(0, .34, .8 * h, .73); Hit(.15, .15, body.Step * .69, .49); return .021;
             case Act.Sleep:
@@ -291,7 +305,7 @@ internal sealed partial class SoundDesign
             case SoundCue.Drop:
                 Step(0, .86); Hit(.012, .146, .81 * body.Step, .84);
                 Sample("Cushion", .96, .013, .73); return .052;
-            case SoundCue.Step: Step(0, .76); return .016;
+            case SoundCue.Step: Step(0, .76); return SoftenFootfalls(.0064);
             default: throw new ArgumentOutOfRangeException(nameof(cue));
         }
     }

@@ -18,6 +18,7 @@ public static class AudioChecks
                 CheckRender(new SoundEvent(pet, cue));
         }
         CheckLevels();
+        CheckFootfalls();
         CheckReel();
         CheckCooldown();
         CheckFelineGestures();
@@ -49,6 +50,24 @@ public static class AudioChecks
     }
 
     private static readonly Act[] VoiceActions = [Act.Speak, Act.Pat, Act.Dizzy];
+
+    private static void CheckFootfalls()
+    {
+        // Check the final RMS, including the gaps between contacts. The first
+        // stride and each repeating step take different paths on the desktop.
+        static double Level(SoundEvent sound) => Math.Sqrt(CheckRender(sound).Average(v => v * v));
+        foreach (var pet in Roster.Companions)
+        {
+            string? breed = pet.Guest ? pet.Id : null;
+            double step = Level(new(pet.Pet, SoundCue.Step, breed));
+            double walk = Level(new(pet.Pet, Act.Walk, breed));
+            double run = Level(new(pet.Pet, Act.Run, breed));
+            double bound = Level(new(pet.Pet, Act.Bound, breed));
+            Require(step is > .005 and < .007 && walk is > .006 and < .008 &&
+                run is > .008 and < .011 && bound is > .011 and < .014,
+                $"Unexpected footfall levels for {pet.Id}: {step}, {walk}, {run}, {bound}");
+        }
+    }
 
     private static void CheckReel()
     {
