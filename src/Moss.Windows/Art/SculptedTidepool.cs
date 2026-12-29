@@ -20,13 +20,9 @@ internal sealed partial class Canvas3D
         float time = pose.ReducedMotion ? 0 : pose.Time;
         float phase = pose.ReducedMotion ? 0 : pose.Phase;
         float travel = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 170, 0, 1);
-        float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat : 0;
-        float rest = pose.Action switch
-        {
-            Act.Sleep or Act.Lie => Math.Clamp(pose.Progress * 8, 0, 1),
-            Act.Wake => Math.Clamp(1 - pose.Progress * 2, 0, 1),
-            _ => 0
-        };
+        float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat * (1 - rig.Doze) : 0;
+        // A perched crab keeps its shell and eyestalks clear of the claws.
+        float rest = pose.Action == Act.Lie ? Math.Clamp(pose.Progress * 8, 0, 1) : (crab ? .45f : 1) * rig.Doze;
         var body = rig.BodyRotation;
         var head = rig.HeadRotation;
         Vector3 Local(float x, float y, float z) => Transform(new Vector3(x, y, z), body);
@@ -157,7 +153,7 @@ internal sealed partial class Canvas3D
         Vector3 At(float x, float y, float z) => rig.Head + Transform(new Vector3(x, y, z), q);
         int rim = earInk >= 0 ? earInk : dye.Fur;
         float height = crab ? 21 + 12 * (earScale - 1) - 9 * rest + 1.7f * beat
-            + 1.32f * Sin(3.7f * time + s) : 15 + 7 * (earScale - 1) - 4 * rest;
+            + 1.32f * (1 - rig.Doze) * Sin(3.7f * time + s) : 15 + 7 * (earScale - 1) - 4 * rest;
         float radius = (crab ? 9.4f : 12.6f) * (1 + .4f * (eyeScale - 1));
         var bulb = At(s * (crab ? 18.5f + 2 * earScale : 16.4f), height, crab ? 9 : 8);
         if (crab) Stroke(At(13 * s, 5, 4), bulb, 5, 3.6f * earScale, rim);
@@ -283,7 +279,7 @@ internal sealed partial class Canvas3D
 
     void HermitPincer(Skeleton rig, Pose pose, Vector3 knee, Vector3 tip, int side, float reach)
     {
-        float flick = pose.ReducedMotion ? 0 : .08f * Sin(4.12f * pose.Time + side);
+        float flick = pose.ReducedMotion ? 0 : .08f * (1 - rig.Doze) * Sin(4.12f * pose.Time + side);
         float open = .2f + flick + .39f * reach * (1 - reach) * 4;
         float size = side < 0 ? 1.06f : .92f;
         var q = rig.BodyRotation * Quaternion.CreateFromYawPitchRoll(side * .21f,
@@ -309,7 +305,7 @@ internal sealed partial class Canvas3D
         int coral = Blend(pink, 0xffdad0, .41f);
         for (int i = 0; i < 3; ++i)
         {
-            float flick = .09f * Sin(4.12f * time + side + i) + .16f * travel * Sin(phase - .47f * i);
+            float flick = .09f * (1 - rig.Doze) * Sin(4.12f * time + side + i) + .16f * travel * Sin(phase - .47f * i);
             float angle = .99f - .72f * i + flick - .46f * rest + .17f * beat;
             var root = rig.Head + Transform(new Vector3(21 * side, 5 - 5 * i, -5), q);
             var axis = Transform(new Vector3(side * Cos(angle), Sin(angle), -.28f - .33f * travel), q);
@@ -341,7 +337,7 @@ internal sealed partial class Canvas3D
             float t = i / 13f;
             float wave = (1 - rest) * (11 * Sin(2.39f * time - 3.14f * t) + 15 * travel * Sin(phase - 3.9f * t));
             float x = t * (wave - 11 * turn + 35 * rest * t);
-            float y = t * (-7 + 10 * t + 4 * Cos(2.32f * time - 3 * t));
+            float y = t * (-7 + 10 * t + 4 * (1 - rig.Doze) * Cos(2.32f * time - 3 * t));
             var local = new Vector3(x, y, -t * (51 - 24 * rest * t));
             var next = pelvis + Transform(local, q);
             next.Y = Max(4, next.Y);

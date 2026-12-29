@@ -92,8 +92,12 @@ internal sealed partial class Canvas3D
                 Blend(moss, 0xffe362, .16f * Sin(a)), Mark.Ear);
         }
 
-        float sway = pose.ReducedMotion ? 0 : pose.Action == Act.Sleep ? .038f * Sin(1.55f * pose.Time - .48f) :
-            .09f * Sin(3 * pose.Time) + .1f * Sin(pose.Phase) + rig.Ear - .3f * pose.Turn;
+        float sway = 0;
+        if (!pose.ReducedMotion)
+        {
+            sway = .09f * Sin(3 * pose.Time) + .1f * Sin(pose.Phase) + rig.Ear - .3f * pose.Turn;
+            sway += rig.Doze * (.038f * Sin(1.55f * pose.Time - .48f) - sway);
+        }
         var joint = At(-7 * sway, 38, 1);
         Stroke(At(1, 26, 0), joint, 2.1f, 1.5f, 0x697d2c);
         for (int side = -1; side <= 1; side += 2)
@@ -182,7 +186,7 @@ internal sealed partial class Canvas3D
 
         float mouth = rig.Mouth;
         float my = bean ? -5.6f : -8;
-        if (bean && pose.Action != Act.Sleep) mouth = Max(.56f, mouth);
+        if (bean) mouth = Max(.56f * (1 - rig.Doze), mouth);
         if (mouth > .15f)
         {
             var origin = At(0, my);

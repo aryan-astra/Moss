@@ -107,7 +107,7 @@ internal sealed partial class Canvas3D
     void CatEar(Skeleton rig, Pose pose, Vector3 r, int side)
     {
         var q = rig.HeadRotation;
-        float rest = pose.Action is Act.Sleep or Act.Purr or Act.Pat ? rig.Lid : 0;
+        float rest = pose.Action is Act.Purr or Act.Pat ? rig.Lid : rig.Doze;
         float flick = pose.ReducedMotion ? 0 : rig.Ear * (1 + .22f * side)
             + .06f * Math.Clamp(pose.Speed / 180, 0, 1) * Sin(pose.Phase + .7f * side);
         int shell = earInk >= 0 ? earInk : catKind switch

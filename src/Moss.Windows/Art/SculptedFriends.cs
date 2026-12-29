@@ -28,7 +28,7 @@ internal sealed partial class Canvas3D
             if (foot.Y < 11) Shadow(foot, 8, .22f * Math.Clamp((11 - foot.Y) * .2f, 0, 1));
         }
         float time = pose.ReducedMotion ? 0 : pose.Time;
-        float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat : 0;
+        float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat * (1 - rig.Doze) : 0;
         if (Wings) Ducky(rig, pose, time, beat);
         else
         {
@@ -112,7 +112,7 @@ internal sealed partial class Canvas3D
         Oval(rig.Head, radius, q, dye.Fur, Mark.PlainHead);
         float nibble = pose.Action is Act.Idle or Act.Sit
             ? Pow(Max(0, Sin(1.91f * time - 1.04f)), 6) * (.5f + .5f * Sin(22 * time)) : 0;
-        float munch = Max(nibble, rig.Mouth);
+        float munch = Max(nibble * (1 - rig.Doze), rig.Mouth);
         if (small)
         {
             Oval(At(0, -9, 12), new(19, 11.7f, 10), q, dye.Cream, Mark.Fur);
@@ -324,11 +324,11 @@ internal sealed partial class Canvas3D
         }
         Beak(rig, radius.Z);
 
-        // The opaque shades slide down for an occasional peek. In the
-        // illustrated eye style they ride above the brow until nap time.
+        // Slide the shades onto the brow as the head dips so the closed
+        // eyelids stay visible. The illustrated style wears them there all day.
         float glance = pose.Action == Act.Idle ? Pow(Max(0, Sin(.87f * time - 1)), 18) : 0;
         float peek = Max(glance, Max(rig.HandReach(0), rig.HandReach(1)));
-        float high = anime && pose.Action != Act.Sleep ? 1 : 0;
+        float high = anime ? 1 : rig.Doze;
         float y = -1 + 17 * high - (1 - high) * (9 * peek + rig.Lid);
         float z = 25 * Sqrt(1 - y * y / (radius.Y * radius.Y));
         const int ink = 0x18172a;
@@ -337,8 +337,8 @@ internal sealed partial class Canvas3D
         Stroke(At(-5, y + 2, z + 2), At(5, y + 2, z + 2), 1.65f, 1.65f, ink);
         for (int s = -1; s <= 1; s += 2)
         {
-            if (anime || peek > .25f) Eye(rig, pose, radius, s);
-            else Oval(At(s * 12, 10, 21.7f), new(4.7f, 1.24f, 1.5f),
+            if (high > 0 || peek > .25f) Eye(rig, pose, radius, s);
+            if (high < .55f && peek <= .25f) Oval(At(s * 12, 10, 21.7f), new(4.7f, 1.24f, 1.5f),
                 q * Quaternion.CreateFromYawPitchRoll(.4f * s, -.39f, .18f * s), ink);
             Oval(At(s * 18, -8, 19.3f), new(4.5f, 1.9f, 1.8f),
                 q * Quaternion.CreateFromYawPitchRoll(.65f * s, .3f, 0), Rose);

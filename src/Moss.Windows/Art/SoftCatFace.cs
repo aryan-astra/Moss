@@ -41,7 +41,7 @@ internal sealed partial class Canvas3D
 
     void PointedEar(Skeleton rig, Pose pose, Vector3 radii, int side)
     {
-        float rest = pose.Action is Act.Sleep or Act.Pat or Act.Purr ? rig.Lid : 0;
+        float rest = pose.Action is Act.Purr or Act.Pat ? rig.Lid : rig.Doze;
         float flick = pose.ReducedMotion ? 0 : rig.Ear * (1 + .2f * side)
             + .08f * Math.Clamp(pose.Speed / 180, 0, 1) * Sin(pose.Phase + .67f * side);
         var q = rig.HeadRotation;

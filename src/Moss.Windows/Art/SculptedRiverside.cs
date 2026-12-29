@@ -10,13 +10,8 @@ internal sealed partial class Canvas3D
     void RiversideTail(Skeleton rig, Pose pose, float time, float pace, float phase, float beat)
     {
         bool possum = breed == "possum";
-        float rest = Max(rig.Seat, Max(pose.Resting, pose.Action switch
-        {
-            Act.Sleep => 1,
-            Act.Lie => Choreography.Ease(pose.Progress / .11f),
-            Act.Wake => Choreography.Ease((1 - pose.Progress) / .6f),
-            _ => 0
-        }));
+        float rest = Max(rig.Seat, pose.Resting);
+        if (pose.Action == Act.Lie) rest = Max(rest, Choreography.Ease(pose.Progress / .11f));
         var last = rig.Tail[0];
         var forward = Transform(UnitZ, rig.BodyRotation);
         var frame = Quaternion.CreateFromAxisAngle(UnitY, Atan2(forward.X, forward.Z));
@@ -25,8 +20,8 @@ internal sealed partial class Canvas3D
         for (int i = 1; i <= count; i++)
         {
             float u = (i - .5f) / count;
-            float wave = Sin(2.6f * time - 3.2f * u) + pace * Sin(phase - 4 * u);
-            float turn = VisitorTailTurn(pose, u);
+            float wave = (1 - rig.Doze) * (Sin(2.6f * time - 3.2f * u) + pace * Sin(phase - 4 * u));
+            float turn = (1 - rig.Doze) * VisitorTailTurn(pose, u);
             float angle, lift, nextRadius;
             int color;
             if (possum)

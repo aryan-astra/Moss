@@ -23,7 +23,7 @@ internal sealed partial class Canvas3D
         bool small = breed is "nib" or "possum", quire = breed == "quire";
         float time = pose.ReducedMotion ? 0 : pose.Time;
         float phase = pose.ReducedMotion ? 0 : pose.Phase;
-        float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat : 0;
+        float beat = pose.Listening && !pose.ReducedMotion ? pose.Beat * (1 - rig.Doze) : 0;
         float flight = pose.ReducedMotion ? 0 : rig.Flight;
         if (breed == "bao")
         {
@@ -364,18 +364,19 @@ internal sealed partial class Canvas3D
         var frame = Quaternion.CreateFromAxisAngle(UnitY, heading);
         var last = rig.Tail[0];
         const int tail = 0xed8994;
+        float awake = 1 - rig.Doze;
         for (int i = 1; i <= 8; i++)
         {
             float u = (i - .5f) / 8;
-            float wave = Sin(3.73f * time - 2.1f * u) + .5f * pace * Sin(phase - 3.42f * u);
-            float angle = -.45f - 2.75f * u + (.32f * pace + .48f * VisitorTailTurn(pose, u) + .08f * beat) * u + .12f * wave;
+            float wave = awake * (Sin(3.73f * time - 2.1f * u) + .5f * pace * Sin(phase - 3.42f * u));
+            float angle = -.45f - 2.75f * u + (.32f * pace + .48f * awake * VisitorTailTurn(pose, u) + .08f * beat) * u + .12f * wave;
             float lift = -.78f + 1.1f * u + .13f * pace + .11f * wave;
             var next = TailLink(last, frame, angle, lift, 6.5f, 3 + 8 * Choreography.Ease(i / 8f));
             Stroke(last, next, 3.01f - .095f * i, 2.93f - .095f * i, tail);
             last = next;
         }
-        float sway = Sin(3.73f * time - 2.53f) + .8f * pace * Sin(phase - 3.83f);
-        var axis = Quaternion.CreateFromYawPitchRoll(heading - .38f * VisitorTailTurn(pose, 1) + .18f * sway,
+        float sway = awake * (Sin(3.73f * time - 2.53f) + .8f * pace * Sin(phase - 3.83f));
+        var axis = Quaternion.CreateFromYawPitchRoll(heading - .38f * awake * VisitorTailTurn(pose, 1) + .18f * sway,
             -.12f * pace, .22f + .13f * sway + .1f * beat);
         var hold = last - Transform(new Vector3(5.5f, -4, 0), axis);
         Vector3 At(float x, float y, float z) => hold + Transform(new Vector3(x, y, z), axis);
@@ -441,15 +442,13 @@ internal sealed partial class Canvas3D
         float radius = 6.4f;
         float low = pose.Action switch
         {
-            Act.Sleep => 1,
             Act.Lie => Choreography.Ease(pose.Progress * 3),
-            Act.Sit => .72f * Choreography.Ease(pose.Progress / .12f),
             Act.Roll or Act.Tumble => Sin(PI * pose.Progress),
-            Act.Wake => 1 - Choreography.Ease(pose.Progress * 2),
-            _ => 0
+            _ => .72f * rig.Seat
         };
-        low = Max(low, Max(.72f * pose.Seated, pose.Resting));
-        float flick = pose.ReducedMotion ? 0 : .25f * pose.Twitch - .21f * pose.Push;
+        low = Max(low, pose.Resting);
+        low += rig.Doze * (1 - low);
+        float flick = pose.ReducedMotion ? 0 : (1 - rig.Doze) * (.25f * pose.Twitch - .21f * pose.Push);
         // Tamar carries a high plume at rest, opens the curve at speed
         // and wraps the bands around the haunches when settling.
         for (int i = 1; i <= 18; ++i)
@@ -457,7 +456,7 @@ internal sealed partial class Canvas3D
             float t = i / 18f;
             float u = (i - .5f) / 18;
             float tip = Choreography.Ease((u - .54f) / .46f);
-            float wave = Sin(2.88f * time - 3.32f * u) + .62f * pace * Sin(phase - 3.42f * u);
+            float wave = (1 - rig.Doze) * (Sin(2.88f * time - 3.32f * u) + .62f * pace * Sin(phase - 3.42f * u));
             float angle = -.88f - .18f * u + .42f * pace + .18f * wave +
                 (.17f + 1.05f * u) * VisitorTailTurn(pose, u) + .09f * beat * u;
             float lift = .11f + 1.48f * Choreography.Ease(u / .74f) + .41f * tip;
@@ -490,7 +489,10 @@ internal sealed partial class Canvas3D
             var patch = q * Quaternion.CreateFromYawPitchRoll(.53f * s, .07f, -.26f * s);
             Oval(At(s * 13.6f, -1.7f, 16.88f), new(14.2f, 9.8f, 6.52f), patch, dye.Stripe);
             Oval(At(s * 11.71f, 9.29f, 19.52f), new(5.73f, 2.35f, 2.36f), patch, dye.Cream);
-            Eye(rig, pose, skull + UnitZ * 1.49f, s);
+            // The closed original-style lid is shallower than the iris.
+            // Keep its arc on the surface of the raised cheek patch.
+            float depth = 1.49f + (anime ? 0 : 1.4f * rig.Doze);
+            Eye(rig, pose, skull + UnitZ * depth, s);
         }
         float sniff = pose.Action == Act.Sniff ? 2.23f * Sin(time * 19) : .66f * Sin(time * 4);
         var nose = At(0, -11 + sniff, 42);

@@ -273,11 +273,10 @@ internal sealed partial class Canvas3D
 
         float uncoil = pose.Action switch
         {
-            Act.Lie or Act.Sleep => Math.Clamp(pose.Progress * 9, 0, 1),
-            Act.Wake => Math.Clamp((1 - pose.Progress) / .6f, 0, 1),
+            Act.Lie => Math.Clamp(pose.Progress * 9, 0, 1),
             Act.Roll or Act.Tumble => Math.Clamp(6 * Min(pose.Progress, 1 - pose.Progress), 0, 1),
             _ => pose.Travel is TravelMode.Climb or TravelMode.Scramble or TravelMode.Grip
-                ? Math.Clamp(pose.Lift, 0, 1) : 0
+                ? Math.Clamp(pose.Lift, 0, 1) : rig.Doze
         };
         float pace = pose.ReducedMotion ? 0 : Math.Clamp(pose.Speed / 390, 0, 1);
         var previous = basePoint;
