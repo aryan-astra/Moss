@@ -76,7 +76,9 @@ Look for the hand cursor over a toy or your companion's head. Use your primary m
 
 When you hover over a file in Explorer, Moss steps aside if it detects a file tip overlapping your pet. It leaves room for the tip to fade without changing Windows settings.
 
-Drag a file or folder from Explorer onto your pet. It grows to catch the drop and shows an envelope for about two seconds. With files in the pocket, **right-click the pet once** to bring the envelope back. Your pet waits for 5½ seconds. Click the envelope to open the pocket, or choose **File pocket** in the tray menu. Hovering alone keeps it closed. You can still pat the head or use the headphone controls.
+**Right-click anywhere on your pet** to show the envelope, even when the pocket is empty. Every pet responds, including on its face, ears and tail. Your pet waits for 5½ seconds. Left-click the envelope to open the pocket, or choose **File pocket** in the tray menu. Hovering alone keeps it closed. Left-clicks still work for pats and headphone controls.
+
+Drag a file or folder from Explorer into the empty pocket or directly onto your pet. Your pet grows to catch a drop and shows the envelope for about two seconds.
 
 The pocket stays in place. Your pet circles it, turning back at screen edges. With **Reduced motion** enabled, your pet sits instead. Scroll to see more than four items. Drop more items into the panel or drag a thumbnail out to another app or folder. Dragging a checked row copies the checked group. Dragging an unchecked row copies just that item.
 
@@ -143,7 +145,7 @@ On the desktop, type in a supported editable field. After several changes, your 
 
 ## Settings
 
-New Windows profiles start with **Moss**, a **56 px** size, an **18 px** pointer gap and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved pets, sizes and coats carry over. Ayush keeps his yellow plumage with preset coats and accepts custom colors in Looks. Pets keep their full color while idle and while you type.
+New Windows profiles start with **Pipkin the field mouse**, a **56 px** size, an **18 px** pointer gap and **80% tempo**. Tempo changes how long gestures last. Response controls how quickly the pet follows you. Saved pets, sizes and coats carry over. Ayush keeps his yellow plumage with preset coats and accepts custom colors in Looks. Pets keep their full color while idle and while you type.
 
 - **Sound** and **Headphones** start on. Pet volume starts at 45%. Existing preferences, including mute, carry over. Use **Volume** for voices, footfalls, petting, toys and home sounds.
 - **Idle adventures** chooses a favorite toy, a surprise ball, a ledge or a home after 32–58 seconds of quiet. Approach a ball to join in. A pet on an outing returns to the pointer when you resume work.
