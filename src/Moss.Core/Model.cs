@@ -118,6 +118,9 @@ public readonly record struct Pose(
     // that paw is still working alone. Zero means both share the weight.
     public float SupportPaw { get; init; }
 
+    // Live voice level from silent (0) to full (1), independent of the paws.
+    public float Speech { get; init; }
+
     // Raise the grip away from the floor when the object meets the ceiling.
     internal float Overhead { get; init; }
 
