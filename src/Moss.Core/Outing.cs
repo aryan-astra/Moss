@@ -31,15 +31,17 @@ public sealed class Outing
     public float Progress { get; private set; }
     public event Action<SoundCue>? Sound;
 
-    // Height of the resting contact above the step, in the same model units
-    // as the home's foreground lip. Keep tucked eyes and bills above the rim.
+    // Height of the seated paws above the step. Leave enough overlap with
+    // the foreground lip for the pet and home to round to different pixels.
     public static float BedHeight(Species pet) => pet switch
     {
-        Species.Dog => 11,
-        Species.Cat or Species.Bean or Species.Rabbit or Species.Hedgehog or Species.Bear or Species.Panda or Species.Fox => 15,
-        Species.BlackCat => 17,
-        Species.Bird or Species.Finch or Species.Aviator or Species.Duck or Species.Penguin or Species.Octopus => 18,
-        Species.Mouse => 22,
+        Species.Dog => 8,
+        Species.Cat or Species.Rabbit or Species.Fox => 11,
+        Species.Bean or Species.Bear => 14,
+        Species.Hedgehog or Species.Panda => 15,
+        Species.BlackCat or Species.Bird => 16,
+        Species.Mouse or Species.Finch or Species.Aviator => 17,
+        Species.Duck or Species.Penguin or Species.Octopus => 18,
         _ => throw new ArgumentOutOfRangeException(nameof(pet))
     };
 
