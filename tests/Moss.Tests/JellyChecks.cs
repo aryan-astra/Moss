@@ -107,6 +107,20 @@ internal static class JellyChecks
             RelativeHeight(run with { Speed = 70 }) <= load || RelativeHeight(run with { TravelWeight = 0 }) != 1)
             throw new Exception("Softness lost stride phase, speed or weight");
 
+        foreach (var press in new[] { Act.Left, Act.Right, Act.Both })
+        {
+            var tap = new Pose(press, Progress: .1f, Heading: .8f, AimX: 22, AimY: -18);
+            if (RelativeHeight(tap) is < .96f or >= .995f ||
+                RelativeHeight(tap with { Progress = .35f }) <= 1 ||
+                RelativeHeight(tap with { Progress = 1 }) != 1 ||
+                RelativeHeight(tap with { ReducedMotion = true }) != 1)
+                throw new Exception($"Unbalanced soft press during {press}");
+        }
+        var drag = run with { Action = Act.Drag, Progress = 1 };
+        if (RelativeHeight(drag) >= 1 || RelativeHeight(drag with { Speed = 0 }) != 1 ||
+            RelativeHeight(drag with { TravelWeight = 0 }) != 1)
+            throw new Exception("A motionless grip should stay still");
+
         var first = Copy(art.Render(soft, landing, .56f));
         art.Render(soft, run with { Listening = true }, 1.5f);
         if (!first.AsSpan().SequenceEqual(Copy(art.Render(soft, landing, .56f))))

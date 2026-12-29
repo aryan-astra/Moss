@@ -43,6 +43,18 @@ internal sealed partial class Canvas3D
                 return .04f * Settle(p / .42f) + .068f * Settle((p - .67f) / .33f);
             case Act.Sit: return .044f * Settle((p - .05f) / .14f);
             case Act.Pat: return .047f * Settle(p / .54f);
+            case Act.Left or Act.Right or Act.Both:
+                // The chest takes the load just before the pad closes,
+                // then comes to rest even if the button stays down.
+                return .032f * Settle(p / .52f);
+            case Act.Drag:
+                // A held grip has no repeating click. Only moving feet
+                // transmit their weight through the shoulders.
+                float travel = pose.TravelWeight < 0 ? 1 : pose.TravelWeight;
+                return .017f * travel * Math.Clamp(pose.Speed / 280, 0, 1)
+                    * Sin(2 * pose.Phase - .87f);
+            case Act.Dance:
+                return -.019f * Sin(16 * PI * p) * Sin(PI * p);
             case Act.Walk or Act.Run or Act.Bound: break;
             case Act.Idle when pose.TravelWeight > 0: break;
             default: return 0;
