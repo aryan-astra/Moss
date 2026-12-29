@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Moss.Windows;
 
 // Saved screenshots never come here. A read handle protects each private
-// PNG from replacement while still allowing Explorer and Share to read it.
+// PNG from replacement while still allowing Explorer to copy it.
 internal sealed class ScreenshotCache(string root)
 {
     const int MaxFiles = 24;

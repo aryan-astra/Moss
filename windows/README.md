@@ -74,16 +74,21 @@ Look for the hand cursor over a toy or your companion's head. Use your primary m
 
 When you hover over a file in Explorer, Moss steps aside if it detects a file tip overlapping your pet. It leaves room for the tip to fade without changing Windows settings.
 
-Drag local files or folders from File Explorer or the desktop. Your pet waits while you drag. Hover over its body to see it bounce and grow, then drop the files. Click your pet, its little bag or **File pocket** in the tray menu to open the pocket.
+Drag a file or folder from Explorer onto your pet. It grows to catch the drop and shows a little envelope for about two seconds. To bring it back, rest the pointer on your pet for just under a second. Your pet waits about five seconds while you aim. Click the envelope or choose **File pocket** in the tray menu. Clicking or stroking the pet itself still gives it a pat.
 
-The pocket shows up to four rows at a time. Scroll to see the rest. All items start selected. If you have several items, click individual rows or use **Deselect all** and **Select all**. Press **Ctrl + A** to select everything or **Escape** to close the pocket.
+The pocket stays in place while your pet follows the pointer. Drop more items into the open panel or drag a thumbnail out to another app or folder. Dragging a checked row copies the checked group. Dragging an unchecked row copies just that item.
 
-- Choose **Copy files**, open the destination folder and press **Ctrl + V**. Dropping files alone leaves your clipboard unchanged.
-- Choose **Copy to folder…** to send copies directly to a folder you pick.
-- For supported files, choose **Share…** and pick an app in Windows Share.
-- Choose **Remove from pocket** to remove the selected items or **Clear pocket** to empty the whole list. Both leave the originals in place.
+- Use the copy icon beside an item to copy it, then paste with **Ctrl + V**. **Copy all** includes every item, even unchecked rows.
+- Check rows to act on a group. The bottom controls select all, copy, copy to a folder or remove. With one item, the folder and remove icons sit beside the title. Removing an item leaves your original in place.
+- **Ctrl + A** selects all, **Ctrl + C** copies the selection and **Ctrl + Shift + C** copies the focused row. **Delete** removes checked items. **Escape** closes the panel.
 
-The pocket keeps file paths in memory until you exit Moss. If you move or rename an original, drop it again from its new location. The pocket accepts local drive paths, up to 4,096 items per drop. Network shares and virtual items such as email attachments need a local copy first.
+Moss holds local paths until you exit. If you move or rename an original, drop it again. Up to 4,096 items can arrive in one drop. Network shares and virtual items such as email attachments need a local copy first. Large or unavailable images show a file icon.
+
+### Screenshots
+
+**Settings → Behavior → Pocket screenshots** starts on. Moss picks up new local PNGs in the Windows Screenshots folder and images identified as Windows snips. It skips existing screenshots and ordinary clipboard images. A Print Screen image without an identifiable snipping app or saved file may be skipped. Dropping or collecting an item leaves the clipboard unchanged.
+
+Moss keeps a saved screenshot at its original path. Clipboard-only snips use temporary PNGs under `%LOCALAPPDATA%\Moss\PocketSnips`, up to 24 files or 128 MiB. **Paste or save a copy before removing a temporary snip or quitting Moss.** Turning collection off stops new arrivals and leaves the current pocket available.
 
 ## A home for every pet
 
@@ -109,11 +114,13 @@ Start a song or video in a Windows player or browser. Your companion puts on hea
 
 ## Work along
 
-Choose **More options (⋯) → Try keyboard** in the studio, then press letters, number keys, Shift or Space to play the miniature split keyboard. Each paw follows the matching physical key position. Only the focused preview handles these keys. Press **Escape** or choose **More options (⋯) → Done typing** to return to your previous action.
+Choose **More options (⋯) → Try keyboard** in the studio. Press letters, numbers, Shift or Space to play the miniature keyboard. The number row is at the top and one long spacebar spans the bottom. Each paw follows the matching physical key position. Only the focused preview handles these keys. Press **Escape** or choose **More options (⋯) → Done typing** to return to your previous action.
 
-On the desktop, type in a supported editable field. After several changes, your companion moves to a lower corner of the window, leaving room for the caret. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
+On the desktop, type in a supported editable field. After several changes, your companion finds room near the lower edge of the window or above a wide chat field. Its paws follow the rhythm of edits and mouse activity. Changing focus or pausing for a few seconds puts the keyboard away.
 
-For other applications, Moss uses Windows UI Automation to check whether the focused field is editable and to receive change notifications. It matches those notifications to recent input times. It never requests the field’s text, clipboard or individual key codes. Password fields, read-only controls and editors that cannot confirm those properties stay quiet. **Settings → Work along** turns this feature off.
+**Settings → Behavior → Work along** uses Windows UI Automation to confirm an editable field and match change notifications to recent input times. This feature never reads field text, clipboard contents or individual keys. Password fields, read-only controls and editors that cannot confirm those properties stay quiet.
+
+**Settings → Behavior → Mic reactions** starts on. While another app is using an unmuted microphone, Moss estimates speech from changes in the Windows input level. Pets can nod and move their mouths or beaks while typing. Moss never starts a recording or stores audio. Other sounds can sometimes trigger the animation, and an app's own mute button may leave the Windows input active. You can switch this off independently of typing.
 
 **Settings → Reactions** lets pets notice a sustained wait cursor or a busy computer. CPU and memory readings are system totals. Short spikes are ignored and sustained pressure limits automatic outings. Reduced motion keeps the desk still and disables these reactions.
 
@@ -144,7 +151,7 @@ New Windows profiles start with **Moss**, a **56 px** size, an **18 px** pointer
 
 ## On your computer
 
-Moss draws the pet and its home in nonactivating Windows layers and adapts to each display's scale. It uses mouse events, last-input timestamps, cursor state and the output volume level. To find perches and rolling surfaces, Moss checks window positions and exposed edges. It leaves a perch that moves or becomes covered. With headphones enabled it reads playback metadata, process names and numeric audio levels locally. Moss does not collect typed text, capture the screen or record audio. You can play offline without an account. Update checks and downloads contact GitHub.
+Moss draws the pet and its home in nonactivating Windows layers and adapts to each display's scale. It uses mouse events, last-input timestamps, cursor state and the output volume level. To find perches and rolling surfaces, Moss checks window positions and exposed edges. It leaves a perch that moves or becomes covered. With headphones enabled it reads playback metadata, process names and numeric audio levels locally. The optional pocket and microphone features use new screenshots and numeric microphone levels locally. Moss never takes a screenshot itself, collects typed text or records audio. You can play offline without an account. Update checks and downloads contact GitHub.
 
 Preferences live in `%LOCALAPPDATA%\Moss\companion.json` with a backup alongside it. The previous desktop world, notebook and reminders remain in the legacy version. Moss 2 leaves those files alone. To uninstall, exit from the tray and choose Moss in Windows **Installed apps**. For a portable copy, delete the standalone executable or extracted folder. Keep the rest of the data folder if you have older notes.
 
