@@ -103,11 +103,16 @@ export function wingPose(p, pet) {
       // A short upward tap would end in the eye. Follow the cheek until
       // the crown clears the tip, or let two wings meet above the brow.
       const close = unit((14 - abs(tx)) / 8) * unit((-ty - 2) / 6) * unit((ty + 21) / 6);
-      const together = max(high, unit((-aimY - 2) / 3) * hit) * pair;
+      // A diagonal pull has room to lift beside the cheek before the
+      // tips fold inward. Spread that turn over the height of the face.
+      // A centered grip still needs to clear the eyes on a short tap.
+      const lateral = unit((abs(aimX) - 5) / 13);
+      const together = max(high, unit((-aimY - 2) / (3 + 12 * lateral)) * hit) * pair;
+      const tuck = mix(together, together * together, lateral);
       const outside = guard(dir);
       return {
         dir, raise: reach * weight, hit: hit * weight,
-        targetX: mix(tx, 10.8 * outside, close * (1 - pair)) * (1 - .7 * together) + dir * .33 * pair,
+        targetX: mix(tx, 10.8 * outside, close * (1 - pair)) * (1 - .7 * tuck) + dir * .33 * pair,
         targetY: mix(ty, min(ty, -22.42), together),
         together, flutter: carry * flutter, outside,
       };

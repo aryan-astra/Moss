@@ -55,3 +55,23 @@ test('short upward taps and paired catches stay clear of the eyes', () => {
     }
   }
 });
+
+test('a diagonal pull lifts beside the face before closing overhead without a one-frame jump', () => {
+  // During a grip this vector sets the head's screen position relative
+  // to the cursor. Near profile the 60 Hz follower can move the target
+  // three drawing units upward in one frame while the wings are closed.
+  for (const pet of birds) for (const sign of [-1, 1]) {
+    let previous;
+    for (let aimY = 1; aimY >= -17; aimY -= 3) {
+      const aimX = sign * Math.sqrt(23 ** 2 - aimY ** 2);
+      const facing = Math.atan2(aimY, aimX);
+      const [x, y] = pose(pet, { action: 'drag', attack: 1, side: 0, drag: 1, aimX, aimY, facing });
+      if (previous) {
+        const step = Math.hypot(x - previous[0], y - previous[1]);
+        assert.ok(step < 7, pet + ' changed reach by ' + step + ' at ' + aimY);
+      }
+      assert.ok(Math.hypot(x, y) > 9, pet + ' crossed the face at ' + aimY);
+      previous = [x, y];
+    }
+  }
+});

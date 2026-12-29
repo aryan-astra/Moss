@@ -2551,12 +2551,14 @@ var mossArt = (function () {
                 var tx = (u * cos(angle) + v * sin(angle)) / width;
                 var ty = (v * cos(angle) - u * sin(angle)) / height;
                 var close = unit((14 - abs(tx)) / 8) * unit((-ty - 2) / 6) * unit((ty + 21) / 6);
-                var together = max(high, unit((-aimY - 2) / 3) * hit) * pair;
+                var lateral = unit((abs(aimX) - 5) / 13);
+                var together = max(high, unit((-aimY - 2) / (3 + 12 * lateral)) * hit) * pair;
+                var tuck = mix(together, together * together, lateral);
                 var outside = guard(dir);
                 return {
                     dir: dir,
                     raise: reach * weight, hit: hit * weight,
-                    targetX: mix(tx, 10.8 * outside, close * (1 - pair)) * (1 - .7 * together) + dir * .33 * pair,
+                    targetX: mix(tx, 10.8 * outside, close * (1 - pair)) * (1 - .7 * tuck) + dir * .33 * pair,
                     targetY: mix(ty, min(ty, -22.42), together),
                     together: together,
                     flutter: carry * flutter,
