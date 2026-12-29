@@ -26,18 +26,20 @@ internal static class PocketPanelChecks
 
         var list = panel.Controls.OfType<ListBox>().Single();
         var requests = new List<(PocketAction Action, string[] Paths)>();
-        panel.Requested += (action, selected) => requests.Add((action, selected));
+        panel.Requested += (action, selected) => { requests.Add((action, selected)); panel.Finish(); };
         string shared = @"Z:\" + new string('a', 160) + @"\Projects\";
         string tail = @"\" + new string('b', 160) + @"\Exports\Report.pdf";
         string[] reports = [shared + "West" + tail, shared + "Westlake" + tail, shared + "East" + tail, @"Y:\Other\Report.pdf"];
         var labels = PocketPanel.RowLabels(reports);
+        var compact = PocketPanel.RowLabels([@"Z:\Docs\memo.txt", @"C:\Docs\Memo.txt", @"Y:\Other\Readme.md"], compact: true);
+        Check(compact[0].Folder != compact[1].Folder && compact[2].Folder == "Other", "short labels hid matching folders");
         Check(labels[0].Folder.StartsWith(@"…\West\", StringComparison.Ordinal) &&
             labels[1].Folder.StartsWith(@"…\Westlake\", StringComparison.Ordinal) &&
             labels[2].Folder.StartsWith(@"…\East\", StringComparison.Ordinal) &&
             labels[3] == PocketPanel.Describe(reports[3]), "hid the distinguishing folder or reordered the rows");
         panel.Arrange(reports, Pet, Area, 1);
         DrawRows(list);
-        Click(ActionButton(panel, PocketAction.Copy));
+        Click((Button)panel.Controls["CopyAll"]!);
         Check(requests.Single().Paths.SequenceEqual(reports), "substituted display labels for transfer paths");
         requests.Clear();
         string nested = @"\\?\Z:\" + string.Concat(Enumerable.Repeat(new string('a', 199) + @"\", 160)) + leaf;
@@ -45,16 +47,18 @@ internal static class PocketPanelChecks
         Check(PocketPanel.Preview(boundary) == new string('x', 95) + "…" + new string('y', 127),
             "split a surrogate pair when shortening a display path");
         Layout(panel, [nested, paths[1]]);
-        Click(ActionButton(panel, PocketAction.Copy));
+        Click((Button)panel.Controls["CopyAll"]!);
         Check(requests.Single().Paths[0] == nested, "shortened the transfer path during preview");
         requests.Clear();
         panel.Arrange(paths, Pet, Area, 1);
         var select = (Button)panel.Controls["SelectAll"]!;
-        Check(select.AccessibleName == "Deselect all", "mislabelled the initial selection toggle");
+        Check(select.AccessibleName == "Select all", "mislabelled the initial selection toggle");
+        Click(select);
+        Check(list.SelectedItems.Count == paths.Length, "select all skipped rows");
         Click(select);
         Check(select.AccessibleName == "Select all" && list.SelectedItems.Count == 0 &&
             !ActionButton(panel, PocketAction.Copy).Enabled &&
-            !ActionButton(panel, PocketAction.Remove).Enabled && !ActionButton(panel, PocketAction.Share).Enabled &&
+            !ActionButton(panel, PocketAction.Remove).Enabled &&
             !ActionButton(panel, PocketAction.SendToFolder).Enabled,
             "offered actions without a selection");
         StudioKey.Press(list, Keys.Control | Keys.A);
@@ -64,29 +68,51 @@ internal static class PocketPanelChecks
         Check(list.Items.Count == 0 && requests.Count == 0 && !panel.IsDisposed,
             "Escape retained paths, dispatched an action or disposed the panel");
 
-        foreach (var action in new[] { PocketAction.Copy, PocketAction.Remove, PocketAction.Clear })
+        foreach (var action in new[] { PocketAction.Copy, PocketAction.Remove, PocketAction.SendToFolder })
         {
             Check(panel.Arrange(paths, Pet, Area, 1), "could not reuse the panel");
-            Check(list.SelectedItems.Count == paths.Length, "did not restore initial selection");
-            list.SetSelected(1, false);
+            Check(list.SelectedItems.Count == 0, "a previous selection carried over to the new files");
+            list.SetSelected(0, true);
+            list.SetSelected(2, true);
+            string[] expected = [paths[0], paths[2]];
+            Check(panel.DragPaths(0).SequenceEqual(expected) && panel.DragPaths(1).SequenceEqual([paths[1]]) &&
+                panel.DragPaths(2).SequenceEqual(expected) && panel.DragPaths(-1).Length == 0,
+                "a drag lost the selected group or included the wrong items");
             Click(ActionButton(panel, action));
-            string[] expected = action == PocketAction.Clear ? paths : [paths[0], paths[2]];
             Check(requests.Count == 1 && requests[0].Action == action && requests[0].Paths.SequenceEqual(expected),
-                $"{action} lost the original paths or dispatched the wrong selection");
-            Check(list.Items.Count == 0 && !panel.IsDisposed, $"{action} retained old rows or disposed the panel");
+                $"{action} lost original paths or dispatched the wrong selection");
+            Check(!panel.Waiting && list.Enabled, $"{action} left a completed request disabled");
             requests.Clear();
         }
 
-        panel.ShareEnabled = false;
+        for (int i = 0; i < paths.Length; i++)
+        {
+            // Exercise the real row copy hit region. Never touch the system clipboard.
+            var row = list.GetItemRectangle(i);
+            int at = row.Right - 20 | (row.Top + row.Height / 2) << 16;
+            SendMessageW(list.Handle, 0x201, 1, at);
+            SendMessageW(list.Handle, 0x202, 0, at);
+            Check(requests.Single().Action == PocketAction.Copy && requests[0].Paths.SequenceEqual([paths[i]]),
+                "row action copied other selected files");
+            Check(list.SelectedItems.Count == 2, "copying toggled the selection");
+            requests.Clear();
+        }
+        Click((Button)panel.Controls["CopyAll"]!);
+        Check(requests.Single().Paths.SequenceEqual(paths), "Copy all omitted the unchecked row");
+        requests.Clear();
+        StudioKey.Press(list, Keys.Control | Keys.A);
+        StudioKey.Press(list, Keys.Delete);
+        Check(requests.Single().Action == PocketAction.Remove && requests.Single().Paths.SequenceEqual(paths),
+            "select all and remove omitted an item");
+        requests.Clear();
         panel.Arrange([paths[1]], Pet, Area, 1);
-        Check(list.SelectedItems.Count == 1 && !ActionButton(panel, PocketAction.Share).Enabled,
-            "mishandled a single file on a system without Share");
+        Check(list.SelectedItems.Count == 1 && !panel.Controls.ContainsKey("Share"), "unexpected single-file actions");
         Click(ActionButton(panel, PocketAction.Copy));
         Check(requests.Count == 1 && requests[0].Paths.SequenceEqual([paths[1]]),
             "reused a previous selection for a single file");
         requests.Clear();
 
-        foreach (var action in new[] { PocketAction.Share, PocketAction.SendToFolder })
+        foreach (var action in new[] { PocketAction.Copy, PocketAction.SendToFolder })
         {
             // No application handlers are installed, so these requests never open system dialogs.
             using var picker = new PocketPanel();
@@ -108,15 +134,13 @@ internal static class PocketPanelChecks
     {
         var list = panel.Controls.OfType<ListBox>().Single();
         var original = Size.Empty;
-        foreach (bool share in new[] { false, true })
+        foreach (var pet in new[] { Pet, new Rectangle(Area.Location, Pet.Size) })
         {
-            panel.ShareEnabled = share;
-            var pet = share ? Pet : new Rectangle(Area.Location, Pet.Size);
             foreach (float dpi in new[] { 1f, 1.25f, 1.5f, 2f, 1f })
             {
                 Arrange(pet, Area, dpi);
                 if (original.IsEmpty) original = panel.Size;
-                Check(panel.Width <= 300 * dpi && panel.Height <= (paths.Length == 1 ? 165 : 320) * dpi,
+                Check(panel.Width <= 300 * dpi && panel.Height <= (paths.Length == 1 ? 120 : 320) * dpi,
                     $"grew beyond compact size for {paths.Length} items at {dpi}x: {panel.Size}");
                 Check(Math.Abs(panel.Width - original.Width * dpi) <= 1 &&
                     Math.Abs(panel.Height - original.Height * dpi) <= 2, $"accumulated scaling at {dpi}x");
@@ -133,13 +157,14 @@ internal static class PocketPanelChecks
 
         void Arrange(Rectangle pet, Rectangle area, float dpi)
         {
-            string context = $"{paths.Length} items, Share {panel.ShareEnabled}, {area.Size} at {dpi}x";
+            string context = $"{paths.Length} items, {area.Size} at {dpi}x";
             Check(panel.Arrange(paths, pet, area, dpi) && !panel.Visible && area.Contains(panel.Bounds),
                 $"escaped the work area for {context}");
-            Check(list.Items.Cast<string>().SequenceEqual(paths) && list.SelectedItems.Count == paths.Length,
+            Check(list.Items.Cast<string>().SequenceEqual(paths) && list.SelectedItems.Count == (paths.Length == 1 ? 1 : 0),
                 $"lost paths or selection for {context}");
             Check(list.Height >= list.ItemHeight && list.Height % list.ItemHeight == 0,
                 $"clipped a row for {context}");
+            if (paths.Length > 1) StudioKey.Press(list, Keys.Control | Keys.A);
             var active = new List<Control>();
             foreach (Control control in panel.Controls)
             {
@@ -148,8 +173,7 @@ internal static class PocketPanelChecks
                 bool hidden = TypeDescriptor.GetProperties(control)[nameof(Control.Visible)]!.ShouldSerializeValue(control);
                 bool expectedHidden = control.Name switch
                 {
-                    "SelectAll" or nameof(PocketAction.Clear) => paths.Length == 1,
-                    nameof(PocketAction.Share) => !panel.ShareEnabled,
+                    "SelectAll" or "CopyAll" => paths.Length == 1,
                     _ => false
                 };
                 Check(hidden == expectedHidden, $"wrong visibility of {control.Name} for {context}");
@@ -167,6 +191,9 @@ internal static class PocketPanelChecks
 
         if (paths.Length > 1) DrawRows(list);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint SendMessageW(nint hwnd, uint msg, nint wp, nint lp);
 
     private static void DrawRows(ListBox list)
     {

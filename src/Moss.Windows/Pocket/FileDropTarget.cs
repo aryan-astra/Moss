@@ -23,17 +23,19 @@ internal sealed class FileDropTarget : IFileDropTarget, IDisposable
     private readonly nint handle;
     private readonly Action<bool> hover;
     private readonly Action<string[]> receive;
+    private readonly Func<bool>? accepting;
     private bool hovering;
     private int revision;
 
     public bool Registered { get; private set; }
     public Point Entry { get; private set; }
 
-    public FileDropTarget(nint handle, Action<bool> hover, Action<string[]> receive)
+    public FileDropTarget(nint handle, Action<bool> hover, Action<string[]> receive, Func<bool>? accepting = null)
     {
         this.handle = handle;
         this.hover = hover;
         this.receive = receive;
+        this.accepting = accepting;
         if (handle == 0 || OleInitialize(0) < 0) return;
         try { Registered = RegisterDragDrop(handle, this) == 0; }
         catch (COMException) { }
@@ -59,7 +61,7 @@ internal sealed class FileDropTarget : IFileDropTarget, IDisposable
         try
         {
             var format = FileFormat();
-            if (!Registered || (effect & Copy) == 0 || data.QueryGetData(ref format) != 0)
+            if (!Registered || (effect & Copy) == 0 || accepting?.Invoke() == false || data.QueryGetData(ref format) != 0)
                 Cancel();
             else if (start == revision && !hovering)
             {
@@ -91,7 +93,7 @@ internal sealed class FileDropTarget : IFileDropTarget, IDisposable
             // COM calls can pump the STA and let the owner hide this pet.
             if (start != revision) return;
             Cancel();
-            if (!Registered || paths.Length == 0) return;
+            if (!Registered || paths.Length == 0 || accepting?.Invoke() == false) return;
             receive(paths);
             effect = Copy;
         }

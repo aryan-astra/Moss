@@ -49,8 +49,8 @@ internal sealed class StudioMore : Button
         "Slide the ridged plate along the top edge to move the mount.\n" +
         "Pull slowly to stretch the chain. Park the bulb at the magnet.\n\n" +
         "File pocket\n" +
-        "Drop local files from Explorer on your desktop pet.\n" +
-        "Click the pet or pocket to copy or share the files.\n" +
+        "Drop files on your pet. Pause over it to reveal the envelope.\n" +
+        "Click the envelope to copy items or drag them into another app.\n" +
         "The pocket empties when Moss closes. Originals stay in place.\n\n" +
         "Studio shortcuts\n" +
         "Ctrl+Tab or Ctrl+1–4    Switch sections\n" +

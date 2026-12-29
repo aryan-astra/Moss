@@ -517,7 +517,7 @@ internal sealed class CompanionApp : ApplicationContext
         bool direct = lamp.HoldingBulb || play.PatPressed || play.HasPriority(point) && !listening.Open;
         if (direct && wasHolding) listening.Dismiss();
         bool wasWearing = listening.Wearing;
-        if (options.Media && !heldForPocket)
+        if (options.Media && !heldForPocket && !pocket.InMenu)
             listening.Update(state, sample, play.OverHeadphones(point) ? view.Headphones : Rectangle.Empty, view.Silhouette,
                 player.Visible ? player.Bounds : Rectangle.Empty, dpi, now, dt, options.ReducedMotion);
         if (wasWearing != listening.Wearing) view.Invalidate();
@@ -599,7 +599,8 @@ internal sealed class CompanionApp : ApplicationContext
     void UpdateTargets()
     {
         if (cottage.Visible) cottage.PlaceBehind(view.Handle);
-        bool available = listening.Interactive && !pocket.Holding && (listening.Holding || lastFrame.Contact == 0);
+        bool available = listening.Interactive && !pocket.Holding && !pocket.InMenu &&
+            (listening.Holding || lastFrame.Contact == 0);
         bool canPet = CanPet(lastFrame) && !pocket.InMenu;
         var hit = pocket.Show(view, work, input.DpiScale, options.ReducedMotion, canPet && !listening.Open);
         play.Show(view.Head, lastSample, canPet, listening.Open, available ? view.Headset : default, cottage.Lip, hit);

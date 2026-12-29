@@ -1,81 +1,97 @@
-using System.ComponentModel;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using static Moss.Windows.StudioArt;
 
 namespace Moss.Windows;
 
-internal enum PocketAction { Copy, SendToFolder, Share, Remove, Clear }
+internal enum PocketAction { Copy, SendToFolder, Remove }
 
-internal sealed class PocketPanel : Form
+internal sealed partial class PocketPanel : Form
 {
-    private const int PanelWidth = 292, Header = 46, SelectionBar = 26, RowHeight = 44, Footer = 70;
+    private const int PanelWidth = 292, Header = 42, RowHeight = 56, SingleHeight = 66;
     private readonly PocketBadge badge = new();
-    private readonly System.Windows.Forms.Timer fade = new() { Interval = 16 };
-    private readonly ListBox files = new()
-    {
-        AccessibleName = "Items in the file pocket", BorderStyle = BorderStyle.None,
-        DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false,
-        BackColor = Paper, ForeColor = Ink
-    };
-    private readonly PocketButton copy = new("Copy files", PocketAction.Copy);
-    private readonly PocketButton folder = new("Copy to folder…", PocketAction.SendToFolder);
-    private readonly PocketButton share = new("Share…", PocketAction.Share);
-    private readonly PocketButton remove = new("Remove from pocket", PocketAction.Remove);
-    private readonly PocketButton clear = new("Clear pocket", PocketAction.Clear);
-    private readonly PocketButton select = new("Select all") { Name = "SelectAll" };
-    private readonly PocketButton close = new("Close pocket") { Name = "Close" };
+    private readonly System.Windows.Forms.Timer fade = new() { Interval = 15 };
+    private readonly ToolTip tips = new() { InitialDelay = 450, ReshowDelay = 90, ShowAlways = true };
+    private readonly PocketList files;
+    private readonly PocketButton select = new("SelectAll", Symbol.Select);
+    private readonly PocketButton all = new("CopyAll", Symbol.All) { Primary = true };
+    private readonly PocketButton copy = new(nameof(PocketAction.Copy), Symbol.Copy);
+    private readonly PocketButton folder = new(nameof(PocketAction.SendToFolder), Symbol.Folder);
+    private readonly PocketButton remove = new(nameof(PocketAction.Remove), Symbol.Remove);
+    private readonly PocketButton close = new("Close", Symbol.Close);
+    private PocketThumbnails? thumbnails;
+    private FileDropTarget? incoming;
+    private string[] paths = [];
     private (string Name, string Folder)[] labels = [];
     private float scale = 1;
     private long opened;
-    private bool waiting;
+    private bool waiting, changing, dragging, dropping;
+    private Rectangle work;
+    private int restingY, travel;
 
     internal event Action<PocketAction, string[]>? Requested;
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal bool ShareEnabled { get; set; } = true;
+    internal event Action<string[]>? Added;
+    internal event Action? Sent;
+    internal event Action<string>? Failed;
+    internal bool Waiting => waiting;
+    private bool Many => paths.Length > 1;
+    private int Px(int n) => (int)MathF.Round(n * scale);
 
     internal PocketPanel()
     {
         Text = AccessibleName = "File pocket";
-        AccessibleDescription = "The pocket empties when Moss closes. Removing items leaves the originals in place.";
+        AccessibleDescription = "Temporary files and folders. Drag to copy. Removing an item leaves the original in place.";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Paper;
         ShowInTaskbar = false;
         TopMost = DoubleBuffered = true;
-        Controls.AddRange([files, select, copy, folder, share, remove, clear, close]);
+        files = new(this)
+        {
+            AccessibleName = "Files and folders", Name = "Items", BorderStyle = BorderStyle.None,
+            DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Cursor = Cursors.Hand,
+            BackColor = Paper, ForeColor = Ink
+        };
+        Controls.AddRange([files, select, copy, all, folder, remove, close]);
         files.DrawItem += DrawFile;
-        files.SelectedIndexChanged += (_, _) => UpdateSelection();
-        select.Click += (_, _) => SelectFiles(files.SelectedItems.Count != files.Items.Count);
+        files.SelectedIndexChanged += (_, _) => { if (!changing) UpdateSelection(); };
+        select.Click += (_, _) => SelectFiles(files.SelectedItems.Count != paths.Length);
         close.Click += (_, _) => Dismiss();
-        foreach (var button in Controls.OfType<PocketButton>())
-            if (button.Action is { } action) button.Click += (_, _) => Request(action);
-
-        close.AccessibleDescription = "Close pocket (Esc)";
-        copy.AccessibleDescription = "Copy the selection to the clipboard, ready to paste.";
-        folder.AccessibleDescription = "Choose a folder for a copy of the selection.";
-        share.AccessibleDescription = "Choose an app in Windows Share to send the selected files.";
-        remove.AccessibleDescription = "Remove only the selection from this pocket. Originals stay in place.";
-        clear.AccessibleDescription = "Empty the whole pocket. Originals stay in place.";
+        copy.Click += (_, _) => Request(PocketAction.Copy);
+        folder.Click += (_, _) => Request(PocketAction.SendToFolder);
+        remove.Click += (_, _) => Request(PocketAction.Remove);
+        all.Click += (_, _) => Request(PocketAction.Copy, paths);
+        Explain(close, "Close pocket", "Close pocket  (Esc)");
+        Explain(all, "Copy all", "Copy all files and folders");
+        Explain(folder, "Copy to folder", "Copy to folder…");
+        Explain(remove, "Remove from pocket", "Remove from pocket  (Delete). Originals stay in place.");
         fade.Tick += (_, _) =>
         {
-            Opacity = Math.Min(1, .4 + (Environment.TickCount64 - opened) / 180d);
-            if (Opacity >= 1) fade.Stop();
+            double t = Math.Clamp((Environment.TickCount64 - opened) / 145d, 0, 1);
+            double remaining = Math.Pow(1 - t, 3);
+            Top = restingY + (int)Math.Round(travel * remaining);
+            Opacity = 1 - .66 * remaining;
+            if (t >= 1) fade.Stop();
         };
     }
 
-    internal void Present(IReadOnlyList<string> paths, Rectangle pet, Rectangle workArea, float dpi, bool reducedMotion)
+    private void Explain(Button button, string name, string tip)
     {
-        if (waiting) return;
-        if (!Arrange(paths, pet, workArea, dpi))
-        {
-            Dismiss();
-            return;
-        }
+        button.AccessibleName = name;
+        button.AccessibleDescription = tip;
+        tips.SetToolTip(button, tip);
+    }
+
+    internal void Present(IReadOnlyList<string> items, Rectangle pet, Rectangle area, float dpi, bool reducedMotion)
+    {
+        if (waiting || dragging) return;
+        if (!Arrange(items, pet, area, dpi)) { Dismiss(); return; }
         bool animate = !Visible && !reducedMotion && !HighContrast && SystemInformation.IsMenuAnimationEnabled;
-        fade.Stop();
-        Opacity = animate ? .4 : 1;
+        restingY = Top;
+        int shift = Px(6);
+        travel = area.Bottom - Bottom >= shift ? shift : -Math.Min(shift, Top - area.Top);
+        Opacity = animate ? .34 : 1;
+        if (animate) Top += travel;
         if (!Visible) Show();
         Activate();
         files.Focus();
@@ -86,112 +102,208 @@ internal sealed class PocketPanel : Form
         }
     }
 
-    // Use the pet's monitor pixels throughout, including when reopening on another display.
-    internal bool Arrange(IReadOnlyList<string> paths, Rectangle pet, Rectangle workArea, float dpi)
+    // Keep the open panel stationary as the pet follows the cursor.
+    internal void RefreshItems(IReadOnlyList<string> items, bool revealLast = false)
     {
-        if (paths.Count == 0 || pet.Width <= 0 || pet.Height <= 0 || workArea.Width <= 0 || workArea.Height <= 0)
+        if (!Visible || waiting || dragging) return;
+        if (items.Count == 0) { Dismiss(); return; }
+        var checkedPaths = Many ? files.SelectedItems.Cast<string>().ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+        int first = Math.Max(0, files.TopIndex);
+        if (!Arrange(items, Bounds, work, scale, stationary: true)) { Dismiss(); return; }
+        Opacity = 1;
+        if (Many && checkedPaths is { Count: > 0 })
+        {
+            changing = true;
+            for (int i = 0; i < paths.Length; i++)
+                if (checkedPaths.Contains(paths[i])) SendMessageW(files.Handle, 0x0185, 1, i);
+            // Refresh the managed selection once after batching native changes.
+            files.SetSelected(0, checkedPaths.Contains(paths[0]));
+            changing = false;
+            UpdateSelection();
+        }
+        files.TopIndex = revealLast ? paths.Length - 1 : Math.Min(first, paths.Length - 1);
+    }
+
+    internal bool Arrange(IReadOnlyList<string> items, Rectangle pet, Rectangle area, float dpi, bool stationary = false)
+    {
+        if (items.Count == 0 || pet.Width <= 0 || pet.Height <= 0 || area.Width <= 0 || area.Height <= 0)
             return false;
-        bool many = paths.Count > 1;
-        int header = Header + (many ? SelectionBar : 0);
+        fade.Stop();
+        bool many = items.Count > 1;
+        int rowHeight = many ? RowHeight : SingleHeight, footer = many ? 46 : 8;
         scale = Math.Min(float.IsFinite(dpi) && dpi > 0 ? dpi : 1,
-            Math.Min(workArea.Width / (float)PanelWidth, workArea.Height / (float)(header + RowHeight + Footer)));
-        int Px(int n) => (int)MathF.Round(n * scale);
-        int row = Math.Clamp(Px(RowHeight), 1, 255);
-        int rows = Math.Clamp((workArea.Height - Px(header) - Px(Footer)) / row, 1, Math.Min(4, paths.Count));
-        int bottom = Px(header) + rows * row;
-        int w = Math.Max(1, Px(PanelWidth)), h = Math.Min(workArea.Height, bottom + Px(Footer));
-        int left = pet.Left - workArea.Left, right = workArea.Right - pet.Right, gap = Px(8);
+            Math.Min(area.Width / (float)PanelWidth, area.Height / (float)(Header + rowHeight + footer)));
+        work = area;
+        int row = Math.Clamp(Px(rowHeight), 1, 255);
+        int rows = Math.Clamp((area.Height - Px(Header) - Px(footer)) / row, 1, Math.Min(4, items.Count));
+        int bottom = Px(Header) + rows * row;
+        int w = Math.Max(1, Px(PanelWidth)), h = Math.Min(area.Height, bottom + Px(footer));
+        int left = pet.Left - area.Left, right = area.Right - pet.Right, gap = Px(8);
         bool alongside = Math.Max(left, right) >= w + gap;
         int x = alongside ? right >= left ? pet.Right + gap : pet.Left - gap - w : pet.Left + (pet.Width - w) / 2;
-        int y = alongside ? pet.Bottom - h : workArea.Bottom - pet.Bottom >= pet.Top - workArea.Top
+        int y = alongside ? pet.Bottom - h : area.Bottom - pet.Bottom >= pet.Top - area.Top
             ? pet.Bottom + gap : pet.Top - gap - h;
+        if (stationary) (x, y) = (Left, Top);
         SuspendLayout();
-        Bounds = new(Math.Clamp(x, workArea.Left, workArea.Right - w), Math.Clamp(y, workArea.Top, workArea.Bottom - h), w, h);
-        using var outline = RoundPath(ClientRectangle, 14 * scale);
-        Region = new Region(outline);
-        ClearRows();
-        files.SelectionMode = many ? SelectionMode.MultiSimple : SelectionMode.One;
-        files.Cursor = many ? Cursors.Hand : Cursors.Default;
-        files.SetBounds(Px(9), Px(header), w - 2 * Px(9), rows * row);
-        files.ItemHeight = row;
-        files.AccessibleDescription = many ? "Use the arrow keys to move, Space to toggle and Ctrl+A to select all."
-            : "One item selected.";
-        close.Place(scale, Px(252), Px(8), 30, 30);
-        select.Visible = clear.Visible = many;
-        // Anchor the button to the list edge even when the two heights round up independently.
-        select.Place(scale, Px(190), Px(Header + SelectionBar) - Px(SelectionBar), 92, SelectionBar);
-        share.Visible = ShareEnabled;
-        int top = bottom + Px(6);
-        copy.Place(scale, Px(10), top, ShareEnabled ? 94 : 110, 32);
-        folder.Place(scale, Px(ShareEnabled ? 108 : 124), top, ShareEnabled ? 112 : 158, 32);
-        share.Place(scale, Px(224), top, 58, 32);
-        remove.Place(scale, Px(many ? 10 : 72), bottom + Px(40), 148, 26);
-        clear.Place(scale, Px(190), bottom + Px(40), 92, 26);
+        changing = true;
         files.BeginUpdate();
-        labels = RowLabels(paths);
-        files.Items.AddRange(paths.ToArray());
-        SelectFiles(true);
-        files.TopIndex = 0;
-        files.EndUpdate();
-        ResumeLayout();
+        try
+        {
+            Bounds = new(Math.Clamp(x, area.Left, area.Right - w), Math.Clamp(y, area.Top, area.Bottom - h), w, h);
+            using var outline = RoundPath(ClientRectangle, 14 * scale);
+            Region = new Region(outline);
+            ClearRows();
+            paths = items.ToArray();
+            labels = RowLabels(paths, compact: true);
+            thumbnails = new(files.Invalidate);
+            files.SelectionMode = many ? SelectionMode.MultiSimple : SelectionMode.One;
+            files.SetBounds(Px(8), Px(Header), w - Px(many ? 16 : 62), rows * row);
+            files.ItemHeight = row;
+            files.AccessibleDescription = many
+                ? "Space selects a file. Ctrl+A selects all. Ctrl+C copies the selection. Ctrl+Shift+C copies the focused file."
+                : "Ctrl+C copies the file. Drag to copy it to another app.";
+            close.Place(scale, Px(254), Px(6), 30, 30);
+            select.Visible = all.Visible = many;
+            select.Place(scale, Px(10), bottom + Px(6), 138, 32);
+            all.Place(scale, Px(157), Px(6), 88, 30);
+            copy.Primary = !many;
+            if (many)
+            {
+                copy.Place(scale, Px(170), bottom + Px(6), 34, 32);
+                folder.Place(scale, Px(209), bottom + Px(6), 34, 32);
+                remove.Place(scale, Px(248), bottom + Px(6), 34, 32);
+            }
+            else
+            {
+                copy.Place(scale, Px(244), Px(57), 36, 36);
+                folder.Place(scale, Px(178), Px(6), 32, 30);
+                remove.Place(scale, Px(213), Px(6), 32, 30);
+            }
+            Explain(copy, many ? "Copy selection" : "Copy file", many ? "Copy selection  (Ctrl+C)" : "Copy  (Ctrl+C)");
+            files.Items.AddRange(paths);
+            if (!many) files.SetSelected(0, true);
+            files.TopIndex = 0;
+        }
+        finally
+        {
+            changing = false;
+            files.EndUpdate();
+            ResumeLayout();
+        }
+        UpdateSelection();
         Invalidate(true);
         return true;
     }
 
-    private void SelectFiles(bool all)
+    private void SelectFiles(bool choose)
     {
         if (files.Items.Count == 0) return;
-        // One LB_SETSEL batch avoids rebuilding the selection once per item on
-        // large drops. SetSelected refreshes the managed collection and events.
-        if (files.Items.Count > 1) SendMessageW(files.Handle, 0x0185, all ? 1 : 0, -1);
-        files.SetSelected(0, all);
+        if (Many) SendMessageW(files.Handle, 0x0185, choose ? 1 : 0, -1); // LB_SETSEL
+        files.SetSelected(0, choose);
     }
-
-    [DllImport("user32.dll", ExactSpelling = true)]
-    private static extern nint SendMessageW(nint hwnd, uint message, nint wParam, nint lParam);
 
     private void UpdateSelection()
     {
         int count = files.SelectedItems.Count;
-        select.Text = select.AccessibleName = count == files.Items.Count ? "Deselect all" : "Select all";
+        if (Many)
+        {
+            select.CheckedAll = count == paths.Length;
+            select.Partial = count > 0 && !select.CheckedAll;
+            select.Text = count == 0 ? "Select all" : $"{count} of {paths.Length} selected";
+            string title = select.CheckedAll ? "Deselect all" : "Select all";
+            Explain(select, title, title + "  (Ctrl+A)");
+            select.Invalidate();
+        }
         copy.Enabled = folder.Enabled = remove.Enabled = count > 0;
-        share.Enabled = ShareEnabled && count > 0;
-        Invalidate();
     }
 
-    private void Request(PocketAction action)
+    internal string[] DragPaths(int row)
     {
-        if (waiting || Requested == null || action == PocketAction.Share && !ShareEnabled) return;
-        var items = action == PocketAction.Clear ? files.Items.Cast<string>() : files.SelectedItems.Cast<string>();
-        string[] paths = items.ToArray();
-        if (paths.Length == 0) return;
-        // These native dialogs need the active owner HWND. The caller hides it after the dialog returns.
-        waiting = action is PocketAction.SendToFolder or PocketAction.Share;
-        if (waiting)
+        if ((uint)row >= paths.Length) return [];
+        return Many && files.GetSelected(row) && files.SelectedItems.Count > 1
+            ? files.SelectedItems.Cast<string>().ToArray() : [paths[row]];
+    }
+
+    private void DragFrom(int row)
+    {
+        if (waiting || dragging) return;
+        string[] selected = DragPaths(row);
+        if (selected.Length == 0) return;
+        dragging = true;
+        try
         {
-            foreach (Control child in Controls) child.Enabled = false;
-            Invalidate();
+            if (files.DoDragDrop(PocketTransfer.ClipboardData(selected), DragDropEffects.Copy) == DragDropEffects.Copy)
+                Sent?.Invoke();
         }
-        else Dismiss();
-        Requested(action, paths);
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or InvalidOperationException)
+        {
+            Failed?.Invoke("Moss couldn’t start the drag. The files are still in your pocket.");
+        }
+        finally { dragging = false; }
+    }
+
+    private void CopyRow(int index)
+    {
+        if ((uint)index < paths.Length) Request(PocketAction.Copy, [paths[index]]);
+    }
+
+    private void Request(PocketAction action, string[]? selected = null)
+    {
+        if (waiting || dragging || Requested == null) return;
+        selected ??= files.SelectedItems.Cast<string>().ToArray();
+        if (selected.Length == 0) return;
+        waiting = true;
+        incoming?.Cancel();
+        foreach (Control child in Controls) child.Enabled = false;
+        Invalidate();
+        Requested(action, selected);
+    }
+
+    internal void Finish()
+    {
+        if (!waiting) return;
+        waiting = false;
+        foreach (Control child in Controls) child.Enabled = true;
+        UpdateSelection();
+        Invalidate();
     }
 
     private void Dismiss()
     {
-        if (waiting) return;
+        if (waiting || dragging) return;
         if (Visible) Hide();
         else ClearRows();
     }
 
     private void ClearRows()
     {
-        files.Items.Clear();
+        files.Cancel();
+        thumbnails?.Dispose();
+        thumbnails = null;
+        paths = [];
         labels = [];
+        files.Items.Clear();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        incoming = new FileDropTarget(Handle, active =>
+        {
+            dropping = active;
+            Invalidate();
+        }, items => Added?.Invoke(items), () => Visible && !dragging && !waiting);
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        incoming?.Dispose();
+        incoming = null;
+        base.OnHandleDestroyed(e);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
-        // Arrange already accounts for the target monitor's scale.
         e.Cancel = true;
         base.OnDpiChanged(e);
     }
@@ -200,21 +312,14 @@ internal sealed class PocketPanel : Form
     {
         base.OnVisibleChanged(e);
         if (Visible) return;
-        if (waiting)
-        {
-            waiting = false;
-            foreach (Control child in Controls) child.Enabled = true;
-        }
         fade.Stop();
+        incoming?.Cancel();
+        Finish();
         ClearRows();
     }
 
-    protected override void OnDeactivate(EventArgs e)
-    {
-        base.OnDeactivate(e);
-        Dismiss();
-    }
-
+    // Explorer must be able to take focus while the user starts an incoming
+    // drag. Leave the small window available until closed or an action ends.
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         if (e.CloseReason == CloseReason.UserClosing)
@@ -227,9 +332,16 @@ internal sealed class PocketPanel : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (waiting) return base.ProcessCmdKey(ref msg, keyData);
+        if (waiting || dragging) return base.ProcessCmdKey(ref msg, keyData);
         if (keyData == Keys.Escape) Dismiss();
         else if (keyData == (Keys.Control | Keys.A)) SelectFiles(true);
+        else if (keyData == (Keys.Control | Keys.Shift | Keys.C)) CopyRow(files.Current);
+        else if (keyData == (Keys.Control | Keys.C))
+        {
+            if (files.SelectedItems.Count == 0) CopyRow(files.Current);
+            else Request(PocketAction.Copy);
+        }
+        else if (keyData == Keys.Delete) Request(PocketAction.Remove);
         else return base.ProcessCmdKey(ref msg, keyData);
         return true;
     }
@@ -237,20 +349,22 @@ internal sealed class PocketPanel : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        float height = ClientSize.Height / scale;
-        g.Clear(Pine);
-        Prepare(g, ClientSize, PanelWidth, (int)MathF.Round(height));
-        Round(g, new(1, 1, PanelWidth - 2, height - 2), 13, Paper);
+        float h = ClientSize.Height / scale;
+        g.Clear(Paper);
+        Prepare(g, ClientSize, PanelWidth, (int)MathF.Round(h));
+        Round(g, new(.65f, .65f, PanelWidth - 1.3f, h - 1.3f), 13.5f, Paper,
+            dropping || HighContrast ? Pine : Color.FromArgb(164, 186, 172), dropping ? 3 : 1.2f);
+
         var state = g.Save();
-        g.TranslateTransform(5, 5);
+        g.TranslateTransform(4, 2);
         g.ScaleTransform(.8f, .8f);
-        badge.Draw(g, 1, new(1, 0, 0, 0, 0), reducedMotion: true);
+        badge.Draw(g, paths.Length, new(1, 0, dropping ? 1 : 0, 0, 0), true);
         g.Restore(state);
-        Label(g, "File pocket", new(44, 4, 204, 22), Pine, 16, Face.Title);
-        Label(g, waiting ? "Waiting for Windows…" : "Empties when Moss closes.", new(44, 24, 204, 18), Muted, 12);
-        if (files.Items.Count > 1)
-            Label(g, $"{files.SelectedItems.Count} of {files.Items.Count} selected",
-                new(20, Header, 168, SelectionBar), Ink, 13, Face.Strong);
+        Label(g, dropping ? "Add to pocket" : waiting ? "Working…" : "File pocket",
+            new(43, 0, 113, Header), Pine, 15, Face.Title);
+        using var rule = new Pen(Line, 1);
+        g.DrawLine(rule, 249, 12, 249, 30);
+        if (Many) g.DrawLine(rule, 14, h - 45, PanelWidth - 14, h - 45);
     }
 
     internal static (string Name, string Folder) Describe(string path)
@@ -263,14 +377,20 @@ internal sealed class PocketPanel : Form
     // When several rows share a filename and parent name, a middle
     // ellipsis can hide the only difference. Skip the common directories
     // before shortening previews. Keep the original paths in the list.
-    internal static (string Name, string Folder)[] RowLabels(IReadOnlyList<string> paths)
+    internal static (string Name, string Folder)[] RowLabels(IReadOnlyList<string> paths, bool compact = false)
     {
         var rows = paths.Select(Describe).ToArray();
         var groups = Enumerable.Range(0, rows.Length).GroupBy(
             i => Path.Combine(Path.GetFileName(rows[i].Folder), rows[i].Name), StringComparer.OrdinalIgnoreCase);
         foreach (var group in groups)
         {
-            if (group.Count() < 2) continue;
+            if (group.Count() < 2)
+            {
+                int index = group.First();
+                if (compact && Path.GetFileName(rows[index].Folder) is { Length: > 0 } parent)
+                    rows[index].Folder = parent;
+                continue;
+            }
             string first = rows[group.First()].Folder;
             int shared = first.Length;
             foreach (int i in group.Skip(1))
@@ -302,102 +422,62 @@ internal sealed class PocketPanel : Form
 
     private void DrawFile(object? sender, DrawItemEventArgs e)
     {
-        if (e.Index < 0 || e.Index >= files.Items.Count || e.Bounds.Width <= 0 || e.Bounds.Height <= 0) return;
+        if (changing || e.Index < 0 || e.Index >= paths.Length || e.Bounds.Width <= 0 || e.Bounds.Height <= 0) return;
         var g = e.Graphics;
         var state = g.Save();
         g.TranslateTransform(e.Bounds.X, e.Bounds.Y);
         int w = (int)MathF.Round(e.Bounds.Width / scale);
-        Prepare(g, e.Bounds.Size, w, RowHeight);
-        bool picked = (e.State & DrawItemState.Selected) != 0;
+        int h = Many ? RowHeight : SingleHeight;
+        Prepare(g, e.Bounds.Size, w, h);
+        bool picked = Many && (e.State & DrawItemState.Selected) != 0;
         bool focus = (e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0;
         using var paper = new SolidBrush(Paper);
-        g.FillRectangle(paper, 0, 0, w, RowHeight);
-        Round(g, new(2, 2, w - 4, RowHeight - 4), 8, picked ? Sage : Paper, focus ? Pine : Line, focus ? 2 : 1);
-        bool many = files.Items.Count > 1;
-        if (many)
+        g.FillRectangle(paper, 0, 0, w, h);
+        if (picked || focus) Round(g, new(1, 1, w - 2, h - 2), 9, picked ? Sage : Paper, focus ? Pine : default, 1.7f);
+        if (Many)
         {
-            Round(g, new(12, 14, 16, 16), 4, picked ? Pine : Paper, picked ? Pine : Track, 1.5f);
-            if (picked) Tick(g, 20, 22, OnPine);
+            Checkbox(g, 16, h / 2f, picked, false);
+            if (files.HotCopy == e.Index)
+                Round(g, new(w - 35, h / 2f - 15, 30, 30), 8, picked ? Mint : Sage, HighContrast ? Pine : default);
+            Glyph(g, Symbol.Copy, w - 20, h / 2f, Pine);
         }
-
+        int x = Many ? 33 : 5, size = Many ? 44 : 56;
+        string path = paths[e.Index];
         var (name, folderName) = labels[e.Index];
-        using var format = new StringFormat(StringFormatFlags.NoWrap)
+        thumbnails?.SetVisible(paths, files.TopIndex, files.Height / files.ItemHeight);
+        var photo = thumbnails?.Get(path, Px(size));
+        PreviewArt(g, new(x, (h - size) / 2, size, size), photo, thumbnails?.IsFolder(path) == true, name);
+        if (ScreenshotCollector.IsTemporary(path)) folderName = "Snipping Tool";
+        int start = x + size + 10, room = w - start - (Many ? 40 : 4);
+        if (room > 0)
         {
-            Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center,
-            Trimming = StringTrimming.EllipsisPath
-        };
-        // GDI+ does not substitute the Windows emoji face for surrogate pairs.
-        static string Typeface(string text, string fallback) =>
-            text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') >= 0 ? "Segoe UI Emoji" : fallback;
-        using var strong = new Font(Typeface(name, "Segoe UI Semibold"), 13, GraphicsUnit.Pixel);
-        using var body = new Font(Typeface(folderName, "Segoe UI"), 12, GraphicsUnit.Pixel);
-        using var ink = new SolidBrush(Ink);
-        using var muted = new SolidBrush(Muted);
-        int left = many ? 37 : 12;
-        g.DrawString(name, strong, ink, new RectangleF(left, folderName.Length == 0 ? 12 : 4, w - left - 10, 20), format);
-        g.DrawString(folderName, body, muted, new RectangleF(left, 22, w - left - 10, 18), format);
+            using var format = new StringFormat(StringFormatFlags.NoWrap)
+            {
+                Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisPath
+            };
+            static string Typeface(string text, string fallback) =>
+                text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') >= 0 ? "Segoe UI Emoji" : fallback;
+            using var strong = new Font(Typeface(name, "Segoe UI Semibold"), 13, GraphicsUnit.Pixel);
+            using var body = new Font(Typeface(folderName, "Segoe UI"), 11.75f, GraphicsUnit.Pixel);
+            using var ink = new SolidBrush(Ink);
+            using var muted = new SolidBrush(Muted);
+            g.DrawString(name, strong, ink, new RectangleF(start, h / 2 - (folderName.Length == 0 ? 10 : 19), room, 20), format);
+            g.DrawString(folderName, body, muted, new RectangleF(start, h / 2 + 1, room, 18), format);
+        }
         g.Restore(state);
-    }
-
-    private sealed class PocketButton : Button
-    {
-        internal readonly PocketAction? Action;
-        private int width, height;
-
-        internal PocketButton(string label, PocketAction? action = null)
-        {
-            Text = AccessibleName = label;
-            Action = action;
-            Name = action?.ToString();
-            Cursor = Cursors.Hand;
-            DoubleBuffered = true;
-        }
-
-        internal void Place(float scale, int x, int y, int w, int h)
-        {
-            width = w;
-            height = h;
-            SetBounds(x, y, (int)MathF.Round(w * scale), (int)MathF.Round(h * scale));
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.Clear(Paper);
-            Prepare(g, ClientSize, width, height);
-            bool primary = Enabled && Action == PocketAction.Copy;
-            bool framed = Action is PocketAction.Copy or PocketAction.SendToFolder or PocketAction.Share;
-            bool hot = Enabled && Hover(this);
-            Color ink = !Enabled ? HighContrast ? SystemColors.GrayText : Muted : primary ? OnPine : Pine;
-            Color fill = primary ? hot && !Capture ? Leaf : Pine : hot ? Capture ? Mint : Sage : Paper;
-            if (framed || hot)
-                Round(g, new(1, 1, width - 2, height - 2), 8, fill, hot || primary ? Pine : Line);
-            if (Focused && ShowFocusCues) FocusRing(g, new(4, 4, width - 8, height - 8), 5, ink);
-
-            if (Name == "Close")
-            {
-                using var pen = new Pen(ink, 1.65f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                g.DrawLine(pen, 10, 10, 20, 20);
-                g.DrawLine(pen, 20, 10, 10, 20);
-                return;
-            }
-            int indent = Action == PocketAction.Copy ? 18 : 0;
-            Label(g, Text, new(indent, 0, width - indent, height), ink, 13, Face.Strong, StringAlignment.Center);
-            if (Action == PocketAction.Copy)
-            {
-                float x = width / 2f - 37;
-                Round(g, new(x, 10, 9, 9), 2, fill, ink, 1.4f);
-                Round(g, new(x + 4, 14, 9, 9), 2, fill, ink, 1.4f);
-            }
-        }
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            incoming?.Dispose();
+            incoming = null;
+            thumbnails?.Dispose();
+            thumbnails = null;
             fade.Dispose();
             badge.Dispose();
+            tips.Dispose();
         }
         base.Dispose(disposing);
     }

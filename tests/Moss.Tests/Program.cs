@@ -205,6 +205,7 @@ internal static class Program
         PocketMotionChecks.Run();
         PocketBadgeChecks.Run();
         PocketTransferChecks.Run();
+        PocketThumbnailChecks.Run();
         if (Environment.UserInteractive)
         {
             FileDropChecks.Run();

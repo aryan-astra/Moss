@@ -15,7 +15,6 @@ internal sealed class DesktopPocket : IDisposable
     readonly Func<Point, bool> fromShell;
     PocketSticker? sticker;
     PocketPanel? panel;
-    PocketShare? share;
     bool hovering, transferring, disposed;
     Rectangle? dragBox;
     double releasedAt = -1;
@@ -38,7 +37,7 @@ internal sealed class DesktopPocket : IDisposable
         cue = sound;
         notice = notify;
         fromShell = origin ?? ExplorerDrag.MayStartAt;
-        drop = new FileDropTarget(face, Hover, Receive);
+        drop = new FileDropTarget(face, Hover, Receive, () => !InMenu && !disposed);
     }
 
     void Hover(bool over)
@@ -163,30 +162,40 @@ internal sealed class DesktopPocket : IDisposable
         sticker?.Hide();
         if (panel == null || panel.IsDisposed)
         {
-            panel = new PocketPanel { ShareEnabled = PocketShare.Supported };
+            panel = new PocketPanel();
             panel.Requested += Request;
+            panel.Added += paths =>
+            {
+                if (disposed || transferring || files.Add(paths) == 0) return;
+                panel.RefreshItems(files.Paths, revealLast: true);
+                motion.Catch();
+                cue(SoundCue.Sparkle);
+            };
+            panel.Sent += Sent;
+            panel.Failed += notice;
         }
         panel.Present(files.Paths, pet, work, dpi, reduced);
+    }
+
+    void Sent()
+    {
+        if (disposed) return;
+        motion.Send();
+        cue(SoundCue.Complete);
     }
 
     async void Request(PocketAction action, string[] paths)
     {
         if (disposed || transferring || panel == null) return;
         transferring = true;
+        bool close = false;
         try
         {
             string? error = null;
             switch (action)
             {
-                case PocketAction.Clear:
-                    files.Clear();
-                    break;
                 case PocketAction.Remove:
                     foreach (var path in paths) files.Remove(path);
-                    break;
-                case PocketAction.Share:
-                    share ??= new();
-                    error = await share.ShowAsync(panel.Handle, paths);
                     break;
                 default:
                     PocketTransfer.Result result;
@@ -206,9 +215,9 @@ internal sealed class DesktopPocket : IDisposable
             }
             if (disposed) return;
             if (error != null) { notice(error); return; }
-            motion.Send();
-            wait = .5f;
-            cue(SoundCue.Complete);
+            close = action != PocketAction.Remove || files.Count == 0;
+            Sent();
+            if (close) wait = .5f;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -216,8 +225,13 @@ internal sealed class DesktopPocket : IDisposable
         }
         finally
         {
-            if (!disposed && !panel.IsDisposed) panel.Hide();
             transferring = false;
+            if (!disposed && !panel.IsDisposed)
+            {
+                panel.Finish();
+                if (close) panel.Hide();
+                else panel.RefreshItems(files.Paths);
+            }
         }
     }
 
@@ -243,7 +257,6 @@ internal sealed class DesktopPocket : IDisposable
         if (disposed) return;
         disposed = true;
         drop.Dispose();
-        share?.Dispose();
         panel?.Dispose();
         sticker?.Dispose();
         files.Clear();
