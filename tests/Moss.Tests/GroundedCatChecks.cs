@@ -1,4 +1,5 @@
 using Moss.Core;
+using Moss.Windows;
 using System.Numerics;
 using static System.MathF;
 using static System.Numerics.Vector3;
@@ -8,6 +9,7 @@ internal static class GroundedCatChecks
     public static void Run()
     {
         var rig = new Skeleton();
+        CheckLampReach(rig);
         foreach (var (pet, breed) in new[] { (Species.Cat, (string?)null), (Species.BlackCat, null), (Species.Cat, "munchkin") })
         for (int turn = 0; turn < 16; turn++)
         {
@@ -57,6 +59,47 @@ internal static class GroundedCatChecks
                         throw new Exception($"{pet} rose during a seated strike at {pose}");
                 }
             }
+        }
+    }
+
+    static void CheckLampReach(Skeleton rig)
+    {
+        using var art = new PetRenderer();
+        foreach (var cat in Roster.Companions.Where(c => c.Pet is Species.Cat or Species.BlackCat))
+        foreach (float heading in new[] { -2.05f, 2.05f })
+        {
+            var drag = new Pose(Act.Drag, Time: .6f, Heading: heading, StrideDistance: 24,
+                AimX: 40 * Sin(heading), AimY: 40 * Cos(heading));
+            rig.Solve(cat.Pet, drag, cat.Breed);
+            var rear = (rig.Feet[2], rig.Feet[3]);
+            var low = rig.GripContact(drag);
+            var previous = low;
+            for (int step = 1; step <= 8; step++)
+            {
+                var pose = drag with { Overhead = step / 8f };
+                rig.Solve(cat.Pet, pose, cat.Breed);
+                var grip = rig.GripContact(pose);
+                if ((rig.Feet[2], rig.Feet[3]) != rear || rig.Chest.Y > rig.Hip.Y ||
+                    grip.Y <= previous.Y || Distance(grip, previous) > 5)
+                    throw new Exception($"{cat.Name} lost its footing or jumped reaching for the lamp");
+                for (int i = 0; i < 2; i++)
+                    if (Distance(rig.Feet[i], rig.Roots[i]) > 47)
+                        throw new Exception($"{cat.Name} overextended a foreleg reaching for the lamp");
+                previous = grip;
+            }
+
+            // At the default size the grip sits 21 pixels below the top
+            // of the display. Leave room for the outline above either ear.
+            foreach (bool anime in new[] { false, true })
+            {
+                var options = cat.Select(new() { Sculpted = true, Anime = anime });
+                art.Render(options, drag with { Overhead = 1 }, .56f);
+                if (art.Contact.Y - art.Bounds.Top > 33)
+                    throw new Exception($"{cat.Name} clipped at the parked lamp at {heading} (anime={anime})");
+            }
+            rig.Solve(cat.Pet, drag, cat.Breed);
+            if (rig.GripContact(drag) != low)
+                throw new Exception($"{cat.Name} kept the high grip on a normal drag");
         }
     }
 }

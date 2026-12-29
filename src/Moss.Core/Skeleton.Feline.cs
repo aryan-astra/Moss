@@ -7,6 +7,8 @@ namespace Moss.Core;
 
 public sealed partial class Skeleton
 {
+    float overhead;
+
     void BraceCat(Pose pose)
     {
         // The pointer moves across the floor. Undo camera foreshortening
@@ -29,6 +31,19 @@ public sealed partial class Skeleton
         yaw += .26f * across * load;
         tilt -= .09f * across * load + .12f * lead * reach.Lift;
         Ear += .1f * load;
+
+        // Keep the hocks braced and make room beside the cheek for
+        // the wrists when reaching up to the bottom of the lamp.
+        overhead = pose.Overhead;
+        if (overhead > 0)
+        {
+            float side = Transform(UnitZ, BodyRotation).X;
+            float lift = overhead * load;
+            Head += lift * new Vector3(12 * side, -6, -15);
+            Chest += lift * new Vector3(-9 * side, 0, 9);
+            yaw -= .58f * side * lift;
+            pitch -= .25f * lift;
+        }
 
         // Alternate the hocks even in a fast pull. Keep one foot down
         // while the other folds up behind the rump and swings through.
@@ -60,6 +75,11 @@ public sealed partial class Skeleton
             float height = 11 + profile * profile + side * 5.75f * profile;
             var target = new Vector3(x + side * span, height, 55);
             var wind = new Vector3(side * 16, 16, 24);
+            if (overhead > 0)
+            {
+                target += overhead * new Vector3(-12 * profile, 34, 1);
+                wind += overhead * new Vector3(0, 10, 6);
+            }
             var stroke = Lerp(Lerp(Feet[i], wind, reach.Lift), target, reach.Hold);
             Feet[i] = Lerp(Feet[i], stroke, share);
         }
