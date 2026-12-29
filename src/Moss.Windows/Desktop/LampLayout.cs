@@ -11,7 +11,7 @@ internal static class LampLayout
     public const int MaxBands = 12;
 
     public static int Measure(PullCord cord, bool glow, Vector2 anchor,
-        float dpi, Rectangle screen, Span<Rectangle> output)
+        float dpi, Rectangle screen, Span<Rectangle> output, BallChain chain)
     {
         const int fixtureLeft = -LampArt.MountWidth / 2 - 2;
         float fixtureRight = PullCord.Dock.X + LampArt.KeeperWidth / 2 + 2;
@@ -19,7 +19,9 @@ internal static class LampLayout
         float radius = glow ? LampArt.Extent : LampArt.ColdExtent;
         Vector2 lo = Vector2.Min(new(fixtureLeft, 0), cord.Center - new Vector2(radius));
         Vector2 hi = Vector2.Max(new(fixtureRight, fixtureBottom), cord.Center + new Vector2(radius));
-        foreach (var point in cord.Points)
+        chain.Update(cord);
+        var pins = chain.Pins;
+        foreach (var point in pins)
         {
             lo = Vector2.Min(lo, point - new Vector2(5));
             hi = Vector2.Max(hi, point + new Vector2(5));
@@ -37,7 +39,6 @@ internal static class LampLayout
 
         int count = 0;
         int step = Math.Max(192, (area.Height + MaxBands - 1) / MaxBands);
-        var rope = cord.Points;
         for (int top = area.Top; top < area.Bottom; top += step)
         {
             int bottom = Math.Min(area.Bottom, top + step);
@@ -53,22 +54,13 @@ internal static class LampLayout
                 left = Min(left, cord.Center.X - radius);
                 right = Max(right, cord.Center.X + radius);
             }
-            for (int i = 1; i < rope.Length; ++i)
+            // Every part of a connector lies within half a bead pitch
+            // of a pin end. Five pixels also covers the bead and antialiasing.
+            foreach (var point in pins)
             {
-                Vector2 a = rope[i - 1], b = rope[i];
-                if (a.Y > b.Y) (a, b) = (b, a);
-                if (b.Y < y0 - 5 || a.Y > y1 + 5) continue;
-                // Include the width of the beads and round caps. Clip steep
-                // segments to the band so a long, taut pull stays narrow.
-                float x0 = a.X, x1 = b.X;
-                if (b.Y - a.Y > .001f)
-                {
-                    float slope = (b.X - a.X) / (b.Y - a.Y);
-                    x0 += slope * Max(0, y0 - 5 - a.Y);
-                    x1 -= slope * Max(0, b.Y - y1 - 5);
-                }
-                left = Min(left, Min(x0, x1) - 5);
-                right = Max(right, Max(x0, x1) + 5);
+                if (point.Y < y0 - 5 || point.Y > y1 + 5) continue;
+                left = Min(left, point.X - 5);
+                right = Max(right, point.X + 5);
             }
             if (right <= left) continue;
             int x = Math.Max(area.Left, (int)Floor(anchor.X + left * dpi));

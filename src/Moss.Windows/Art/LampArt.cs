@@ -1,6 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using static System.MathF;
 
 namespace Moss.Windows;
@@ -9,12 +10,12 @@ internal sealed class LampArt : IDisposable
 {
     public const int Extent = 55, ColdExtent = 20;
     public const int MountWidth = 32, MountHeight = 10, KeeperWidth = 22;
-    const float Pitch = 4.3f, BeadSize = 3.1f;
+    const float BeadSize = 3.1f;
     readonly MetalBulb bulb = new();
     readonly Pen pin = new(Color.FromArgb(90, 94, 99), 1.05f) { LineJoin = LineJoin.Round };
     readonly Bitmap bead = Bead();
     Bitmap? displayBead;
-    readonly PointF[] chain = new PointF[PullCord.Links + 1];
+    public BallChain Chain { get; } = new();
 
     public void Draw(Graphics g, PullCord cord, float heat, bool hover,
         float top = float.NegativeInfinity, float bottom = float.PositiveInfinity, bool sliding = false)
@@ -23,7 +24,8 @@ internal sealed class LampArt : IDisposable
         var p = cord.Center;
         if (heat > 0 && p.Y + Extent >= top && p.Y - Extent <= bottom)
             Aura(g, cord.Lens, heat);
-        Chain(g, cord.Points, top, bottom);
+        Chain.Update(cord);
+        DrawChain(g, top, bottom);
         if (top < MountHeight + 2)
         {
             Mount(g, 0, MountWidth, MountHeight, sliding);
@@ -73,15 +75,16 @@ internal sealed class LampArt : IDisposable
         return image;
     }
 
-    void Chain(Graphics g, ReadOnlySpan<Vector2> rope, float top, float bottom)
+    void DrawChain(Graphics g, float top, float bottom)
     {
-        for (int i = 0; i < rope.Length; ++i) chain[i] = (PointF)rope[i];
+        var rope = Chain.Pins;
         int first = 1, last = rope.Length - 1;
         while (first <= last && Outside(rope[first], rope[first - 1])) first++;
         while (last >= first && Outside(rope[last], rope[last - 1])) last--;
         if (first > last) return;
-        g.DrawLines(pin, chain.AsSpan(first - 1, last - first + 2));
         var saved = g.Save();
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.DrawLines(pin, MemoryMarshal.Cast<Vector2, PointF>(rope[(first - 1)..(last + 1)]));
         // Pre-filter one sphere for the current display. Hundreds of beads
         // can then be placed with sub-pixel accuracy using a single sample.
         using var transform = g.Transform;
@@ -95,33 +98,12 @@ internal sealed class LampArt : IDisposable
             down.InterpolationMode = InterpolationMode.HighQualityBilinear;
             down.DrawImage(bead, 0, 0, size, size);
         }
-        g.PixelOffsetMode = PixelOffsetMode.Half;
         g.InterpolationMode = InterpolationMode.Bilinear;
-        // Pay the chain out of the ceiling. Measure arc length from the
-        // socket so beads cannot slide on the ball or pop at segment joins.
-        float next = Pitch * .45f;
-        for (int i = rope.Length - 1; i >= first; --i)
+        for (int i = Math.Max(1, first - 1); i <= last && i < rope.Length - 1; ++i)
         {
-            var a = rope[i];
-            var b = rope[i - 1];
-            var delta = b - a;
-            float length = delta.Length();
-            if (length == 0) continue;
-            if (Outside(a, b))
-            {
-                next += Pitch * Max(0, Ceiling((length - next) / Pitch));
-            }
-            else
-            {
-                var axis = delta / length;
-                for (; next < length; next += Pitch)
-                {
-                    var p = a + next * axis;
-                    if (p.Y < top - 3 || p.Y > bottom + 3) continue;
-                    g.DrawImage(displayBead, p.X - BeadSize / 2, p.Y - BeadSize / 2, BeadSize, BeadSize);
-                }
-            }
-            next -= length;
+            var p = rope[i];
+            if (p.Y < top - 3 || p.Y > bottom + 3) continue;
+            g.DrawImage(displayBead, p.X - BeadSize / 2, p.Y - BeadSize / 2, BeadSize, BeadSize);
         }
         g.Restore(saved);
 
