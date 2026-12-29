@@ -122,7 +122,7 @@ function snout(c, p, small, x, z, munch, colors) {
   c.translate((small ? 11.02 : 11.46) * x, (small ? 3.33 : 2.15) + 1.28 * z + .65 * p.gazeY);
   c.scale(sqrt(visible) * (1 - .18 * abs(x)), sqrt(visible));
   if (small) {
-    const lip = munch + .79 * p.paw;
+    const lip = max(munch + .79 * p.paw, p.speech || 0);
     if (lip > .12) oval(c, 0, 1.88, 1.25, lip * 1.53, '#942945', .58);
     for (const s of sides) {
       arc(c, 0, .38, .88 * s, 2.99, 2.02 * s, 1.16, ink, .64);
@@ -149,6 +149,7 @@ function snout(c, p, small, x, z, munch, colors) {
       oval(c, 3.21 * s, 2.31, .28, .27, colors.light);
     }
     const smile = max(p.purr, p.paw, p.drag);
+    if (p.speech > .12) oval(c, 0, 3.75, 1.23, 1.38 * p.speech, '#942945', .52);
     arc(c, 0, .52, 0, 1.55, 0, 2.78, ink, .64);
     arc(c, -2.19, 2.72 - .52 * smile, 0, 3.78 + munch + .65 * smile, 2.19, 2.72 - .52 * smile, ink, .76);
     arc(c, -1.59, -1.81, -.3, -2.16, .82, -1.81, '#efb875', .55);
@@ -318,7 +319,7 @@ function crabHead(c, p, v, iris) {
     oval(c, 8.53 * s, .01, .44, .41, '#ffce97');
   }
   if (z > -.47) {
-    const grin = max(p.paw, p.purr, p.stretch, p.yawn || 0);
+    const grin = max(p.paw, p.purr, p.stretch, p.yawn || p.speech || 0);
     c.save();
     c.translate(x * 7.43, 2.22);
     c.scale(unit(1 + z * 2.11), 1);

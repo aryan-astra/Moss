@@ -16,13 +16,24 @@ const mossArt = {
 const { mossBuffer, mossFrame } = runInNewContext(
   source('commands.js') + source('desktop.js') + '\n({ mossBuffer, mossFrame })', { mossArt });
 
-function sample(action, heading, x = 0, y = 0, stride = 0) {
-  mossBuffer.fill(0, 0, 40);
+function sample(action, heading, x = 0, y = 0, stride = 0, speech = 0) {
+  mossBuffer.fill(0, 0, 41);
   mossBuffer.set([action, 0, .43, heading], 2);
   mossBuffer.set([x, y, stride], 17);
+  mossBuffer[40] = speech;
   mossFrame();
   return pose;
 }
+
+test('live speech lifts the chin without taking over the active paw or blinking', () => {
+  const quiet = sample(10, .4, -12, -16, 24);
+  const voice = sample(10, .4, -12, -16, 24, .82);
+  assert.equal(voice.speech, .82);
+  assert.ok(voice.nod < quiet.nod);
+  for (const field of ['action', 'aimX', 'aimY', 'paw', 'side', 'attack', 'blink', 'yawn'])
+    assert.equal(voice[field], quiet[field], field);
+  assert.deepEqual(sample(10, .4, -12, -16, 24), quiet);
+});
 
 test('a local gesture rotates around the moving shoulder through both profiles', () => {
   for (const side of [-1, 1]) {

@@ -170,7 +170,7 @@ function snout(c, p, x, z, panda, cream) {
     }
   }
   c.translate(x * 1.65, -.25);
-  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : 0;
+  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.speech || 0;
   const open = max(p.paw, p.purr, p.drag, speak, p.yawn || 0);
   if (open > .08) oval(c, 0, .84, .95, 1.46 * open, '#fa737e', .55);
   c.beginPath();

@@ -147,7 +147,8 @@ var mossFrame = (function () {
     var range = Math.max(1, Math.sqrt(ax * ax + ay * ay));
     // Let the chin lift into the yawn, then sink a little with each
     // exhale. Keep the artist clock continuous so breathing never jumps.
-    var nod = (1.75 - .31 * sin(1.56 * t)) * doze - .92 * yawn;
+    var speech = b[40] > 0 && b[40] <= 1 ? b[40] : 0;
+    var nod = (1.75 - .31 * sin(1.56 * t)) * doze - .92 * yawn - (still ? 0 : .52 * speech);
     tilt = tilt * (1 - doze) + (.15 * sin(yaw) + .2 * cos(yaw)) * nod / 1.75;
     gaze *= 1 - doze;
     beat = swipe || grip || climb || air ? 0 : clamp(beat) * (1 - Math.max(lie, doze));
@@ -158,7 +159,7 @@ var mossFrame = (function () {
       lift: act === 'jump' ? 0 : air, wallSide: b[12] < 0 ? -1 : 1, planned: !following,
       gazeX: (cos(yaw) * .65 + .42 * gaze) * (1 - lead) + lead * ax / range,
       gazeY: (sin(yaw) * .3 - .26 * climb) * (1 - lead) + lead * ay / range,
-      sleep: lie, doze: doze, nod: nod, yawn: act === 'yawn' ? yawn : undefined,
+      sleep: lie, doze: doze, nod: nod, speech: speech, yawn: act === 'yawn' ? yawn : undefined,
       blink: Math.max(clamp(doze + yawn), b[10]), tilt: tilt + .05 * beat,
       aimX: ax, aimY: ay, attack: attack, overhead: clamp(b[39]),
       paw: paw, side: side, sit: sit, supportPaw: support, beat: beat, sweep: sweep,

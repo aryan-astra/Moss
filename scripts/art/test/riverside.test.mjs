@@ -12,7 +12,7 @@ const { mossFrame, mossBuffer: b } = runInNewContext(
 
 function frame(pet, { action = 0, heading = 0, side = 1, progress = .45, support = 0,
   x = 0, y = 0, style = 0, look = [], outfit = 0 } = {}) {
-  b.fill(0,0,40);
+  b.fill(0,0,41);
   b.set([mossArt.petNames.indexOf(pet),style,action,.38,progress,heading,1.36,0],0);
   b[12] = side;
   b.set([x,y],17);

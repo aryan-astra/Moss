@@ -391,7 +391,7 @@ export function drawVisitor(c,p,iris,pet) {
   const ground = -(crane ? 12.91 : moth ? 12.4 : coati ? 11.91 : 11.17)
     - 5.07*up + breath + 1.71*rest + .84*sway - 1.73*flight + .68*p.purr - 1.81*walk;
   const by = mix(ground,-15.05 + .91*sway,p.climb);
-  const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.yawn ?? p.blink : 0;
+  const talk = p.action === 'speak' ? .54+.46*sin(17*p.time) : p.action === 'yawn' ? p.yawn ?? p.blink : p.speech || 0;
   const pad = crane ? .81 : moth ? 1.79 : coati ? 2.44 : 2.14;
   const ax = aimed ? p.aimX : bx+x*10;
   const ay = aimed ? p.aimY-18 : by-4;

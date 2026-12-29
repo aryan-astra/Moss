@@ -237,6 +237,13 @@ public sealed partial class Skeleton
         BodyRotation = Quaternion.CreateFromYawPitchRoll(pose.Heading, 0, roll);
         if (reach != default) Brace(pet, pose);
         ResolveLimbs(pet, pose);
+        if (pose.Speech > 0)
+        {
+            // The chin lifts slightly on a loud syllable. Never move the
+            // shoulders or close a mouth opened wider by another gesture.
+            Mouth = Max(Mouth, pose.Speech);
+            if (!pose.ReducedMotion) pitch -= .071f * pose.Speech;
+        }
         HeadRotation = BodyRotation * Quaternion.CreateFromYawPitchRoll(yaw, pitch, tilt);
         float support = Orient();
         if (pet == Species.Octopus) Tentacles(pose, time, support);

@@ -583,7 +583,7 @@ function bill(c, p, x, z, penguin) {
   // At the horizon, slide the bill around the cheek until just the tip shows.
   const visible = min(1, 1 + z * 1.77);
   if (visible < .01) return;
-  const call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : p.yawn || 0;
+  const call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : p.yawn || p.speech || 0;
   const quack = max(.87 * p.paw, p.purr, p.stretch, .64 * p.drag, call) *
     (1 - rise(p) * (.34 + .26 * cos((penguin ? 9 : 17) * p.time)));
   c.save();

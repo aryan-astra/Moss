@@ -1096,7 +1096,7 @@ var mossArt = (function () {
         c.bezierCurveTo(2.5, .48, 2.45, -1.44, 0, -1.44);
         (0, breeds_js_1.fill)(c, coat.bib);
         c.translate(turn * 1.27, 0);
-        var meow = p.action === 'speak' ? .72 + .28 * sin(13 * p.time) : 0;
+        var meow = p.action === 'speak' ? .72 + .28 * sin(13 * p.time) : p.speech || 0;
         var happy = max(p.purr, .72 * p.paw, p.stretch, meow, p.yawn || 0);
         if (happy > .08) {
             (0, breeds_js_1.oval)(c, 0, 1.54 + .92 * happy, 1.31, 1.47 * happy, '#853348', .55);
@@ -2227,9 +2227,10 @@ var mossArt = (function () {
                 c.stroke();
                 c.restore();
             }
-            if ((p.action === 'speak' || p.yawn > .05) && view > 0) {
+            var voice = p.yawn || p.speech;
+            if ((p.action === 'speak' || voice > .05) && view > 0) {
                 c.fillStyle = '#fc92a0';
-                oval(c, [look * 5.79, 4.44], 1.44 * view, p.yawn ? 2 * p.yawn : 1.16 + .82 * sin(23 * time));
+                oval(c, [look * 5.79, 4.44], 1.44 * view, voice ? 2 * voice : 1.16 + .82 * sin(23 * time));
             }
             for (var _b = 0, sides_2 = sides; _b < sides_2.length; _b++) {
                 var sign = sides_2[_b];
@@ -3032,7 +3033,7 @@ var mossArt = (function () {
         var visible = min(1, 1 + z * 1.77);
         if (visible < .01)
             return;
-        var call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : p.yawn || 0;
+        var call = p.action === 'speak' ? .63 + .32 * sin(23 * p.time) : p.yawn || p.speech || 0;
         var quack = max(.87 * p.paw, p.purr, p.stretch, .64 * p.drag, call) *
             (1 - (0, reach_js_1.rise)(p) * (.34 + .26 * cos((penguin ? 9 : 17) * p.time)));
         c.save();
@@ -3570,7 +3571,7 @@ var mossArt = (function () {
     }
     function head(c, p, x, z, sway, iris, plumage) {
         var _a, _b, _c;
-        var quack = max(p.paw * (1 - (0, reach_js_1.rise)(p) * (.38 + .22 * sin(13 * p.time))), p.purr, .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : p.yawn || 0);
+        var quack = max(p.paw * (1 - (0, reach_js_1.rise)(p) * (.38 + .22 * sin(13 * p.time))), p.purr, .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : p.yawn || p.speech || 0);
         var bill = function () {
             c.save();
             c.translate(8.62 * x, 2.68 + z * 1.51 + .66 * p.gazeY);
@@ -3809,7 +3810,7 @@ var mossArt = (function () {
         var bean = pet === 'moss', rabbit = pet === 'clover';
         var happy = max(p.purr, p.stretch);
         var speak = p.action === 'speak' || (p.action === 'yawn' && ((_a = p.yawn) !== null && _a !== void 0 ? _a : 1) > .08);
-        var voice = speak ? (_b = p.yawn) !== null && _b !== void 0 ? _b : (.55 + .45 * sin(p.time * 14)) : 0;
+        var voice = speak ? (_b = p.yawn) !== null && _b !== void 0 ? _b : (.55 + .45 * sin(p.time * 14)) : p.speech || 0;
         var lid = clamp(max(p.blink, p.sleep * 1.65, happy * 2.1));
         var breath = sin(p.time * 3);
         var curious = bean ? max(p.action === 'sniff' ? p.stretch * 2 : 0, p.sit * Math.pow(max(0, sin(1.46 * p.time)), 13)) * (1 - max(p.sleep, p.doze || 0)) : 0;
@@ -3875,8 +3876,8 @@ var mossArt = (function () {
             c.save();
             c.translate(turn * (radius + (rabbit ? -.43 : 1.04)), 1.9 + .12 * breath);
             c.scale(show, 1);
-            if (speak || (p.stretch > .48 && !p.purr)) {
-                var open = max(.4, voice, .9 * p.stretch);
+            if (speak || voice > .08 || (p.stretch > .48 && !p.purr)) {
+                var open = max(speak ? .4 : 0, voice, .9 * p.stretch);
                 oval(c, 0, .46, 1.08 + .35 * open, 1.76 * open, exports.ink, .48);
                 oval(c, -.09, .46 + .77 * open, .78, .59 * open, '#ff98a2');
             }
@@ -5127,7 +5128,7 @@ var mossArt = (function () {
         if (z < -.51)
             return;
         var show = min(1, 2 * (z + .51));
-        var speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.yawn || 0;
+        var speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.yawn || p.speech || 0;
         var awake = 1 - max(p.sleep, p.doze || 0);
         var pant = max(speak, p.purr, .8 * p.paw, p.travel * (.82 + .18 * sin(12 * p.time))) * (1 - p.sleep);
         c.save();
@@ -5760,7 +5761,7 @@ var mossArt = (function () {
             }
         }
         c.translate(x * 1.65, -.25);
-        var speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : 0;
+        var speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.speech || 0;
         var open = max(p.paw, p.purr, p.drag, speak, p.yawn || 0);
         if (open > .08)
             oval(c, 0, .84, .95, 1.46 * open, '#fa737e', .55);
@@ -6481,7 +6482,7 @@ var mossArt = (function () {
         var chirp = Math.pow(max(0, sin(time * (canary ? 1.91 : 1.27) - 1.2)), 8) * (1 - max(rest, travel, tap, p.doze || 0));
         var song = max(chirp, p.action === 'speak' ? 1 : 0);
         var trill = canary ? .59 + .25 * sin(24 * time) + .16 * sin(12 * time) : .64 + .27 * sin(14 * time);
-        var sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch, p.yawn || 0);
+        var sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch, p.yawn || p.speech || 0);
         var sway = ground * sin(stride);
         var wag = .88 * sin(time * 3.66) + .86 * sway + chirp * 2 - 2 * hit +
             1.24 * heave - 2.39 * turn - .97 * push - 1.55 * music + carry * motion.flutter;
@@ -6839,7 +6840,7 @@ var mossArt = (function () {
                 }
             }
         }
-        var grin = max(p.purr, p.paw, p.drag * .64, p.action === 'speak' ? .72 + .28 * sin(4 * PI * p.time) : p.yawn || 0);
+        var grin = max(p.purr, p.paw, p.drag * .64, p.action === 'speak' ? .72 + .28 * sin(4 * PI * p.time) : p.yawn || p.speech || 0);
         c.translate((mouse ? 1.06 : 2.2) * x, -.46);
         c.scale(1 - .34 * x * x, 1);
         if (grin > .04)
@@ -7323,7 +7324,7 @@ var mossArt = (function () {
         c.translate((small ? 11.02 : 11.46) * x, (small ? 3.33 : 2.15) + 1.28 * z + .65 * p.gazeY);
         c.scale(sqrt(visible) * (1 - .18 * abs(x)), sqrt(visible));
         if (small) {
-            var lip = munch + .79 * p.paw;
+            var lip = max(munch + .79 * p.paw, p.speech || 0);
             if (lip > .12)
                 oval(c, 0, 1.88, 1.25, lip * 1.53, '#942945', .58);
             for (var _i = 0, sides_2 = sides; _i < sides_2.length; _i++) {
@@ -7354,6 +7355,8 @@ var mossArt = (function () {
                 oval(c, 3.21 * s, 2.31, .28, .27, colors.light);
             }
             var smile = max(p.purr, p.paw, p.drag);
+            if (p.speech > .12)
+                oval(c, 0, 3.75, 1.23, 1.38 * p.speech, '#942945', .52);
             arc(c, 0, .52, 0, 1.55, 0, 2.78, ink, .64);
             arc(c, -2.19, 2.72 - .52 * smile, 0, 3.78 + munch + .65 * smile, 2.19, 2.72 - .52 * smile, ink, .76);
             arc(c, -1.59, -1.81, -.3, -2.16, .82, -1.81, '#efb875', .55);
@@ -7534,7 +7537,7 @@ var mossArt = (function () {
             oval(c, 8.53 * s, .01, .44, .41, '#ffce97');
         }
         if (z > -.47) {
-            var grin = max(p.paw, p.purr, p.stretch, p.yawn || 0);
+            var grin = max(p.paw, p.purr, p.stretch, p.yawn || p.speech || 0);
             c.save();
             c.translate(x * 7.43, 2.22);
             c.scale(unit(1 + z * 2.11), 1);
@@ -8263,7 +8266,7 @@ var mossArt = (function () {
             + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch + 1.12 * high
             + (jumping ? 1.63 * load - 1.56 * launch : -.39 * wave) + (p.nod || 0);
         var gape = p.action === 'speak' || p.action === 'yawn'
-            ? (_b = p.yawn) !== null && _b !== void 0 ? _b : (.61 + .37 * sin(time * 14)) : max(.66 * g.hit, purr, .52 * stretch);
+            ? (_b = p.yawn) !== null && _b !== void 0 ? _b : (.61 + .37 * sin(time * 14)) : max(.66 * g.hit, purr, .52 * stretch, p.speech || 0);
         var distance = p.strideDistance || 24 * (1 + sprint);
         var planted = clamp(1 - jump - lift - curl - leap * .4);
         var pads = [];
@@ -9393,7 +9396,7 @@ var mossArt = (function () {
         var ground = -(crane ? 12.91 : moth ? 12.4 : coati ? 11.91 : 11.17)
             - 5.07 * up + breath + 1.71 * rest + .84 * sway - 1.73 * flight + .68 * p.purr - 1.81 * walk;
         var by = mix(ground, -15.05 + .91 * sway, p.climb);
-        var talk = p.action === 'speak' ? .54 + .46 * sin(17 * p.time) : p.action === 'yawn' ? (_a = p.yawn) !== null && _a !== void 0 ? _a : p.blink : 0;
+        var talk = p.action === 'speak' ? .54 + .46 * sin(17 * p.time) : p.action === 'yawn' ? (_a = p.yawn) !== null && _a !== void 0 ? _a : p.blink : p.speech || 0;
         var pad = crane ? .81 : moth ? 1.79 : coati ? 2.44 : 2.14;
         var ax = aimed ? p.aimX : bx + x * 10;
         var ay = aimed ? p.aimY - 18 : by - 4;
@@ -9983,7 +9986,7 @@ var mossArt = (function () {
         var by = mix(-ry - 3.29 - 4.1 * up + .81 * p.sit + .66 * rest + breath + .79 * sway - 1.37 * walk + settle, -15 + .81 * sway, p.climb);
         var hx = bx + mix((bao ? 1.17 : 2.73) * x * (1 - abs(dodge)) - 7.17 * dodge - 1.31 * lean, -wall * 3.58, p.climb) + .56 * p.gazeX;
         var hy = by - (bao ? 10.41 : 12.82) + 4.55 * rest + 1.16 * p.purr - .91 * p.stretch + .43 * sway + .59 * breath + 1.31 * up + (p.nod || 0);
-        var talk = p.action === 'speak' ? .54 + .46 * sin(17 * p.time) : p.action === 'yawn' ? (_a = p.yawn) !== null && _a !== void 0 ? _a : p.blink : 0;
+        var talk = p.action === 'speak' ? .54 + .46 * sin(17 * p.time) : p.action === 'yawn' ? (_a = p.yawn) !== null && _a !== void 0 ? _a : p.blink : p.speech || 0;
         var folded = p.action === 'sit' || p.yawn != null ? 1 : p.action === 'wake' ? p.sit || 0 : p.doze || 0;
         var carry = pet === 'otter'
             ? (0, visitorart_js_1.unit)(1 - max(p.paw, hit, p.stretch, p.jump, p.climb, walk, rest, folded)) * (0, visitorart_js_1.unit)(1 + 3 * z) : 0;

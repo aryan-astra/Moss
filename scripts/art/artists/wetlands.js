@@ -286,7 +286,7 @@ export function drawWetland(c, p, iris, pet) {
     + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch + 1.12 * high
     + (jumping ? 1.63 * load - 1.56 * launch : -.39 * wave) + (p.nod || 0);
   const gape = p.action === 'speak' || p.action === 'yawn'
-    ? p.yawn ?? (.61 + .37 * sin(time * 14)) : max(.66 * g.hit, purr, .52 * stretch);
+    ? p.yawn ?? (.61 + .37 * sin(time * 14)) : max(.66 * g.hit, purr, .52 * stretch, p.speech || 0);
   const distance = p.strideDistance || 24 * (1 + sprint);
   const planted = clamp(1 - jump - lift - curl - leap * .4);
   const pads = [];

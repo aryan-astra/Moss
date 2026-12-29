@@ -233,7 +233,7 @@ function muzzle(c, p, mouse, x, z, sniff) {
       }
     }
   }
-  const grin = max(p.purr, p.paw, p.drag * .64, p.action === 'speak' ? .72 + .28 * sin(4 * PI * p.time) : p.yawn || 0);
+  const grin = max(p.purr, p.paw, p.drag * .64, p.action === 'speak' ? .72 + .28 * sin(4 * PI * p.time) : p.yawn || p.speech || 0);
   c.translate((mouse ? 1.06 : 2.2) * x, -.46);
   c.scale(1 - .34 * x * x, 1);
   if (grin > .04) oval(c, 0, 1.52, 1.06, 1.18 * grin, '#fc7887', .48);

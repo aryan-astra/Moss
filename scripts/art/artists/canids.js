@@ -454,7 +454,7 @@ function eye(c, p, iris, fur, fox, s, yaw) {
 function muzzle(c, p, fur, x, z) {
   if (z < -.51) return;
   const show = min(1, 2 * (z + .51));
-  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.yawn || 0;
+  const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : p.yawn || p.speech || 0;
   const awake = 1 - max(p.sleep, p.doze || 0);
   const pant = max(speak, p.purr, .8 * p.paw, p.travel * (.82 + .18 * sin(12 * p.time))) * (1 - p.sleep);
   c.save();

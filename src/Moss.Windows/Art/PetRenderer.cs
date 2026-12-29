@@ -39,6 +39,15 @@ internal sealed class PetRenderer : IDisposable
         pose = pose with { ReducedMotion = options.ReducedMotion || pose.ReducedMotion };
         if (inside > 0) workFrame = default;
         if (workFrame.Open > 0) reaction = default;
+        // Keep the live voice separate from the scripted greeting and naps.
+        // Reduced motion holds one expression through a phrase.
+        if (pose.Speech != 0)
+        {
+            bool quiet = pose.Speech is not (> 0 and <= 1) || inside > 0 || pose.Drowsiness > 0 ||
+                pose.Action is Act.Lie or Act.Sleep or Act.Wake or Act.Yawn or Act.Speak ||
+                reaction.Visible(options, pose);
+            pose = pose with { Speech = quiet ? 0 : pose.ReducedMotion ? .68f : pose.Speech };
+        }
         pose = reaction.Apply(options, pose);
         // Once the keyboard covers the wrists, WorkArt draws the moving
         // mittens. Cache this immutable variant across the whole session.

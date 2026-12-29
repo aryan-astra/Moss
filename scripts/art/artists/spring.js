@@ -105,7 +105,7 @@ export function face(c, p, iris, pet, yaw, radius, color) {
   const bean = pet === 'moss', rabbit = pet === 'clover';
   const happy = max(p.purr, p.stretch);
   const speak = p.action === 'speak' || (p.action === 'yawn' && (p.yawn ?? 1) > .08);
-  const voice = speak ? p.yawn ?? (.55 + .45 * sin(p.time * 14)) : 0;
+  const voice = speak ? p.yawn ?? (.55 + .45 * sin(p.time * 14)) : p.speech || 0;
   const lid = clamp(max(p.blink, p.sleep * 1.65, happy * 2.1));
   const breath = sin(p.time * 3);
   const curious = bean ? max(p.action === 'sniff' ? p.stretch * 2 : 0,
@@ -162,8 +162,8 @@ export function face(c, p, iris, pet, yaw, radius, color) {
     c.save();
     c.translate(turn * (radius + (rabbit ? -.43 : 1.04)), 1.9 + .12 * breath);
     c.scale(show, 1);
-    if (speak || (p.stretch > .48 && !p.purr)) {
-      const open = max(.4, voice, .9 * p.stretch);
+    if (speak || voice > .08 || (p.stretch > .48 && !p.purr)) {
+      const open = max(speak ? .4 : 0, voice, .9 * p.stretch);
       oval(c, 0, .46, 1.08 + .35 * open, 1.76 * open, ink, .48);
       oval(c, -.09, .46 + .77 * open, .78, .59 * open, '#ff98a2');
     } else if (rabbit) {

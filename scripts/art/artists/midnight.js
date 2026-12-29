@@ -341,9 +341,10 @@ export function drawCat(c, p, iris) {
       c.stroke();
       c.restore();
     }
-    if ((p.action === 'speak' || p.yawn > .05) && view > 0) {
+    const voice = p.yawn || p.speech;
+    if ((p.action === 'speak' || voice > .05) && view > 0) {
       c.fillStyle = '#fc92a0';
-      oval(c, [look * 5.79, 4.44], 1.44 * view, p.yawn ? 2 * p.yawn : 1.16 + .82 * sin(23 * time));
+      oval(c, [look * 5.79, 4.44], 1.44 * view, voice ? 2 * voice : 1.16 + .82 * sin(23 * time));
     }
     // Eyes roll around the cheeks independently. At profile the far eye
     // vanishes and the near one foreshortens to a thin amber crescent.

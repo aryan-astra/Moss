@@ -69,6 +69,7 @@ public sealed class LiveArtists
         args[37] = singleOutline ? 1 : 0;
         args[38] = pose.Doze;
         args[39] = pose.Overhead;
+        if (args.Length > 40) args[40] = pose.Speech;
     }
 }
 

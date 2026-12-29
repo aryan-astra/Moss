@@ -175,7 +175,7 @@ function muzzle(c, p, coat, turn, front) {
   c.bezierCurveTo(2.5, .48, 2.45, -1.44, 0, -1.44);
   fill(c, coat.bib);
   c.translate(turn * 1.27, 0);
-  const meow = p.action === 'speak' ? .72 + .28 * sin(13 * p.time) : 0;
+  const meow = p.action === 'speak' ? .72 + .28 * sin(13 * p.time) : p.speech || 0;
   const happy = max(p.purr, .72 * p.paw, p.stretch, meow, p.yawn || 0);
   if (happy > .08) {
     oval(c, 0, 1.54 + .92 * happy, 1.31, 1.47 * happy, '#853348', .55);

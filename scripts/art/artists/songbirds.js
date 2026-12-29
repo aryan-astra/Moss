@@ -293,7 +293,7 @@ export function drawSongbird(c, p, iris, pet) {
   const chirp = max(0, sin(time * (canary ? 1.91 : 1.27) - 1.2)) ** 8 * (1 - max(rest, travel, tap, p.doze || 0));
   const song = max(chirp, p.action === 'speak' ? 1 : 0);
   const trill = canary ? .59 + .25 * sin(24 * time) + .16 * sin(12 * time) : .64 + .27 * sin(14 * time);
-  const sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch, p.yawn || 0);
+  const sing = max(song * (.52 + .48 * sin(24 * time)), purr, p.paw * mix(1, trill, high), stretch, p.yawn || p.speech || 0);
   const sway = ground * sin(stride);
   const wag = .88 * sin(time * 3.66) + .86 * sway + chirp * 2 - 2 * hit +
     1.24 * heave - 2.39 * turn - .97 * push - 1.55 * music + carry * motion.flutter;

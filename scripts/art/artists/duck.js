@@ -221,7 +221,7 @@ function shades(c, p, turn, z, iris) {
 
 function head(c, p, x, z, sway, iris, plumage) {
   const quack = max(p.paw * (1 - rise(p) * (.38 + .22 * sin(13 * p.time))), p.purr,
-    .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : p.yawn || 0);
+    .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : p.yawn || p.speech || 0);
   const bill = () => {
     c.save();
     c.translate(8.62 * x, 2.68 + z * 1.51 + .66 * p.gazeY);

@@ -87,7 +87,7 @@ test('the seated yawn keeps the lids closed as sleep takes over', () => {
   for (let i = 9; i <= 20; i++) {
     const u = i / 20;
     const d = (u - .4) / .6;
-    mossBuffer.fill(0, 0, 40);
+    mossBuffer.fill(0, 0, 41);
     mossBuffer.set([23, 14 + u, u], 2);
     mossBuffer[38] = d * d * (3 - 2 * d);
     mossFrame();
@@ -100,7 +100,7 @@ test('the seated yawn keeps the lids closed as sleep takes over', () => {
 });
 
 function dance(heading, progress, still = false) {
-  mossBuffer.fill(0, 0, 40);
+  mossBuffer.fill(0, 0, 41);
   mossBuffer.set([18, progress * 3.15, progress, heading], 2);
   mossBuffer[13] = +still;
   mossFrame();
