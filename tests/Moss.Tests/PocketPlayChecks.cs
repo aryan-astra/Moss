@@ -18,7 +18,7 @@ internal static class PocketPlayChecks
             var play = new PocketPlay();
             FollowerFrame frame = new(new Vector2(panel.Left - 63 * dpi, panel.Top + 120 * dpi), new Pose(Act.Sit), 0);
             int visited = 0;
-            bool paused = false;
+            bool paused = false, airborne = false;
             void Trace(int seconds)
             {
                 for (int t = 0; t < seconds * hz; t++)
@@ -37,12 +37,16 @@ internal static class PocketPlayChecks
                     else throw new Exception($"Pocket play overlapped the file list at {point} ({panel})");
                     if (next.Pose.Speed > 0)
                         Check((next.Pose.Travel == TravelMode.Fly) == (pet == Species.Bird), "appropriate gait");
+                    Check(MathF.Abs(next.Pose.Lift - frame.Pose.Lift) <= 8.11f / hz, "smooth takeoff and landing");
+                    if (next.Pose.Lift > .99f) airborne = true;
+                    if (next.Pose.Action == Act.Sit) Check(next.Pose.Lift == 0, "land before sitting");
                     if (t > hz && next.Pose.Action == Act.Sit) paused = true;
                     frame = next;
                 }
             }
             Trace(18);
             Check(visited == 15 && paused, "lap and curious pause");
+            Check(airborne == (pet == Species.Bird), "wings lift on a lap while paws stay grounded");
             play.Reset();
             Check(!play.Active, "resume pointer control after closing");
             panel = Rect(-1440, -800, 330, 238);

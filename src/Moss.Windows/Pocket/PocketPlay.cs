@@ -13,7 +13,7 @@ internal sealed class PocketPlay
     readonly float[] stops = new float[5];
     Rectangle panel, work;
     int count, direction;
-    float scale, distance, rounding, clock, phase, heading, turn, tail, weight;
+    float scale, distance, rounding, clock, phase, heading, turn, tail, weight, air;
     bool entering;
     public bool Active { get; private set; }
 
@@ -96,7 +96,7 @@ internal sealed class PocketPlay
         var center = last.Origin - feet;
         if (!Active)
         {
-            clock = turn = tail = weight = 0;
+            clock = turn = tail = weight = air = 0;
             phase = last.Pose.Phase;
             heading = last.Pose.Heading;
         }
@@ -144,12 +144,18 @@ internal sealed class PocketPlay
         float stride = traits.LiveStride(speed);
         var track = delta / size;
         track.Y /= options.Sculpted ? Choreography.ModelDepth : .62f;
-        phase = (phase + Tau * Min(5.5f * dt, track.Length() / (2.36f * stride))) % Tau;
-        weight += (Choreography.Ease(speed / 55) - weight) * (1 - Exp(-17 * dt));
         bool flying = traits.Travel == TravelMode.Fly;
-        Act act = weight < .08f ? Act.Sit : speed > 345 ? Act.Run : Act.Walk;
+        // Keep wingbeats independent of ground distance through a bend.
+        // Use the follower's takeoff and landing rates before folding to sit.
+        air = flying ? Math.Clamp(air + (speed > 28 ? 5.4f : -4.2f) * dt, 0, 1) : 0;
+        float beats = flying ? traits.Speed * (3.45f + .65f * Choreography.Ease(speed / 380)) * dt :
+            Min(5.5f * dt, track.Length() / (2.36f * stride));
+        phase = (phase + Tau * beats) % Tau;
+        float lift = Choreography.Ease(air);
+        weight += (Max(lift, Choreography.Ease(speed / 55)) - weight) * (1 - Exp(-17 * dt));
+        Act act = weight < .08f && air == 0 ? Act.Sit : speed > 345 ? Act.Run : Act.Walk;
         var pose = new Pose(act, clock, 1, heading, phase, speed, turn, Gaze: .22f * Sin(clock * 4),
-            Direction: Sin(heading) < 0 ? -1 : 1, Travel: flying ? TravelMode.Fly : TravelMode.Ground,
+            Direction: Sin(heading) < 0 ? -1 : 1, Lift: lift, Travel: flying ? TravelMode.Fly : TravelMode.Ground,
             StrideDistance: stride, TravelWeight: weight, Seated: 1 - weight, Resting: 0) { TailTurn = tail };
         return new(last.Origin + delta, pose, 0);
     }
