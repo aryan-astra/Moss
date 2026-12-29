@@ -184,6 +184,7 @@ internal sealed class CompanionApp : ApplicationContext
                     item.Checked = item.Tag is Companion pet && pet.Matches(options);
             }
         };
+        StudioMenu.Style(menu);
         tray.ContextMenuStrip = menu;
         tray.Icon = icon;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
@@ -443,11 +444,12 @@ internal sealed class CompanionApp : ApplicationContext
         sample = lamp.Update(sample, input.MonitorBounds, input.DpiScale,
             options.ShowNightBulb && !hiddenDisplay && (input.Available || input.HiddenPointer),
             options.ReducedMotion, now, dt);
+        view.Light = lamp.Light;
         bool suppressed = hiddenDisplay || overStudio && !follower.Playing;
         // Windows often hides its pointer while writing. Keep listening for
         // confirmed changes on this desktop, even while no pet is visible.
         bool typingHidden = input.HiddenPointer && (input.Edit is { Confirmed: true, Recent: true } || desk.Active);
-        bool draggingFiles = pocket.Receiving && (sample.Held & Buttons.Left) != 0;
+        bool draggingFiles = pocket.TrackingDrag && (sample.Held & Buttons.Left) != 0;
         if (suppressed || !input.Available && !typingHidden && !draggingFiles)
         {
             // A studio preview may already have queued audio this frame.
@@ -458,7 +460,8 @@ internal sealed class CompanionApp : ApplicationContext
         }
         if (menu.Visible)
         {
-            timer.Interval = 45;
+            if (lamp.Active) timer.SetActive(input.RefreshRate);
+            else timer.Interval = 45;
             return;
         }
         if (sample.Position != lastSample.Position)
@@ -475,7 +478,8 @@ internal sealed class CompanionApp : ApplicationContext
             if (!Work(sample, dt, now, out var working))
             {
                 if (!hidden) Hide(keepProbe: true);
-                timer.Interval = 30;
+                if (lamp.Active) timer.SetActive(input.RefreshRate);
+                else timer.Interval = 30;
                 return;
             }
             lastFrame = working;
@@ -533,7 +537,6 @@ internal sealed class CompanionApp : ApplicationContext
         var area = desk.Active ? desk.Surface.Area : work;
         dpi = desk.Active ? desk.Surface.Dpi : input.DpiScale;
         var contact = paw ? toys.PawTarget(follower.GripPoint, next.Pose.Heading, follower.Grip) : target;
-        view.Light = lamp.Light;
         view.Pocket = pocket.Pose;
         view.Update(paw ? next with { Contact = follower.Grip } : next,
             contact, area, dpi, options, now, outing.Inside, desk.Frame, reaction);
