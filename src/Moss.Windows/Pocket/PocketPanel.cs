@@ -8,6 +8,7 @@ internal enum PocketAction { Copy, SendToFolder, Remove }
 internal sealed partial class PocketPanel : Form
 {
     private const int PanelWidth = 292, Header = 42, RowHeight = 56, SingleHeight = 66;
+    internal const int CornerRadius = 14;
     private readonly PocketBadge badge = new();
     private readonly System.Windows.Forms.Timer fade = new() { Interval = 15 };
     private readonly ToolTip tips = new() { InitialDelay = 450, ReshowDelay = 90, ShowAlways = true };
@@ -19,6 +20,7 @@ internal sealed partial class PocketPanel : Form
     private readonly PocketButton remove = new(nameof(PocketAction.Remove), Symbol.Remove);
     private readonly PocketButton close = new("Close", Symbol.Close);
     private PocketThumbnails? thumbnails;
+    private PocketShadow? shadow;
     private FileDropTarget? incoming;
     private string[] paths = [];
     private (string Name, string Folder)[] labels = [];
@@ -72,6 +74,7 @@ internal sealed partial class PocketPanel : Form
             double remaining = Math.Pow(1 - t, 3);
             Top = restingY + (int)Math.Round(travel * remaining);
             Opacity = 1 - .66 * remaining;
+            UpdateShadow();
             if (t >= 1) fade.Stop();
         };
     }
@@ -95,6 +98,7 @@ internal sealed partial class PocketPanel : Form
         if (animate) Top += travel;
         if (!Visible) Show();
         Activate();
+        UpdateShadow();
         files.Focus();
         if (animate)
         {
@@ -117,6 +121,7 @@ internal sealed partial class PocketPanel : Form
         int first = Math.Max(0, files.TopIndex);
         if (!Arrange(items, Bounds, work, scale, stationary: true)) { Dismiss(); return; }
         Opacity = 1;
+        UpdateShadow();
         if (Many && checkedPaths is { Count: > 0 })
         {
             changing = true;
@@ -156,7 +161,7 @@ internal sealed partial class PocketPanel : Form
         try
         {
             Bounds = new(Math.Clamp(x, area.Left, area.Right - w), Math.Clamp(y, area.Top, area.Bottom - h), w, h);
-            using var outline = RoundPath(ClientRectangle, 14 * scale);
+            using var outline = RoundPath(ClientRectangle, CornerRadius * scale);
             Region = new Region(outline);
             // Keep unchanged visible images on a live drop. DrawFile evicts
             // rows that leave the viewport and refreshes changed pixel sizes.
@@ -318,6 +323,7 @@ internal sealed partial class PocketPanel : Form
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
+        shadow?.Hide();
         incoming?.Dispose();
         incoming = null;
         base.OnHandleDestroyed(e);
@@ -329,10 +335,49 @@ internal sealed partial class PocketPanel : Form
         base.OnDpiChanged(e);
     }
 
+    private void UpdateShadow()
+    {
+        if (!TopLevel || !Visible || HighContrast || !IsHandleCreated)
+        {
+            shadow?.Hide();
+            return;
+        }
+        try
+        {
+            (shadow ??= new()).ShowBehind(Handle, Bounds, scale, (byte)Math.Round(255 * Opacity));
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // A failed decorative layer must leave the native file list usable.
+            shadow?.Hide();
+        }
+    }
+
+    protected override void OnSystemColorsChanged(EventArgs e)
+    {
+        base.OnSystemColorsChanged(e);
+        UpdateShadow();
+    }
+
+    protected override void OnLocationChanged(EventArgs e)
+    {
+        base.OnLocationChanged(e);
+        // Windows can move the panel when a display or work area changes.
+        // Layout and fade steps already sync after setting both position and opacity.
+        if (Visible && !changing && !fade.Enabled) UpdateShadow();
+    }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        shadow?.PlaceBehind(Handle);
+    }
+
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
         if (Visible) return;
+        shadow?.Hide();
         fade.Stop();
         incoming?.Cancel();
         Finish();
@@ -496,6 +541,8 @@ internal sealed partial class PocketPanel : Form
             incoming = null;
             thumbnails?.Dispose();
             thumbnails = null;
+            shadow?.Dispose();
+            shadow = null;
             fade.Dispose();
             badge.Dispose();
             tips.Dispose();
