@@ -215,8 +215,10 @@ internal sealed class DesktopPocket : IDisposable
             switch (action)
             {
                 case PocketAction.Remove:
-                    foreach (var path in paths)
-                        if (files.Remove(path)) screenshots?.Release(path);
+                    // ListBox returns rows in display order. Remove from the
+                    // end so clearing a full pocket doesn't shift every tail.
+                    for (int i = paths.Length - 1; i >= 0; i--)
+                        if (files.Remove(paths[i])) screenshots?.Release(paths[i]);
                     break;
                 default:
                     PocketTransfer.Result result;

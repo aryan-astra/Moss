@@ -148,6 +148,8 @@ internal static class PocketPanelChecks
         var list = panel.Controls.OfType<ListBox>().Single();
         list.SetSelected(1, true);
         var origin = panel.Location;
+        var cache = typeof(PocketPanel).GetField("thumbnails", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var previews = cache.GetValue(panel);
         var incoming = (FileDropTarget)typeof(PocketPanel).GetField("incoming",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(panel)!;
         IFileDropTarget ole = incoming;
@@ -160,6 +162,7 @@ internal static class PocketPanelChecks
         Check(effect == 1 && stash.Count == 4 && list.Items.Count == 4 && panel.Visible &&
             list.SelectedItems.Count == 1 && list.GetSelected(1) && panel.Location == origin,
             "incoming drop moved the popup, lost a checkmark or duplicated a file");
+        Check(previews != null && previews == cache.GetValue(panel), "live drop restarted all image decoders");
         var chosen = panel.DragPaths(3);
         var outgoing = PocketTransfer.ClipboardData(chosen);
         effect = 3;
@@ -178,7 +181,8 @@ internal static class PocketPanelChecks
         Check(list.GetSelected(0) && list.SelectedItems.Count == 1, "selection was tied to the old list index");
         stash.Clear();
         panel.RefreshItems(stash.Paths);
-        Check(!panel.Visible && list.Items.Count == 0, "empty panel kept paths alive");
+        Check(!panel.Visible && list.Items.Count == 0 && cache.GetValue(panel) == null,
+            "empty panel kept paths or previews alive");
     }
 
     private static void Layout(PocketPanel panel, string[] paths)

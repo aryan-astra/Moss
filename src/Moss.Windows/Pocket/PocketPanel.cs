@@ -158,10 +158,12 @@ internal sealed partial class PocketPanel : Form
             Bounds = new(Math.Clamp(x, area.Left, area.Right - w), Math.Clamp(y, area.Top, area.Bottom - h), w, h);
             using var outline = RoundPath(ClientRectangle, 14 * scale);
             Region = new Region(outline);
-            ClearRows();
+            // Keep unchanged visible images on a live drop. DrawFile evicts
+            // rows that leave the viewport and refreshes changed pixel sizes.
+            ClearRows(keepPreviews: stationary);
             paths = items.ToArray();
             labels = RowLabels(paths, compact: true);
-            thumbnails = new(files.Invalidate);
+            thumbnails ??= new(files.Invalidate);
             files.SelectionMode = many ? SelectionMode.MultiSimple : SelectionMode.One;
             files.SetBounds(Px(8), Px(Header), w - Px(many ? 16 : 62), rows * row);
             files.ItemHeight = row;
@@ -290,11 +292,14 @@ internal sealed partial class PocketPanel : Form
         else ClearRows();
     }
 
-    private void ClearRows()
+    private void ClearRows(bool keepPreviews = false)
     {
         files.Cancel();
-        thumbnails?.Dispose();
-        thumbnails = null;
+        if (!keepPreviews)
+        {
+            thumbnails?.Dispose();
+            thumbnails = null;
+        }
         pending = null;
         paths = [];
         labels = [];
