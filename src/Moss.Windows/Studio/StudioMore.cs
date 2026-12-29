@@ -29,9 +29,8 @@ internal sealed class StudioMore : Button
     internal void SetTyping(bool typing)
     {
         Keyboard.Text = Keyboard.AccessibleName = typing ? "Done typing" : "Try keyboard";
-        Keyboard.ShortcutKeyDisplayString = typing ? "Esc" : "";
         Keyboard.AccessibleDescription = typing
-            ? "Return to your previous action. Escape."
+            ? "End the keyboard preview and return to your previous action."
             : "Type in the preview. Reduce motion keeps the keys still.";
     }
 

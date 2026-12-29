@@ -84,8 +84,10 @@ internal static class StudioMenu
             var g = e.Graphics;
             var mode = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            // A checked row already has green text. Keep the focus outline
+            // visible even when the keyboard returns to that same row.
             Round(g, new(4 * s, s, item.Width - 8 * s, item.Height - 2 * s),
-                7 * s, item.Pressed ? Pine : Mint);
+                7 * s, item.Pressed ? Pine : Mint, Pine, s);
             g.SmoothingMode = mode;
         }
 

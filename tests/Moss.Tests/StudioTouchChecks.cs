@@ -220,7 +220,8 @@ internal static class StudioTouchChecks
         send.PerformClick();
         Check(scene.WorkPreview && scene.Action == Act.Sit && picker.Text == "Work along" &&
             keyboard.Text == "Done typing" && keyboard.AccessibleName == keyboard.Text &&
-            keyboard.ShortcutKeyDisplayString == "Esc" && scene.AccessibleDescription!.Contains("Reduce motion") &&
+            string.IsNullOrEmpty(keyboard.ShortcutKeyDisplayString) && scene.AccessibleDescription!.Contains("Escape") &&
+            scene.AccessibleDescription.Contains("Reduce motion") &&
             !send.Enabled && send.Text == "Preview only" && played.Count == 0 && sounds.Count == 0,
             "Work demo played a regular action or lost its preview-only state");
         int desk = Pixels();

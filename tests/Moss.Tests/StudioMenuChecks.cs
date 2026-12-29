@@ -92,6 +92,9 @@ internal static class StudioMenuChecks
             Check(Contains(item.Bounds, StudioArt.Mint) &&
                 Contains(new Rectangle(item.Bounds.Location, new Size(menu.LogicalToDeviceUnits(24), item.Height)), StudioArt.Pine),
                 "Selected menu item lost its highlight or check mark");
+            int middle = item.Bounds.Left + item.Width / 2;
+            Check(Enumerable.Range(item.Bounds.Top, menu.LogicalToDeviceUnits(3))
+                .Any(y => image.GetPixel(middle, y).R < 120), "Selected menu item lost its focus outline");
             Check(!Contains(disabled.Bounds, StudioArt.Mint) && Contains(disabled.Bounds, StudioArt.Muted),
                 "Disabled menu command lost its muted label or showed a highlight");
 
