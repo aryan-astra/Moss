@@ -25,6 +25,7 @@ internal sealed class PocketPanel : Form
     private readonly PocketButton clear = new("Clear pocket", PocketAction.Clear);
     private readonly PocketButton select = new("Select all") { Name = "SelectAll" };
     private readonly PocketButton close = new("Close pocket") { Name = "Close" };
+    private (string Name, string Folder)[] labels = [];
     private float scale = 1;
     private long opened;
     private bool waiting;
@@ -108,7 +109,7 @@ internal sealed class PocketPanel : Form
         Bounds = new(Math.Clamp(x, workArea.Left, workArea.Right - w), Math.Clamp(y, workArea.Top, workArea.Bottom - h), w, h);
         using var outline = RoundPath(ClientRectangle, 14 * scale);
         Region = new Region(outline);
-        files.Items.Clear();
+        ClearRows();
         files.SelectionMode = many ? SelectionMode.MultiSimple : SelectionMode.One;
         files.Cursor = many ? Cursors.Hand : Cursors.Default;
         files.SetBounds(Px(9), Px(header), w - 2 * Px(9), rows * row);
@@ -127,6 +128,7 @@ internal sealed class PocketPanel : Form
         remove.Place(scale, Px(many ? 10 : 72), bottom + Px(40), 148, 26);
         clear.Place(scale, Px(190), bottom + Px(40), 92, 26);
         files.BeginUpdate();
+        labels = RowLabels(paths);
         files.Items.AddRange(paths.ToArray());
         SelectFiles(true);
         files.TopIndex = 0;
@@ -178,7 +180,13 @@ internal sealed class PocketPanel : Form
     {
         if (waiting) return;
         if (Visible) Hide();
-        else files.Items.Clear();
+        else ClearRows();
+    }
+
+    private void ClearRows()
+    {
+        files.Items.Clear();
+        labels = [];
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -198,7 +206,7 @@ internal sealed class PocketPanel : Form
             foreach (Control child in Controls) child.Enabled = true;
         }
         fade.Stop();
-        files.Items.Clear();
+        ClearRows();
     }
 
     protected override void OnDeactivate(EventArgs e)
@@ -252,6 +260,36 @@ internal sealed class PocketPanel : Form
         return (name.Length > 0 ? name : clean, Path.GetDirectoryName(clean) ?? "");
     }
 
+    // When several rows share a filename and parent name, a middle
+    // ellipsis can hide the only difference. Skip the common directories
+    // before shortening previews. Keep the original paths in the list.
+    internal static (string Name, string Folder)[] RowLabels(IReadOnlyList<string> paths)
+    {
+        var rows = paths.Select(Describe).ToArray();
+        var groups = Enumerable.Range(0, rows.Length).GroupBy(
+            i => Path.Combine(Path.GetFileName(rows[i].Folder), rows[i].Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups)
+        {
+            if (group.Count() < 2) continue;
+            string first = rows[group.First()].Folder;
+            int shared = first.Length;
+            foreach (int i in group.Skip(1))
+            {
+                string folder = rows[i].Folder;
+                int length = 0;
+                while (length < shared && length < folder.Length &&
+                    char.ToUpperInvariant(first[length]) == char.ToUpperInvariant(folder[length])) length++;
+                shared = length;
+            }
+            int start = shared == 0 ? -1 : first.LastIndexOf('\\', shared - 1);
+            if (start <= 2) continue;
+            foreach (int i in group) rows[i].Folder = "…" + rows[i].Folder[start..];
+        }
+        for (int i = 0; i < rows.Length; i++)
+            rows[i] = (Preview(rows[i].Name), Preview(rows[i].Folder));
+        return rows;
+    }
+
     // GDI+ can fail inside EllipsisPath on long Win32 paths. Bound both
     // UI previews before measurement. Keep the exact original for actions.
     internal static string Preview(string text)
@@ -282,9 +320,7 @@ internal sealed class PocketPanel : Form
             if (picked) Tick(g, 20, 22, OnPine);
         }
 
-        var (name, folderName) = Describe((string)files.Items[e.Index]!);
-        name = Preview(name);
-        folderName = Preview(folderName);
+        var (name, folderName) = labels[e.Index];
         using var format = new StringFormat(StringFormatFlags.NoWrap)
         {
             Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center,

@@ -27,6 +27,19 @@ internal static class PocketPanelChecks
         var list = panel.Controls.OfType<ListBox>().Single();
         var requests = new List<(PocketAction Action, string[] Paths)>();
         panel.Requested += (action, selected) => requests.Add((action, selected));
+        string shared = @"Z:\" + new string('a', 160) + @"\Projects\";
+        string tail = @"\" + new string('b', 160) + @"\Exports\Report.pdf";
+        string[] reports = [shared + "West" + tail, shared + "Westlake" + tail, shared + "East" + tail, @"Y:\Other\Report.pdf"];
+        var labels = PocketPanel.RowLabels(reports);
+        Check(labels[0].Folder.StartsWith(@"…\West\", StringComparison.Ordinal) &&
+            labels[1].Folder.StartsWith(@"…\Westlake\", StringComparison.Ordinal) &&
+            labels[2].Folder.StartsWith(@"…\East\", StringComparison.Ordinal) &&
+            labels[3] == PocketPanel.Describe(reports[3]), "hid the distinguishing folder or reordered the rows");
+        panel.Arrange(reports, Pet, Area, 1);
+        DrawRows(list);
+        Click(ActionButton(panel, PocketAction.Copy));
+        Check(requests.Single().Paths.SequenceEqual(reports), "substituted display labels for transfer paths");
+        requests.Clear();
         string nested = @"\\?\Z:\" + string.Concat(Enumerable.Repeat(new string('a', 199) + @"\", 160)) + leaf;
         string boundary = new string('x', 95) + "🌱" + new string('a', 512) + "🌱" + new string('y', 127);
         Check(PocketPanel.Preview(boundary) == new string('x', 95) + "…" + new string('y', 127),
