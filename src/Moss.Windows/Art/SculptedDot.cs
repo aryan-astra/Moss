@@ -10,12 +10,16 @@ internal sealed partial class Canvas3D
     Vector3 dotKey, dotFill, dotRim, dotNormal;
     Quaternion dotFace;
     float dotOpen, dotLook, dotRise, dotLid, dotMouth, dotRest;
+    float dotGleamScale;
+    int dotGleam;
 
     void RedDot(Skeleton rig, Pose pose)
     {
         var q = rig.HeadRotation;
         var radii = new Vector3(35, 32, 32) * rig.Squash;
-        Shadow(rig.Head - UnitY * radii.Y, radii.X, .48f);
+        // With no feet below the shell, settle directly into the bedding.
+        var center = rig.Head - UnitY * (8 * shelter * rig.Doze);
+        Shadow(center - UnitY * radii.Y, radii.X, .48f);
 
         // Roll a little into each hop. The rig supplies the full rotation
         // during a tumble, as well as takeoff, compression and rebound.
@@ -36,7 +40,13 @@ internal sealed partial class Canvas3D
         dotKey = Transform(Normalize(-.71f * Right - .43f * Down + .56f * Toward), inverse);
         dotFill = Transform(Normalize(-.82f * Right - .22f * Down + .53f * Toward), inverse);
         dotRim = Transform(Normalize(.85f * Right + .44f * Down + .28f * Toward), inverse);
-        Oval(rig.Head, radii, q, dye.Fur, Mark.Head);
+        // The illustrated Dot uses the ear controls for the tinted gleam.
+        // Near each reflection, 1 - cos(angle) scales with radius squared.
+        float beat = pose.ReducedMotion || !float.IsFinite(pose.Beat) ? 0 : Math.Clamp(pose.Beat, 0, 1);
+        float size = earScale * (1 + .16f * beat);
+        dotGleamScale = 1 / (size * size);
+        dotGleam = earInk >= 0 ? earInk : dye.Cream;
+        Oval(center, radii, q, dye.Fur, Mark.Head);
         if (outfit != Outfit.None) Neckwear(rig);
         for (int i = 0; i < 2; i++) DotHand(rig, pose, i);
     }
@@ -49,8 +59,9 @@ internal sealed partial class Canvas3D
         float rim = Dot(normal, dotRim);
         int red = Blend(dye.Fur, dye.Stripe, (.28f - key) * .67f);
         red = Blend(red, dye.Cream, (rim - .87f) * 3.1f);
-        red = Blend(red, 0xffe3da, .38f * Choreography.Ease((key - .89f) * 9));
-        float glint = Max((key - .988f) * 134, (fill - .996f) * 350);
+        float distance = (1 - key) * dotGleamScale;
+        red = Blend(red, dotGleam, .74f * Choreography.Ease(1 - distance * 11));
+        float glint = Max((.012f - distance) * 134, (.004f - (1 - fill) * dotGleamScale) * 350);
         if (glint > 0) red = Blend(red, 0xfff9ed, glint) | Shine;
 
         var face = Transform(n, dotFace);
@@ -119,6 +130,7 @@ internal sealed partial class Canvas3D
             Act.Pounce => Choreography.Ease(p * 4) * Choreography.Ease((1 - p) * 4),
             _ => 0
         };
+        if (mittens) hold = 1;
         if (hold < .025f) return;
         var tip = rig.Feet[i];
         float side = i == 0 ? -1 : 1;
