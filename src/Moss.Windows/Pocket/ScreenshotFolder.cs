@@ -84,9 +84,12 @@ internal static class ScreenshotFolder
             stream.ReadExactly(end);
             if (stream.Length > MaxBytes ||
                 !header.StartsWith((ReadOnlySpan<byte>)[137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]) ||
-                !Fits(BinaryPrimitives.ReadInt32BigEndian(header[16..]), BinaryPrimitives.ReadInt32BigEndian(header[20..])) ||
-                !end.SequenceEqual((ReadOnlySpan<byte>)[0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]))
+                !Fits(BinaryPrimitives.ReadInt32BigEndian(header[16..]), BinaryPrimitives.ReadInt32BigEndian(header[20..])))
                 throw new InvalidDataException();
+            // Some encoders close and reopen a file before writing IEND.
+            // Treat this like a short read, so it gets a bounded retry.
+            if (!end.SequenceEqual((ReadOnlySpan<byte>)[0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]))
+                throw new EndOfStreamException();
             stream.Position = 0;
             return stream;
         }

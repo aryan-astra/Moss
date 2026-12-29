@@ -115,29 +115,33 @@ internal sealed class ScreenshotCollector : IDisposable
         {
             await Task.Delay(delay, token);
             await lane.WaitAsync(token);
+            string pixels;
+            string? item;
             try
             {
                 using var stream = path == null ? null : ScreenshotFolder.Open(path, since);
                 using var image = path == null ? read(sequence) : stream == null ? null : new Bitmap(stream);
                 if (image == null) return null;
-                string pixels = Fingerprint(image);
-                // Snipping Tool often posts both events. Give the user's
-                // original priority and pair identical pixels one-for-one.
-                if (path == null)
-                {
-                    await Task.Delay(800, token);
-                    if (Paired(at, pixels, true, token, remember: false)) return null;
-                }
-                string? item = path ?? cache.Save(image, token);
+                pixels = Fingerprint(image);
+                if (path != null) return Paired(at, pixels, false, token) ? null : path;
+                if (Paired(at, pixels, true, token, remember: false)) return null;
+                item = cache.Save(image, token);
                 if (item == null) return null;
-                // A save can arrive during PNG encoding. Only a successful
-                // temporary file should ever suppress a subsequent original.
-                if (!Paired(at, pixels, path == null, token)) return item;
-                if (path == null) Release(item);
-                return null;
             }
-            catch (IOException) { } // A writer or the clipboard still owns the data.
+            catch (IOException) { continue; } // A writer or the clipboard still owns the data.
             finally { lane.Release(); }
+
+            // Snipping Tool often posts both events. While we give the saved
+            // original priority, keep only the bounded cache entry and digest.
+            // The next clipboard bitmap may be replaced at any moment.
+            try
+            {
+                await Task.Delay(800, token);
+                if (!Paired(at, pixels, true, token)) return item;
+            }
+            catch (OperationCanceledException) { }
+            Release(item);
+            return null;
         }
         return null;
     }

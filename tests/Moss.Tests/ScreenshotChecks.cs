@@ -47,8 +47,71 @@ internal static class ScreenshotChecks
             Exercise(temp.FullName);
             CacheChecks(temp.FullName);
             WithoutCache(temp.FullName);
+            RapidSnips(temp.FullName);
+            SplitWrite(temp.FullName);
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    static void RapidSnips(string root)
+    {
+        Action<uint>? emit = null;
+        uint current = 0, read = 0;
+        var received = new List<string>();
+        using var collector = new ScreenshotCollector(received.Add, () => null, Path.Combine(root, "PocketSnips"),
+            callback =>
+            {
+                emit = callback;
+                return new Subscription(() => emit = null);
+            }, sequence =>
+            {
+                if (sequence != Volatile.Read(ref current)) return null;
+                Volatile.Write(ref read, sequence);
+                return ImageOf(Color.FromArgb((int)sequence, 60, 90));
+            });
+        collector.SetEnabled(true);
+        void Snip(uint sequence)
+        {
+            Volatile.Write(ref current, sequence);
+            emit!(sequence);
+        }
+        Snip(1);
+        Until(() => Volatile.Read(ref read) == 1);
+        Snip(2);
+        // The second snip must be copied before the next one replaces it,
+        // even when the first is still waiting to pair with an autosave.
+        SpinWait.SpinUntil(() => Volatile.Read(ref read) == 2, 550);
+        Snip(3);
+        Until(() => Volatile.Read(ref read) == 3);
+        Until(() => received.Count == 3);
+        var colors = received.Select(path =>
+        {
+            using var png = new Bitmap(path);
+            return png.GetPixel(0, 0).R;
+        }).Order();
+        Check(colors.SequenceEqual((byte[])[1, 2, 3]), "a quick snip replaced an earlier one");
+    }
+
+    static void SplitWrite(string root)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "Split")).FullName;
+        string partial = Path.Combine(folder, "first.png"), next = Path.Combine(folder, "second.png");
+        var received = new List<string>();
+        using var collector = new ScreenshotCollector(received.Add, () => folder, Path.Combine(root, "PocketSnips"),
+            _ => new Subscription(() => { }), _ => null);
+        collector.SetEnabled(true);
+        using var image = ImageOf(Color.PapayaWhip);
+        using var bytes = new MemoryStream();
+        image.Save(bytes, ImageFormat.Png);
+        byte[] png = bytes.ToArray();
+        File.WriteAllBytes(partial, png.AsSpan(..^12));
+        Thread.Sleep(90); // A valid PNG header and image data, missing only IEND.
+        File.WriteAllBytes(next, png);
+        Until(() => received.Count > 0);
+        Check(received.SequenceEqual([next]), "an incomplete PNG blocked a following capture");
+        using (var writer = File.Open(partial, FileMode.Append)) writer.Write(png.AsSpan(^12..));
+        Until(() => received.Count == 2);
+        Check(received[1] == partial, "a PNG finished in a second write was lost");
     }
 
     static void WithoutCache(string root)
