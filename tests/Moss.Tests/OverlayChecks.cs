@@ -180,10 +180,22 @@ internal static class OverlayChecks
                 throw new Exception("A pending render reopened the hidden pet");
             view.Update(idle, cursor, area, 1, prefs, .025);
             await WaitFor(5);
-            view.Update(running, cursor, area, 1, prefs, .026);
+            // Advancing the input clock while a menu holds a pose must not
+            // re-render that same pose at either idle or movement cadence.
+            view.Update(idle, cursor, area, 1, prefs, 3);
+            if (view.Painting) throw new Exception("An unchanged idle frame scheduled work");
+            view.Update(running, cursor, area, 1, prefs, 3.02);
+            await WaitFor(6);
+            for (int i = 0; i < 60; i++)
+                view.Update(running, cursor, area, 1, prefs, 3.04 + i / 60d);
+            if (view.Painting || view.Revision != 6) throw new Exception("A frozen run kept rendering");
+            view.Invalidate();
+            view.Update(running, cursor, area, 1, prefs, 4.08);
+            await WaitFor(7);
+            view.Update(idle, cursor, area, 1, prefs, 4.1);
         }
         await Task.Delay(30);
-        if (frames.Count != 5) throw new Exception("A disposed pet presented a frame");
+        if (frames.Count != 7) throw new Exception("A disposed pet presented a frame");
 
         async Task WaitFor(int count)
         {

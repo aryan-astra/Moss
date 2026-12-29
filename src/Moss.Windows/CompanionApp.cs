@@ -582,7 +582,9 @@ internal sealed class CompanionApp : ApplicationContext
             !follower.Playing && reaction.Kind == ReactionKind.None && now - lastMotion > .8 &&
             (sample.Held | sample.Pressed) == Buttons.None && sample.Wheel == 0 &&
             next.Pose.Speed < 3 && next.Pose.TravelWeight < .02f;
-        if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
+        if (pocket.InMenu && !pocket.Active && !lamp.Active && !listening.Wearing)
+            timer.Interval = 45;
+        else if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
             timer.Interval = next.Pose.Action == Act.Sleep && !listening.Wearing ? 45 : 25;
         else timer.SetActive(desk.Active ? editorDisplay.RefreshRate : input.RefreshRate);
     }

@@ -11,6 +11,8 @@ internal sealed class CompanionView : IDisposable
 {
     readonly record struct Sample(FollowerFrame Frame, Vector2 Cursor, Rectangle Work,
         float Dpi, Preferences Options, double Time, float Inside, WorkFrame Desk, DesktopReaction Reaction);
+    readonly record struct Drawing(Pose Pose, int Size, float Detail, float Inside,
+        WorkFrame Desk, DesktopReaction Reaction, Preferences Options);
 
     readonly PetOverlay window = new();
     readonly PetRenderer renderer = new();
@@ -22,9 +24,7 @@ internal sealed class CompanionView : IDisposable
     double submitted = double.NegativeInfinity;
     bool stale, shown, queued, dispatched;
     float scale, presentedGrowth = 1, submittedGrowth = 1;
-    Act previous;
-    WorkFrame previousDesk;
-    ReactionKind previousReaction;
+    Drawing previous;
     PointF paw;
     RectangleF bounds, headphones, head;
     Point position;
@@ -33,6 +33,7 @@ internal sealed class CompanionView : IDisposable
     public PocketPose Pocket { get; set; }
     float Growth => Pocket.Scale > 0 ? Pocket.Scale : 1;
     internal int Revision => revision;
+    internal bool Painting => job != null;
     internal bool Painted(Point p) => shown && window.PixelAt(p.X - position.X, p.Y - position.Y) >> 24 > 112;
     public nint Handle => shown ? window.Handle : 0;
     public Rectangle Headphones => HitBounds(headphones);
@@ -56,7 +57,7 @@ internal sealed class CompanionView : IDisposable
 
     public void Invalidate()
     {
-        stale = job != null;
+        stale = Painting;
         queued = false;
         submitted = double.NegativeInfinity;
     }
@@ -123,8 +124,8 @@ internal sealed class CompanionView : IDisposable
         // Animate movement on every input tick, including short ticks
         // around the nominal 15 ms cadence. Throttle only settled poses.
         double interval = RenderPeriod(pose, options.ReducedMotion,
-            desk != previousDesk || reaction.Kind != previousReaction || Growth != presentedGrowth, reaction.Kind);
-        if (pose.Action == previous && now < submitted + interval) return false;
+            desk != previous.Desk || reaction.Kind != previous.Reaction.Kind || Growth != presentedGrowth, reaction.Kind);
+        if (pose.Action == previous.Pose.Action && now < submitted + interval) return false;
 
         float worldScale = options.Size * .01f * dpi;
         float roomScale = Math.Min(worldScale, Math.Min(work.Width / 288f, work.Height / 264f));
@@ -138,9 +139,12 @@ internal sealed class CompanionView : IDisposable
             float units = size / 220f * 2.36f;
             pose = pose with { Floor = next.Origin / units };
         }
-        previous = pose.Action;
-        previousDesk = desk;
-        previousReaction = reaction.Kind;
+        // A file picker or media panel can freeze even a running pose.
+        // Reuse its pixels while Move still adjusts placement and lighting.
+        // Compare after projecting the feet so a moving stride is never lost.
+        var drawing = new Drawing(pose, size, detail, inside, desk, reaction, options);
+        if (pose.Time == previous.Pose.Time && double.IsFinite(submitted) && drawing == previous) return false;
+        previous = drawing;
         submittedGrowth = Growth;
         submitted = now;
         Submit(options, pose, detail, inside, desk, reaction, size);
