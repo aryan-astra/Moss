@@ -12,7 +12,7 @@ internal static class NightLampChecks
         foreach (var scale in new[] { 1f, 1.5f, 2f })
         {
             bool lit = false;
-            int writes = 0;
+            int reads = 0, writes = 0;
             Exercise(scale, toggle =>
             {
                 if (toggle)
@@ -20,9 +20,11 @@ internal static class NightLampChecks
                     writes++;
                     lit = !lit;
                 }
+                else reads++;
                 return Task.FromResult<bool?>(lit);
             });
             Check(!lit && writes == 2, "Expected exactly two switch requests");
+            Check(reads >= 3, "The lamp missed a status refresh");
         }
         CheckSlowSwitch();
         CheckUnavailable();
@@ -61,6 +63,18 @@ internal static class NightLampChecks
             for (int i = 0; i < 600 && lamp.Active; i++) Frame(area.Location);
             Check(!lamp.Active, "Lamp continued rendering at rest");
         }
+        void ReleaseAt(Point end)
+        {
+            Send(0x201, Center());
+            Check(target.Held, "Could not grab the bulb to move it");
+            Frame(end, Buttons.Left);
+            Send(0x202, end);
+            Frame(end);
+            Rest();
+        }
+        bool Hanging() => !lamp.Docked && Center() == new Point(
+            lamp.Mount.Bounds.Left + lamp.Mount.Bounds.Width / 2,
+            area.Top + (int)MathF.Round(PullCord.RestLength * scale));
         void Stretch(bool lit)
         {
             Point start = Center();
@@ -74,7 +88,7 @@ internal static class NightLampChecks
             Send(0x202, end);
             Frame(end);
             Rest();
-            Check(lamp.Lit == lit && Center() == start, "Slow full-height pull changed the switch");
+            Check(lamp.Lit == lit && Hanging(), "Slow full-height pull switched or parked the bulb");
         }
         void Slide()
         {
@@ -152,9 +166,35 @@ internal static class NightLampChecks
         Send(0x202, resume);
         Frame(resume);
         Rest();
-        Check(lamp.Lit == false && switches == 0, "A delayed input sample switched the light");
+        Check(lamp.Lit == false && switches == 0 && Hanging(), "Delayed input switched or parked the bulb");
+
+        // Only the right fitting attracts the bulb. Distances are logical
+        // pixels even on a scaled monitor with negative screen coordinates.
+        ReleaseAt(new(Center().X, dock.Y));
+        Check(Hanging(), "The left ceiling grip acted as a magnet");
+        var near = new Point(dock.X - (int)(16 * scale), dock.Y);
+        var far = new Point(dock.X - (int)(26 * scale), dock.Y);
+
+        // Release outside the radius with enough momentum to pass the
+        // keeper just as Windows confirms an off status.
+        Send(0x201, Center());
+        var left = new Point(dock.X - (int)(52 * scale), dock.Y);
+        for (int i = 0; i < 24; ++i) Frame(left, Buttons.Left);
+        Frame(far, Buttons.Left);
+        Send(0x202, far);
+        Frame(far);
+        lamp.RefreshStatus();
+        Frame(area.Location);
+        int dx = Center().X - dock.X, dy = Center().Y - dock.Y;
+        Check(dx * dx + dy * dy < 22 * 22 * scale * scale, "The released bulb did not swing past the magnet");
+        Frame(area.Location);
+        Rest();
+        Check(Hanging() && lamp.Lit == false, "An off status caught the swinging bulb on the magnet");
 
         Stretch(false);
+        ReleaseAt(near);
+        Check(lamp.Docked && Center() == dock && lamp.Lit == false && switches == 0,
+            "The right magnet missed an unlit bulb");
         Pull();
         WaitFor(true);
         // Moving on to a second display should neither teleport the
@@ -169,20 +209,31 @@ internal static class NightLampChecks
         Check(!lamp.Active && neighbour.Contains(Center()), "A settled bulb did not follow the active display");
         Frame(area.Location);
         Rest();
-        Check(!lamp.Docked && switches == 1, "First pull did not leave the bulb hanging");
+        Check(Hanging() && switches == 1, "First pull did not leave the bulb hanging");
         Check(lamp.Light.Heat == 1 && lamp.Light.Dpi == scale &&
             Vector2.Distance(lamp.Light.Source, new Vector2(Center().X, Center().Y + 5 * scale)) <= 1,
             "The source did not follow the illuminated diffuser");
+        ReleaseAt(near);
+        Check(lamp.Docked && Center() == dock && lamp.Lit == true, "Parking a lit bulb changed the switch");
+        ReleaseAt(far);
+        Check(Hanging() && switches == 1, "Pulling just outside the magnet failed to free the bulb");
         Stretch(true);
         Pull();
         WaitFor(false);
         Rest();
-        Check(lamp.Docked && Center() == dock && switches == 2, "Second pull did not return to the magnet");
+        Check(Hanging() && switches == 2, "Switching off parked a distant bulb");
 
-        Send(0x201, dock);
-        Frame(dock, Buttons.Left, false);
+        Send(0x201, Center());
+        Check(target.Held, "Could not grab the hanging bulb before hiding it");
+        Frame(Center(), Buttons.Left, false);
         Check(target.Bounds.IsEmpty && !target.Held && lamp.Mount.Bounds.IsEmpty && lamp.Light == default,
             "Hidden light intercepted a press or kept lighting pets");
+        lamp.RefreshStatus();
+        Frame(area.Location);
+        Frame(area.Location);
+        Rest();
+        Check(Hanging() && target.HitTest(Center()) && lamp.Lit == false && switches == 2,
+            "Re-enabling the bulb or refreshing an off status changed the free bulb");
         var foreground = GetForegroundWindow();
         Check(foreground != target.Handle && foreground != lamp.Handle, "Lamp stole focus");
     }
@@ -211,11 +262,12 @@ internal static class NightLampChecks
     static void CheckUnavailable()
     {
         int writes = 0, failures = 0;
+        double now = 0;
         using var lamp = new NightLamp(toggle =>
         {
             if (toggle) writes++;
             return Task.FromResult<bool?>(null);
-        });
+        }, () => now);
         lamp.Unavailable += () => failures++;
         var area = new Rectangle(SystemInformation.VirtualScreen.Left - 1400,
             SystemInformation.VirtualScreen.Top - 1000, 1200, 860);
@@ -223,10 +275,12 @@ internal static class NightLampChecks
         var target = lamp.Globe;
         int x = target.Bounds.Width / 2, y = target.Bounds.Height / 2;
         SendMessageW(target.Handle, 0x201, 0, x | (y << 16));
+        now += .02;
         SendMessageW(target.Handle, 0x202, 0, x | ((y + 111) << 16));
-        for (int i = 0; i < 250; i++) lamp.Update(default, area, 1, true, false, i * .02, .02f);
-        Check(failures == 1 && writes == 1 && lamp.Lit == null && lamp.Docked && !lamp.Active,
-            "An unsupported display should leave one notice and a parked, unlit bulb");
+        for (int i = 0; i < 250; i++) lamp.Update(default, area, 1, true, false, now += .02, .02f);
+        Check(failures == 1 && writes == 1 && lamp.Lit == null && !lamp.Docked && !lamp.Active &&
+            target.Bounds.Top + y == area.Top + PullCord.RestLength && lamp.Light == default,
+            "An unsupported display should leave one notice and a hanging, unlit bulb");
     }
 
     static void Check(bool ok, string message)

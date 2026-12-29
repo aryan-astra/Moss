@@ -15,7 +15,7 @@ internal static class LampChecks
             cord.Advance(1f / 120, false);
         }
         if (frame == 1) return cord;
-        cord.Release(true);
+        cord.Release();
         for (int i = 0; cord.Moving && i < 600; i++) cord.Advance(1f / 120, false);
         return cord;
     }
@@ -53,7 +53,10 @@ internal static class LampChecks
             }
         }
         CheckMetal(lamp);
-        CheckLongCord(lamp);
+        BallChainChecks.Run(lamp);
+        foreach (float scale in new[] { 1f, 1.25f })
+        foreach (int direction in new[] { -1, 1 })
+            CheckLongCord(lamp, scale, direction);
     }
 
     static void CheckMetal(LampArt lamp)
@@ -91,22 +94,23 @@ internal static class LampChecks
             throw new Exception("Lit diffuser lost its warm emission");
     }
 
-    static void CheckLongCord(LampArt lamp)
+    static void CheckLongCord(LampArt lamp, float scale, int direction)
     {
         // A narrow crop must not shear the ball chain or clip the halo where
         // adjacent windows meet. Compare against one full-size painting.
-        const float scale = 1.25f;
         var desktop = new Rectangle(-1500, -930, 1440, 900);
-        Vector2 anchor = new(desktop.Left + 1100, desktop.Top);
+        Vector2 anchor = new(desktop.Left + (direction < 0 ? 1100 : 340), desktop.Top);
         var cord = new PullCord();
         cord.Take(cord.Center);
         for (int j = 1; j <= 24; ++j)
         {
-            cord.Drag(Vector2.Lerp(PullCord.Dock, new(-752, 617), j / 24f), 1f / 120);
+            cord.Drag(Vector2.Lerp(PullCord.Dock, new(direction * 752, 617), j / 24f), 1f / 120);
             cord.Advance(1f / 120, false);
+            lamp.Chain.Update(cord);
+            BallChainChecks.CheckSpacing(lamp.Chain, cord);
         }
         Span<Rectangle> bands = stackalloc Rectangle[LampLayout.MaxBands];
-        int count = LampLayout.Measure(cord, true, anchor, scale, desktop, bands);
+        int count = LampLayout.Measure(cord, true, anchor, scale, desktop, bands, lamp.Chain);
         using var full = new Bitmap(desktop.Width, desktop.Height, PixelFormat.Format32bppPArgb);
         using var joined = new Bitmap(desktop.Width, desktop.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(full))
@@ -138,7 +142,7 @@ internal static class LampChecks
         var actual = PortraitChecks.Copy(joined);
         for (int i = 0; i < reference.Length; ++i)
             if (Math.Abs((reference[i] >>> 24) - (actual[i] >>> 24)) > 24)
-                throw new Exception($"Broken cord at {i % desktop.Width},{i / desktop.Width}");
+                throw new Exception($"Broken cord at {i % desktop.Width},{i / desktop.Width} for {cord.Center} at {scale}×");
     }
 
     internal static void Export(string folder)
@@ -146,6 +150,7 @@ internal static class LampChecks
         Directory.CreateDirectory(folder);
         Run();
         using var lamp = new LampArt();
+        BallChainChecks.Export(lamp, folder);
         using var board = new Bitmap(1500, 1000);
         using var g = Graphics.FromImage(board);
         for (int j = 0; j < 2; j++)

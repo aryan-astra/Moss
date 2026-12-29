@@ -12,13 +12,15 @@ internal sealed class PullCord
     public static readonly Vector2 Outlet = new(0, 9);
     public const float Radius = 9, RestLength = 86, Socket = 17, PullDistance = 38;
     static readonly Vector2 Hang = new(0, RestLength);
-    const float Tick = 1f / 240, Gravity = 2900;
+    const double Step = 1d / 240;
+    const float Tick = (float)Step, Gravity = 2900, Spring = 178, MagnetRadius = 22;
     internal const int Links = 18;
     readonly Vector2[] rope = new Vector2[Links + 1], prior = new Vector2[Links + 1];
     readonly TugGesture tug = new();
-    Vector2 velocity, grabOffset, start, previousHand;
+    Vector2 velocity, grabOffset, start;
     float left = float.NegativeInfinity, right = float.PositiveInfinity, bottom = float.PositiveInfinity;
-    float remainder, spin, settling;
+    double remainder;
+    float spin;
     bool pulled, fromDock, returning, reduced;
 
     public bool Held { get; private set; }
@@ -29,7 +31,8 @@ internal sealed class PullCord
     public Vector2 Neck => Center - Socket * new Vector2(Sin(Tilt), Cos(Tilt));
     public Vector2 Lens => Center + 5 * new Vector2(Sin(Tilt), Cos(Tilt));
     public ReadOnlySpan<Vector2> Points => rope;
-    public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < 22 * 22;
+    public bool NearMagnet => Vector2.DistanceSquared(Center, Dock) < MagnetRadius * MagnetRadius;
+    float Attraction => Held || returning ? Max(0, 1 - Vector2.Distance(Center, Dock) / MagnetRadius) : 0;
 
     public PullCord() => Settle(true);
 
@@ -42,13 +45,12 @@ internal sealed class PullCord
 
     public void SlideBase(float dx)
     {
-        if (Held || Docked || dx == 0) return;
+        if (Held || returning || dx == 0) return;
         // A docked ball rides with the magnet. A free one lags the mount
         // until the chain pulls it along. Keep the swing inside the display.
         float lag = Max(Abs(Center.X), RestLength * .74f);
         Center = new(Math.Clamp(Center.X - dx, Max(left, -lag), Min(right, lag)), Center.Y);
         Moving = true;
-        settling = 0;
     }
 
     void Settle(bool park)
@@ -56,7 +58,7 @@ internal sealed class PullCord
         Docked = returning = park;
         Held = Moving = false;
         velocity = default;
-        spin = remainder = settling = 0;
+        remainder = spin = 0;
         Center = park ? Dock : Hang;
         Tilt = park ? PI / 2 : 0;
         ResetRope();
@@ -65,25 +67,36 @@ internal sealed class PullCord
     void ResetRope()
     {
         Vector2 end = Neck;
+        var bow = Bow(end, Vector2.Distance(Outlet, end), out _);
         for (int i = 0; i <= Links; ++i)
         {
             float t = i / (float)Links;
-            float sag = Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1) * 16;
-            rope[i] = prior[i] = Vector2.Lerp(Outlet, end, t) + Vector2.UnitY * (4 * t * (1 - t) * sag);
+            rope[i] = prior[i] = Vector2.Lerp(Outlet, end, t) + bow * (4 * t * (1 - t));
         }
+    }
+
+    // The unloaded spring leaves a short loop, plus a few pixels of play
+    // at the keeper. Bias a vertical fold sideways so the links don't stack.
+    Vector2 Bow(Vector2 end, float distance, out float span)
+    {
+        float unloaded = RestLength - Outlet.Y - Socket - Gravity / Spring;
+        span = Max(distance, unloaded + 5 * Attraction);
+        if (span == distance) return default;
+        float sag = Sqrt(3f / 16 * (span * span - distance * distance));
+        float side = Max(0, 1 - Abs(end.X) / 30);
+        return Vector2.Normalize(new(side, 1)) * sag;
     }
 
     public void Take(Vector2 hand)
     {
         if (Held) return;
-        start = previousHand = Center;
+        start = Center;
         grabOffset = Center - hand;
         tug.Begin(hand);
-        fromDock = Docked || returning;
+        fromDock = returning;
         Held = Moving = true;
         Docked = returning = pulled = false;
         velocity = default;
-        settling = 0;
     }
 
     // Judge the user's hand before magnet attraction or reel physics can
@@ -96,40 +109,41 @@ internal sealed class PullCord
         next.X = Math.Clamp(next.X, left, right);
         next.Y = Math.Clamp(next.Y, Dock.Y, bottom);
         float gap = Vector2.Distance(next, Dock);
-        if (gap < 22 && (!fromDock || pulled))
+        if (gap < MagnetRadius && (!fromDock || pulled))
         {
-            float u = 1 - gap / 22;
+            float u = 1 - gap / MagnetRadius;
             next = Vector2.Lerp(next, Dock, u * u * (3 - 2 * u));
         }
-        if (dt > 0)
+        if (dt > .12f || !float.IsFinite(dt)) velocity = default;
+        else if (dt > 0)
         {
-            Vector2 impulse = (next - previousHand) / dt;
-            impulse *= Min(1, 820 / Max(1, impulse.Length()));
-            velocity = Vector2.Lerp(velocity, impulse, 1 - Exp(-21 * dt));
+            // Bound the throw after filtering the pointer samples.
+            // A flick between two frames must still carry momentum at 240 Hz.
+            float decay = Exp(-21 * dt);
+            velocity = decay * velocity + (next - Center) * ((1 - decay) / dt);
+            velocity *= Min(1, 820 / Max(1, velocity.Length()));
         }
-        Center = previousHand = next;
+        Center = next;
         if (!snapped || Center.Y < start.Y + PullDistance || NearMagnet) return false;
         pulled = true;
         return true;
     }
 
-    public void Release(bool lit)
+    public void Release()
     {
         if (!Held) return;
         Held = false;
-        returning = NearMagnet || !lit || fromDock && !pulled && Vector2.Distance(Center, Dock) < 30;
-        settling = 0;
+        // Capture only at the release point. Switching the light or passing
+        // the keeper during a later swing cannot change where the bulb rests.
+        if (NearMagnet)
+        {
+            returning = Moving = true;
+            velocity *= Min(1, 140 / Max(1, velocity.Length()));
+        }
         if (reduced) Settle(returning);
     }
 
-    public void Park()
-    {
-        if (Held || Docked) return;
-        returning = Moving = true;
-        settling = 0;
-    }
-
-    public void Cancel() => Settle(Held ? fromDock : returning);
+    public void Cancel() => Settle(Held ? fromDock && NearMagnet : returning);
 
     public void Advance(float seconds, bool reducedMotion)
     {
@@ -140,21 +154,20 @@ internal sealed class PullCord
             if (!Held) Settle(returning);
             else
             {
-                Tilt = NearMagnet ? PI / 2 : Atan2(Center.X, Center.Y);
+                Tilt = NearMagnet ? PI / 2 : Atan2(Center.X, Center.Y - Outlet.Y);
                 ResetRope();
             }
             return;
         }
 
         remainder += Math.Clamp(seconds, 0, .1f);
-        while (remainder >= Tick && Moving)
+        while (remainder >= Step && Moving)
         {
-            remainder -= Tick;
+            remainder -= Step;
             if (!Held) AdvanceBob();
             if (!Moving) break;
-            float angle = Atan2(Center.X, Center.Y);
-            float attraction = Math.Clamp(1 - Vector2.Distance(Center, Dock) / 37, 0, 1);
-            angle += (PI / 2 - angle) * attraction;
+            float angle = Atan2(Center.X, Center.Y - Outlet.Y);
+            angle += (PI / 2 - angle) * Attraction;
             // The neck trails the hand, then swings through vertical.
             spin += (265 * (angle - Tilt) - 17 * spin) * Tick;
             Tilt += spin * Tick;
@@ -162,6 +175,8 @@ internal sealed class PullCord
         }
         // On displays faster than the solver, spread any remaining grip
         // or base motion across the chain without injecting Verlet energy.
+        // A moved rail can already have shortened the available travel.
+        Center = new(Math.Clamp(Center.X, left, right), Math.Clamp(Center.Y, Dock.Y, bottom));
         var shift = Neck - rope[Links];
         if (shift != default)
         {
@@ -177,30 +192,32 @@ internal sealed class PullCord
 
     void AdvanceBob()
     {
-        settling += Tick;
-        Vector2 goal = returning ? Dock : Hang;
-        float gap = Vector2.Distance(Center, goal);
         if (returning)
         {
-            // A finite reel force keeps a long return from teleporting.
-            // Keep some impact speed for the steel-on-steel rebound.
-            var force = 245 * (Dock - Center) - 16 * velocity;
-            velocity += force * (Tick * Min(1, 6000 / Max(1, force.Length())));
-            velocity *= Min(1, ReelLimit(gap, 315) / Max(1, velocity.Length()));
+            velocity += (245 * (Dock - Center) - 16 * velocity) * Tick;
         }
         else
         {
-            float length = Max(1, Center.Length());
-            Vector2 axis = Center / length;
+            Vector2 arm = Center - Outlet;
+            float length = arm.Length();
+            Vector2 axis = arm / length;
             float radial = Vector2.Dot(velocity, axis);
-            // The chain can pull but cannot push. Dampen the pendulum
-            // independently so the bob swings after the reel takes up slack.
-            float stretch = length - RestLength;
-            float tension = Math.Clamp(Gravity + stretch * 178 + radial * 11.7f, 0, Gravity + 6000);
+            float stretch = length - (RestLength - Outlet.Y);
+            // The weight preloads the spring at rest. With slack the chain
+            // exerts no tension, even when the bulb is falling quickly.
+            float spring = Gravity + Spring * stretch;
+            float taut = Math.Clamp(spring / Gravity, 0, 1);
+            float tension = Math.Clamp(spring + radial * 11.7f * taut, 0, Gravity + 6000);
+            // Ease off tension early enough for gravity to brake a long
+            // return (v² = v₀² + 2as). Never overwrite an inward throw.
+            float limit = Min(2550, Sqrt(440 * 440 + 4700 * Max(0, stretch - 32)));
+            tension = Min(tension, Max(0, 85 * (radial + limit)));
+
+            // A shortening arm amplifies sideways speed. Bleed off part of
+            // that gain at the reel so wide pulls swing below the ceiling.
             var tangent = velocity - radial * axis;
-            velocity += (Vector2.UnitY * Gravity - axis * tension - 3.65f * tangent) * Tick;
-            float inward = -Vector2.Dot(velocity, axis);
-            velocity += Max(0, inward - ReelLimit(stretch - 32, 440)) * axis;
+            float drag = taut * (3.45f + .85f * Max(0, -radial) / length);
+            velocity += (Vector2.UnitY * Gravity - axis * tension - drag * tangent) * Tick;
         }
         Center += velocity * Tick;
         if (Center.X < left || Center.X > right)
@@ -219,14 +236,11 @@ internal sealed class PullCord
             velocity.Y = Abs(velocity.Y) * .39f;
             if (returning) velocity.X *= .64f;
         }
-        if (gap < .25f && velocity.LengthSquared() < 4 && Abs(spin) < .09f || settling > 6)
+        var goal = returning ? Dock : Hang;
+        if (Vector2.DistanceSquared(Center, goal) < .25f * .25f && velocity.LengthSquared() < 4 &&
+            Abs(Tilt - (returning ? PI / 2 : 0)) < .01f && Abs(spin) < .09f)
             Settle(returning);
     }
-
-    // v² = v₀² + 2as. Brake a full-screen pull before the final spring
-    // travel so it rebounds by the same amount as a short one.
-    static float ReelLimit(float travel, float landingSpeed) =>
-        Min(2550, Sqrt(landingSpeed * landingSpeed + 9000 * Max(0, travel)));
 
     // Position-based chain with gravity and two pinned ends. Feed out the
     // beads under tension and give the chain slack near the magnetic keeper.
@@ -235,14 +249,16 @@ internal sealed class PullCord
         var end = Neck;
         var shift = end - rope[Links];
         float distance = Vector2.Distance(Outlet, end);
-        float slack = 11 * Math.Clamp(1 - end.Y / (RestLength - Socket), 0, 1);
-        float length = (distance + slack) / Links;
+        var bow = Bow(end, distance, out float span);
+        float length = span / Links;
+        float stiffness = .002f + .025f / (1 + distance / RestLength);
         for (int i = 1; i < Links; i++)
         {
             float u = i / (float)Links;
             var old = rope[i];
             var p = old + u * shift;
-            rope[i] = p + .963f * (old - prior[i]) + Vector2.UnitY * (Gravity * Tick * Tick);
+            var guide = Vector2.Lerp(Outlet, end, u) + bow * (4 * u * (1 - u));
+            rope[i] = p + .9f * (old - prior[i]) + stiffness * (guide - p) + Vector2.UnitY * (Gravity * Tick * Tick);
             prior[i] = p;
         }
         rope[Links] = end;
@@ -251,7 +267,8 @@ internal sealed class PullCord
         {
             int i = (pass & 1) == 0 ? j : Links - 1 - j;
             Vector2 delta = rope[i + 1] - rope[i];
-            float d = Max(.001f, delta.Length());
+            float d = delta.Length();
+            if (d <= length) continue; // A slack link must not push its neighbour.
             var correction = delta * ((d - length) / d);
             if (i != 0) rope[i] += correction * (i == Links - 1 ? 1 : .5f);
             if (i != Links - 1) rope[i + 1] -= correction * (i == 0 ? 1 : .5f);

@@ -30,7 +30,7 @@ internal sealed class NightLamp : Overlay
     public event Action? Switched;
     public event Action<float>? PositionChanged;
     public bool? Lit { get; private set; }
-    public LampLight Light => visible && heat > 0 ? new(anchor + dpi * cord.Lens, heat, dpi) : default;
+    public LampLight Light { get; private set; }
     public bool Active => visible && (mount.Held || cord.Moving || heat != (Lit == true ? 1 : 0));
     internal PlayTarget Globe => handle;
     internal PlayTarget Mount => mount;
@@ -111,13 +111,11 @@ internal sealed class NightLamp : Overlay
                 refresh = true;
                 queued = false;
                 Lit = null;
-                cord.Park();
                 Unavailable?.Invoke();
             }
             if (state.HasValue)
             {
                 Lit = state;
-                if (!state.Value && !queued) cord.Park();
                 if (toggling) Switched?.Invoke();
             }
             toggling = false;
@@ -141,7 +139,7 @@ internal sealed class NightLamp : Overlay
         {
             // A sharp flick may begin and end between two display ticks.
             if (cord.Drag(hand, (float)(sampleTime() - lastSample), release: true)) Switch();
-            cord.Release((Lit == true) ^ toggling ^ queued);
+            cord.Release();
         }
         dirty = true;
     }
@@ -221,8 +219,8 @@ internal sealed class NightLamp : Overlay
     {
         // Keep sampling a held pointer but skip subpixel rope vibrations.
         // Measure against the last paint so small movements accumulate.
-        if (previousCenter != cord.Center) return true;
         float epsilon = .125f / dpi;
+        if (Vector2.DistanceSquared(previousCenter, cord.Center) > epsilon * epsilon) return true;
         for (int i = 0; i < previous.Length; ++i)
             if (Vector2.DistanceSquared(previous[i], cord.Points[i]) > epsilon * epsilon) return true;
         return false;
@@ -231,7 +229,7 @@ internal sealed class NightLamp : Overlay
     void PresentCord()
     {
         Span<Rectangle> regions = stackalloc Rectangle[LampLayout.MaxBands];
-        int count = LampLayout.Measure(cord, heat > 0, anchor, dpi, screen, regions);
+        int count = LampLayout.Measure(cord, heat > 0, anchor, dpi, screen, regions, art.Chain);
         if (count == 0)
         {
             Hide();
@@ -245,6 +243,9 @@ internal sealed class NightLamp : Overlay
             (bands[i - 1] ??= new Overlay()).PaintLayer(bounds, draw);
         }
         RetireBands(count - 1);
+        // Shade from the last displayed lens. A subpixel solver tick alone
+        // should never force an upload of an otherwise unchanged pet.
+        Light = heat > 0 ? new(anchor + dpi * cord.Lens, heat, dpi) : default;
         previousCenter = cord.Center;
         cord.Points.CopyTo(previous);
         var center = anchor + dpi * cord.Center;
@@ -281,6 +282,7 @@ internal sealed class NightLamp : Overlay
         handle.Hide();
         RetireBands(0);
         base.Hide();
+        Light = default;
         visible = consumed = false;
     }
 
