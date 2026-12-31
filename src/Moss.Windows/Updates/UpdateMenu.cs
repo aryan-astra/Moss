@@ -7,6 +7,7 @@ internal sealed class UpdateMenu : IDisposable
 {
     private readonly MossUpdater? updater = MossUpdater.Open();
     private readonly Action exit;
+    private readonly Action<Exception>? report;
     private readonly ToolStripMenuItem status = new("Updates");
     private readonly ToolStripMenuItem check = new("Check and download updates…");
     private readonly ToolStripMenuItem automatic = new("Automatic updates");
@@ -17,9 +18,10 @@ internal sealed class UpdateMenu : IDisposable
     private MossUpdater.Pending? pending;
     private bool disposed;
 
-    public UpdateMenu(ContextMenuStrip menu, Action exit)
+    public UpdateMenu(ContextMenuStrip menu, Action exit, Action<Exception>? report = null)
     {
         this.exit = exit;
+        this.report = report;
         menu.Items.Add(status);
         if (updater == null)
         {
@@ -88,9 +90,10 @@ internal sealed class UpdateMenu : IDisposable
             var ready = await Task.Run(() => updater.PrepareAsync(deadline.Token));
             if (!current.IsCancellationRequested && !disposed) pending = ready;
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // Offline, busy, or unverified. Background checks stay quiet.
+            if (!disposed && !current.IsCancellationRequested) report?.Invoke(error);
             if (manual && !disposed && !current.IsCancellationRequested)
                 Notice("Moss couldn’t download a verified update. Try again later or view releases on GitHub.");
             return;

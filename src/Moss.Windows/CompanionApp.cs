@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Moss.Core;
+using Moss.Windows.Insights;
 using Moss.Windows.Updates;
 using Activity = Moss.Core.Activity;
 
@@ -8,6 +9,11 @@ namespace Moss.Windows;
 
 internal sealed class CompanionApp : ApplicationContext
 {
+    private long startup = Stopwatch.GetTimestamp();
+    private long presented;
+    private readonly PrivacyStore privacy = new();
+    private readonly InsightsClient insights = new();
+    private PrivacyChoices choices;
     private readonly DesktopInput input = new();
     private readonly CompanionView view = new();
     private readonly Follower follower = new();
@@ -65,8 +71,13 @@ internal sealed class CompanionApp : ApplicationContext
         play = new(toys, Cue);
         pocket = new DesktopPocket(play.FaceHandle, Cue, text =>
             tray.ShowBalloonTip(4500, "File pocket", text, ToolTipIcon.Info));
+        pocket.Opened += () => insights.Count(UsageEvent.PocketOpen);
         lamp = new NightLamp();
-        lamp.Switched += () => Cue(SoundCue.Grab);
+        lamp.Switched += () =>
+        {
+            insights.Count(UsageEvent.LampToggle);
+            Cue(SoundCue.Grab);
+        };
         lamp.Unavailable += () => tray.ShowBalloonTip(5000, "Windows Night light",
             "Moss couldn't confirm the change. Open Night light settings from the Moss tray menu.", ToolTipIcon.Info);
         player = new MediaPopup(action =>
@@ -75,6 +86,9 @@ internal sealed class CompanionApp : ApplicationContext
         });
         // Launching a preview alone never writes a preference file.
         options = Program.Preview(storage.Load(), args);
+        ApplyPrivacy(privacy.Load());
+        insights.Count(UsageEvent.Launch);
+        if (!insights.PerformanceEnabled) startup = 0;
         lamp.Sound += (cue, speed) =>
         {
             if (!paused && options.Sound) sounds.PlayLamp(options.Pet, cue, speed);
@@ -152,7 +166,7 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add(pause);
         if (input.HotkeyRegistered) pause.ShortcutKeyDisplayString = "Ctrl+Alt+Shift+M";
         pause.Click += (_, _) => Toggle();
-        updates = new UpdateMenu(menu, ExitThread);
+        updates = new UpdateMenu(menu, ExitThread, error => insights.Error(error, ErrorFeature.Update));
         menu.Items.Add("Exit Moss", null, (_, _) => updates.Exit());
         menu.Opening += (_, _) =>
         {
@@ -203,7 +217,7 @@ internal sealed class CompanionApp : ApplicationContext
             if (!paused && !hidden && !menu.Visible && timer.ActiveRate == 0)
                 timer.SetActive(input.RefreshRate);
         };
-        view.Presented += UpdateTargets;
+        view.Presented += OnPresented;
         timer.Tick += Tick;
         timer.Start();
     }
@@ -220,15 +234,35 @@ internal sealed class CompanionApp : ApplicationContext
 
     public void OpenStudio()
     {
+        long start = insights.PerformanceEnabled ? Stopwatch.GetTimestamp() : 0;
         if (!paused) sounds.Prepare();
         if (studio == null || studio.IsDisposed)
+        {
             studio = new StudioForm(options, Change, Play, Begin, action =>
             {
                 if (!paused && options.Sound) sounds.Play(options.Pet, action, guestVoice);
             }, () => Cue(SoundCue.Rub));
+            studio.ConfigurePrivacy(privacy, choices, MossService.Available, ApplyPrivacy);
+        }
         studio.Show();
         studio.WindowState = FormWindowState.Normal;
         studio.Activate();
+        insights.Count(UsageEvent.StudioOpen);
+        if (start != 0) insights.Measure(PerformanceMetric.StudioOpen, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+    }
+
+    void ApplyPrivacy(PrivacyChoices next)
+    {
+        bool firstUsage = next.Usage && !choices.Usage;
+        choices = next;
+        insights.Update(next.Usage, next.Diagnostics, next.Performance, paused);
+        presented = 0;
+        if (!insights.PerformanceEnabled) startup = 0;
+        if (firstUsage)
+        {
+            insights.CountPet(Roster.Current(options));
+            insights.Count(options.Sculpted ? UsageEvent.Sculpted : UsageEvent.Illustrated);
+        }
     }
 
     void ConfigurePlay()
@@ -274,6 +308,13 @@ internal sealed class CompanionApp : ApplicationContext
         if (!next.ShowNightBulb) lamp.Hide();
         else if (!options.ShowNightBulb) lamp.RefreshStatus();
         if (next.NightBulbPosition != options.NightBulbPosition) lamp.Position = next.NightBulbPosition;
+        if (petChanged)
+        {
+            insights.Count(UsageEvent.CompanionChange);
+            insights.CountPet(Roster.Current(next));
+        }
+        if (options.Sculpted != next.Sculpted)
+            insights.Count(next.Sculpted ? UsageEvent.Sculpted : UsageEvent.Illustrated);
         options = next;
         ConfigurePlay();
         if (hello && !paused) sounds.Play(options.Pet, Act.Speak, guestVoice);
@@ -286,7 +327,7 @@ internal sealed class CompanionApp : ApplicationContext
     void Save()
     {
         if (saveAt <= 0) return;
-        if (!storage.Save(options))
+        if (!storage.Save(options, error => insights.Error(error, ErrorFeature.Storage)))
             tray.ShowBalloonTip(4000, "Moss", "Changes are active, but Windows couldn't save your preferences.", ToolTipIcon.Warning);
         saveAt = 0;
     }
@@ -295,6 +336,7 @@ internal sealed class CompanionApp : ApplicationContext
     {
         if (menu.Visible) menu.Close();
         paused = !paused;
+        ApplyPrivacy(choices);
         ConfigureMonitors();
         if (paused)
         {
@@ -363,6 +405,11 @@ internal sealed class CompanionApp : ApplicationContext
         if (activity == Activity.ClearHouse) Cue(SoundCue.Drop);
         if (activity is Activity.Follow or Activity.ClearHouse) return;
 
+        if (!byItself)
+        {
+            if (activity is Activity.Build or Activity.Home) insights.Count(UsageEvent.HomeStart);
+            else insights.CountToy(activity);
+        }
         var from = ground ?? pointer;
         if (activity is Activity.Yarn or Activity.Football or Activity.Bubble or Activity.Butterfly)
         {
@@ -413,6 +460,7 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Hide(bool silence = true, bool keepProbe = false)
     {
+        presented = startup = 0;
         reactions.Reset();
         if (!keepProbe) input.ResetWork();
         ClearPlayer();
@@ -624,6 +672,30 @@ internal sealed class CompanionApp : ApplicationContext
         if (quiet && next.Pose.Action is Act.Sleep or Act.Sit or Act.Lie or Act.Idle)
             timer.Interval = next.Pose.Action == Act.Sleep && !listening.Wearing ? 45 : 25;
         else timer.SetActive(desk.Active ? editorDisplay.RefreshRate : input.RefreshRate);
+    }
+
+    void OnPresented()
+    {
+        UpdateTargets();
+        if (!insights.PerformanceEnabled) return;
+        long now = Stopwatch.GetTimestamp();
+        if (startup != 0)
+        {
+            insights.Measure(PerformanceMetric.Startup, Stopwatch.GetElapsedTime(startup, now).TotalMilliseconds);
+            startup = 0;
+        }
+        // Compare only consecutive active presentations. Static poses, sleep
+        // and reduced-rate idle frames have intentionally different budgets.
+        int hz = timer.ActiveRate;
+        if (hz <= 0 || hidden || CompanionView.RenderPeriod(lastFrame.Pose, options.ReducedMotion,
+            false, ReactionKind.None) != 0)
+        {
+            presented = 0;
+            return;
+        }
+        if (presented != 0)
+            insights.Frame(Stopwatch.GetElapsedTime(presented, now).TotalMilliseconds, 1000d / hz);
+        presented = now;
     }
 
     // Input can change between poses, and a new pose can move the hit
@@ -856,8 +928,9 @@ internal sealed class CompanionApp : ApplicationContext
         {
             timer.Stop();
             updates.Dispose();
-            view.Presented -= UpdateTargets;
+            view.Presented -= OnPresented;
             Save();
+            insights.Dispose();
             tray.Visible = false;
             timer.Dispose();
             studio?.Dispose();

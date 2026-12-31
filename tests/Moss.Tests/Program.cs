@@ -17,6 +17,11 @@ internal static class Program
             Console.Error.WriteLine(e.Exception);
             Environment.ExitCode = 1;
         };
+        if (args is ["--support-checks"])
+        {
+            SupportChecks();
+            return;
+        }
         if (args is ["--lamp-qa", var lampFolder])
         {
             LampChecks.Export(lampFolder);
@@ -144,6 +149,7 @@ internal static class Program
         AnimeChecks.Run();
         Console.WriteLine("Anatomy, stride and expression checks passed");
         StorageChecks.Run();
+        SupportChecks();
         PocketChecks();
         PersonalLookChecks.Run();
         UpdateChecks.Run();
@@ -170,6 +176,16 @@ internal static class Program
             StudioAccessibilityChecks.Run();
             Console.WriteLine("Native layered windows, toy overlays and scaling passed");
         }
+    }
+
+    static void SupportChecks()
+    {
+        MossServiceChecks.Run();
+        ContactClientChecks.Run();
+        PrivacyChecks.Run();
+        InsightsChecks.Run();
+        if (Environment.UserInteractive) StudioContactChecks.Run();
+        Console.WriteLine("Local support, contact and independent reporting checks passed");
     }
 
     static void ControlPaintChecks()

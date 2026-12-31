@@ -99,7 +99,7 @@ internal sealed class PreferenceStore
     public Preferences Load() => Read(path) ?? Read(path + ".bak")
         ?? new Preferences { Pet = FirstPet, Sculpted = true };
 
-    public bool Save(Preferences value)
+    public bool Save(Preferences value, Action<Exception>? report = null)
     {
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -126,6 +126,7 @@ internal sealed class PreferenceStore
         {
             try { File.Delete(temp); }
             catch (Exception cleanup) when (IsStorageError(cleanup)) { }
+            report?.Invoke(error);
             return false;
         }
     }

@@ -6,6 +6,7 @@ namespace Moss.Windows;
 // visible pet and requests local file references on an actual OLE drop.
 internal sealed class DesktopPocket : IDisposable
 {
+    public event Action? Opened;
     readonly FilePocket files = new();
     readonly PocketMotion motion = new();
     readonly PocketInvite invite = new();
@@ -198,6 +199,7 @@ internal sealed class DesktopPocket : IDisposable
             panel.Failed += notice;
         }
         panel.Present(files.Paths, pet, work, dpi, reduced);
+        Opened?.Invoke();
     }
 
     void Sent()
