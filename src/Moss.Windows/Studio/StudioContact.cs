@@ -61,6 +61,7 @@ internal sealed partial class StudioForm
         // while the user is editing or retrying this draft.
         ContactTechnical? technical = null;
         ContactScreenshot? screenshot = null;
+        string? receipt = null;
         string guidance = client.CanSend
             ? "Messages stay on this PC for 90 days. Email delivery is off."
             : "Send from your email app. Aryan will see the address you send from.";
@@ -97,6 +98,7 @@ internal sealed partial class StudioForm
                 var image = await Task.Run(() => ContactScreenshot.FromFile(path));
                 if (contact.IsDisposed) return;
                 screenshot = image;
+                Edited();
                 filename.Text = Path.GetFileName(path);
                 attach.Text = attach.AccessibleName = "Remove screenshot";
                 status.Text = "Check the screenshot for private information before sending.";
@@ -112,8 +114,9 @@ internal sealed partial class StudioForm
             if (busy) return;
             try
             {
-                Clipboard.SetText(ContactClient.EmailText(Draft()));
-                status.Text = $"Text copied. Paste it into an email to {ContactClient.Address}.";
+                Clipboard.SetText(receipt ?? ContactClient.EmailText(Draft()));
+                status.Text = receipt != null ? $"Copied receipt {receipt}." :
+                    $"Text copied. Paste it into an email to {ContactClient.Address}.";
             }
             catch (ExternalException)
             {
@@ -155,6 +158,8 @@ internal sealed partial class StudioForm
                     kinds.Controls.OfType<GroupChoice>().Single(k => k.Text == "Question").Checked = true;
                     include.Checked = false;
                     ClearScreenshot();
+                    receipt = result.Id;
+                    copy.Text = copy.AccessibleName = "Copy receipt";
                 }
                 status.Text = result.Saved ? $"{result.Message}\nReceipt {result.Id}" : result.Message;
             }
@@ -187,6 +192,11 @@ internal sealed partial class StudioForm
 
         void Edited()
         {
+            if (receipt != null)
+            {
+                receipt = null;
+                copy.Text = copy.AccessibleName = "Copy message";
+            }
             copy.Enabled = !busy && !string.IsNullOrWhiteSpace(message.Text);
             if (!busy && status.Text != guidance) status.Text = guidance;
         }
@@ -196,7 +206,7 @@ internal sealed partial class StudioForm
             busy = value;
             foreach (Control item in contact.Controls)
                 if (item is not System.Windows.Forms.Label) item.Enabled = !busy;
-            copy.Enabled = !busy && !string.IsNullOrWhiteSpace(message.Text);
+            copy.Enabled = !busy && (receipt != null || !string.IsNullOrWhiteSpace(message.Text));
         }
 
         Label Note(int x, int y, int width, int height)

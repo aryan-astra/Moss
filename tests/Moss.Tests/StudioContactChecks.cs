@@ -99,7 +99,10 @@ internal static class StudioContactChecks
             fields.All(f => f.TextLength == 0) && kinds[2].Checked,
             "Confirmed receipt did not reset the draft and show its reference");
 
+        var receipt = page.Controls.OfType<LookButton>().Single(b => b.Text == "Copy receipt");
+        Check(receipt.Enabled && receipt.AccessibleName == "Copy receipt", "Receipt is not available to copy");
         fields[0].Text = "Rendering";
+        Check(!receipt.Enabled && receipt.Text == "Copy message", "New draft retained a previous receipt");
         fields[1].Text = "Which style is this?";
         fields[2].Text = "Alex";
         fields[3].Text = "alex@example.org";
