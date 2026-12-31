@@ -46,6 +46,8 @@ A changed contact reusing an ID returns 409. Invalid requests, oversized bodies 
 
 ## Dashboard interface
 
+From the repository root, `node cloudflare/test/dashboard-sample.mjs` prints a synthetic JSON example of the real private responses for two grouped tickets and seven complete UTC days. It uses fresh disposable bindings. The generated sample contains gaps and independent reporting categories for UI testing.
+
 Use the named `MossDashboard` entrypoint of [worker.mjs](src/worker.mjs) via a [Cloudflare service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/). Only the trusted, authenticated owner backend should hold this binding. The dashboard must verify the owner for every request, check mutation origins, encode untrusted text and avoid caching private data. No public read route exists. The test harness uses a dummy caller with no reader HTTP interface.
 
 | Server call | Result |
