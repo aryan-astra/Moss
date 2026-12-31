@@ -41,7 +41,7 @@ internal sealed class SpeechMonitor : IDisposable
     readonly object gate = new();
     readonly Func<ISpeechProbe> create;
     CancellationTokenSource? run;
-    bool started, disposed;
+    bool enabled, suppressed, started, disposed;
     float level;
     long sampledAt;
 
@@ -57,23 +57,41 @@ internal sealed class SpeechMonitor : IDisposable
 
     public bool Speaking => Level > 0;
 
-    public void SetEnabled(bool enabled)
+    public void SetEnabled(bool value)
     {
         lock (gate)
         {
-            if (disposed || enabled == (run != null)) return;
-            if (!enabled)
-            {
-                Stop();
-                return;
-            }
-            run = new();
-            if (started) return;
-            var thread = new Thread(Watch) { IsBackground = true, Name = "Moss speech" };
-            thread.SetApartmentState(ApartmentState.MTA);
-            thread.Start();
-            started = true;
+            enabled = value;
+            UpdateWorker();
         }
+    }
+
+    // Only a visible pet consumes microphone levels. Cancel the probe just
+    // like a pause, without overriding the user's preference on return.
+    public void SetSuppressed(bool value)
+    {
+        lock (gate)
+        {
+            suppressed = value;
+            UpdateWorker();
+        }
+    }
+
+    void UpdateWorker()
+    {
+        bool needed = enabled && !suppressed;
+        if (disposed || needed == (run != null)) return;
+        if (!needed)
+        {
+            Stop();
+            return;
+        }
+        run = new();
+        if (started) return;
+        var thread = new Thread(Watch) { IsBackground = true, Name = "Moss speech" };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        started = true;
     }
 
     // Keep all COM calls on one worker, including release. A slow device

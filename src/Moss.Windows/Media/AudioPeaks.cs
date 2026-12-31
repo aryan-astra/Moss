@@ -13,6 +13,9 @@ internal sealed class AudioPeaks : IDisposable
     internal bool Available => devices is not null;
     private long refreshAt;
 
+    // With no meters, Read can only return silence until the next scan.
+    internal long SilentUntil => sessions.Count == 0 ? refreshAt : 0;
+
     public (float Peak, string Source) Read(long now)
     {
         if (now >= refreshAt)

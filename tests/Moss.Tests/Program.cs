@@ -120,6 +120,7 @@ internal static class Program
         AudioChecks.Run();
         AudioOutputChecks.Run();
         MediaChecks.Run();
+        MediaEfficiencyChecks.Run();
         MediaLifetimeChecks.Run();
         ListeningChecks.Run();
         Console.WriteLine("Voices, foley and mixing passed");

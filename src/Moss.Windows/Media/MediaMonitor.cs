@@ -13,9 +13,19 @@ internal sealed class MediaMonitor : IDisposable
     private CancellationTokenSource? run;
     private MediaSnapshot current = new();
     private Player? target;
-    private bool disposed;
+    private bool disposed, suppressed;
 
     public MediaSnapshot Current => Volatile.Read(ref current);
+
+    public void SetSuppressed(bool value)
+    {
+        lock (gate)
+        {
+            if (suppressed == value) return;
+            suppressed = value;
+            if (!suppressed) Monitor.Pulse(gate);
+        }
+    }
 
     public void SetEnabled(bool enabled)
     {
@@ -92,9 +102,32 @@ internal sealed class MediaMonitor : IDisposable
                 if (owner != run) return;
                 target = state.HasControls ? selected.Player : null;
                 if (state != current) Volatile.Write(ref current, state);
+                int delay = PollDelay(Environment.TickCount64, peaks.SilentUntil, pending == null ? nextRefresh : null,
+                    state, selected.State.Playing, suppressed);
+                Monitor.Wait(gate, delay);
             }
-            if (owner.Token.WaitHandle.WaitOne(state.Playing ? 54 : 120)) break;
         }
+    }
+
+    internal static int PollDelay(long now, long silentUntil, long? refreshAt,
+        MediaSnapshot state, bool playerPlaying, bool suppressed)
+    {
+        int interval = state.Playing ? 54 : 120;
+        // Check outstanding requests promptly, even if the endpoint is empty.
+        if (refreshAt is not long next) return interval;
+        // Do not skip decay frames or extend an audio-only playback hold.
+        if (silentUntil != 0 && state.Level == 0 && state.Playing == playerPlaying)
+        {
+            // Skip whole ticks, retaining the original cadence of the more
+            // expensive device enumerations and Windows transport requests.
+            long remaining = Math.Min(silentUntil, next) - now;
+            if (remaining <= 0) return 1;
+            return (int)((remaining + interval - 1) / interval * interval);
+        }
+        // The tray and sound ducking still need playback while hidden. Only
+        // the beat animation can slow down when a player confirms playback.
+        if (suppressed && playerPlaying && next > now + interval) return interval * 2;
+        return interval;
     }
 
     // Only this entry point, called by an explicit UI action, can control
@@ -152,6 +185,7 @@ internal sealed class MediaMonitor : IDisposable
     {
         run?.Cancel();
         run = null;
+        Monitor.Pulse(gate);
         target = null;
         Volatile.Write(ref current, new MediaSnapshot());
     }

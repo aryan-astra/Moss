@@ -422,6 +422,8 @@ internal sealed class CompanionApp : ApplicationContext
             return;
         }
         hidden = true;
+        media.SetSuppressed(true);
+        speech.SetSuppressed(true);
         Return(keepPanel: keepProbe);
         if (silence) sounds.Stop();
         view.Hide();
@@ -506,7 +508,12 @@ internal sealed class CompanionApp : ApplicationContext
             }
             lastFrame = working;
         }
-        hidden = false;
+        if (hidden)
+        {
+            hidden = false;
+            media.SetSuppressed(false);
+            speech.SetSuppressed(false);
+        }
         var directSample = play.Read(sample);
         if (!lamp.HoldingBulb) sample = directSample;
         var point = new Point((int)sample.Position.X, (int)sample.Position.Y);
