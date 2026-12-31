@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { startLocal } from "../runtime.mjs";
 
@@ -97,4 +100,30 @@ try {
   console.log("Worker HTTP, D1, R2, private RPC, rate limiting, disabled mail and retention passed.");
 } finally {
   await runtime.dispose();
+}
+
+// A new preview can still read the prior receipt, without reapplying schema
+// changes or re-enqueuing mail. Keep this isolated from the developer inbox.
+const parent = await realpath(tmpdir());
+const statePath = await mkdtemp(join(parent, "moss-worker-test-"));
+try {
+  const id = crypto.randomUUID();
+  const draft = { id, subject: "Restart", message: "Synthetic", kind: "question" };
+  for (const expected of [201, 200]) {
+    const local = await startLocal({ statePath });
+    try {
+      const response = await fetch(local.url.origin + "/v1/contact", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft)
+      });
+      assert.equal(response.status, expected);
+      assert.equal((await response.json()).duplicate, expected === 200);
+      assert.equal((await local.dashboard.getTicket({ id })).attempts, 0);
+      assert.equal(await local.db.prepare("SELECT COUNT(*) AS n FROM mail_outbox").first("n"), 1);
+    } finally { await local.runtime.dispose(); }
+  }
+  console.log("Local restart retained exactly one ticket and one pending notification.");
+} finally {
+  const target = await realpath(statePath);
+  if (dirname(target) === parent && basename(target).startsWith("moss-worker-test-") && target === statePath)
+    await rm(target, { recursive: true, maxRetries: 3 });
 }

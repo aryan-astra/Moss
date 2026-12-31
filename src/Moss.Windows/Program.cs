@@ -37,6 +37,9 @@ internal static class Program
             @"Local\Moss.Companion.Studio.v2", out bool first);
         if (!first)
         {
+            // An already-running copy cannot inherit a local preview binding.
+            // Tell the launcher instead of opening the wrong Studio.
+            if (args.Contains("--support-preview")) return 2;
             signal.Set();
             return 0;
         }

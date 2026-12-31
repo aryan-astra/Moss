@@ -4,7 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 
 const source = new URL("./src/", import.meta.url);
 const migrations = new URL("./migrations/", import.meta.url);
-const local = fileURLToPath(new URL("./.local/", import.meta.url));
+export const localState = fileURLToPath(new URL("./.local/", import.meta.url));
 
 // The schema migrations contain only CREATE and ALTER statements. Keep the
 // trigger body intact. D1.exec would treat each new line as a separate query.
@@ -21,7 +21,7 @@ async function migrate(db) {
   }
 }
 
-export async function startLocal({ port = 0, persist = false } = {}) {
+export async function startLocal({ port = 0, statePath } = {}) {
   const modules = {};
   for (const name of await readdir(source)) {
     if (name.endsWith(".mjs"))
@@ -33,7 +33,7 @@ export async function startLocal({ port = 0, persist = false } = {}) {
   const runtime = new Miniflare({
     cf: false, host: "127.0.0.1", port, enableDevRegistry: false, logRequests: false,
     telemetry: { enabled: false },
-    ...(persist ? { resourcePersistencePath: local } : {}),
+    ...(statePath ? { resourcePersistencePath: statePath } : {}),
     workers: [{
       config: {
         name: "moss-support", compatibilityDate,

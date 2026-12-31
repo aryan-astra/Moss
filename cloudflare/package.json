@@ -8,6 +8,8 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "start": "node local.mjs",
+    "preview": "node local.mjs --preview",
+    "inbox": "node local.mjs --inbox",
     "test:runtime": "node test/runtime.mjs"
   },
   "devDependencies": {
