@@ -128,7 +128,7 @@ internal sealed class ContactClient(
                 !root.TryGetProperty("duplicate", out var duplicate) ||
                 duplicate.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Failed(unknown);
             pending = null;
-            return new(true, id, "Thanks! Your message was saved.", duplicate.GetBoolean());
+            return new(true, id, "Saved on this PC. Email delivery is off.", duplicate.GetBoolean());
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException
             or TimeoutException or JsonException or InvalidDataException)

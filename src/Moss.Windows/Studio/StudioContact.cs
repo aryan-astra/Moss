@@ -10,7 +10,6 @@ internal sealed partial class StudioForm
 
     private void AddContact(ContactClient client)
     {
-        Place(this, contact, X, 84, Content, 509);
         contact.Section("Write to Aryan", 0, () => ContactClient.Address);
         var kinds = new Panel { AccessibleName = "Message type", AccessibleRole = AccessibleRole.Grouping };
         Place(contact, kinds, 0, 34, Content, 32);
@@ -43,13 +42,15 @@ internal sealed partial class StudioForm
         // Text boxes and labels use real WinForms text, scaled to the fitted canvas.
         Font? font = null;
         CancellationTokenSource? request = null;
-        contact.Resize += (_, _) =>
+        void FitFont()
         {
             if (contact.Width == 0) return;
             var old = font;
             contact.Font = font = new Font("Segoe UI", 14f * contact.Width / Content, GraphicsUnit.Pixel);
             old?.Dispose();
-        };
+        }
+        contact.Resize += (_, _) => FitFont();
+        FitFont();
         contact.Disposed += (_, _) =>
         {
             request?.Cancel();
@@ -61,7 +62,7 @@ internal sealed partial class StudioForm
         ContactTechnical? technical = null;
         ContactScreenshot? screenshot = null;
         string guidance = client.CanSend
-            ? "This preview saves messages to the local Moss service."
+            ? "Messages stay on this PC for 90 days. Email delivery is off."
             : "Send from your email app. Aryan will see the address you send from.";
         bool busy = false;
         ShowDetails();

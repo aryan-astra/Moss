@@ -26,6 +26,8 @@ internal sealed partial class StudioForm : Form
     private readonly Icon icon;
     private Preferences options;
     private int currentTab;
+    private float fitScale = 1;
+    private Action? prepareContact;
 
     public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play, Action<Activity> activity,
         Action<Act>? previewSound = null, Action? rub = null, ContactClient? contactClient = null)
@@ -62,7 +64,14 @@ internal sealed partial class StudioForm : Form
         AddActivities(pages[1], activity);
         AddSettings(pages[2]);
         AddLooks();
-        AddContact(contactClient ?? new ContactClient());
+        // Allocate the text editors only when Contact is first visited.
+        Place(this, contact, X, 84, Content, 509);
+        prepareContact = () =>
+        {
+            var first = positions.Count;
+            AddContact(contactClient ?? new ContactClient());
+            FitControls(first);
+        };
         SelectPage(0);
 
         var backgrounds = new Panel { AccessibleName = "Preview backgrounds", AccessibleRole = AccessibleRole.Grouping };
@@ -152,6 +161,11 @@ internal sealed partial class StudioForm : Form
         }
         for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == index;
         looks.Visible = index == 3;
+        if (index == 4 && prepareContact != null)
+        {
+            prepareContact();
+            prepareContact = null;
+        }
         contact.Visible = index == 4;
     }
 
@@ -373,19 +387,27 @@ internal sealed partial class StudioForm : Form
         float scale = Math.Min(DeviceDpi / 96f, Math.Min(
             (workspace.Width - chrome.Width - 12f) / CanvasWidth,
             (workspace.Height - chrome.Height - 12f) / CanvasHeight));
-        int P(int v) => (int)MathF.Round(v * scale);
+        fitScale = scale;
         SuspendLayout();
-        ClientSize = new Size(P(CanvasWidth), P(CanvasHeight));
-        // Scale edges instead of rounding the origin and size separately. At
-        // fractional DPI that sum can put the last row a pixel outside its panel.
-        foreach (var (control, rect) in positions)
-        {
-            var parent = control.Parent!.ClientSize;
-            control.Bounds = Rectangle.FromLTRB(P(rect.Left), P(rect.Top),
-                Math.Min(parent.Width, P(rect.Right)), Math.Min(parent.Height, P(rect.Bottom)));
-        }
+        ClientSize = new Size(Scaled(CanvasWidth), Scaled(CanvasHeight));
+        FitControls(0);
         ResumeLayout();
         Invalidate(true);
+    }
+
+    private int Scaled(int value) => (int)MathF.Round(value * fitScale);
+
+    private void FitControls(int first)
+    {
+        // Scale edges instead of rounding the origin and size separately. At
+        // fractional DPI that sum can put the last row a pixel outside its panel.
+        for (int i = first; i < positions.Count; ++i)
+        {
+            var (control, rect) = positions[i];
+            var parent = control.Parent!.ClientSize;
+            control.Bounds = Rectangle.FromLTRB(Scaled(rect.Left), Scaled(rect.Top),
+                Math.Min(parent.Width, Scaled(rect.Right)), Math.Min(parent.Height, Scaled(rect.Bottom)));
+        }
     }
 
     protected override void OnLoad(EventArgs e)

@@ -33,7 +33,7 @@ internal static class StudioContactChecks
         var tabs = studio.Controls.OfType<Panel>().Single(p => p.AccessibleRole == AccessibleRole.PageTabList);
         var contactTab = tabs.Controls.OfType<StudioTab>().Single(t => t.Text == "Contact");
         var page = Contact(studio);
-        Check(!page.Visible && !contactTab.TabStop && contactTab.AccessibleDescription == "Ctrl+5",
+        Check(!page.Visible && page.Controls.Count == 0 && !contactTab.TabStop && contactTab.AccessibleDescription == "Ctrl+5",
             "Contact replaced the initial page or lost its shortcut");
         StudioKey.Press(studio, Keys.Control | Keys.D5);
         Check(page.Visible && contactTab.TabStop && contactTab.Checked &&
@@ -95,7 +95,8 @@ internal static class StudioContactChecks
             Application.DoEvents();
             Thread.Sleep(1);
         }
-        Check(submit.Enabled && status.Text.Contains(id) && fields.All(f => f.TextLength == 0) && kinds[2].Checked,
+        Check(submit.Enabled && status.Text.Contains(id) && status.Text.Contains("Email delivery is off") &&
+            fields.All(f => f.TextLength == 0) && kinds[2].Checked,
             "Confirmed receipt did not reset the draft and show its reference");
 
         fields[0].Text = "Rendering";
