@@ -1,3 +1,5 @@
+import { mailEnabled } from './mail.mjs';
+
 // Private service binding only. No caller-provided URLs, R2 keys, or SQL fields.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const statuses = ['new', 'investigating', 'resolved'];
@@ -48,6 +50,27 @@ const liveContacts = `FROM contacts c
   LEFT JOIN mail_outbox mail ON mail.contact_id = c.id
   LEFT JOIN contacts original ON original.id = c.duplicate_of AND original.expires_at > ?1
   WHERE c.expires_at > ?1`;
+
+// Counts cover all live submissions including duplicates. No message or
+// identifier needs to leave the support service to populate the overview.
+export async function ticketSummary(env) {
+  const { results } = await env.DB.prepare(`SELECT c.status, c.kind, m.state, COUNT(*) AS n
+    FROM contacts c LEFT JOIN mail_outbox m ON c.id = m.contact_id
+    WHERE c.expires_at > ? GROUP BY c.status, c.kind, m.state`).bind(Date.now()).all();
+  const result = {
+    total: 0, deliveryEnabled: mailEnabled(env),
+    byStatus: { new: 0, investigating: 0, resolved: 0 },
+    byKind: { bug: 0, idea: 0, question: 0, praise: 0, other: 0 },
+    byNotification: { queued: 0, sending: 0, sent: 0, failed: 0, unknown: 0 }
+  };
+  for (const { status, kind, state, n } of results) {
+    result.total += n;
+    result.byStatus[status] += n;
+    result.byKind[kind] += n;
+    result.byNotification[state ?? 'unknown'] += n;
+  }
+  return result;
+}
 
 export async function listTickets(env, input = {}) {
   fields(input, ['status', 'groupId', 'cursor', 'limit']);

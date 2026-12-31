@@ -2,11 +2,29 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { submitContact } from '../src/contact.mjs';
 import {
-  deleteTicket, getAttachment, getTicket, groupTickets, linkIssue, listGroups, listTickets, setTicketStatus,
+  deleteTicket, getAttachment, getTicket, groupTickets, linkIssue, listGroups, listTickets, setTicketStatus, ticketSummary,
 } from '../src/inbox.mjs';
 import { makeEnv } from './helpers.mjs';
 
 const time = Date.now() - 60_000;
+
+test('overview counts live tickets across pages and never exposes submitted text or IDs', async t => {
+  const env = await fixture(t, a, b, c, d);
+  await env.DB.prepare("UPDATE contacts SET expires_at = 0 WHERE id = ?").bind(d).run();
+  await setTicketStatus(env, { id: a, status: 'resolved' });
+  await setTicketStatus(env, { id: b, status: 'investigating' });
+  await groupTickets(env, { id: c, duplicateOf: b });
+  await env.DB.prepare("UPDATE mail_outbox SET state = 'failed' WHERE contact_id = ?").bind(a).run();
+  assert.equal((await listTickets(env, {limit: 1})).items.length, 1);
+  assert.deepEqual(await ticketSummary(env), {
+    total: 3, deliveryEnabled: false,
+    byStatus: {new: 1, investigating: 1, resolved: 1},
+    byKind: { bug: 3, idea: 0, question: 0, praise: 0, other: 0 },
+    byNotification: {queued: 2, sending: 0, sent: 0, failed: 1, unknown: 0}
+  });
+  await deleteTicket(env, { id: c });
+  assert.equal((await ticketSummary(env)).total, 2);
+});
 const png = {
   mime: 'image/png',
   base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',

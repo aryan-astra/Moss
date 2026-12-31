@@ -20,7 +20,8 @@ async function inspect(dashboard) {
     return;
   }
   const page = await dashboard.listTickets({ limit: 25 });
-  console.log("Up to 25 recent local tickets. Email delivery is disabled.");
+  const { total } = await dashboard.ticketSummary();
+  console.log("Showing", page.items.length, "of", total, "local tickets. Email delivery is disabled.");
   for (const row of page.items)
     console.log(row.id, new Date(row.createdAt).toISOString(), row.kind, row.status,
       row.hasAttachment ? "with image" : "");

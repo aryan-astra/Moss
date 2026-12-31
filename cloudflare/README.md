@@ -52,6 +52,7 @@ Use the named `MossDashboard` entrypoint of [worker.mjs](src/worker.mjs) via a [
 | --- | --- |
 | `env.MOSS.insights(30)` | 1–90 trailing UTC days, including today. Dates, daily and monthly activity, usage, errors, performance, versions, grouped errors and truncation flags |
 | `env.MOSS.insightsRange({from,through})` | Inclusive YYYY-MM-DD UTC dates within the last 90 days. Same report plus sparse `dailyMetrics` rows with day, usage, errors and performance. Use for completed-day comparisons |
+| `env.MOSS.ticketSummary()` | Total live submissions including duplicates, counts by status, kind and notification state, and a delivery-enabled flag. No identifiers or message details |
 | `env.MOSS.listTickets({limit:25})` | `items` and `nextCursor`, filtered optionally by status or groupId. No free text or reply addresses |
 | `env.MOSS.getTicket({id})` | Individual details and notification state, or null after expiry or deletion |
 | `env.MOSS.getAttachment({id})` | Private no-store attachment response, or 404 |

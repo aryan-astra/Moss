@@ -64,9 +64,13 @@ async function send(env, contact, fetcher) {
   }
 }
 
-export async function dispatchMail(env, now = Date.now(), fetcher = fetch) {
-  const enabled = env.MAIL_ENABLED === 'true' && isValidEmail(env.MAIL_FROM) &&
+export function mailEnabled(env) {
+  return env.MAIL_ENABLED === 'true' && isValidEmail(env.MAIL_FROM) &&
     typeof env.RESEND_API_KEY === 'string' && /^\S+$/.test(env.RESEND_API_KEY);
+}
+
+export async function dispatchMail(env, now = Date.now(), fetcher = fetch) {
+  const enabled = mailEnabled(env);
   const counts = { enabled, sent: 0, retried: 0, failed: 0 };
   if (!enabled) return counts;
 

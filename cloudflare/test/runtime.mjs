@@ -65,6 +65,10 @@ try {
   }
   assert.equal((await http("contact", { ...draft, message: "Changed" })).status, 409);
   const list = plain(await dashboard.listTickets({ limit: 1 }));
+  const summary = plain(await dashboard.ticketSummary());
+  assert.equal(summary.total, 1);
+  assert.equal(summary.deliveryEnabled, false);
+  assert.equal(summary.byNotification.queued, 1);
   assert.equal(list.items.length, 1);
   assert.equal(list.items[0].id, id);
   assert.ok(!("subject" in list.items[0]));
@@ -92,6 +96,7 @@ try {
   await db.prepare("UPDATE contacts SET expires_at = 0 WHERE id = ?").bind(id).run();
   assert.equal(await dashboard.getTicket({ id }), null);
   assert.equal((await worker.scheduled()).outcome, "ok");
+  assert.equal((await dashboard.ticketSummary()).total, 0);
   for (const table of ["contacts", "mail_outbox", "contact_uploads"])
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM " + table).first("n"), 0);
   const bucket = await runtime.getR2Bucket("ATTACHMENTS", "moss-support");

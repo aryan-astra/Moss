@@ -10,6 +10,7 @@ import * as inbox from "./inbox.mjs";
 export class MossDashboard extends WorkerEntrypoint {
   insights(days = 30) { return readInsights(this.env.DB, days); }
   insightsRange(query) { return readInsightsRange(this.env.DB, query); }
+  ticketSummary() { return inbox.ticketSummary(this.env); }
   listTickets(query) { return inbox.listTickets(this.env, query); }
   listGroups(query) { return inbox.listGroups(this.env, query); }
   getTicket(query) { return inbox.getTicket(this.env, query); }
