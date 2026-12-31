@@ -320,7 +320,7 @@ internal sealed class StudioTab : RadioButton
         using var brush = new SolidBrush(color);
         using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         var state = g.Save();
-        int x = TabIndex switch { 0 => 36, 1 => 33, 2 => 36, _ => 36 };
+        int x = TabIndex == 1 ? 26 : 30;
         g.TranslateTransform(x - 27, -5);
         if (TabIndex == 0)
         {
@@ -341,7 +341,7 @@ internal sealed class StudioTab : RadioButton
             g.FillEllipse(brush, 4, 14, 6, 6);
             g.FillEllipse(brush, 12, 23, 6, 6);
         }
-        else
+        else if (TabIndex == 3)
         {
             // A paintbrush with a curved bristle tip.
             g.FillPolygon(brush, new Point[] { new(6, 22), new(17, 11), new(20, 13), new(10, 25) });
@@ -349,6 +349,11 @@ internal sealed class StudioTab : RadioButton
             tip.AddBezier(1, 30, 5, 28, 2, 20, 8, 26);
             tip.AddBezier(8, 26, 11, 30, 5, 31, 1, 30);
             g.FillPath(brush, tip);
+        }
+        else
+        {
+            g.DrawRectangle(pen, 2, 14, 18, 14);
+            g.DrawLines(pen, new Point[] { new(2, 15), new(11, 22), new(20, 15) });
         }
         g.Restore(state);
         Label(g, Text, new(x, 0, DesignWidth - x, 32), color, 15, Face.Strong);
@@ -415,9 +420,10 @@ internal sealed class GroupChoice : StudioChoice
 {
     private readonly int logicalWidth;
 
-    public GroupChoice(CompanionGroup group, int count, int width) : base(group.ToString())
+    public GroupChoice(string name, int width) : base(name) => logicalWidth = width;
+
+    public GroupChoice(CompanionGroup group, int count, int width) : this(group.ToString(), width)
     {
-        logicalWidth = width;
         AccessibleName = $"{Text}, {count} companions";
         AccessibleDescription = "Use the arrow keys to browse groups, then Tab to choose a pet.";
     }

@@ -53,7 +53,7 @@ internal sealed class StudioMore : Button
         "Click the envelope to copy items or drag them into another app.\n" +
         "The pocket empties when Moss closes. Originals stay in place.\n\n" +
         "Studio shortcuts\n" +
-        "Ctrl+Tab or Ctrl+1–4    Switch sections\n" +
+        "Ctrl+Tab or Ctrl+1–5    Switch sections\n" +
         "Up or Down    Change the preview when Action has focus\n" +
         "Ctrl+Alt+Shift+M    Pause or resume when available\n" +
         "Escape    Close Studio",

@@ -11,7 +11,7 @@ internal sealed partial class StudioForm : Form
     private readonly List<Action<Preferences>> bindings = [];
     private readonly Action<Preferences> changed;
     private readonly StudioTab[] tabs = [
-        new("Companions", 146), new("Play", 84), new("Settings", 110), new("Looks", 92)
+        new("Companions", 121), new("Play", 62), new("Settings", 92), new("Looks", 76), new("Contact", 89)
     ];
     private readonly StudioPage[] pages = [
         new("Companions", "Browse by family and choose a rendering style."),
@@ -28,7 +28,7 @@ internal sealed partial class StudioForm : Form
     private int currentTab;
 
     public StudioForm(Preferences initial, Action<Preferences> changed, Action<Act> play, Action<Activity> activity,
-        Action<Act>? previewSound = null, Action? rub = null)
+        Action<Act>? previewSound = null, Action? rub = null, ContactClient? contactClient = null)
     {
         this.changed = changed;
         options = initial;
@@ -52,7 +52,7 @@ internal sealed partial class StudioForm : Form
         {
             int index = Array.IndexOf(tabs, tab);
             Place(bar, tab, x, 0, tab.DesignWidth, 36);
-            x += tab.DesignWidth + 8;
+            x += tab.DesignWidth + 4;
             tab.AccessibleDescription = $"Ctrl+{index + 1}";
             hints.SetToolTip(tab, $"{tab.Text}    Ctrl+{index + 1}");
             tab.Click += (_, _) => SelectPage(index);
@@ -62,6 +62,7 @@ internal sealed partial class StudioForm : Form
         AddActivities(pages[1], activity);
         AddSettings(pages[2]);
         AddLooks();
+        AddContact(contactClient ?? new ContactClient());
         SelectPage(0);
 
         var backgrounds = new Panel { AccessibleName = "Preview backgrounds", AccessibleRole = AccessibleRole.Grouping };
@@ -151,6 +152,7 @@ internal sealed partial class StudioForm : Form
         }
         for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == index;
         looks.Visible = index == 3;
+        contact.Visible = index == 4;
     }
 
     private void AddCompanions(StudioPage page)
@@ -285,6 +287,13 @@ internal sealed partial class StudioForm : Form
         AddSlider("Volume", 0, 100, "%", 164, p => p.Volume, n => options with { Volume = n });
 
         page.Section("Behavior", 206);
+        var privacyButton = new LookButton("Privacy and reports", 180)
+        {
+            AccessibleDescription = "Choose which optional reports to share or open Contact."
+        };
+        hints.SetToolTip(privacyButton, privacyButton.AccessibleDescription);
+        privacyButton.Click += (_, _) => ShowPrivacy();
+        Place(page, privacyButton, 320, 199, 180, 34);
         AddSwitch("Idle adventures", 0, 234, p => p.Explore, b => options with { Explore = b },
             "Let your companion explore when the pointer is still.");
         AddSwitch("Sound", 1, 234, p => p.Sound, b => options with { Sound = b });
@@ -411,6 +420,7 @@ internal sealed partial class StudioForm : Form
             Keys.Control | Keys.D2 => 1,
             Keys.Control | Keys.D3 => 2,
             Keys.Control | Keys.D4 => 3,
+            Keys.Control | Keys.D5 => 4,
             Keys.Control | Keys.Tab => (currentTab + 1) % tabs.Length,
             Keys.Control | Keys.Shift | Keys.Tab => (currentTab + tabs.Length - 1) % tabs.Length,
             Keys.Right when inTabs => (currentTab + 1) % tabs.Length,

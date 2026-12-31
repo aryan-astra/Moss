@@ -86,6 +86,9 @@ internal static class StudioLookChecks
 
         StudioKey.Press(studio, Keys.Control | Keys.D1);
         StudioKey.Press(studio, Keys.Control | Keys.Shift | Keys.Tab);
+        Check(studio.Controls.OfType<StudioPage>().Single(page => page.Visible).AccessibleName == "Contact" &&
+            !looks.Visible, "Reverse tab navigation skipped Contact");
+        StudioKey.Press(studio, Keys.Control | Keys.Shift | Keys.Tab);
         Check(looks.Visible, "Reverse tab navigation skipped Looks");
         var saved = model with { Sculpted = true, Guest = false, Anime = true, EyeColor = "#429183" };
         studio.Sync(saved);
