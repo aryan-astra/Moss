@@ -84,6 +84,9 @@ try {
   }
   assert.equal((await http("insights", { ...usage, message: "do not store" })).status, 400);
   assert.equal((await dashboard.insights(7)).usage.launch, 1);
+  const today = new Date().toISOString().slice(0, 10);
+  const range = plain(await dashboard.insightsRange({ from: today, through: today }));
+  assert.equal(range.dailyMetrics[0].usage.launch, 1);
   assert.equal((await worker.scheduled()).outcome, "ok");
   assert.equal((await dashboard.getTicket({ id })).attempts, 0);
   await db.prepare("UPDATE contacts SET expires_at = 0 WHERE id = ?").bind(id).run();

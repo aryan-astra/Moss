@@ -116,10 +116,30 @@ export async function readInsights(db, days = 30, nowMs = Date.now()) {
   }
   const from = utcDay(nowMs - (days - 1) * DAY);
   const through = utcDay(nowMs);
+  return summarize(db, from, through, days, false);
+}
+
+// Allow completed-day comparisons without snapshot subtraction or access to
+// data past the retention window, even if cleanup hasn't run since midnight.
+export async function readInsightsRange(db, input, nowMs = Date.now()) {
+  const validDate = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) && utcDay(Date.parse(date)) === date;
+  if (!record(input) || Object.keys(input).length !== 2 ||
+      !validDate(input.from) || !validDate(input.through) || input.through < input.from ||
+      input.from < utcDay(nowMs - (RETENTION_DAYS - 1) * DAY) || input.through > utcDay(nowMs))
+    throw new RangeError('Invalid UTC date range');
+  const days = (Date.parse(input.through) - Date.parse(input.from)) / DAY + 1;
+  return summarize(db, input.from, input.through, days, true);
+}
+
+async function summarize(db, from, through, days, series) {
   const query = sql => db.prepare(sql).bind(from, through);
   const [totals, daily, monthly, versions, groups] = await db.batch([
-    query(`SELECT category, metric, SUM(total) AS total FROM insight_totals
-           WHERE day BETWEEN ? AND ? GROUP BY category, metric`),
+    query(series
+      ? `SELECT day, category, metric, SUM(total) AS total FROM insight_totals
+         WHERE day BETWEEN ? AND ? GROUP BY day, category, metric ORDER BY day`
+      : `SELECT category, metric, SUM(total) AS total FROM insight_totals
+         WHERE day BETWEEN ? AND ? GROUP BY category, metric`),
     query(`SELECT day, COUNT(DISTINCT installation_hash) AS activeInstallations
            FROM insight_activity WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day`),
     // A return is activity on two or more distinct days inside both the
@@ -157,7 +177,14 @@ export async function readInsights(db, days = 30, nowMs = Date.now()) {
   ]);
 
   const summary = counters();
-  for (const { category, metric, total } of totals.results) summary[category][metric] = total;
+  const byDay = new Map();
+  for (const { day, category, metric, total } of totals.results) {
+    summary[category][metric] = (summary[category][metric] ?? 0) + total;
+    if (series) {
+      if (!byDay.has(day)) byDay.set(day, { day, ...counters() });
+      byDay.get(day)[category][metric] = total;
+    }
+  }
   const byVersion = new Map();
   for (const { version, category, metric, total } of versions.results) {
     if (!byVersion.has(version)) byVersion.set(version, { version, activeByMonth: {}, ...counters() });
@@ -166,6 +193,7 @@ export async function readInsights(db, days = 30, nowMs = Date.now()) {
   return {
     platform: 'windows', from, through, days, ...summary,
     daily: daily.results,
+    ...(series ? { dailyMetrics: Array.from(byDay.values()) } : {}),
     monthly: monthly.results,
     versions: Array.from(byVersion.values()).slice(0, VERSION_LIMIT),
     errorGroups: groups.results.slice(0, GROUP_LIMIT),

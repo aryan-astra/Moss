@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ingestInsights, pruneInsights, readInsights } from '../src/insights.mjs';
+import { ingestInsights, pruneInsights, readInsights, readInsightsRange } from '../src/insights.mjs';
 import { makeEnv } from './helpers.mjs';
 
 const DAY = 86_400_000;
@@ -30,6 +30,38 @@ function database(t) {
 function fresh(batch, changes = {}) {
   return { ...batch, id: crypto.randomUUID().replaceAll('-', ''), ...changes };
 }
+
+test('completed UTC ranges preserve gaps, independent counters and window-specific returns', async t => {
+  const db = database(t);
+  await ingestInsights(db, usage, NOW - 3 * DAY);
+  await ingestInsights(db, fresh(usage), NOW - DAY);
+  await ingestInsights(db, errors, NOW - DAY);
+  await ingestInsights(db, performance, NOW);
+  const selected = await readInsightsRange(db, { from: '2027-01-29', through: '2027-01-31' }, NOW);
+  assert.equal(selected.days, 3);
+  assert.deepEqual(selected.usage, { launch: 2 });
+  assert.deepEqual(selected.performance, {});
+  assert.deepEqual(selected.dailyMetrics, [
+    { day: '2027-01-29', usage: { launch: 1 }, errors: {}, performance: {} },
+    { day: '2027-01-31', usage: { launch: 1 }, errors: errors.counts, performance: {} },
+  ]);
+  assert.equal(selected.monthly[0].returningInstallations, 1);
+  assert.doesNotMatch(JSON.stringify(selected), /installation_hash|batch_hash/);
+  const current = await readInsightsRange(db, { from: '2027-02-01', through: '2027-02-01' }, NOW);
+  assert.deepEqual(current.daily, []);
+  assert.equal(current.dailyMetrics[0].performance.frame_ontime, 97);
+});
+
+test('UTC ranges reject missing days, future dates, invalid dates and expired history', async t => {
+  const db = database(t);
+  const yesterday = '2027-01-31';
+  for (const range of [null, {}, [], { from: yesterday }, { from: yesterday, through: yesterday, id: 1 },
+    { from: '2027-02-01', through: yesterday }, { from: yesterday, through: '2027-02-02' },
+    { from: '2027-01-00', through: yesterday }, { from: '2026-11-31', through: yesterday },
+    { from: '2026-11-03', through: yesterday }, { from: '2027-01-31T00:00Z', through: yesterday }])
+    await assert.rejects(readInsightsRange(db, range, NOW), RangeError);
+  assert.equal((await readInsightsRange(db, { from: '2026-11-04', through: '2027-02-01' }, NOW)).days, 90);
+});
 
 test('rejects extra data, unknown codes, cross-category fields and malformed batches before writing', async t => {
   const db = database(t);

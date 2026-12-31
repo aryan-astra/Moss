@@ -2,13 +2,14 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { receive } from "./http.mjs";
 import { pruneContacts } from "./contact.mjs";
 import { dispatchMail } from "./mail.mjs";
-import { pruneInsights, readInsights } from "./insights.mjs";
+import { pruneInsights, readInsights, readInsightsRange } from "./insights.mjs";
 import * as inbox from "./inbox.mjs";
 
 // Only an explicitly configured, trusted owner dashboard may bind this
 // named RPC entrypoint. Do not expose these methods through a URL router.
 export class MossDashboard extends WorkerEntrypoint {
   insights(days = 30) { return readInsights(this.env.DB, days); }
+  insightsRange(query) { return readInsightsRange(this.env.DB, query); }
   listTickets(query) { return inbox.listTickets(this.env, query); }
   listGroups(query) { return inbox.listGroups(this.env, query); }
   getTicket(query) { return inbox.getTicket(this.env, query); }
