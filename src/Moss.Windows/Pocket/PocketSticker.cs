@@ -8,7 +8,8 @@ internal readonly record struct PocketHit(CompanionView? View, int Revision, Rec
     public bool Enabled => View != null && !Bounds.IsEmpty;
     // A drop can land on a soft fringe. Opening the pocket takes a solid
     // pixel, so a translucent contact shadow can't block Explorer.
-    public bool CanReveal(Point p) => !Receiving && !ToyAreas.Inside(Badge, p) && View?.Painted(p, 184) == true;
+    internal const byte RevealThreshold = 184;
+    public bool CanReveal(Point p) => !Receiving && !ToyAreas.Inside(Badge, p) && View?.Painted(p, RevealThreshold) == true;
     public bool Contains(Point p) => Enabled &&
         (Receiving && View!.Painted(p) || ToyAreas.Inside(Badge, p) || Entry.Contains(p));
 }

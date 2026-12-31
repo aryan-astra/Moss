@@ -211,32 +211,26 @@ internal static class OverlayChecks
             System.Reflection.BindingFlags.Instance)!.GetValue(target)!;
         var body = view.Silhouette;
         int revision = view.Revision;
-        // Empty pockets leave the original cheek and headphone targets alone.
+        // Disabling the pocket leaves the cheek and headphone targets alone.
         target.Show(view.Head, view.Headset);
         if (target.Bounds != Rectangle.Union(view.Head, view.Headphones))
-            throw new Exception("An empty pocket enlarged the cheek target");
+            throw new Exception("A disabled pocket enlarged the cheek target");
         for (int y = 0; y < target.Bounds.Height; ++y)
         for (int x = 0; x < target.Bounds.Width; ++x)
         {
             var p = new Point(target.Bounds.X + x, target.Bounds.Y + y);
             bool hit = ToyAreas.Inside(view.Head, p) || view.Headset.Contains(p);
             if (target.HitTest(p) != hit || GetPixel(dc, x, y) != (hit ? 0x010101 : 0))
-                throw new Exception($"An empty pocket changed an interactive pixel at {p}");
+                throw new Exception($"A disabled pocket changed an interactive pixel at {p}");
         }
 
-        // With files, the pet itself accepts right-clicks. The hidden
-        // envelope must add no pixels outside the pet and its earcups.
-        target.Show(view.Head, view.Headset, pocket: new(view, revision, default, default, default, false));
-        if (target.Bounds != Rectangle.Union(body, Rectangle.Union(view.Head, view.Headphones)))
-            throw new Exception("The right-click surface escaped the pet and headphones");
-        for (int y = 0; y < target.Bounds.Height; ++y)
-        for (int x = 0; x < target.Bounds.Width; ++x)
-        {
-            var p = new Point(target.Bounds.X + x, target.Bounds.Y + y);
-            bool hit = body.Contains(p) && view.Painted(p, 184) || view.Headset.Contains(p);
-            if (target.HitTest(p) != hit || GetPixel(dc, x, y) != (hit ? 0x010101 : 0))
-                throw new Exception($"Pocket right-click mask disagrees with the rendered frame at {p}");
-        }
+        // Even before the first drop, the painted body accepts right-clicks.
+        // Add and remove overlapping targets without enlarging its bounds.
+        CheckReveal();
+        CheckReveal(toys: new(view.Head));
+        CheckReveal(badge: new(body.Left, body.Top, 10, 10));
+        CheckReveal();
+        CheckReveal(view.Headset);
         var initial = Show();
 
         // Move between idle renders. The cheek, headset, body, badge and
@@ -261,6 +255,23 @@ internal static class OverlayChecks
         target.Hide();
         if (!changed.SequenceEqual(Show(anchored)))
             throw new Exception("A restored pocket lost its previous hit pixels");
+
+        void CheckReveal(HeadsetTarget headset = default, ToyAreas toys = default, Rectangle badge = default)
+        {
+            target.Show(view.Head, headset, toys, pocket: new(view, revision, badge, badge, default, false));
+            var expected = Rectangle.Union(body, view.Head);
+            if (!headset.Bounds.IsEmpty) expected = Rectangle.Union(expected, headset.Bounds);
+            if (target.Bounds != expected) throw new Exception("The right-click surface escaped the pet and headphones");
+            for (int y = 0; y < target.Bounds.Height; ++y)
+            for (int x = 0; x < target.Bounds.Width; ++x)
+            {
+                var p = new Point(target.Bounds.X + x, target.Bounds.Y + y);
+                bool hit = (body.Contains(p) && view.Painted(p, 184) || headset.Contains(p) ||
+                    ToyAreas.Inside(badge, p)) && toys.HitIndex(p) < 0;
+                if (target.HitTest(p) != hit || GetPixel(dc, x, y) != (hit ? 0x010101 : 0))
+                    throw new Exception($"Pocket right-click mask disagrees with the rendered frame at {p}");
+            }
+        }
 
         void Move(int dx, int dy)
         {

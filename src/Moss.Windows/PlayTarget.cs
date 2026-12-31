@@ -76,6 +76,10 @@ internal sealed class PlayTarget : Overlay
         // pocket bounds, which also include the badge and drop entry.
         readonly Rectangle body = Pocket.View?.Silhouette ?? default;
 
+        public CompanionView? BodyOnly(Rectangle bounds) => body == bounds && !Grip && Headset.Mask == null &&
+            Exclude.IsEmpty && Lip == default && !Pocket.Receiving && !Pocket.Enabled && Pocket.Badge.IsEmpty
+            ? Pocket.View : null;
+
         public bool CanMoveFrom(in Shape previous, int dx, int dy)
         {
             if (!Exclude.IsEmpty || !previous.Exclude.IsEmpty || Lip != default || previous.Lip != default)
@@ -105,6 +109,13 @@ internal sealed class PlayTarget : Overlay
                 Pocket.Contains(p) || body.Contains(p) && Pocket.CanReveal(p);
             return (hit || Headset.Contains(p)) && (Exclude.IsEmpty || Exclude.HitIndex(p) < 0) && !Lip.Contains(p);
         }
+    }
+
+    // Without accessories or occluders, the entire scan is inside the
+    // silhouette. Test the presented alpha directly for each pixel.
+    readonly record struct BodyMask(CompanionView View) : IHitMask
+    {
+        public bool Contains(Point p) => View.Painted(p, PocketHit.RevealThreshold);
     }
 
     public void Show(Rectangle ellipse, HeadsetTarget headset = default, ToyAreas exclude = default,
@@ -142,6 +153,7 @@ internal sealed class PlayTarget : Overlay
         {
             if (bounds.Location != shown.Location) Move(bounds.Location);
         }
+        else if (next.BodyOnly(bounds) is { } body) ShowMask(bounds, new BodyMask(body), shown);
         else ShowMask(bounds, next, shown);
         shape = next;
         shown = bounds;
