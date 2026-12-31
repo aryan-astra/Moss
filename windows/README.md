@@ -14,7 +14,7 @@ On Windows 10 (1809 or later) or Windows 11 x64, download the file ending in **-
 - **Right-click the sprout** to switch pets, play on the desktop, pause or exit. Look under the hidden icons arrow if needed.
 - **Ctrl + Alt + Shift + M** pauses and resumes Moss when the shortcut is available.
 
-The studio opens on **Companions**. Pick a pet and coat, drag the preview to turn the pet, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 4**.
+The studio opens on **Companions**. Pick a pet and coat, drag the preview to turn the pet, or select one of 31 actions. Use **Play on desktop** to try that action beside the pointer. Switch tabs with **Ctrl + Tab** or **Ctrl + 1** through **Ctrl + 5**.
 
 Open **More options (⋯)** at the top right for **Try keyboard** and **Gestures**. Press **F1** to open the gesture and shortcut guide directly. The footer below **Play on desktop** has **Star on GitHub** and **Donate** links.
 
@@ -152,6 +152,17 @@ New Windows profiles start with **Pipkin the field mouse**, a **56 px** size, an
 - Move the pointer upward to watch your pet turn. Birds fly and rabbits tuck their feet between bounds. Choose **Visit a window** to watch your pet travel to a ledge.
 - All 52 companions cast a soft shadow in both illustrated and sculpted views. It grows lighter as they leave the ground. While a pet moves, Moss targets the current display's refresh rate. It slows down at rest.
 - **Reduce motion** disables automatic outings, holds the preview still and replaces big leaps with gentle walks. Outline, particles and full-screen hiding have independent switches.
+
+## Contact and optional reports
+
+In this Windows preview, open **Contact** with **Ctrl + 5** to write a bug report, suggestion, question or other message. Your name and reply address are optional. **Include app details** shows the exact Moss version, Windows build and rendering mode before you send. Contact works with every report switch off.
+
+- **Running the EXE on its own** lets you copy the message or open a draft addressed to **aryan.connectit@gmail.com**. Review and send it yourself from your mail app. Attach any image there. A draft is never a delivery confirmation.
+- **Running the [local preview](../cloudflare/README.md)** lets you save a message to this PC and copy its receipt. Email delivery is off. You may select one PNG or JPEG, up to 16 MiB. Moss re-encodes the image without its original filename or metadata. Check the visible image for private information first. A local ticket expires after 90 days.
+
+Open **Settings → Privacy and reports** to control **Usage**, **Diagnostics** and **Performance** separately. All three start off. Only a configured local preview can enable them. Usage includes aggregate activity and a random installation identifier that changes each UTC month. Diagnostics includes grouped error and crash signatures. Performance includes timing, CPU and memory ranges. These reports exclude messages, files, paths, screenshots, clipboard contents, input text and audio. Pausing Moss suspends reporting. **Turn off all** stops future reports and clears pending local reporting data. It does not delete previously saved aggregates or messages.
+
+Local reporting choices are saved separately in `%LOCALAPPDATA%\Moss\privacy.json`. The optional monthly identifier and a single pending crash signature live under `%LOCALAPPDATA%\Moss\insights`. No production reporting endpoint is configured.
 
 ## On your computer
 
