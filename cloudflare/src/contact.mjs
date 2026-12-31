@@ -1,5 +1,6 @@
 const DAY = 86_400_000;
 const MAX_SCREENSHOT = 1024 * 1024;
+const MAX_SIDE = 1920; // Match the Windows encoder, including rotated photos.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
@@ -32,10 +33,14 @@ export function isValidEmail(value) {
 }
 
 // Check the container before storing bytes. Never decode pixel data in the Worker.
+function dimensions(width, height) {
+  return width > 0 && width <= MAX_SIDE && height > 0 && height <= MAX_SIDE;
+}
+
 function png(data) {
   if (data.byteLength < 57 || data.getUint32(0) !== 0x89504e47 ||
       data.getUint32(4) !== 0x0d0a1a0a || data.getUint32(8) !== 13 ||
-      data.getUint32(12) !== 0x49484452 || !data.getUint32(16) || !data.getUint32(20)) return false;
+      data.getUint32(12) !== 0x49484452 || !dimensions(data.getUint32(16), data.getUint32(20))) return false;
   let pixels = false;
   for (let i = 33; i + 12 <= data.byteLength;) {
     const size = data.getUint32(i);
@@ -59,7 +64,8 @@ function jpeg(data) {
     const size = data.getUint16(i);
     if (size < 2 || i + size > end) return false;
     if (marker >= 0xc0 && marker <= 0xc3) {
-      frame = size >= 8 && data.getUint16(i + 3) > 0 && data.getUint16(i + 5) > 0;
+      if (frame || size < 8 || !dimensions(data.getUint16(i + 5), data.getUint16(i + 3))) return false;
+      frame = true;
     }
     if (marker === 0xda) return frame && size >= 6 && i + size < end;
     i += size;

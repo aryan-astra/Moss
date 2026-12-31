@@ -75,6 +75,17 @@ test("only a single valid email address is usable for replies", () => {
   }
 });
 
+test("the Worker keeps the same maximum image dimensions as the Windows encoder", async t => {
+  const env = setup(t);
+  for (const offset of [16, 20]) {
+    const data = Buffer.from(screenshot.base64, "base64");
+    data.writeUInt32BE(1921, offset);
+    await assert.rejects(submitContact(env, { ...contact,
+      screenshot: { ...screenshot, base64: data.toString("base64") } }, now), RangeError);
+  }
+  assert.deepEqual(await counts(env), { contacts: 0, mail: 0, uploads: 0 });
+});
+
 test("canonical retries keep the original contact, mail state and private screenshot", async t => {
   const env = setup(t);
   const payload = { ...withImage, technical, email: "a+tag@example.test", name: "  Ada  " };
