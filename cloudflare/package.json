@@ -1,0 +1,16 @@
+{
+  "name": "moss-support-local",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node local.mjs",
+    "test:runtime": "node test/runtime.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261216.0"
+  }
+}

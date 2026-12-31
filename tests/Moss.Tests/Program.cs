@@ -17,6 +17,11 @@ internal static class Program
             Console.Error.WriteLine(e.Exception);
             Environment.ExitCode = 1;
         };
+        if (args is ["--support-local-checks"])
+        {
+            SupportIntegrationChecks.Run().GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--support-checks"])
         {
             SupportChecks();

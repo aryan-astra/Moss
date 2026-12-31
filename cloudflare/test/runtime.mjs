@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { startLocal } from "../runtime.mjs";
+
+// Optional Windows checks are launched by the harness against this disposable
+// instance. No saved drafts, credentials, provider bindings or persistent DB.
+const { runtime, url, db, dashboard } = await startLocal();
+const plain = object => JSON.parse(JSON.stringify(object));
+try {
+  assert.equal(url.hostname, "127.0.0.1");
+  const http = (path, input) => fetch(url.origin + "/v1/" + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input)
+  });
+  const worker = await runtime.getWorker("moss-support");
+  assert.equal((await fetch(url.origin + "/v1/inbox")).status, 404);
+  assert.equal((await fetch(url.origin + "/v1/contact")).status, 405);
+  assert.deepEqual(plain(await dashboard.listTickets({})), { items: [], nextCursor: null });
+
+  if (process.env.MOSS_CHECKS_EXE) {
+    const { stdout } = await promisify(execFile)(process.env.MOSS_CHECKS_EXE, ["--support-local-checks"], {
+      windowsHide: true, timeout: 45000, env: {
+        ...process.env, MOSS_SERVICE_URL: url.origin, MOSS_EPHEMERAL_CHECK: "1"
+      }
+    });
+    const id = stdout.trim();
+    assert.match(id, /^[a-f0-9-]{36}$/);
+    const detail = plain(await dashboard.getTicket({ id }));
+    assert.equal(detail.subject, "Synthetic Windows test");
+    assert.equal(detail.message, "One message.\r\nSecond line.");
+    assert.equal(detail.mode, "2d");
+    assert.equal(detail.notificationState, "queued");
+    assert.equal(detail.attempts, 0);
+    assert.equal(detail.hasAttachment, true);
+    assert.equal(JSON.stringify(detail).includes("synthetic-private-name"), false);
+    const attachment = await dashboard.getAttachment({ id });
+    assert.equal(attachment.headers.get("content-type"), "image/png");
+    assert.ok((await attachment.arrayBuffer()).byteLength > 50);
+    const report = plain(await dashboard.insights(1));
+    assert.equal(report.daily[0].activeInstallations, 1);
+    assert.equal(report.usage.launch, undefined);
+    assert.equal(report.usage.studio_open, 1);
+    assert.equal(report.errors.handled, 1);
+    assert.equal(report.errorGroups[0].feature, "storage");
+    assert.equal(report.performance.frame_ontime, 1);
+    assert.equal(report.performance.startup_le_500ms, 1);
+    assert.equal(report.performance.ram_le_128mb, 1);
+    assert.doesNotMatch(JSON.stringify(report), /synthetic|noreply|private-data|installation_hash/i);
+    assert.ok(await dashboard.deleteTicket({ id }));
+    assert.equal(await dashboard.getTicket({ id }), null);
+    console.log("Windows client, generated image, independent opt-ins and private report passed.");
+  }
+
+  const id = crypto.randomUUID();
+  const draft = { id, kind: "idea", subject: "Check", message: "Synthetic ticket",
+    screenshot: { mime: "image/png",
+      base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/w8AAgMBAJ+bKz8AAAAASUVORK5CYII=" } };
+  for (const duplicate of [false, true]) {
+    const response = await http("contact", draft);
+    assert.equal(response.status, duplicate ? 200 : 201);
+    assert.deepEqual(await response.json(), { id, saved: true, duplicate });
+  }
+  assert.equal((await http("contact", { ...draft, message: "Changed" })).status, 409);
+  const list = plain(await dashboard.listTickets({ limit: 1 }));
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0].id, id);
+  assert.ok(!("subject" in list.items[0]));
+  assert.ok(await dashboard.setTicketStatus({ id, status: "investigating" }));
+  assert.equal((await dashboard.getTicket({ id })).status, "investigating");
+  const picture = await dashboard.getAttachment({ id });
+  assert.equal(picture.status, 200);
+  assert.equal(picture.headers.get("cache-control"), "private, no-store");
+  assert.equal(Buffer.from(await picture.arrayBuffer()).toString("base64"), draft.screenshot.base64);
+
+  const usage = { schema: 1, id: crypto.randomUUID().replaceAll("-", ""), category: "usage",
+    version: "2.7.1", platform: "windows", installation: "a".repeat(32), counts: { launch: 1, active: 1 } };
+  for (const accepted of [1, 0]) {
+    const response = await http("insights", usage);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { accepted });
+  }
+  assert.equal((await http("insights", { ...usage, message: "do not store" })).status, 400);
+  assert.equal((await dashboard.insights(7)).usage.launch, 1);
+  assert.equal((await worker.scheduled()).outcome, "ok");
+  assert.equal((await dashboard.getTicket({ id })).attempts, 0);
+  await db.prepare("UPDATE contacts SET expires_at = 0 WHERE id = ?").bind(id).run();
+  assert.equal(await dashboard.getTicket({ id }), null);
+  assert.equal((await worker.scheduled()).outcome, "ok");
+  for (const table of ["contacts", "mail_outbox", "contact_uploads"])
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM " + table).first("n"), 0);
+  const bucket = await runtime.getR2Bucket("ATTACHMENTS", "moss-support");
+  assert.equal((await bucket.list()).objects.length, 0);
+
+  let status;
+  for (let i = 0; i < 10 && status !== 429; i++) status = (await http("contact", {})).status;
+  assert.equal(status, 429);
+  console.log("Worker HTTP, D1, R2, private RPC, rate limiting, disabled mail and retention passed.");
+} finally {
+  await runtime.dispose();
+}
