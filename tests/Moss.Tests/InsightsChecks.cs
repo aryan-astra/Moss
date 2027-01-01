@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Moss.Core;
-using Moss.Windows.Insights;
+using Moss.Support.Insights;
 
 internal static class InsightsChecks
 {
@@ -165,9 +165,60 @@ internal static class InsightsChecks
                 Check(reports.Count == 0 && !Directory.EnumerateFiles(directory).Any(), "Stale crash was forwarded");
             }
             CheckFingerprints();
+            CheckDestination(directory);
+            await CheckFrameDuringSample(directory, clock);
             await CheckFailures(directory, clock);
         }
         finally { temp.Delete(recursive: true); }
+    }
+
+    private static void CheckDestination(string directory)
+    {
+        var day = new DateOnly(2027, 1, 1);
+        var signature = ErrorSignature.From(new IOException(Sensitive), ErrorFeature.App);
+        const string preview = "http://127.0.0.1:8787";
+        var first = new InsightsFiles(directory, preview);
+        string installation = first.Installation(day);
+        first.SaveCrash(day, signature);
+        var same = new InsightsFiles(directory, preview);
+        Check(same.Installation(day) == installation && same.TakeCrash(day) == signature, "Same destination lost data");
+        foreach (string destination in new[] { "http://127.0.0.1:8788", "https://reports.example", "https://other.example" })
+        {
+            first.SaveCrash(day, signature);
+            var next = new InsightsFiles(directory, destination);
+            Check(next.TakeCrash(day) == null && next.Installation(day) != installation,
+                "A new reporting destination inherited a pending crash or usage ID");
+            first = next;
+            installation = next.Installation(day);
+        }
+        Check(Directory.GetFiles(directory).Length == 1 && Directory.GetDirectories(directory).Length == 0,
+            "Destination changes left stale reporting files");
+        first.ForgetUsage();
+    }
+
+    private static async Task CheckFrameDuringSample(string directory, TestClock clock)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var client = new InsightsClient(directory, (_, _) => Task.FromResult(true), clock, () =>
+        {
+            entered.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(15))) release.Set();
+            return default;
+        });
+        client.Update(false, false, true, false);
+        Task flush = Task.Run(client.FlushAsync);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            client.Frame(16, 16);
+            Check(!flush.IsCompleted && !release.IsSet, "Frame waited for the resource sampler");
+        }
+        finally
+        {
+            release.Set();
+            await flush;
+        }
     }
 
     private static void CheckFingerprints()

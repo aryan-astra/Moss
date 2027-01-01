@@ -38,7 +38,7 @@ internal sealed partial class StudioWindow
         finally { updating = wasUpdating; }
     }
 
-    private static class N
+    private static partial class N
     {
         private const string Gtk = "libgtk-3.so.0", Gdk = "libgdk-3.so.0",
             GObject = "libgobject-2.0.so.0", Atk = "libatk-1.0.so.0";
@@ -66,6 +66,8 @@ internal sealed partial class StudioWindow
         [DllImport(Gtk)] internal static extern int gtk_widget_get_allocated_height(nint widget);
         [DllImport(Gtk)] internal static extern int gtk_widget_get_scale_factor(nint widget);
         [DllImport(Gtk)] internal static extern int gtk_widget_get_mapped(nint widget);
+        [DllImport(Gtk)] internal static extern nint gtk_widget_get_window(nint widget);
+        [DllImport(Gdk)] internal static extern uint gdk_window_get_state(nint window);
         [DllImport(Gtk)] internal static extern void gtk_widget_set_visible(nint widget, int visible);
         [DllImport(Gtk)] internal static extern void gtk_widget_set_sensitive(nint widget, int enabled);
         [DllImport(Gtk)] internal static extern void gtk_widget_show_all(nint widget);
@@ -92,6 +94,7 @@ internal sealed partial class StudioWindow
         [DllImport(Gtk)] internal static extern void gtk_box_pack_start(nint box, nint child, int expand, int fill, uint padding);
         [DllImport(Gtk)] internal static extern void gtk_orientable_set_orientation(nint box, int orientation);
         [DllImport(Gtk)] internal static extern nint gtk_stack_new();
+        [DllImport(Gtk)] internal static extern void gtk_stack_set_vhomogeneous(nint stack, int homogeneous);
         [DllImport(Gtk)] internal static extern void gtk_stack_add_titled(nint stack, nint child, string name, string title);
         [DllImport(Gtk)] internal static extern void gtk_stack_set_visible_child_name(nint stack, string name);
         [DllImport(Gtk)] internal static extern nint gtk_stack_get_visible_child_name(nint stack);

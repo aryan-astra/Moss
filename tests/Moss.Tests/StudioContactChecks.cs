@@ -8,6 +8,7 @@ internal static class StudioContactChecks
 {
     public static void Run()
     {
+        Destinations();
         // Unparented controls and a memory-only transport. Never launch a mail
         // app, touch the clipboard, open a picker or contact the real service.
         using (var offline = Studio(new ContactClient(offline: true)))
@@ -57,7 +58,8 @@ internal static class StudioContactChecks
         var submit = page.Controls.OfType<ContactSubmit>().Single();
         var status = page.Controls.OfType<Label>().Single(l => l.Name == "ContactStatus");
         Check(!include.Checked && status.LiveSetting == AutomationLiveSetting.Polite &&
-            submit.AccessibleName == "Send message", "Missing submission or privacy defaults");
+            submit.AccessibleName == "Save on this PC" && status.Text.Contains("Email delivery is off") &&
+            submit.AccessibleDescription == status.Text, "Missing preview destination or privacy defaults");
         submit.PerformClick();
         Check(status.Text.Contains("subject"), "Missing subject was not explained");
         fields[0].Text = "Sketchbook";
@@ -78,12 +80,14 @@ internal static class StudioContactChecks
             first.GetProperty("message").GetString() == fields[1].Text &&
             !first.TryGetProperty("technical", out _) && !first.TryGetProperty("screenshot", out _) &&
             !first.TryGetProperty("name", out _) && !first.TryGetProperty("email", out _) &&
-            submit.Enabled && status.Text.Contains("retry") && fields[0].Text == "Sketchbook",
+            submit.Enabled && submit.AccessibleName == "Retry save" && status.Text.Contains("retry") &&
+            fields[0].Text == "Sketchbook",
             "Failed submission lost the draft or disclosed optional information");
         submit.PerformClick();
         submit.PerformClick();
         Check(requests.Count == 2 && requests[1].GetProperty("id").GetString() == id &&
-            !submit.Enabled && !fields[1].Enabled, "Retry lost its ID or allowed overlapping sends");
+            !submit.Enabled && !fields[1].Enabled && status.Text == "Saving on this PC…",
+            "Retry lost its ID, misstated its destination or allowed overlapping saves");
         retry.SetResult(new HttpResponseMessage(HttpStatusCode.Created)
         {
             Content = new StringContent(JsonSerializer.Serialize(new { id, saved = true, duplicate = true }),
@@ -95,7 +99,8 @@ internal static class StudioContactChecks
             Application.DoEvents();
             Thread.Sleep(1);
         }
-        Check(submit.Enabled && status.Text.Contains(id) && status.Text.Contains("Email delivery is off") &&
+        Check(submit.Enabled && submit.AccessibleName == "Save on this PC" &&
+            status.Text.Contains(id) && status.Text.Contains("Email delivery is off") &&
             fields.All(f => f.TextLength == 0) && kinds[2].Checked,
             "Confirmed receipt did not reset the draft and show its reference");
 
@@ -117,6 +122,26 @@ internal static class StudioContactChecks
         Check(last.GetProperty("technical").GetProperty("mode").GetString() == preview.Mode &&
             last.GetProperty("email").GetString() == fields[3].Text && last.GetProperty("name").GetString() == "Alex" &&
             !last.TryGetProperty("screenshot", out _), "Explicit details did not match the preview");
+        fields[1].AppendText(" More details.");
+        Check(submit.AccessibleName == "Save on this PC" && status.Text == submit.AccessibleDescription,
+            "Edits retained the previous retry prompt");
+        submit.PerformClick();
+        Check(requests.Last().GetProperty("id").GetString() != last.GetProperty("id").GetString(),
+            "Edited submission reused a failed request's receipt");
+    }
+
+    private static void Destinations()
+    {
+        const string endpoint = "https://support.example.invalid";
+        var (action, guidance) = StudioForm.ContactInstructions(true, false, endpoint);
+        var reports = PrivacyDialog.DestinationNotice(true, false, endpoint);
+        Check(action == "Send message" && guidance.Contains(endpoint) && reports.Contains(endpoint) &&
+            !guidance.Contains("this PC") && !reports.Contains("this PC"),
+            "Configured remote reporting or Contact was disclosed as local");
+        Check(PrivacyDialog.DestinationNotice(true, true, endpoint).Contains("this PC") &&
+            PrivacyDialog.DestinationNotice(false, false, endpoint).Contains("collects and sends no reports") &&
+            StudioForm.ContactInstructions(false, false, endpoint).Action == "Open email draft",
+            "Preview, remote and unavailable services must have distinct disclosures");
     }
 
     private static StudioForm Studio(ContactClient client) => new(new() { ReducedMotion = true },

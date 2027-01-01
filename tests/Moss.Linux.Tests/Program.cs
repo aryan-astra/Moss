@@ -6,6 +6,13 @@ static void Check(bool result, string message)
     if (!result) throw new InvalidOperationException(message);
 }
 
+if (args is ["--support-local-checks"])
+{
+    await SupportChecks.Integration();
+    return;
+}
+await SupportChecks.Run();
+
 var folder = Directory.CreateTempSubdirectory("moss-profile-");
 try
 {
@@ -14,7 +21,8 @@ try
     Check(store.Load() == Settings.Default && !File.Exists(file), "Reading should not create a profile.");
     Check(Roster.Current(store.Load().Pet).Id == "moss", "A fresh profile should start with Moss.");
     var ids = Roster.Companions.Select(pet => pet.Id).ToArray();
-    Check(ids.Length == 47 && ids.Skip(40).SequenceEqual(["quire", "vesper", "nib", "tamar", "possum", "otter", "bao"]),
+    Check(ids.Length == 52 && ids.Skip(40).SequenceEqual(
+        ["quire", "vesper", "nib", "tamar", "possum", "otter", "bao", "clippy", "dot", "merlin", "rocky", "f1"]),
         "Linux roster is missing a companion or visitor order changed.");
     var tiles = Roster.Groups.SelectMany(group => group).Select(pet => pet.Id).ToArray();
     Check(tiles.Length == ids.Length && tiles.Distinct().Count() == ids.Length && tiles.ToHashSet().SetEquals(ids),
@@ -36,8 +44,11 @@ try
         File.CreateSymbolicLink(file, existing);
         Check(store.Save(Settings.Default) && File.ReadAllText(existing) == contents, "Followed a file link.");
     }
+    int reported = 0;
+    store.ReportError = _ => reported++;
     File.WriteAllText(file, "{broken");
     Check(store.Load() == Settings.Default && File.ReadAllText(file) == "{broken", "Reset an unreadable profile.");
+    Check(reported == 1, "Expected one storage diagnostic for a corrupt profile.");
     File.WriteAllText(file, new string(' ', 66000));
     Check(store.Load() == Settings.Default, "Oversized settings were accepted.");
     File.WriteAllText(file, """{"Pet":null,"Desktop":false}""");
@@ -60,6 +71,25 @@ try
     Console.WriteLine("All companion voices, settings round trips and recovery checks passed.");
 }
 finally { folder.Delete(true); }
+
+Check(Session.TickInterval(false, false) >= 200 && Session.TickInterval(false, true) == 16 &&
+    Session.TickInterval(true, false) == 16 && Session.TickInterval(true, true) == 16,
+    "Hidden Studio should slow down only when the desktop pet is off.");
+static int Redraws(Act action, bool interacting = false, bool reduced = false)
+{
+    int count = 0, last = 0;
+    for (int frame = 1; frame <= 60; frame++)
+    {
+        if (!StudioWindow.RedrawDue(action, interacting, reduced, (frame - last) * .016)) continue;
+        last = frame;
+        count++;
+    }
+    return count;
+}
+Check(Redraws(Act.Idle) == 30 && Redraws(Act.Sleep) == 10 && Redraws(Act.Wave) == 60 &&
+    Redraws(Act.Sleep, interacting: true) == 60 && Redraws(Act.Wave, reduced: true) == 0,
+    "Resting animation should save draws without slowing gestures or overriding reduced motion.");
+Console.WriteLine("Studio visibility, idle drawing and reduced motion checks passed.");
 
 Check(MeadowPaws.Strike(1) == Act.Left && MeadowPaws.Strike(2) == Act.Both && MeadowPaws.Strike(3) == Act.Right,
     "Studio mouse buttons mapped to the wrong paws.");

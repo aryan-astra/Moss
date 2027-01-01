@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Moss.Tests/SupportIntegrationChecks.cs" Link="SupportIntegrationChecks.cs" />
     <ProjectReference Include="../../src/Moss.Linux/Moss.Linux.csproj" />
   </ItemGroup>
 </Project>

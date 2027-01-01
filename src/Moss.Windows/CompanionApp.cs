@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Moss.Core;
-using Moss.Windows.Insights;
+using Moss.Support.Insights;
 using Moss.Windows.Updates;
 using Activity = Moss.Core.Activity;
 
@@ -9,9 +9,11 @@ namespace Moss.Windows;
 
 internal sealed class CompanionApp : ApplicationContext
 {
-    private long startup = Stopwatch.GetTimestamp();
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private bool measureStartup;
     private long presented;
-    private readonly PrivacyStore privacy = new();
+    private int presentedRate;
+    private readonly PrivacySettings privacy;
     private readonly InsightsClient insights = new();
     private PrivacyChoices choices;
     private readonly DesktopInput input = new();
@@ -41,7 +43,6 @@ internal sealed class CompanionApp : ApplicationContext
     private readonly ToolStripMenuItem choose = new("Companion");
     private readonly UpdateMenu updates;
     private readonly FrameClock timer = new();
-    private readonly Stopwatch clock = Stopwatch.StartNew();
     private StudioForm? studio;
     private Preferences options;
     private bool paused, hidden, automatic;
@@ -86,9 +87,11 @@ internal sealed class CompanionApp : ApplicationContext
         });
         // Launching a preview alone never writes a preference file.
         options = Program.Preview(storage.Load(), args);
-        ApplyPrivacy(privacy.Load());
+        var store = new PrivacyStore();
+        privacy = new(store, store.Load(), MossService.Available, ApplyPrivacy);
+        ApplyPrivacy(privacy.Current);
         insights.Count(UsageEvent.Launch);
-        if (!insights.PerformanceEnabled) startup = 0;
+        measureStartup = insights.PerformanceEnabled;
         lamp.Sound += (cue, speed) =>
         {
             if (!paused && options.Sound) sounds.PlayLamp(options.Pet, cue, speed);
@@ -134,6 +137,7 @@ internal sealed class CompanionApp : ApplicationContext
             }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
+                insights.Error(e, ErrorFeature.Lamp);
                 tray.ShowBalloonTip(3500, "Night light", "Open Settings → System → Display → Night light.", ToolTipIcon.Info);
             }
         });
@@ -170,6 +174,7 @@ internal sealed class CompanionApp : ApplicationContext
         menu.Items.Add("Exit Moss", null, (_, _) => updates.Exit());
         menu.Opening += (_, _) =>
         {
+            presented = 0;
             pocket.CancelDrag();
             play.TakePocketTap();
             play.TakePocketReveal();
@@ -242,7 +247,7 @@ internal sealed class CompanionApp : ApplicationContext
             {
                 if (!paused && options.Sound) sounds.Play(options.Pet, action, guestVoice);
             }, () => Cue(SoundCue.Rub));
-            studio.ConfigurePrivacy(privacy, choices, MossService.Available, ApplyPrivacy);
+            studio.ConfigurePrivacy(privacy);
         }
         studio.Show();
         studio.WindowState = FormWindowState.Normal;
@@ -257,7 +262,7 @@ internal sealed class CompanionApp : ApplicationContext
         choices = next;
         insights.Update(next.Usage, next.Diagnostics, next.Performance, paused);
         presented = 0;
-        if (!insights.PerformanceEnabled) startup = 0;
+        if (!insights.PerformanceEnabled) measureStartup = false;
         if (firstUsage)
         {
             insights.CountPet(Roster.Current(options));
@@ -460,7 +465,8 @@ internal sealed class CompanionApp : ApplicationContext
 
     void Hide(bool silence = true, bool keepProbe = false)
     {
-        presented = startup = 0;
+        presented = 0;
+        measureStartup = false;
         reactions.Reset();
         if (!keepProbe) input.ResetWork();
         ClearPlayer();
@@ -634,6 +640,7 @@ internal sealed class CompanionApp : ApplicationContext
             }
             else if (hint.Shifted) hint.Reset();
         }
+        else presented = 0; // A held pose deliberately reuses the last frame.
         var next = pocket.React(lastFrame, worldTime, options.ReducedMotion);
         if (voice > 0)
             next = next with { Pose = next.Pose with { Speech = options.ReducedMotion ? .68f : voice } };
@@ -678,24 +685,24 @@ internal sealed class CompanionApp : ApplicationContext
     {
         UpdateTargets();
         if (!insights.PerformanceEnabled) return;
-        long now = Stopwatch.GetTimestamp();
-        if (startup != 0)
+        if (measureStartup)
         {
-            insights.Measure(PerformanceMetric.Startup, Stopwatch.GetElapsedTime(startup, now).TotalMilliseconds);
-            startup = 0;
+            insights.Measure(PerformanceMetric.Startup, clock.Elapsed.TotalMilliseconds);
+            measureStartup = false;
         }
         // Compare only consecutive active presentations. Static poses, sleep
         // and reduced-rate idle frames have intentionally different budgets.
         int hz = timer.ActiveRate;
-        if (hz <= 0 || hidden || CompanionView.RenderPeriod(lastFrame.Pose, options.ReducedMotion,
-            false, ReactionKind.None) != 0)
+        if (hz <= 0 || hidden || menu.Visible || heldForPocket || listening.Holding || !view.PresentedFullRate)
         {
             presented = 0;
             return;
         }
-        if (presented != 0)
+        long now = Stopwatch.GetTimestamp();
+        if (presented != 0 && presentedRate == hz)
             insights.Frame(Stopwatch.GetElapsedTime(presented, now).TotalMilliseconds, 1000d / hz);
         presented = now;
+        presentedRate = hz;
     }
 
     // Input can change between poses, and a new pose can move the hit

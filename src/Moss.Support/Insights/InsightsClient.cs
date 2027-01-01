@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Moss.Core;
 using Activity = Moss.Core.Activity;
 
-namespace Moss.Windows.Insights;
+namespace Moss.Support.Insights;
 
 internal enum UsageEvent
 {
@@ -15,9 +14,8 @@ internal enum PerformanceMetric { Startup, Frame, StudioOpen }
 
 internal sealed class InsightsClient : IDisposable
 {
-    internal static readonly string Version = typeof(InsightsClient).Assembly.GetName().Version!.ToString(3);
+    internal static string Version => MossService.Version;
     private static readonly TimeSpan Period = TimeSpan.FromMinutes(15);
-    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
     private static readonly string[][] TimingKeys = Enum.GetValues<PerformanceMetric>().Select(metric =>
         new[] { "_le_16ms", "_le_33ms", "_le_100ms", "_le_500ms", "_le_2000ms", "_gt_2000ms" }
             .Select(bucket => JsonNamingPolicy.SnakeCaseLower.ConvertName(metric.ToString()) + bucket).ToArray()).ToArray();
@@ -39,14 +37,14 @@ internal sealed class InsightsClient : IDisposable
     private volatile bool performanceOn;
     private (bool, bool, bool, bool)? configured;
 
-    public InsightsClient() : this(Path.Combine(Environment.GetFolderPath(
-        Environment.SpecialFolder.LocalApplicationData), "Moss", "insights"),
-        MossService.Available ? MossService.ReportAsync : null, TimeProvider.System, ReadResources) { }
+    public InsightsClient(string? directory = null) : this(Path.Combine(directory ?? PrivacyStore.DefaultDirectory,
+        "insights"), MossService.Available ? MossService.ReportAsync : null, TimeProvider.System, ReadResources,
+        MossService.Destination) { }
 
     internal InsightsClient(string directory, Func<byte[], CancellationToken, Task<bool>>? send,
-        TimeProvider clock, Func<(double CpuSeconds, long Bytes)> resources)
+        TimeProvider clock, Func<(double CpuSeconds, long Bytes)> resources, string destination = "")
     {
-        files = new(directory);
+        files = new(directory, destination);
         this.send = send;
         this.clock = clock;
         this.resources = resources;
@@ -158,12 +156,16 @@ internal sealed class InsightsClient : IDisposable
     public void Frame(double elapsedMs, double budgetMs)
     {
         if (!performanceOn || !double.IsFinite(budgetMs) || budgetMs <= 0) return;
-        lock (gate)
+        // Skip a sample if the reporter is reading process counters or disk.
+        // The overlay must never wait for its own performance measurement.
+        if (!Monitor.TryEnter(gate)) return;
+        try
         {
             if (!performanceOn || !double.IsFinite(elapsedMs) || elapsedMs < 0) return;
             AddTiming(PerformanceMetric.Frame, elapsedMs);
             Add(performance, elapsedMs > budgetMs * 1.5 ? "frame_late" : "frame_ontime");
         }
+        finally { Monitor.Exit(gate); }
     }
 
     public void Measure(PerformanceMetric metric, double milliseconds)
@@ -216,13 +218,9 @@ internal sealed class InsightsClient : IDisposable
     private sealed record Batch(string Category, Dictionary<string, int> Counts,
         string? Installation = null, ErrorSignature? Error = null)
     {
-        public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            schema = 1, id = Guid.NewGuid().ToString("N"), platform = "windows", version = Version,
-            category = Category, counts = Counts, installation = Installation,
-            feature = Error?.Feature.ToString().ToLowerInvariant(), code = Error?.Code.ToString().ToLowerInvariant(),
-            fingerprint = Error?.Fingerprint
-        }, Json);
+        public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(new InsightRequest(
+            Guid.NewGuid().ToString("N"), Category, Counts, Installation, Error?.Feature.ToString().ToLowerInvariant(),
+            Error?.Code.ToString().ToLowerInvariant(), Error?.Fingerprint), SupportJson.Default.InsightRequest);
     }
 
     private List<Batch> Collect(DateOnly day)

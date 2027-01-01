@@ -1,18 +1,23 @@
+#if WINDOWS
 using System.Drawing.Imaging;
-using Moss.Windows;
-using Moss.Windows.Insights;
+#else
+using Moss.Support;
+#endif
+using Moss.Support.Insights;
 
 // Manual cross-runtime check. Invoked only by the ephemeral Worker test runner.
 internal static class SupportIntegrationChecks
 {
     internal static async Task Run()
     {
-        if (!MossService.Available || Environment.GetEnvironmentVariable("MOSS_EPHEMERAL_CHECK") != "1")
+        if (!MossService.IsPreview || Environment.GetEnvironmentVariable("MOSS_EPHEMERAL_CHECK") != "1")
             throw new InvalidOperationException("Use the local Worker test runner.");
 
         var folder = Directory.CreateTempSubdirectory("Moss-support-");
         try
         {
+#if WINDOWS
+            const string subject = "Synthetic Windows test";
             var path = Path.Combine(folder.FullName, "synthetic-private-name.png");
             using (var bitmap = new Bitmap(32, 32))
             {
@@ -20,10 +25,15 @@ internal static class SupportIntegrationChecks
                 canvas.Clear(Color.SeaGreen);
                 bitmap.Save(path, ImageFormat.Png);
             }
+            var image = ContactScreenshot.FromFile(path);
+#else
+            const string subject = "Synthetic Linux test";
+            ContactScreenshot? image = null;
+#endif
             var client = new ContactClient();
-            var receipt = await client.SendAsync(new ContactDraft("bug", "Synthetic Windows test",
+            var receipt = await client.SendAsync(new ContactDraft("bug", subject,
                 "One message.\r\nSecond line.", "Test", "noreply@example.invalid",
-                ContactTechnical.Current(false), ContactScreenshot.FromFile(path)), default);
+                ContactTechnical.Current(false), image), default);
             if (!receipt.Saved || receipt.Duplicate)
                 throw new InvalidOperationException("Local contact was not saved.");
             int accepted = 0;

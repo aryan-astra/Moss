@@ -1,10 +1,11 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Moss.Core;
 
-namespace Moss.Windows.Insights;
+namespace Moss.Support.Insights;
 
 internal enum ErrorFeature { App, Renderer, Update, Storage, Lamp, Pocket, Audio, Studio }
 internal enum ErrorCode { Argument, State, Io, Access, Timeout, Memory, Interop, Unexpected }
@@ -34,23 +35,37 @@ internal readonly record struct ErrorSignature(ErrorFeature Feature, ErrorCode C
         var trace = new StackTrace(error, false);
         for (int i = 0; i < Math.Min(trace.FrameCount, 64) && length < locations.Length; ++i)
         {
-            if (trace.GetFrame(i) is not { } frame || frame.GetMethod() is not { } method) continue;
-            var assembly = method.Module.Assembly;
-            if (assembly == typeof(InsightsClient).Assembly) locations[length++] = 1;
-            else if (assembly == typeof(Roster).Assembly) locations[length++] = 2;
-            else continue;
-            locations[length++] = method.MetadataToken;
+            if (trace.GetFrame(i) is not { } frame || Location(frame) is not { } location) continue;
+            locations[length++] = location.Module;
+            locations[length++] = location.Token;
             locations[length++] = frame.GetILOffset();
         }
         byte[] hash = SHA256.HashData(MemoryMarshal.AsBytes(locations[..length]));
         return new(feature, code, Convert.ToHexStringLower(hash.AsSpan(0, 8)));
     }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Stack metadata is optional. Missing frames are skipped and only feature and code are required.")]
+    private static (int Module, int Token)? Location(StackFrame frame)
+    {
+        try
+        {
+            if (frame.GetMethod() is not { } method) return null;
+            var assembly = method.Module.Assembly;
+            if (assembly == typeof(InsightsClient).Assembly) return (1, method.MetadataToken);
+            if (assembly == typeof(Roster).Assembly) return (2, method.MetadataToken);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or MemberAccessException) { }
+        return null;
+    }
 }
 
 // No disk queue. Only usage has an ID. A terminating process can leave one
 // scrubbed crash signature for the next diagnostics-enabled launch.
-internal sealed class InsightsFiles(string directory)
+internal sealed class InsightsFiles(string directory, string destination)
 {
+    // Keep a bounded pair of files even when the preview port changes frequently.
+    private readonly string scope = destination + "|";
     private readonly string identity = Path.Combine(directory, "usage-id");
     private readonly string crash = Path.Combine(directory, "crash");
     private string? cached;
@@ -102,30 +117,22 @@ internal sealed class InsightsFiles(string directory)
 
     private static bool Hex(string value) => value.All(char.IsAsciiHexDigitLower);
 
-    private static string? Read(string path)
+    private string? Read(string path)
     {
         try
         {
             using var file = File.OpenRead(path);
-            if (file.Length > 96) return null;
+            if (file.Length > 96 + scope.Length) return null;
             Span<byte> buffer = stackalloc byte[(int)file.Length];
             file.ReadExactly(buffer);
-            return System.Text.Encoding.ASCII.GetString(buffer);
+            string saved = System.Text.Encoding.ASCII.GetString(buffer);
+            return saved.StartsWith(scope, StringComparison.Ordinal) ? saved[scope.Length..] : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private void Save(string path, string value)
-    {
-        try
-        {
-            Directory.CreateDirectory(directory);
-            File.Delete(path);
-            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            stream.Write(System.Text.Encoding.ASCII.GetBytes(value));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-    }
+    private void Save(string path, string value) => SupportFiles.Save(path,
+        stream => stream.Write(System.Text.Encoding.ASCII.GetBytes(scope + value)));
 
     private static void Delete(string path)
     {

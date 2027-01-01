@@ -47,7 +47,18 @@ internal sealed partial class StudioWindow
             min-height: 22px;
             min-width: 14px;
         }
-        #moss-studio .sections button { padding: 9px 10px; }
+        #moss-studio .sections button { padding: 9px 8px; }
+        #moss-studio entry, #moss-studio textview, #moss-studio textview text {
+            background-image: none; background-color: #fffefb; color: #263b32; caret-color: #244234;
+        }
+        #moss-studio entry, #moss-studio textview {
+            border: 1px solid #a6b298; border-radius: 8px; padding: 5px 9px; box-shadow: none;
+        }
+        #moss-studio entry:focus, #moss-studio textview:focus {
+            border-color: #407148; box-shadow: inset 0 0 0 1px #407148;
+        }
+        #moss-studio .report { background-color: #f4f5e6; padding: 5px 12px 9px; border-radius: 10px; }
+        #moss-studio .report checkbutton { font-weight: bold; padding-left: 0; }
         #moss-studio .groups button { padding: 5px 7px; }
         #moss-studio button:hover { background-color: #e7efd2; border-color: #719664; }
         #moss-studio button:checked, #moss-studio button.primary {

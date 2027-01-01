@@ -2,17 +2,13 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using Windows.Graphics.Imaging;
 
-namespace Moss.Windows;
+namespace Moss.Support;
 
 // Only the explicitly chosen image enters the draft. Keep the path, file name,
 // embedded thumbnails and metadata out of both the upload and the mail body.
-internal sealed class ContactScreenshot
+internal sealed partial class ContactScreenshot
 {
     private const int MaxBytes = 1024 * 1024;
-    internal string Mime { get; }
-    internal byte[] Data { get; }
-
-    private ContactScreenshot(string mime, byte[] data) => (Mime, Data) = (mime, data);
 
     internal static ContactScreenshot FromFile(string path)
     {

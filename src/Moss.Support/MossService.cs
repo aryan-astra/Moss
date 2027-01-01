@@ -2,13 +2,18 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 
-namespace Moss.Windows;
+namespace Moss.Support;
 
-// Preview builds can only speak to a separately started, loopback development
-// Worker. Do not infer a server from the website, update feed or owner address.
+// Only a build with reporting disabled can opt into a loopback development Worker.
 internal static class MossService
 {
-    private static readonly Uri? Origin = LocalOrigin(Environment.GetEnvironmentVariable("MOSS_SERVICE_URL"));
+#if WINDOWS
+    internal const string Platform = "windows";
+#else
+    internal const string Platform = "linux";
+#endif
+    internal static readonly string Version = typeof(MossService).Assembly.GetName().Version!.ToString(3);
+    private static readonly Uri? Origin = ReadOrigin();
     private static readonly Lazy<HttpClient> Client = new(() => new HttpClient(new SocketsHttpHandler
     {
         UseCookies = false,
@@ -21,6 +26,33 @@ internal static class MossService
     }) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 16 * 1024 });
 
     internal static bool Available => Origin != null;
+    internal static bool IsPreview => Origin?.Scheme == Uri.UriSchemeHttp;
+    internal static string Destination => Origin?.GetLeftPart(UriPartial.Authority) ?? "";
+
+    private static Uri? ReadOrigin()
+    {
+        using var stream = typeof(MossService).Assembly.GetManifestResourceStream("Moss.service-origin.txt");
+        if (stream == null || stream.Length > 263) return null;
+        using var reader = new StreamReader(stream);
+        return ResolveOrigin(reader.ReadToEnd(), Environment.GetEnvironmentVariable("MOSS_SERVICE_URL"));
+    }
+
+    internal static Uri? ResolveOrigin(string config, string? preview)
+    {
+        if (config.EndsWith('\n')) config = config[..^1];
+        if (config.EndsWith('\r')) config = config[..^1];
+        if (config == "disabled") return LocalOrigin(preview);
+        const string scheme = "https://";
+        if (!config.StartsWith(scheme, StringComparison.Ordinal)) return null;
+        var host = config[scheme.Length..];
+        if (host.Length > 253 || host.EndsWith(".localhost", StringComparison.Ordinal)) return null;
+        var labels = host.Split('.');
+        if (labels.Length < 2 || !labels[^1].Any(char.IsAsciiLetterLower) ||
+            labels.Any(label => label.Length is 0 or > 63 || label[0] == '-' || label[^1] == '-' ||
+                !label.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))) return null;
+        return Uri.TryCreate(config, UriKind.Absolute, out var uri) && uri.HostNameType == UriHostNameType.Dns &&
+            uri.Host == host ? uri : null;
+    }
 
     internal static Uri? LocalOrigin(string? setting)
     {
@@ -33,7 +65,7 @@ internal static class MossService
     internal static async Task<HttpResponseMessage> PostAsync(string route, byte[] payload,
         CancellationToken cancellationToken)
     {
-        if (Origin == null) throw new InvalidOperationException("Local Moss service is not configured.");
+        if (Origin == null) throw new InvalidOperationException("Moss service is not configured.");
         if (route is not ("/v1/contact" or "/v1/insights"))
             throw new ArgumentOutOfRangeException(nameof(route));
 
@@ -66,7 +98,7 @@ internal static class MossService
     {
         try
         {
-            using var json = JsonDocument.Parse(body);
+            using var json = JsonDocument.Parse(body, new() { AllowDuplicateProperties = false });
             var root = json.RootElement;
             return root.ValueKind == JsonValueKind.Object &&
                 root.TryGetProperty("accepted", out var value) && value.ValueKind == JsonValueKind.Number &&

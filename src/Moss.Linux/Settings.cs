@@ -33,6 +33,9 @@ internal sealed partial class SettingsJson : JsonSerializerContext;
 
 internal sealed class SettingsStore(string path)
 {
+    internal string DirectoryPath => Path.GetDirectoryName(path)!;
+    internal Action<Exception>? ReportError { get; set; }
+
     internal static SettingsStore Open()
     {
         var root = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
@@ -60,6 +63,7 @@ internal sealed class SettingsStore(string path)
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
+            ReportError?.Invoke(error);
             Console.Error.WriteLine($"Moss could not read your settings. Using defaults. {error.Message}");
             return Settings.Default;
         }
@@ -72,7 +76,7 @@ internal sealed class SettingsStore(string path)
         string? created = null;
         try
         {
-            string directory = Path.GetDirectoryName(path)!;
+            string directory = DirectoryPath;
             if (OperatingSystem.IsLinux()) Directory.CreateDirectory(directory, UnixFileMode.UserRead |
                 UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             else Directory.CreateDirectory(directory);
@@ -90,6 +94,7 @@ internal sealed class SettingsStore(string path)
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            ReportError?.Invoke(error);
             if (created != null)
             {
                 try { File.Delete(created); }

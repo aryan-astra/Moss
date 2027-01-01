@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**/*.cs" LinkBase="Support" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../config/service-origin.txt" LogicalName="Moss.service-origin.txt" />
+    <Using Include="Moss.Support" />
+  </ItemGroup>
+</Project>

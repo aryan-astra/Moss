@@ -22,7 +22,7 @@ internal sealed class CompanionView : IDisposable
     Bitmap? enlarged;
     Sample latest;
     double submitted = double.NegativeInfinity;
-    bool stale, shown, queued, dispatched;
+    bool stale, shown, queued, dispatched, submittedFullRate;
     float scale, presentedGrowth = 1, submittedGrowth = 1;
     Drawing previous;
     PointF paw;
@@ -34,6 +34,7 @@ internal sealed class CompanionView : IDisposable
     float Growth => Pocket.Scale > 0 ? Pocket.Scale : 1;
     internal int Revision => revision;
     internal bool Painting => job != null;
+    internal bool PresentedFullRate { get; private set; }
     internal bool Painted(Point p, byte threshold = 112) =>
         shown && window.PixelAt(p.X - position.X, p.Y - position.Y) >> 24 > threshold;
     public nint Handle => shown ? window.Handle : 0;
@@ -147,6 +148,7 @@ internal sealed class CompanionView : IDisposable
         var drawing = new Drawing(pose, size, detail, inside, desk, reaction, options);
         if (pose.Time == previous.Pose.Time && double.IsFinite(submitted) && drawing == previous) return false;
         previous = drawing;
+        submittedFullRate = interval == 0;
         submittedGrowth = Growth;
         submitted = now;
         Submit(options, pose, detail, inside, desk, reaction, size);
@@ -176,6 +178,8 @@ internal sealed class CompanionView : IDisposable
         {
             scale = frame.Width / 220f;
             presentedGrowth = submittedGrowth;
+            // A queued pose may already be submitted by the time Presented fires.
+            PresentedFullRate = submittedFullRate;
             paw = renderer.Contact;
             bounds = renderer.Bounds;
             head = renderer.HeadBounds;

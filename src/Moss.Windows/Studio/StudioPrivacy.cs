@@ -7,8 +7,7 @@ internal sealed partial class StudioForm
 {
     private PrivacySettings? privacy;
 
-    internal void ConfigurePrivacy(PrivacyStore store, PrivacyChoices choices, bool available,
-        Action<PrivacyChoices> changed) => privacy = new(store, choices, available, changed);
+    internal void ConfigurePrivacy(PrivacySettings settings) => privacy = settings;
 
     private void ShowPrivacy()
     {
@@ -46,19 +45,23 @@ internal sealed class PrivacyDialog : Form
         status = Note("", 24, 50, 552, 48);
         status.LiveSetting = AutomationLiveSetting.Polite;
         usage = Choice("Usage", 104, "Active time, launches and counts by pet, style, toy and feature. " +
-            "A random ID links usage reports within each calendar month.");
+            "A random ID links usage reports within each UTC month.");
         diagnostics = Choice("Diagnostics", 178, "Error and crash counts grouped by feature, code and signature. " +
             "Error messages are excluded.");
         performance = Choice("Performance", 252, "App and Studio load times, frame timing, CPU and memory use, grouped into ranges.");
-        Note("Reports exclude files, filenames, paths, screenshots, clipboard contents, keyboard and mouse input, " +
-            "audio and message text. You can use Contact with every report off.", 24, 332, 552, 58);
+        Note("Reports exclude files, paths, screenshots, clipboard contents, input, audio and message text. " +
+            "Pausing Moss suspends reports. You can use Contact with every report off.", 24, 332, 552, 58);
 
         var contact = new LookButton("Contact", 112)
         {
             Bounds = new(24, 406, 112, 34), DialogResult = DialogResult.OK,
             AccessibleDescription = "Open Contact without changing your choices or sending a message."
         };
-        off = new LookButton("Turn off all", 136) { Bounds = new(318, 406, 136, 34) };
+        off = new LookButton("Turn off all", 136)
+        {
+            Bounds = new(318, 406, 136, 34),
+            AccessibleDescription = "Stop reports and clear pending data. Previously sent reports and messages stay in place."
+        };
         off.Click += (_, _) => Apply(default);
         var done = new LookButton("Done", 110)
         {
@@ -99,6 +102,14 @@ internal sealed class PrivacyDialog : Form
         Sync();
     }
 
+    internal static string DestinationNotice(bool available, bool preview, string destination)
+    {
+        if (!available)
+            return "No reporting service is configured. Moss collects and sends no reports. You can still turn off saved choices.";
+        string where = preview ? "a local preview on this PC" : destination;
+        return $"Moss sends selected reports to {where}.\nEach includes the platform and Moss version. Changes apply immediately.";
+    }
+
     private void Sync()
     {
         var current = privacy.Current;
@@ -110,9 +121,7 @@ internal sealed class PrivacyDialog : Form
         off.Enabled = current != default || privacy.SaveFailed;
         status.Text = privacy.SaveFailed
             ? "Windows couldn't save your choices. Reports you turned off stop now, but previous choices may return after restart. Try again."
-            : privacy.Available
-                ? "Moss sends selected reports to a local service on this PC. Each includes the platform and Moss version. Changes apply immediately."
-                : "This preview has no reporting service. Moss collects and sends no reports. You can still turn off saved choices.";
+            : DestinationNotice(privacy.Available, MossService.IsPreview || !MossService.Available, MossService.Destination);
     }
 
     protected override void OnLoad(EventArgs e)

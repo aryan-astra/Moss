@@ -18,10 +18,13 @@ internal sealed partial class StudioWindow : IDisposable
 
     internal nint Handle { get; }
     internal bool MinimizeOnClose { get; set; }
-    internal bool Visible => !disposed && N.gtk_widget_get_mapped(Handle) != 0;
+    internal const int PageCount = 5;
+    internal bool Visible => !disposed && N.gtk_widget_get_mapped(Handle) != 0 &&
+        (N.gdk_window_get_state(N.gtk_widget_get_window(Handle)) & (1u << 1)) == 0; // GDK_WINDOW_STATE_ICONIFIED
 
     internal StudioWindow(PetRenderer renderer, Preferences initial, bool desktopAvailable,
-        Action<Preferences> changed, Action<Act> play, Action<Act> sound, Action<bool> setDesktop, Action quit)
+        Action<Preferences> changed, Action<Act> play, Action<Act> sound, Action<bool> setDesktop, Action quit,
+        PrivacySettings privacy, ContactClient contact)
     {
         this.renderer = renderer;
         this.desktopAvailable = desktopAvailable;
@@ -79,12 +82,15 @@ internal sealed partial class StudioWindow : IDisposable
         N.gtk_widget_set_sensitive(desktop, desktopAvailable ? 1 : 0);
 
         pages = N.gtk_stack_new();
+        N.gtk_stack_set_vhomogeneous(pages, 0);
         groups = N.gtk_stack_new();
         Pack(panel, Switcher(pages, "sections"));
         Pack(panel, pages, expand: true);
         N.gtk_stack_add_titled(pages, Companions(), "0", "Companions");
         N.gtk_stack_add_titled(pages, Looks(), "1", "Looks");
         N.gtk_stack_add_titled(pages, Settings(), "2", "Settings");
+        N.gtk_stack_add_titled(pages, Contact(contact), "3", "Contact");
+        N.gtk_stack_add_titled(pages, Privacy(privacy), "4", "Privacy");
 
         var footer = Pack(panel, Box(vertical: false, spacing: 10, style: "footer"));
         status = Pack(footer, Label("", "muted"), expand: true);
@@ -200,11 +206,11 @@ internal sealed partial class StudioWindow : IDisposable
     {
         if (N.gdk_event_get_state(e, out uint modifiers) == 0 || (modifiers & 4) == 0 ||
             N.gdk_event_get_keyval(e, out uint key) == 0) return false;
-        if (key is >= '1' and <= '3') SelectPage((int)key - '1');
+        if (key is >= '1' and < '1' + PageCount) SelectPage((int)key - '1');
         else if (key is 0xff09 or 0xfe20) // Tab / ISO_Left_Tab
         {
             int current = System.Runtime.InteropServices.Marshal.ReadByte(N.gtk_stack_get_visible_child_name(pages)) - '0';
-            SelectPage((current + ((modifiers & 1) == 0 ? 1 : 2)) % 3);
+            SelectPage((current + ((modifiers & 1) == 0 ? 1 : PageCount - 1)) % PageCount);
         }
         else if (key == 'm') SetMini(!mini);
         else if (key == 'w') Close();
@@ -217,6 +223,7 @@ internal sealed partial class StudioWindow : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        CancelContact();
         N.gtk_widget_destroy(Handle);
         N.gtk_style_context_remove_provider_for_screen(screen, provider);
         N.g_object_unref(provider);

@@ -14,7 +14,7 @@ internal sealed partial class StudioWindow
     private Pose? reaction;
     private Act action;
     private double? lastTick;
-    private double elapsed;
+    private double elapsed, lastRedraw;
     private float heading = InitialHeading, scale;
     private Vector2 pointer, torso, pressPoint;
     private uint button;
@@ -48,9 +48,20 @@ internal sealed partial class StudioWindow
         N.gtk_widget_queue_draw(meadow);
     }
 
-    internal void Tick(double seconds)
+    // Keep the gesture simulation and animation clock running at their usual
+    // speed. Only skip expensive JavaScriptCore/Cairo draws for resting poses.
+    internal static bool RedrawDue(Act action, bool interacting, bool reducedMotion, double age) =>
+        !reducedMotion && (interacting || age >= (action switch
+        {
+            Act.Idle => .031,
+            Act.Sleep => .095,
+            _ => 0
+        }));
+
+    internal bool Tick(double seconds)
     {
-        if (!Visible) return;
+        CheckContact();
+        if (!Visible) { lastTick = null; return false; }
         bool narrow = !mini && N.gtk_widget_get_allocated_width(Handle) < StackBelow;
         if (narrow != stacked)
         {
@@ -71,7 +82,13 @@ internal sealed partial class StudioWindow
             }
         }
         if (affection.Active) Touch(delta);
-        if (!preferences.ReducedMotion) N.gtk_widget_queue_draw(meadow);
+        if (RedrawDue(action, button != 0 || paws.Action.HasValue || reaction != null,
+            preferences.ReducedMotion, seconds - lastRedraw))
+        {
+            lastRedraw = seconds;
+            N.gtk_widget_queue_draw(meadow);
+        }
+        return true;
     }
 
     private void AttachMeadow()

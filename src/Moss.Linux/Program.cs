@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Moss.Core;
+using Moss.Support.Insights;
 
 namespace Moss.Linux;
 
@@ -8,6 +9,7 @@ namespace Moss.Linux;
 internal static class Guard
 {
     internal static Action? Quit;
+    internal static Action<Exception>? RecordCrash;
     internal static bool Failed { get; private set; }
 
     internal static void Run(Action action)
@@ -17,6 +19,7 @@ internal static class Guard
         catch (Exception error)
         {
             Failed = true;
+            RecordCrash?.Invoke(error);
             Console.Error.WriteLine($"Moss could not continue. {error}");
             Quit?.Invoke();
         }
@@ -56,6 +59,7 @@ internal static class Program
 
     static int Run(bool smoke)
     {
+        long started = Stopwatch.GetTimestamp();
         Native.g_set_prgname("moss");
         if (Native.gtk_init_check(0, 0) == 0)
         {
@@ -72,7 +76,7 @@ internal static class Program
         Guard.Quit = Quit;
         Native.Activate activate = (_, _) => Guard.Run(() =>
         {
-            session ??= new Session(app, Quit, smoke);
+            session ??= new Session(app, Quit, smoke, started);
             session.Show();
         });
         try
@@ -84,6 +88,7 @@ internal static class Program
         finally
         {
             session?.Dispose();
+            Guard.RecordCrash = null;
             Guard.Quit = null;
             Native.g_object_unref(app);
             GC.KeepAlive(activate);
@@ -94,12 +99,13 @@ internal static class Program
 internal sealed class Session : IDisposable
 {
     readonly PetRenderer renderer = new();
-    readonly PetSounds sounds = new(_ => new SdlOutput());
+    readonly PetSounds sounds;
     readonly DesktopPet pet;
     readonly StudioWindow studio;
     readonly SettingsStore? store;
+    readonly InsightsClient? insights;
     readonly Native.Tick tick;
-    readonly uint timer;
+    uint timer, interval = ActiveInterval;
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly bool desktopAvailable;
     readonly Action quit;
@@ -108,27 +114,62 @@ internal sealed class Session : IDisposable
     bool desktop;
     int testPage;
 
-    internal Session(nint app, Action quit, bool smoke)
+    internal Session(nint app, Action quit, bool smoke, long started)
     {
         this.quit = quit;
         store = smoke ? null : SettingsStore.Open();
+        var privacyStore = new PrivacyStore(store?.DirectoryPath);
+        var choices = default(PrivacyChoices);
+        if (store != null && MossService.Available)
+        {
+            insights = new InsightsClient(store.DirectoryPath);
+            choices = privacyStore.Load();
+            Configure(choices);
+            Guard.RecordCrash = insights.RecordCrash;
+            store.ReportError = error => insights.Error(error, ErrorFeature.Storage);
+        }
+        var privacy = new PrivacySettings(privacyStore, choices, insights != null, Configure);
+        sounds = new PetSounds(_ =>
+        {
+            try { return new SdlOutput(); }
+            catch (Exception error) { insights?.Error(error, ErrorFeature.Audio); throw; }
+        });
         current = store?.Load() ?? new Settings(Settings.Default.Pet with { Sound = false }, true);
         if (smoke) renderer.VerifyFrames();
         sounds.Volume = current.Pet.Sound ? current.Pet.Volume : 0;
         desktopAvailable = DesktopPet.Available;
         pet = new DesktopPet(renderer, current.Pet, Sound);
-        studio = new StudioWindow(renderer, current.Pet, desktopAvailable, Changed, Play, Sound, SetDesktop, quit);
+        studio = new StudioWindow(renderer, current.Pet, desktopAvailable, Changed, Play, Sound, SetDesktop, quit,
+            privacy, new ContactClient(offline: smoke));
         Native.gtk_application_add_window(app, studio.Handle);
         var logo = Path.Combine(AppContext.BaseDirectory, "moss.png");
         if (File.Exists(logo)) Native.gtk_window_set_icon_from_file(studio.Handle, logo, 0);
         studio.MinimizeOnClose = Native.g_application_get_dbus_connection(app) == 0;
         SetDesktop(current.Desktop);
-        tick = _ => { Guard.Run(Tick); return 1; };
-        timer = Native.g_timeout_add(16, tick, 0);
+        tick = _ =>
+        {
+            uint source = timer;
+            Guard.Run(Tick);
+            return source == timer ? 1 : 0; // Drop the old timer after a cadence change.
+        };
+        timer = Native.g_timeout_add(interval, tick, 0);
         clock.Restart();
+        insights?.Count(UsageEvent.Launch);
+        insights?.Count(UsageEvent.Illustrated);
+        insights?.CountPet(Roster.Current(current.Pet));
+        insights?.Measure(PerformanceMetric.Startup, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
-    internal void Show() => studio.Show();
+    void Configure(PrivacyChoices choices) =>
+        insights?.Update(choices.Usage, choices.Diagnostics, choices.Performance, paused: false);
+
+    internal void Show()
+    {
+        long started = Stopwatch.GetTimestamp();
+        studio.Show();
+        insights?.Count(UsageEvent.StudioOpen);
+        insights?.Measure(PerformanceMetric.StudioOpen, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
 
     void Play(Act action)
     {
@@ -143,7 +184,12 @@ internal sealed class Session : IDisposable
 
     void Changed(Preferences value)
     {
-        if (!Roster.Current(current.Pet).Matches(value)) sounds.Stop();
+        if (!Roster.Current(current.Pet).Matches(value))
+        {
+            sounds.Stop();
+            insights?.Count(UsageEvent.CompanionChange);
+            insights?.CountPet(Roster.Current(value));
+        }
         current = current with { Pet = value };
         pet.SetPreferences(value);
         sounds.Volume = value.Sound ? value.Volume : 0;
@@ -162,18 +208,31 @@ internal sealed class Session : IDisposable
         saveAt = clock.Elapsed.TotalSeconds + .35;
     }
 
+    // Keep the X11 pointer sampler responsive even when Studio is closed.
+    // With neither window active we only need to service saves and resumes.
+    private const uint ActiveInterval = 16;
+    internal static uint TickInterval(bool desktop, bool visible) => desktop || visible ? ActiveInterval : 250;
+
     void Tick()
     {
         double now = clock.Elapsed.TotalSeconds;
-        studio.Tick(now);
+        bool visible = studio.Tick(now);
         if (desktop) pet.Tick((float)(now - last));
+        uint next = TickInterval(desktop, visible);
+        if (store != null && next != interval)
+        {
+            interval = next;
+            timer = Native.g_timeout_add(interval, tick, 0);
+        }
+        else if (interval == ActiveInterval && last > 0 && insights?.PerformanceEnabled == true)
+            insights.Frame((now - last) * 1000, ActiveInterval);
         last = now;
         if (now >= saveAt) Save();
         if (store == null && now >= .2 * (testPage + 1))
         {
-            if (++testPage < 3) studio.SelectPage(testPage);
-            else if (testPage == 3) studio.SetMini(true);
-            else if (testPage == 4) studio.SelectPage(0);
+            if (++testPage < StudioWindow.PageCount) studio.SelectPage(testPage);
+            else if (testPage == StudioWindow.PageCount) studio.SetMini(true);
+            else if (testPage == StudioWindow.PageCount + 1) studio.SelectPage(0);
             else
             {
                 Console.WriteLine($"Moss Studio smoke test passed (desktop overlay: {desktopAvailable}).");
@@ -196,6 +255,7 @@ internal sealed class Session : IDisposable
         pet.Dispose();
         renderer.Dispose();
         sounds.Dispose();
+        insights?.Dispose();
     }
 }
 

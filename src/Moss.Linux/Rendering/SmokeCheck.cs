@@ -14,7 +14,7 @@ internal sealed partial class PetRenderer
         try
         {
             Check(cairo_status(cr));
-            if (Roster.Companions.Count != 47) throw new InvalidDataException("Incomplete pet catalog.");
+            if (Roster.Companions.Count != 52) throw new InvalidDataException("Incomplete pet catalog.");
             var resting = new uint[extent * extent];
             foreach (var pet in Roster.Companions)
             foreach (bool anime in new[] { false, true })

@@ -8,9 +8,21 @@ internal sealed partial class StudioForm
 {
     private readonly StudioPage contact = new("Contact", "Write to Aryan at " + ContactClient.Address);
 
+    internal static (string Action, string Guidance) ContactInstructions(bool available, bool preview, string destination)
+    {
+        if (!available)
+            return ("Open email draft", "Review and send from your email app. Aryan will see the address you send from.");
+        if (preview)
+            return ("Save on this PC", "Preview messages stay on this PC for 90 days. Email delivery is off.\nTo reach Aryan, copy the message and email it yourself.");
+        return ("Send message", $"Send to {destination} for Aryan to review.\nThe inbox keeps messages and attachments for 90 days.");
+    }
+
     private void AddContact(ContactClient client)
     {
-        contact.Section("Write to Aryan", 0, () => ContactClient.Address);
+        var (action, guidance) = ContactInstructions(client.CanSend, client.IsPreview, MossService.Destination);
+        bool local = client.CanSend && client.IsPreview;
+        contact.Section(local ? "Local preview" : "Write to Aryan", 0, () => ContactClient.Address);
+        contact.AccessibleDescription = $"{guidance} Contact address {ContactClient.Address}.";
         var kinds = new Panel { AccessibleName = "Message type", AccessibleRole = AccessibleRole.Grouping };
         Place(contact, kinds, 0, 34, Content, 32);
         foreach (string kind in new[] { "Bug", "Idea", "Question", "Praise", "Other" })
@@ -36,7 +48,8 @@ internal sealed partial class StudioForm
         status.LiveSetting = AutomationLiveSetting.Polite;
         var copy = new LookButton("Copy message", 146) { Enabled = false };
         Place(contact, copy, 0, 462, 146, 34);
-        var submit = new ContactSubmit(client.CanSend ? "Send message" : "Open email draft");
+        var submit = new ContactSubmit(action) { AccessibleDescription = guidance };
+        hints.SetToolTip(submit, guidance);
         Place(contact, submit, 308, 458, 192, 42);
 
         // Text boxes and labels use real WinForms text, scaled to the fitted canvas.
@@ -62,9 +75,6 @@ internal sealed partial class StudioForm
         ContactTechnical? technical = null;
         ContactScreenshot? screenshot = null;
         string? receipt = null;
-        string guidance = client.CanSend
-            ? "Messages stay on this PC for 90 days. Email delivery is off."
-            : "Send from your email app. Aryan will see the address you send from.";
         bool busy = false;
         ShowDetails();
         ClearScreenshot();
@@ -101,6 +111,7 @@ internal sealed partial class StudioForm
                 Edited();
                 filename.Text = Path.GetFileName(path);
                 attach.Text = attach.AccessibleName = "Remove screenshot";
+                attach.AccessibleDescription = $"Remove {filename.Text} from this message.";
                 status.Text = "Check the screenshot for private information before sending.";
             }
             catch (InvalidDataException error)
@@ -116,7 +127,8 @@ internal sealed partial class StudioForm
             {
                 Clipboard.SetText(receipt ?? ContactClient.EmailText(Draft()));
                 status.Text = receipt != null ? $"Copied receipt {receipt}." :
-                    $"Text copied. Paste it into an email to {ContactClient.Address}.";
+                    $"Text copied. Paste it into an email to {ContactClient.Address}." +
+                    (screenshot != null ? "\nAttach the screenshot separately in your email app." : "");
             }
             catch (ExternalException)
             {
@@ -142,7 +154,7 @@ internal sealed partial class StudioForm
                 return;
             }
             SetBusy(true);
-            status.Text = "Sending message…";
+            status.Text = local ? "Saving on this PC…" : "Sending message…";
             using var cancel = new CancellationTokenSource();
             request = cancel;
             try
@@ -160,7 +172,9 @@ internal sealed partial class StudioForm
                     ClearScreenshot();
                     receipt = result.Id;
                     copy.Text = copy.AccessibleName = "Copy receipt";
+                    submit.Text = submit.AccessibleName = action;
                 }
+                else submit.Text = submit.AccessibleName = local ? "Retry save" : "Retry sending";
                 status.Text = result.Saved ? $"{result.Message}\nReceipt {result.Id}" : result.Message;
             }
             finally
@@ -188,6 +202,9 @@ internal sealed partial class StudioForm
             attach.Enabled = client.CanSend;
             attach.Text = attach.AccessibleName = "Add screenshot…";
             filename.Text = client.CanSend ? "Optional PNG or JPG, up to 16 MB" : "Attach an image in your email app.";
+            attach.AccessibleDescription = client.CanSend
+                ? "Choose one PNG or JPEG up to 16 MB. Moss removes the file name and metadata."
+                : filename.Text;
         }
 
         void Edited()
@@ -198,6 +215,7 @@ internal sealed partial class StudioForm
                 copy.Text = copy.AccessibleName = "Copy message";
             }
             copy.Enabled = !busy && !string.IsNullOrWhiteSpace(message.Text);
+            if (submit.Text != action) submit.Text = submit.AccessibleName = action;
             if (!busy && status.Text != guidance) status.Text = guidance;
         }
 

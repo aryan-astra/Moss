@@ -145,10 +145,11 @@ internal static class OverlayChecks
         var prefs = new Preferences { Pet = Species.BlackCat };
         var idle = new FollowerFrame(cursor, new Pose(Act.Idle, Listening: true), 0);
         var running = idle with { Pose = new Pose(Act.Run, Listening: true, StrideDistance: 36) };
-        var frames = new List<(Rectangle Head, int Revision)>();
+        var frames = new List<(Rectangle Head, int Revision, bool FullRate)>();
         using (var view = new CompanionView())
         {
-            view.Presented += () => frames.Add((view.Head, Thread.CurrentThread == owner ? view.Headset.Revision : -1));
+            view.Presented += () => frames.Add((view.Head, Thread.CurrentThread == owner ? view.Headset.Revision : -1,
+                view.PresentedFullRate));
 
             // No more input until the initial frame and hit mask reach the UI.
             view.Update(idle, cursor, area, 1, prefs, 0);
@@ -192,10 +193,17 @@ internal static class OverlayChecks
             view.Invalidate();
             view.Update(running, cursor, area, 1, prefs, 4.08);
             await WaitFor(7);
-            view.Update(idle, cursor, area, 1, prefs, 4.1);
+            // Queue a different cadence before the first completion. The callback
+            // must describe the visible frame and not the newest input sample.
+            view.Update(idle, cursor, area, 1, prefs, 4.2);
+            view.Update(running, cursor, area, 1, prefs, 4.3);
+            await WaitFor(9);
+            if (!frames.Select(frame => frame.FullRate).SequenceEqual([false, true, true, false, false, true, true, false, true]))
+                throw new Exception("Frame timing included an idle pose or skipped a running frame");
+            view.Update(idle, cursor, area, 1, prefs, 4.4);
         }
         await Task.Delay(30);
-        if (frames.Count != 7) throw new Exception("A disposed pet presented a frame");
+        if (frames.Count != 9) throw new Exception("A disposed pet presented a frame");
 
         async Task WaitFor(int count)
         {

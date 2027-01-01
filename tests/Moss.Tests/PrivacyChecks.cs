@@ -20,16 +20,29 @@ internal static class PrivacyChecks
 
             File.Move(path, path + ".bak");
             Check(store.Load() == default, "Restored stale opt-ins from a backup");
+            var local = new PrivacyStore(directory, "http://127.0.0.1:8787");
+            var otherPort = new PrivacyStore(directory, "http://127.0.0.1:8788");
+            var online = new PrivacyStore(directory, "https://reports.example");
+            var otherOnline = new PrivacyStore(directory, "https://other.example");
+            var enabled = new PrivacyChoices(true, true, true);
+            Check(local.Save(enabled) && local.Load() == enabled && online.Load() == default && otherPort.Load() == default,
+                "Local opt-ins followed a destination change");
+            Check(online.Save(enabled) && online.Load() == enabled && local.Load() == default && otherOnline.Load() == default,
+                "Online opt-ins followed a destination change");
             foreach (string invalid in new[]
             {
                 "{", """{"Usage":true}""",
+                """{"Usage":true,"Diagnostics":true,"Performance":true}""",
+                """{"destination":"https://reports.example","choices":{"usage":true,"diagnostics":true}}""",
+                """{"destination":"https://reports.example","choices":{"usage":true,"diagnostics":true,"performance":true,"extra":true}}""",
+                """{"destination":"https://reports.example","choices":{"usage":false,"usage":true,"diagnostics":true,"performance":true}}""",
                 """{"Usage":1,"Diagnostics":true,"Performance":false}""",
                 """{"Usage":false,"Usage":true,"Diagnostics":true,"Performance":false}""",
                 """{"Usage":true,"Diagnostics":false,"Performance":false,"Extra":true}"""
             })
             {
                 File.WriteAllText(path, invalid);
-                Check(store.Load() == default, "Damaged or unknown settings enabled reports");
+                Check(store.Load() == default && online.Load() == default, "Damaged or unknown settings enabled reports");
             }
 
             var changes = new List<PrivacyChoices>();

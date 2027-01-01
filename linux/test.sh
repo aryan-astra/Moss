@@ -73,7 +73,7 @@ studio=$(window 'Moss.*Companion Studio')
 xdotool windowmove "$studio" 0 0 windowfocus "$studio"
 overlay=$(window 'Moss.*Desktop pet')
 sleep .5
-for page in 1 2 3; do
+for page in 1 2 3 4 5; do
     xdotool key "ctrl+$page"
     sleep .5
     import -window "$studio" "$shots/page-$page.png"

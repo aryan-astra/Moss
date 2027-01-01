@@ -3,16 +3,35 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Moss.Windows.Updates;
 
-namespace Moss.Windows;
+namespace Moss.Support;
 
+#if WINDOWS
 internal sealed record ContactTechnical(string Version, int WindowsBuild, string Mode)
 {
     internal static ContactTechnical Current(bool sculpted) =>
-        new(MossUpdater.Version, Environment.OSVersion.Version.Build, sculpted ? "3d" : "2d");
+        new(MossService.Version, Environment.OSVersion.Version.Build, sculpted ? "3d" : "2d");
+    internal bool ValidOs => WindowsBuild is >= 10000 and <= 99999;
+    internal string Description => $"Windows build {WindowsBuild}";
+}
+#else
+internal sealed record ContactTechnical(string Version, int OsMajor, string Mode)
+{
+    public string Platform => MossService.Platform;
+    internal static ContactTechnical Current(bool sculpted) =>
+        new(MossService.Version, Environment.OSVersion.Version.Major, sculpted ? "3d" : "2d");
+    internal bool ValidOs => OsMajor is >= 1 and <= 999;
+    internal string Description => $"Linux kernel {OsMajor}";
+}
+#endif
+
+// Only the Windows decoder can construct a sanitized attachment.
+internal sealed partial class ContactScreenshot
+{
+    internal string Mime { get; }
+    internal byte[] Data { get; }
+    private ContactScreenshot(string mime, byte[] data) => (Mime, Data) = (mime, data);
 }
 
 internal sealed record ContactDraft(string Kind, string Subject, string Message,
@@ -39,11 +58,8 @@ internal sealed class ContactClient(
     internal static bool Available => MossService.Available;
     internal bool CanSend => !offline && (send != null || Available);
 
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
+    internal bool IsPreview => send != null || MossService.IsPreview;
+
     private byte[]? pending;
     private string id = "";
     private int sending;
@@ -61,7 +77,7 @@ internal sealed class ContactClient(
         if (draft.Email is { } email && (!ValidText(email) || !ValidEmail(email.Trim())))
             return "Enter one email address or leave it blank.";
         if (draft.Technical is { } info && (info.Mode is not ("2d" or "3d") ||
-            info.WindowsBuild is < 10000 or > 99999 || info.Version.Length > 32 ||
+            !info.ValidOs || info.Version.Length > 32 ||
             !Regex.IsMatch(info.Version, @"\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z")))
             return "Uncheck technical details to continue.";
         return null;
@@ -111,7 +127,8 @@ internal sealed class ContactClient(
                 {
                     HttpStatusCode.BadRequest => "Check your message and contact details.",
                     HttpStatusCode.Conflict => "This reference is in use. Check your message before editing it.",
-                    HttpStatusCode.RequestEntityTooLarge => "Remove the screenshot or choose a smaller one.",
+                    HttpStatusCode.RequestEntityTooLarge => draft.Screenshot == null
+                        ? "Shorten the message and try again." : "Remove the screenshot or choose a smaller one.",
                     HttpStatusCode.TooManyRequests => "Please wait a few minutes before trying again.",
                     _ => unknown
                 });
@@ -128,7 +145,8 @@ internal sealed class ContactClient(
                 !root.TryGetProperty("duplicate", out var duplicate) ||
                 duplicate.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return Failed(unknown);
             pending = null;
-            return new(true, id, "Saved on this PC. Email delivery is off.", duplicate.GetBoolean());
+            return new(true, id, IsPreview ? "Saved on this PC. Email delivery is off." : "Message received.",
+                duplicate.GetBoolean());
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException
             or TimeoutException or JsonException or InvalidDataException)
@@ -140,11 +158,9 @@ internal sealed class ContactClient(
 
     private byte[] Request(ContactDraft draft)
     {
-        byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(new
-        {
+        byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(new ContactRequest(
             id, draft.Kind, draft.Subject, draft.Message, draft.Name, draft.Email, draft.Technical,
-            screenshot = draft.Screenshot is { } image ? new { image.Mime, base64 = image.Data } : null
-        }, Json);
+            draft.Screenshot is { } image ? new(image.Mime, image.Data) : null), SupportJson.Default.ContactRequest);
 
         if (pending != null)
         {
@@ -165,7 +181,7 @@ internal sealed class ContactClient(
         if (draft.Name != null) body += $"\r\n\r\nFrom: {draft.Name}";
         if (draft.Email != null) body += $"\r\nReply to: {draft.Email}";
         if (draft.Technical is { } info)
-            body += $"\r\n\r\nMoss {info.Version}, Windows build {info.WindowsBuild}, {info.Mode}";
+            body += $"\r\n\r\nMoss {info.Version}, {info.Description}, {info.Mode}";
         return body;
     }
 
