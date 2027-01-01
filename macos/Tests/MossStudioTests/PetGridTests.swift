@@ -9,7 +9,7 @@ struct PetGridTests {
 
     @Test func showsEveryPetOnce() {
         #expect(ids("").sorted() == PetCatalog.all.map(\.id).sorted())
-        #expect(PetGrid(search: "  ", columns: 3).count == 47)
+        #expect(PetGrid(search: "  ", columns: 3).count == PetCatalog.all.count)
     }
 
     @Test func searchesNamesIdsAndGroups() {
@@ -25,6 +25,11 @@ struct PetGridTests {
         #expect(ids("wild otter") == ["otter"])
         #expect(ids("wild possum") == ["possum"])
         #expect(ids("bun sesame") == ["bao"])
+        #expect(ids("paper clip") == ["clippy"])
+        #expect(ids("red ball") == ["dot"])
+        #expect(ids("wizard") == ["merlin"])
+        #expect(ids("dogs puppy") == ["rocky"])
+        #expect(ids("robot") == ["f1"])
         #expect(ids("zebra").isEmpty)
     }
 
@@ -40,7 +45,9 @@ struct PetGridTests {
         #expect(grid.move(.left, from: "midnight") == nil)
         #expect(grid.move(.up, from: "snorlax") == nil)
         #expect(grid.move(.down, from: "hamster") == "bao")
-        #expect(grid.move(.down, from: "bao") == nil)
+        #expect(grid.move(.down, from: "bao") == "merlin")
+        #expect(grid.move(.down, from: "merlin") == "f1")
+        #expect(grid.move(.down, from: "f1") == nil)
     }
 
     @Test func arrowsReachEveryPet() {

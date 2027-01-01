@@ -63,8 +63,10 @@ for (const trace of traces) {
 }
 
 test('The Mac adapter handles every pet, style and gesture', () => {
-  assert.equal(new Set(pets).size, 47);
-  assert.deepEqual(pets.slice(40), ['quire', 'vesper', 'nib', 'tamar', 'possum', 'otter', 'bao']);
+  assert.equal(new Set(pets).size, 52);
+  assert.deepEqual(pets.slice(40), [
+    'quire', 'vesper', 'nib', 'tamar', 'possum', 'otter', 'bao', 'clippy', 'dot', 'merlin', 'rocky', 'f1',
+  ]);
   assert.deepEqual(new Set(examples.keys()), new Set([null, ...actions]));
   for (const pet of pets) {
     for (const style of [0, 1]) {

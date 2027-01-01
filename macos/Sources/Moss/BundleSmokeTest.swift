@@ -10,10 +10,17 @@ enum BundleSmokeTest {
         let description: String
     }
 
+    static func checkService() throws {
+        guard let origin = Bundle.main.infoDictionary?["MossServiceOrigin"] as? String,
+              origin == "disabled" || MossService.bundled != nil else {
+            throw Failure(description: "Missing or invalid service configuration")
+        }
+    }
+
     static func run() throws {
         let pets = PetCatalog.all
-        guard pets.count == 47, Set(pets.map(\.id)).count == pets.count else {
-            throw Failure(description: "Expected 47 unique companions")
+        guard pets.count == 52, Set(pets.map(\.id)).count == pets.count else {
+            throw Failure(description: "Expected 52 unique companions")
         }
         let renderer = PetRenderer(engine: try ArtEngine.load())
         let bounds = CGRect(x: 0, y: 0, width: 500, height: 500)

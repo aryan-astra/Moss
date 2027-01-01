@@ -38,6 +38,7 @@ public final class PetBrain {
     private var primary: PrimaryPress?
     private var otherButtons: Set<PointerEvent.Button> = []
     private var holding: Bool { primary != nil || !otherButtons.isEmpty }
+    private var releasedSince: TimeInterval?
     private var clickPending = false
     private var side = 1.0
     private var direction = 1.0
@@ -208,17 +209,34 @@ public final class PetBrain {
     private func cancelPresses() {
         primary = nil
         otherButtons.removeAll()
+        releasedSince = nil
         clickPending = false
+    }
+
+    /// A release may be delivered to a different app or swallowed by a menu.
+    /// Only sample buttons during a hold. Give a queued up event time to arrive
+    /// before cancelling, so an ordinary pat still completes.
+    package func stationaryPointer(pressed: @autoclosure () -> Bool, at time: TimeInterval) {
+        guard holding else { return }
+        if pressed() {
+            releasedSince = nil
+        } else if let releasedSince {
+            if time - releasedSince >= 0.15 { cancelPresses() }
+        } else {
+            releasedSince = time
+        }
     }
 
     public func pointer(_ event: PointerEvent, at time: TimeInterval) {
         let point = local(event.location)
         switch event.kind {
         case .move(let pressed):
+            releasedSince = nil
             if !pressed && holding { cancelPresses() }
             touch(.move, point.x, point.y, time)
         case .down(let button):
             if stopped { return }
+            releasedSince = nil
             if button == .left { clickPending = true }
             touch(.down(button), point.x, point.y, time)
         case .up(let button):

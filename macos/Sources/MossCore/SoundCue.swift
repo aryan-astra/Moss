@@ -103,5 +103,7 @@ public struct SoundCueSelector: Sendable {
         "frog": ("frog", 1), "hermit": ("shell", 1),
         "quire": ("finch", 0.93), "vesper": ("bird", 0.71), "nib": ("mouse", 1.18),
         "tamar": ("hedgehog", 0.93), "possum": ("rabbit", 0.86), "otter": ("fox", 1.22), "bao": ("bean", 0.88),
+        "clippy": ("bean", 1.12), "dot": ("bean", 1.24), "merlin": ("bear", 0.9),
+        "rocky": ("dog", 1.16), "f1": ("bean", 0.78),
     ]
 }

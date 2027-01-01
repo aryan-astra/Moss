@@ -37,12 +37,28 @@ live="$root/src/Moss.Windows/Art/Live"
 pet="$macos/node_modules/getmoss"
 
 [ "$(uname -s)" = Darwin ] || fail 'Moss for macOS must be built on a Mac'
-for tool in swift npm sips iconutil plutil lipo strip codesign ditto shasum; do
+for tool in swift node npm sips iconutil plutil lipo strip codesign ditto shasum; do
     command -v "$tool" >/dev/null || fail "$tool is missing. Install Xcode and Node.js with npm."
 done
 
 version=$(sed -n 's:.*<Version>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</Version>.*:\1:p' "$root/Directory.Build.props")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid Moss version '$version'"
+
+# Seal the repository setting into the signed bundle. Never take a server from
+# a build agent's environment, user preferences or command-line arguments.
+origin=$(node - "$root/config/service-origin.txt" <<'NODE'
+const value = require("node:fs").readFileSync(process.argv[2], "utf8").replace(/\r?\n$/, "");
+if (value !== "disabled") {
+    const host = value.slice(8);
+    const parts = host.split(".");
+    if (!value.startsWith("https://") || host.length > 253 || host.endsWith(".localhost") ||
+        parts.length < 2 || !/[a-z]/.test(parts.at(-1)) ||
+        parts.some(part => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) ||
+        new URL(value).origin !== value) throw Error("Invalid Moss service origin");
+}
+process.stdout.write(value);
+NODE
+)
 
 echo 'Installing the pinned pet sounds'
 (cd "$macos" && npm ci --ignore-scripts --no-audit --no-fund)
@@ -109,6 +125,7 @@ plist="$app/Contents/Info.plist"
 cp "$macos/Info.plist" "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$version" "$plist"
+plutil -insert MossServiceOrigin -string "$origin" "$plist"
 
 chmod -R u+w,go-w "$app"
 xattr -cr "$app"
@@ -124,6 +141,8 @@ verify() {
     plutil -lint "$bundle/Contents/Info.plist"
     [ "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "$version" ] ||
         fail 'The app has the wrong version'
+    [ "$(plutil -extract MossServiceOrigin raw "$bundle/Contents/Info.plist")" = "$origin" ] ||
+        fail 'The app has the wrong service origin'
     for file in MacOS/Moss Resources/Moss.icns \
         Resources/licenses/Moss-LICENSE.txt Resources/licenses/getmoss-LICENSE.txt; do
         [ -s "$bundle/Contents/$file" ] || fail "The app is missing $file"

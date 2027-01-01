@@ -2,7 +2,7 @@
 
 [★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine) · [Play online](https://getmoss.pages.dev/)
 
-A native menu bar app for macOS 14 or newer, on Apple silicon and Intel. This checkout includes 47 companions in Original or Anime. Your pet follows the pointer over your other apps, naps when you stop and plays with a ball of yarn.
+A native menu bar app for macOS 14 or newer, on Apple silicon and Intel. This checkout includes 52 companions in Original or Anime. Your pet follows the pointer over your other apps, naps when you stop and plays with a ball of yarn.
 
 Get the **macos-universal.zip** from the [latest release](https://github.com/aryan-astra/Moss/releases/latest) or [build from source](#build). The [2.7.1 preview ZIP](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-macos-universal.zip) and [its checksum](https://github.com/aryan-astra/Moss/releases/download/v2.7.1/Moss-2.7.1-macos-universal.sha256) come from [118bc5e](https://github.com/aryan-astra/Moss/tree/118bc5e20d208625642f1c459bb9f783c2560a58), which added the Mac app after the v2.7.1 tag. The app has an ad-hoc signature and no Apple notarization. See [First launch](#first-launch) before opening it.
 
@@ -32,7 +32,13 @@ The default build has an ad-hoc signature. It has no Apple Developer ID or notar
 
 Moss needs no Accessibility, Input Monitoring or Screen Recording permission. It reads the pointer position and mouse button and scroll events. It does not watch the keyboard, look at other windows or record the screen or sound. The one shortcut is registered with macOS.
 
-The app makes no network requests. The GitHub, web and donation links open in your browser. Your choices are saved on this Mac in the `dev.aryanastra.moss` preferences.
+The app makes no network requests by default. The GitHub, web and donation links open in your browser. Your choices are saved on this Mac in the `dev.aryanastra.moss` preferences.
+
+**Settings → Send Feedback** lets you copy your message or open an email draft for aryan.connectit@gmail.com. When the build includes a service, **Send** submits your topic, subject, message, optional reply email and platform to the Moss inbox. A receipt confirms storage there. If a connection drops, retry the same draft without closing the form to reuse its reference.
+
+**Settings → Privacy & Reports** offers three independent switches, all off initially. Usage counts launches, active time, Studio opens, companion choices and yarn starts. Only usage has a random installation ID, which changes each UTC month. Diagnostics counts handled drawing and login item errors by category. Performance groups startup, Studio opening and frame drawing times into ranges. Reports include the platform and app version. They exclude message text, email, input activity, filenames, screenshots and error details.
+
+Pausing Moss stops collection and discards pending reports. Switching off a category clears its pending counts. Turning off Usage also removes its ID. **Clear Local Reports** discards pending data and the ID without changing your choices. These controls do not withdraw reports already received.
 
 The desktop overlay suspends its animation when hidden or paused, and responds to screen lock, sleep and user switching. The Studio preview can keep playing while the desktop pet is paused.
 
@@ -50,6 +56,8 @@ macos/scripts/build.sh
 ```
 
 The first command runs the Swift tests. The second builds for Apple silicon and Intel, verifies both signatures and runs the extracted app with `--smoke-test`. That check renders every companion in both styles and checks the sound files without opening windows or playing audio. The outputs in `artifacts/` are `Moss.app`, `Moss-<version>-macos-universal.zip` and a SHA-256 file. The version comes from [Directory.Build.props](../Directory.Build.props). Use `--debug` for a quicker build that only runs on your kind of Mac.
+
+The build seals [the service setting](../config/service-origin.txt) into the signed bundle. With `disabled`, direct submissions and reporting are unavailable. An enabled build accepts only a bare HTTPS DNS origin and posts to `/v1/contact` or `/v1/insights` without following redirects. No launch argument or environment variable selects a server.
 
 The app gets an ad-hoc signature by default. To use a certificate and the hardened runtime, set `MOSS_SIGN_IDENTITY`. Notarization is a separate step.
 

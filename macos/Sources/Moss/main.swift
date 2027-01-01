@@ -4,6 +4,7 @@ import Darwin
 // Run before AppKit, preferences, login items, hot keys or event monitors.
 if CommandLine.arguments.dropFirst().contains("--smoke-test") {
     do {
+        try BundleSmokeTest.checkService()
         try BundleSmokeTest.run()
         print("Moss bundle smoke test passed")
         exit(EXIT_SUCCESS)

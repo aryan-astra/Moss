@@ -7,6 +7,7 @@ import Observation
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = SettingsStore()
+    private lazy var insights = Insights(paused: store.settings.paused)
     private var pet: PetController?
     private var menu: StatusMenu?
     private var studio: StudioWindow?
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func start() {
+        let startup = insights.startTiming()
         let engine: ArtEngine
         do {
             engine = try ArtEngine.load()
@@ -28,8 +30,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         NSApp.mainMenu = MainMenu.make()
-        let pet = PetController(store: store, engine: engine)
+        let pet = PetController(store: store, engine: engine, insights: insights.available ? insights : nil)
         self.pet = pet
+        if insights.available {
+            insights.launched(pet: store.settings.pet)
+            store.onChange = { [insights] previous, next in
+                insights.setPaused(next.paused)
+                if previous.pet != next.pet { insights.companionChanged(to: next.pet) }
+                if !previous.yarn && next.yarn { insights.yarnStarted() }
+            }
+        }
         let actions = StudioActions(
             play: { [weak self] action in self?.showPet { $0.play(action) } },
             follow: { [weak self] in self?.showPet { $0.follow() } },
@@ -41,8 +51,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             open: { NSWorkspace.shared.open($0.url) },
             launchAtLogin: { LoginItem.isEnabled },
-            setLaunchAtLogin: { try LoginItem.set($0) },
-            desktopCanPlaySound: { [weak self] in self?.pet?.canPlaySound == true })
+            setLaunchAtLogin: { [insights] enabled in
+                do { try LoginItem.set(enabled) }
+                catch {
+                    insights.handled(.app)
+                    throw error
+                }
+            },
+            desktopCanPlaySound: { [weak self] in self?.pet?.canPlaySound == true },
+            insights: insights)
         let studio = StudioWindow(store: store, engine: engine, actions: actions)
         self.studio = studio
         hotKey = HotKey { [weak self] in self?.store.settings.paused.toggle() }
@@ -56,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store.save()
             studio.open()
         }
+        if let startup { insights.record(.startup, since: startup) }
     }
 
     /// Opening Moss again is how someone finds the studio without the menu bar.
@@ -66,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard pet != nil else { return }
+        insights.setPaused(true)
         store.save()
         hotKey?.unregister()
         pet?.stop()

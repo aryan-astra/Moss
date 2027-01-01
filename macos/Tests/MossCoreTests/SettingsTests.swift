@@ -4,9 +4,11 @@ import Testing
 
 struct SettingsTests {
     @Test func catalogMatchesTheSharedRoster() {
-        #expect(PetCatalog.all.count == 47)
-        #expect(Set(PetCatalog.all.map(\.id)).count == 47)
-        #expect(PetCatalog.all.suffix(7).map(\.id) == ["quire", "vesper", "nib", "tamar", "possum", "otter", "bao"])
+        #expect(PetCatalog.all.count == 52)
+        #expect(Set(PetCatalog.all.map(\.id)).count == PetCatalog.all.count)
+        #expect(PetCatalog.all.dropFirst(40).map(\.id) == [
+            "quire", "vesper", "nib", "tamar", "possum", "otter", "bao", "clippy", "dot", "merlin", "rocky", "f1",
+        ])
         #expect(PetCatalog.info("hermit")?.label == "Hermit Crab")
         #expect(PetCatalog.info("midnight")?.label == "Midnight")
         #expect(PetCatalog.info("dragon") == nil)
@@ -62,7 +64,7 @@ struct SettingsTests {
         let repaired = try decoder.decode(PetSettings.self, from: Data(invalid.utf8))
         #expect(repaired.pet == "bao")
         #expect(repaired.look == PetLook(mittens: true))
-        for pet in PetCatalog.all.suffix(7) {
+        for pet in PetCatalog.all {
             var settings = saved
             settings.pet = pet.id
             settings.look = PetLook(outfit: .sweater, mittens: true, thread: .berry)
@@ -73,11 +75,12 @@ struct SettingsTests {
 }
 
 /// Keeps values in memory. A real suite leaves an empty file in Preferences.
-private final class MemoryDefaults: UserDefaults {
+final class MemoryDefaults: UserDefaults {
     private var values: [String: Any] = [:]
     override func object(forKey key: String) -> Any? { values[key] }
     override func data(forKey key: String) -> Data? { values[key] as? Data }
     override func set(_ value: Any?, forKey key: String) { values[key] = value }
+    override func removeObject(forKey key: String) { values[key] = nil }
 }
 
 @MainActor

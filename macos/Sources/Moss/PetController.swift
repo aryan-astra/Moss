@@ -17,6 +17,7 @@ final class PetController {
 
     private let brain: PetBrain
     private let renderer: PetRenderer
+    private let insights: Insights?
     private let sound = SoundPlayer()
     private let clock = FrameClock()
     private let watch = PointerWatch()
@@ -36,7 +37,8 @@ final class PetController {
     private var due = 0.0
     private var reportedFailure = false
 
-    init(store: SettingsStore, engine: ArtEngine) {
+    init(store: SettingsStore, engine: ArtEngine, insights: Insights? = nil) {
+        self.insights = insights
         stored = store.settings
         settings = Self.effective(stored)
         screens = Self.currentScreens()
@@ -194,6 +196,7 @@ final class PetController {
         }
         guard frame.size > 0 else { return }
         do {
+            let start = insights?.startTiming()
             let drawn = try renderer.render(frame, settings: settings, scale: panel.backingScaleFactor)
             let corner = brain.painted(drawn.anchors)
             CATransaction.begin()
@@ -206,9 +209,13 @@ final class PetController {
             yarn?.draw(frame.yarn, screens: screens, pointer: frame.yarn?.interactive == true
                 ? screens.flip(NSEvent.mouseLocation) : nil)
             CATransaction.commit()
+            if let start { insights?.record(.frame, since: start) }
         } catch {
-            if !reportedFailure { NSLog("Moss could not draw the pet: %@", "\(error)") }
-            reportedFailure = true
+            if !reportedFailure {
+                NSLog("Moss could not draw the pet: %@", "\(error)")
+                insights?.handled(.renderer)
+                reportedFailure = true
+            }
         }
     }
 
@@ -225,7 +232,10 @@ final class PetController {
         let location = NSEvent.mouseLocation
         let point = screens.flip(location)
         yarn?.aim(point)
-        guard location != pointer else { return }
+        guard location != pointer else {
+            brain.stationaryPointer(pressed: NSEvent.pressedMouseButtons != 0, at: now)
+            return
+        }
         lastMotion = now
         pointer = location
         follow(location)

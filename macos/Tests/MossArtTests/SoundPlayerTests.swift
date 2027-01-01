@@ -22,7 +22,7 @@ struct SoundPlayerTests {
         player.play(.jump, pet: "midnight")
         player.play(.pat, pet: "dragon")
         let status = await player.status()
-        #expect(status.played == 0 && status.failed == 1 && !status.running)
+        #expect(status.played == 0 && status.failed == 1 && !status.running && status.cachedClips == 0)
         player.stop()
     }
 
@@ -101,12 +101,14 @@ struct SoundPlayerTests {
         player.play(.speak, pet: "midnight")
         let status = await player.status()
         #expect(status.running && status.played == 5 && status.failed == 0)
+        #expect(status.cachedClips == 5)
 
         // A running engine is left alone. A stopped one is replaced by the next clip.
         await player.mixer.changeOutput(stopping: false)
         #expect(await player.status().running)
         await player.mixer.changeOutput(stopping: true)
         #expect(await !player.status().running)
+        #expect(await player.status().cachedClips == 0)
         player.play(.roll, pet: "midnight")
         #expect(await player.status().running)
         let peak = await player.mixer.peak(for: .milliseconds(400))
@@ -115,11 +117,13 @@ struct SoundPlayerTests {
 
         try await Task.sleep(for: .seconds(3.5))
         #expect(await !player.status().running)
+        #expect(await player.status().cachedClips == 0)
 
         player.play(.dance, pet: "midnight")
         #expect(await player.status().running)
         player.stop()
         #expect(await !player.status().running)
+        #expect(await player.status().cachedClips == 0)
     }
 }
 

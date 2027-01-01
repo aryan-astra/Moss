@@ -54,7 +54,7 @@ public final class SoundPlayer {
 /// Owns the audio engine on its own serial queue, in the order of the calls.
 actor SoundMixer {
     struct Status: Sendable {
-        var running = false, played = 0, failed = 0
+        var running = false, played = 0, failed = 0, cachedClips = 0
     }
 
     /// Opening an output device takes a moment, so it stays open between close clips.
@@ -86,9 +86,12 @@ actor SoundMixer {
         timer = nil
         quietAt = 0
         rig = nil
+        buffers.removeAll()
     }
 
-    var status: Status { Status(running: rig?.engine.isRunning ?? false, played: played, failed: failed) }
+    var status: Status {
+        Status(running: rig?.engine.isRunning ?? false, played: played, failed: failed, cachedClips: buffers.count)
+    }
 
     func play(_ clip: SoundClip, asked: TimeInterval) {
         guard time() - asked < Self.patience,
@@ -103,6 +106,9 @@ actor SoundMixer {
             return
         }
         played += 1
+        // Cache only for the lifetime of the active rig. A missing output
+        // device must not leave decoded clips behind with no idle timer.
+        buffers[clip.file] = buffer
         let length = Double(buffer.frameLength) / buffer.format.sampleRate / clip.rate
         quietAt = max(quietAt, now + length + Self.linger)
         watch()
@@ -110,9 +116,8 @@ actor SoundMixer {
 
     private func buffer(_ name: String) -> AVAudioPCMBuffer? {
         if let known = buffers[name] { return known }
-        guard let url = locate(name), let buffer = Self.decode(url) else { return nil }
-        buffers[name] = buffer
-        return buffer
+        guard let url = locate(name) else { return nil }
+        return Self.decode(url)
     }
 
     /// Only short, mono effects ship with Moss. Bound both the PCM allocation

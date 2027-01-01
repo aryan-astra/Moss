@@ -13,7 +13,9 @@ public final class SettingsStore {
         set {
             let next = newValue.validated()
             guard next != current else { return }
+            let previous = current
             current = next
+            onChange?(previous, next)
             saveSoon()
         }
     }
@@ -22,6 +24,7 @@ public final class SettingsStore {
     public let isFirstRun: Bool
 
     private var current: PetSettings
+    @ObservationIgnored public var onChange: ((PetSettings, PetSettings) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var pending: Task<Void, Never>?
 

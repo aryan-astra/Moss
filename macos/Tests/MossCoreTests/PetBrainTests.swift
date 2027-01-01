@@ -81,6 +81,31 @@ struct PetBrainTests {
         #expect(cues == [.left, .right])
     }
 
+    @Test func aLostReleaseDoesNotKeepTheDisplayRunning() {
+        let brain = PetBrain(settings: settings(), bounds: screen)
+        let center = CGPoint(x: screen.midX, y: screen.midY)
+        brain.pointer(PointerEvent(.down(.left), at: center), at: 0)
+        #expect(run(brain, for: 2).nextFrame == .display)
+        brain.stationaryPointer(pressed: false, at: 2)
+        brain.stationaryPointer(pressed: true, at: 2.1)
+        brain.stationaryPointer(pressed: false, at: 2.2)
+        #expect(brain.advance(to: 2.21).nextFrame == .display)
+        brain.stationaryPointer(pressed: false, at: 2.4)
+        #expect(brain.advance(to: 2.4).nextFrame != .display)
+        brain.pointer(PointerEvent(.up(.left), at: center), at: 2.5)
+        #expect(brain.action == nil)
+        brain.stationaryPointer(pressed: { Issue.record("No press to check"); return false }(), at: 3)
+    }
+
+    @Test func aQueuedReleaseStillPatsThePet() {
+        let brain = PetBrain(settings: settings(), bounds: screen)
+        let center = CGPoint(x: screen.midX, y: screen.midY)
+        brain.pointer(PointerEvent(.down(.left), at: center), at: 0)
+        brain.stationaryPointer(pressed: false, at: 0.1)
+        brain.pointer(PointerEvent(.up(.left), at: center), at: 0.12)
+        #expect(brain.action == .pat)
+    }
+
     @Test func aReleaseClearsOnlyItsOwnButton() {
         let brain = PetBrain(settings: settings(), bounds: screen)
         let wheel = PointerEvent(.wheel(dx: 0, dy: 16))

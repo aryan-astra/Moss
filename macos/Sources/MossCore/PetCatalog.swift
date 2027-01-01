@@ -27,6 +27,11 @@ public enum PetCatalog {
         ("wild", PetInfo(id: "possum", label: "Possum", kind: "Possum")),
         ("wild", PetInfo(id: "otter", label: "Otter", kind: "Otter")),
         ("small", PetInfo(id: "bao", label: "Bao", kind: "Sesame burger bun")),
+        ("small", PetInfo(id: "clippy", label: "Clippy", kind: "Paper clip")),
+        ("small", PetInfo(id: "dot", label: "The Dot", kind: "Red ball")),
+        ("small", PetInfo(id: "merlin", label: "Merlin", kind: "Wizard")),
+        ("dogs", PetInfo(id: "rocky", label: "Rocky", kind: "Puppy")),
+        ("small", PetInfo(id: "f1", label: "F1", kind: "Robot")),
     ]
 
     public static let all = originals.flatMap(\.pets) + visitors.map(\.pet)

@@ -8,6 +8,8 @@ struct SettingsForm: View {
     let actions: StudioActions
     @State private var login = false
     @State private var loginNote: String?
+    @State private var showingFeedback = false
+    @State private var showingReports = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -44,6 +46,14 @@ struct SettingsForm: View {
                     if let loginNote { Text(loginNote) }
                 }
                 .accessibilityLabel("Open at login")
+            }
+            Section("Support") {
+                Button("Send Feedback…", systemImage: "envelope") { showingFeedback = true }
+                    .sheet(isPresented: $showingFeedback) { FeedbackSheet() }
+                if let insights = actions.insights {
+                    Button("Privacy & Reports…", systemImage: "hand.raised") { showingReports = true }
+                        .sheet(isPresented: $showingReports) { ReportsSheet(insights: insights) }
+                }
             }
             Section("Links") {
                 link("Star Moss on GitHub", .github)

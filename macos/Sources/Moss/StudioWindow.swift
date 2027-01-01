@@ -19,10 +19,14 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func open() {
+        let opening = window?.isVisible != true
+        let start = opening ? actions.insights?.startTiming() : nil
         let window = window ?? make()
         self.window = window
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        if opening { actions.insights?.studioOpened() }
+        if let start { actions.insights?.record(.studioOpen, since: start) }
     }
 
     private func make() -> NSWindow {
