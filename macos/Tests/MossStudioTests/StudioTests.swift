@@ -81,8 +81,14 @@ struct StudioTests {
             let stage = MeadowStage(preview: preview)
             root.addSubview(stage)
             group.addSubview(stage)
+            let layers = stage.layer?.sublayers ?? []
+            #expect(!layers.isEmpty)
+            let image = MeadowPainter.image(width: 264, height: 380, scale: 1, night: false)
+            for layer in layers { layer.contents = image }
             stage.removeFromSuperview()
             #expect(!stage.isRunning)
+            #expect(preview.brain.suspended)
+            #expect(layers.allSatisfy { $0.contents == nil })
         }
         #expect(preview.stage == nil)
     }

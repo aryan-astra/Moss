@@ -61,6 +61,8 @@ struct PetControllerTests {
         defer { pet.stop() }
         #expect(!pet.canPlaySound)
         let panel = try #require(NSApp.windows.first { $0 is OverlayPanel && !earlier.contains(ObjectIdentifier($0)) })
+        let view = try #require(panel.contentView as? SpriteView)
+        #expect(view.sprite.contents != nil)
         let onScreen = { NSScreen.screens.contains { $0.frame.intersects(panel.frame) } }
         #expect(onScreen())
 
@@ -80,9 +82,13 @@ struct PetControllerTests {
         pet.apply(settings)
         #expect(!pet.canPlaySound)
         #expect(!panel.isVisible)
+        #expect(view.sprite.contents == nil)
 
-        pet.stop()
         settings.visible = true
+        pet.apply(settings)
+        #expect(view.sprite.contents != nil)
+        pet.stop()
+        #expect(view.sprite.contents == nil)
         pet.apply(settings)
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
         #expect(!pet.canPlaySound)

@@ -50,10 +50,7 @@ final class MeadowStage: NSView {
         // The link retains its target, so it has to go with the window.
         link?.invalidate()
         link = nil
-        rest()
-        watchScrolling(false)
-        preview.brain.suspended = true
-        preview.yarnRenderer?.purge()
+        suspend()
     }
 
     override func viewDidMoveToWindow() {
@@ -67,7 +64,6 @@ final class MeadowStage: NSView {
             link.add(to: .main, forMode: .common)
             self.link = link
         }
-        watchScrolling(true)
         NotificationCenter.default.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
         updateVisibility()
@@ -87,9 +83,23 @@ final class MeadowStage: NSView {
 
     private func updateVisibility() {
         let visible = window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor
-        // Changing this restarts the brain, which wakes or rests the stage.
-        preview.brain.suspended = !visible
-        if !visible { rest() }
+        guard visible else { return suspend() }
+        watchScrolling(true)
+        preview.brain.suspended = false
+        paintBackdrop()
+    }
+
+    /// A hidden meadow may stay mounted for the entire menu bar session.
+    /// Release both the renderers' workspaces and the layers' last frames.
+    private func suspend() {
+        rest()
+        watchScrolling(false)
+        preview.cancelPress()
+        preview.brain.suspended = true
+        preview.renderer.purge()
+        preview.yarnRenderer?.purge()
+        for layer in [backdrop, thread, pet, ball] { layer.contents = nil }
+        painted = nil
     }
 
     // MARK: Clock
@@ -109,7 +119,10 @@ final class MeadowStage: NSView {
         link?.isPaused = true
     }
 
-    @objc private func tick(_ link: CADisplayLink) { show(at: link.timestamp) }
+    @objc private func tick(_ link: CADisplayLink) {
+        guard link === self.link, !link.isPaused else { return }
+        show(at: link.timestamp)
+    }
 
     @objc private func fire(_ timer: Timer) {
         guard timer === self.timer else { return }
@@ -142,8 +155,14 @@ final class MeadowStage: NSView {
         } else {
             pet.isHidden = true
         }
-        show(frame.yarn.flatMap { preview.yarnRenderer?.thread($0, scale: scale) }, in: thread)
-        show(frame.yarn.flatMap { preview.yarnRenderer?.ball($0, scale: scale) }, in: ball)
+        if let yarn = frame.yarn {
+            show(preview.yarnRenderer?.thread(yarn, scale: scale), in: thread)
+            show(preview.yarnRenderer?.ball(yarn, scale: scale), in: ball)
+        } else if thread.contents != nil || ball.contents != nil {
+            thread.contents = nil
+            ball.contents = nil
+            preview.yarnRenderer?.purge()
+        }
         CATransaction.commit()
         schedule(frame.nextFrame)
     }
@@ -186,7 +205,7 @@ final class MeadowStage: NSView {
     }
 
     private func paintBackdrop() {
-        guard let window, bounds.width > 0, bounds.height > 0 else { return }
+        guard !preview.brain.suspended, let window, bounds.width > 0, bounds.height > 0 else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -209,6 +228,7 @@ final class MeadowStage: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     private func watchScrolling(_ watch: Bool) {
+        guard watch != (scrolling != nil) else { return }
         if let scrolling { NSEvent.removeMonitor(scrolling) }
         scrolling = !watch ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             MainActor.assumeIsolated { self?.scroll(event) }

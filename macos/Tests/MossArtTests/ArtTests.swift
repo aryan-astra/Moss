@@ -242,4 +242,18 @@ struct ArtTests {
         let resumed = try draw(5.0 / 60)
         #expect(resumed.surface === free)
     }
+
+    @Test func purgingDiscardsEveryDrawingSurfaceAndRestartsAtTheSameSize() throws {
+        let renderer = PetRenderer(engine: try Art.engine())
+        let brain = PetBrain(settings: PetSettings(), bounds: CGRect(x: 0, y: 0, width: 500, height: 500))
+        func draw(_ time: Double) throws -> PetRenderer.Picture {
+            try renderer.render(brain.advance(to: time), settings: brain.settings, scale: 2)
+        }
+        let first = try draw(0), second = try draw(0.02)
+        renderer.purge()
+        renderer.purge()
+        let resumed = try draw(10)
+        #expect(resumed.surface !== first.surface && resumed.surface !== second.surface)
+        #expect(resumed.size == second.size && resumed.anchors.head != nil)
+    }
 }

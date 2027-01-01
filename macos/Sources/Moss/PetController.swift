@@ -83,6 +83,7 @@ final class PetController {
         yarn?.close()
         yarn = nil
         panel.close()
+        clearPicture()
     }
 
     // MARK: Commands
@@ -136,11 +137,17 @@ final class PetController {
             yarn?.show(overFullScreen: settings.showOverFullScreen)
         } else {
             panel.orderOut(nil)
+            clearPicture()
         }
         watch.watchesPresses = running
         // While covered, only a trip to another display can bring the pet back.
         watch.watchesMotion = tracksPointer && shown && covered && !settings.paused && screens.frames.count > 1
         wake()
+    }
+
+    private func clearPicture() {
+        picture.sprite.contents = nil
+        renderer.purge()
     }
 
     /// A paused pet still gets one frame, so a new look shows at once.

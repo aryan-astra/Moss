@@ -33,6 +33,16 @@ public final class PetRenderer {
 
     isolated deinit { engine.releaseSlot(slot) }
 
+    /// Drop the drawing buffers while the pet is off screen. The next frame
+    /// recreates them at the current display scale and plants the paws afresh.
+    public func purge() {
+        previous = nil
+        pages.purge()
+        live = nil
+        still = nil
+        fresh = true
+    }
+
     /// The next frame of a live pet. Show it at the corner `PetBrain.painted`
     /// returns. After an error the previous picture is still good.
     public func render(_ frame: PetFrame, settings: PetSettings, scale: Double) throws -> Picture {
