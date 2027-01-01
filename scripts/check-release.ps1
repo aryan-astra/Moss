@@ -1,7 +1,7 @@
 #requires -Version 7.4
 # Validate an isolated directory of CI downloads. No package is executed here.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory, [switch]$DesktopOnly)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -18,7 +18,8 @@ $catalog = [ordered]@{
     "$linux.sha256" = @("$linux.tar.gz", "$linux.deb")
 }
 
-$expected = @('Moss-Android.apk', 'moss-android.json')
+$expected = @()
+if (!$DesktopOnly) { $expected += @('Moss-Android.apk', 'moss-android.json') }
 foreach ($key in $catalog.Keys) {
     $expected += $key
     $expected += $catalog[$key]
@@ -53,7 +54,17 @@ if ($feed.Assets.Count -ne 1 -or $entry.PackageId -cne 'AryanAstra.Moss' -or $en
     throw 'Windows feed does not match the update package'
 }
 
+if ($DesktopOnly) {
+    Write-Host "Verified $($files.Count) desktop assets. This build cannot be published."
+    return
+}
+
 $pin = Get-Content -LiteralPath "$root/android/release.json" -Raw | ConvertFrom-Json
+$gradle = (Get-Content -LiteralPath "$root/android/app/build.gradle" -Raw).Replace("`r", '')
+if (!$gradle.Contains("versionCode = $($pin.versionCode)`n") -or
+    !$gradle.Contains("versionName = '$($pin.versionName)'")) {
+    throw 'Android release pin does not match the source version'
+}
 $android = Get-Content -LiteralPath (Join-Path $Directory 'moss-android.json') -Raw | ConvertFrom-Json
 if ($android.versionName -cne $pin.versionName -or $android.versionCode -ne $pin.versionCode -or
     $android.sha256 -ne $pin.sha256 -or $pin.sha256 -ne $hashes['Moss-Android.apk'] -or

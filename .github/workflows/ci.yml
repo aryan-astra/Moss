@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+    inputs:
+      require_signed_android:
+        description: Require a signed APK matching the Android build for a release or rehearsal
+        type: boolean
+        required: true
     outputs:
       proof:
         description: SHA-256 of the verified, sorted release manifest
@@ -36,6 +41,7 @@ jobs:
           package-manager-cache: false
       - name: Check the artist sources and the bundled desktop artwork
         working-directory: scripts/art
+        shell: bash
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
@@ -59,9 +65,32 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Test the support Worker and its isolated runtime
+        shell: bash
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run test:runtime
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      signed: ${{ steps.apk.outputs.signed }}
     defaults:
       run:
         working-directory: android
@@ -81,6 +110,8 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0"
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test the floating pet reactions
+        run: node --test tests/*.test.mjs
       - name: Test, lint and assemble Android
         shell: bash
         run: |
@@ -96,12 +127,33 @@ jobs:
             echo "Temporary dependency download failure. Retrying in $((30 * attempt)) seconds."
             sleep "$((30 * attempt))"
           done
-      - name: Check the staged APK signature, version and release digest
-        if: hashFiles('android/release.json') != ''
+      - name: Verify the new APK and check for a matching signed release
+        id: apk
         shell: pwsh
-        run: ./scripts/fetch-release.ps1 -VerifySigning
+        env:
+          REQUIRE_SIGNED: ${{ inputs.require_signed_android == true }}
+        run: |
+          $apk = 'app/build/outputs/apk/release/app-release-unsigned.apk'
+          $badging = & "$env:ANDROID_HOME/build-tools/36.1.0/aapt2" dump badging $apk
+          if ($LASTEXITCODE -or $badging -match '^application-debuggable' -or
+              $badging[0] -cnotmatch "^package: name='dev\.aryanastra\.moss' versionCode='([1-9][0-9]*)' versionName='(\d+\.\d+\.\d+)'") {
+            throw 'Expected a non-debuggable Moss Android release build.'
+          }
+          $code = [int]$Matches[1]
+          $name = $Matches[2]
+          Write-Host "Verified unsigned Moss Android $name ($code)."
+          $pin = if (Test-Path -LiteralPath release.json) { Get-Content -LiteralPath release.json -Raw | ConvertFrom-Json }
+          if ($pin.versionName -ceq $name -and $pin.versionCode -eq $code) {
+            ./scripts/fetch-release.ps1 -VerifySigning
+            'signed=true' >> $env:GITHUB_OUTPUT
+          } elseif ($env:REQUIRE_SIGNED -eq 'true') {
+            throw "Release requires a verified signed Android $name ($code). Update android/release.json."
+          } else {
+            Write-Host "::notice::No matching signed Android $name ($code). Only desktop downloads will be staged."
+            'signed=false' >> $env:GITHUB_OUTPUT
+          }
       - name: Stage Android downloads
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.apk.outputs.signed == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Moss-android
@@ -123,6 +175,8 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
+      - name: Test the Mac drawing adapter
+        run: node --test macos/Tests/Bridge.test.mjs
       - name: Test the Swift package and render offscreen previews
         env:
           MOSS_STUDIO_PNG: ${{ runner.temp }}/studio.png
@@ -195,7 +249,7 @@ jobs:
           retention-days: 3
 
   packages:
-    needs: [build, android, macos, linux]
+    needs: [build, worker, android, macos, linux]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -210,10 +264,13 @@ jobs:
           pattern: Moss-*
           path: candidates
           merge-multiple: true
-      - name: Verify all platform files, checksums and both update feeds
+      - name: Verify the staged files, checksums and update feeds
         shell: pwsh
-        run: ./scripts/check-release.ps1 -Directory candidates
+        env:
+          DESKTOP_ONLY: ${{ needs.android.outputs.signed == 'false' && inputs.require_signed_android != true }}
+        run: ./scripts/check-release.ps1 -Directory candidates -DesktopOnly:($env:DESKTOP_ONLY -eq 'true')
       - name: Record a digest of the exact files that passed
+        if: needs.android.outputs.signed == 'true'
         id: verify
         working-directory: candidates
         run: |
