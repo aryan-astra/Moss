@@ -11,14 +11,14 @@ final class PetVoice {
             case "midnight", "soot", "tiger", "lion" -> "mrow";
             case "snorlax", "persian", "sphynx", "bengal", "ragdoll", "munchkin",
                     "shorthair", "bobtail", "fold" -> "mew";
-            case "pip", "spitz", "collie", "terrier", "pug", "dachshund", "retriever" -> "dog";
+            case "pip", "spitz", "collie", "terrier", "pug", "dachshund", "retriever", "rocky" -> "dog";
             case "wolf", "ember", "otter" -> "fox";
             case "bramble", "tamar" -> "hedgehog";
             case "clover", "possum" -> "rabbit";
             case "pipkin", "hamster", "nib" -> "mouse";
             case "boba" -> "panda";
-            case "maple" -> "bear";
-            case "moss", "bao" -> "bean";
+            case "maple", "merlin" -> "bear";
+            case "moss", "bao", "clippy", "dot", "f1" -> "bean";
             case "lark", "vesper" -> "bird";
             case "ayush", "quire" -> "finch";
             case "puck" -> "penguin";
@@ -71,6 +71,11 @@ final class PetVoice {
             case "nib" -> 1.18f;
             case "otter" -> 1.22f;
             case "bao" -> .88f;
+            case "clippy" -> 1.18f;
+            case "dot" -> 1.22f;
+            case "merlin" -> .81f;
+            case "rocky" -> 1.13f;
+            case "f1" -> 1.07f;
             default -> 1f;
         };
     }

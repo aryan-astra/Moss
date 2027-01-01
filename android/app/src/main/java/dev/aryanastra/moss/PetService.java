@@ -83,7 +83,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         PetService service = live.get();
         if (service != null && service.attached) {
             service.settings = PetSettings.read(service);
-            service.options = service.settings.json();
+            service.pendingOptions = service.settings.json();
             service.fit();
             service.watchReactions();
         }
@@ -105,10 +105,12 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     private WebView web;
     private Handle handle;
     private PetSettings settings;
-    private String options;
+    private String pendingOptions;
     private float density;
     private int rotation, tap, insetLeft, insetTop;
     private boolean listening, attached, paused, submitting, reduced;
+    private int submittedTap;
+    private long clearPat;
     private long started, lastMotion, previousFrame;
     private final ContentObserver animationScale = new ContentObserver(main) {
         @Override public void onChange(boolean selfChange) {
@@ -134,7 +136,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
                 return START_NOT_STICKY;
             }
             settings = PetSettings.read(this);
-            options = settings.json();
+            pendingOptions = settings.json();
             if (!attached) attach();
             else fit();
             screenState();
@@ -180,7 +182,7 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         overlay = new FrameLayout(host);
         motion = new PetMotion(this, this::react);
         audio = new PetAudio(this, music -> wake());
-        web = PetWebView.create(host);
+        web = PetWebView.create(host, null, this::rendererGone);
         web.setBackgroundColor(Color.TRANSPARENT);
         web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         overlay.addView(web);
@@ -212,9 +214,9 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         filter.addAction(Intent.ACTION_USER_PRESENT);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screen, filter);
+        listening = true;
         getContentResolver().registerContentObserver(
                 Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, animationScale);
-        listening = true;
         if (Build.VERSION.SDK_INT < 30) main.post(resize);
     }
 
@@ -324,7 +326,10 @@ public final class PetService extends Service implements DisplayManager.DisplayL
             handle.cancel();
             route.enable(false, SystemClock.uptimeMillis());
             clock.removeFrameCallback(frame);
-            sendFrame(SystemClock.uptimeMillis());
+            // Don't start another submission while an earlier pose is in flight.
+            // The page also resets on visibilitychange if the pause wins this race.
+            web.evaluateJavascript("window.mossFrame?.({paused:true})", null);
+            clearPat = 0;
             overlay.setVisibility(View.INVISIBLE);
             web.onPause();
         } else if (!off) {
@@ -382,12 +387,12 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         position(false);
         boolean sent = !submitting;
         if (sent) sendFrame(now);
-        if (route.walking() || handle.dragging) lastMotion = now;
+        if (route.walking() || (handle.dragging && (route.vx() != 0 || route.vy() != 0))) lastMotion = now;
         long idle = now - lastMotion;
-        // In reduced motion the last pose is static. Input, configuration
-        // changes and screen events wake us without an idle polling loop.
-        if (sent && active && reduced && !handle.dragging) {
-            if (idle < 1300) clock.postFrameCallbackDelayed(frame, 1300 - idle);
+        // WindowManager alone moves a static pet during a reduced-motion drag.
+        // A pat needs exactly one more paint to clear the heart overlay.
+        if (sent && active && reduced) {
+            if (now < clearPat) clock.postFrameCallbackDelayed(frame, clearPat - now);
             return;
         }
         if (!active) clock.postFrameCallbackDelayed(frame, 50);
@@ -399,16 +404,23 @@ public final class PetService extends Service implements DisplayManager.DisplayL
     private void sendFrame(long now) {
         double x = (insetLeft + layout.x + layout.width * .5) / density;
         double y = (insetTop + layout.y + layout.height * .8) / density;
-        String js = "window.mossFrame && (window.mossFrame(Object.assign(" + options
-            + ",{x:" + x + ",y:" + y + ",vx:" + route.vx() + ",vy:" + route.vy()
+        // Keep settings in the local page between changes. Never acknowledge a
+        // new setting from a callback for a pose that used the previous one.
+        String options = pendingOptions;
+        if (reduced && tap != submittedTap) clearPat = now + 1300;
+        submittedTap = tap;
+        String js = "window.mossFrame && (window.mossFrame({x:" + x + ",y:" + y
+            + ",vx:" + route.vx() + ",vy:" + route.vy()
             + ",time:" + now * .001 + ",rotation:" + rotation + ",dragging:" + handle.dragging
-            + ",deviceTurn:" + deviceTurn + ",tap:" + tap + ",paused:" + paused
+            + ",deviceTurn:" + deviceTurn + ",tap:" + tap
             + ",shake:" + shake + ",wave:" + wave + ",music:" + audio.music()
-            + ",reducedMotion:" + reduced + "})),true)";
+            + ",reducedMotion:" + reduced + "}" + (options == null ? "" : "," + options) + "),true)";
         submitting = true;
         web.evaluateJavascript(js, result -> {
             submitting = false;
-            if (attached && !active && !paused && "true".equals(result)) {
+            if (!attached || !"true".equals(result)) return;
+            if (options != null && options.equals(pendingOptions)) pendingOptions = null;
+            if (!active && !paused) {
                 layout.flags &= ~LayoutParams.FLAG_NOT_TOUCHABLE;
                 layout.alpha = 1;
                 active = true;
@@ -423,16 +435,28 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         if (stateListener != null) stateListener.run();
     }
 
+    private void rendererGone() {
+        web = null;
+        // Withdraw the touch target immediately. onDestroy will release the
+        // remaining service resources once Android processes stopSelf().
+        detachWindow();
+        stopSelf();
+    }
+
+    private void detachWindow() {
+        if (!attached) return;
+        attached = false;
+        handle.cancel();
+        clock.removeFrameCallback(frame);
+        windows.removeViewImmediate(overlay);
+    }
+
     @Override public void onDestroy() {
         live.clear();
-        if (active && !paused) {
-            paused = true;
-            sendFrame(SystemClock.uptimeMillis());
-        }
+        detachWindow();
         active = false;
         if (motion != null) motion.close();
         if (audio != null) audio.close();
-        clock.removeFrameCallback(frame);
         main.removeCallbacksAndMessages(null);
         if (listening) {
             unregisterReceiver(screen);
@@ -440,10 +464,6 @@ public final class PetService extends Service implements DisplayManager.DisplayL
         }
         getSystemService(DisplayManager.class).unregisterDisplayListener(this);
         getSystemService(AppOpsManager.class).stopWatchingMode(permission);
-        if (attached) {
-            attached = false;
-            windows.removeViewImmediate(overlay);
-        }
         if (web != null) {
             overlay.removeView(web);
             web.destroy();
@@ -531,7 +551,12 @@ public final class PetService extends Service implements DisplayManager.DisplayL
                         if (starting) {
                             previousTap = 0;
                             audio.play(settings.pet, "both");
-                            if (!submitting) sendFrame(now);
+                        }
+                        // Holding still lets the animation settle. Return to
+                        // display cadence on the first movement after a rest.
+                        if (!reduced && (starting || now - lastMotion >= 1300)) {
+                            wake();
+                            if (starting && !submitting) sendFrame(now);
                         }
                     }
                     if (event.getActionMasked() == MotionEvent.ACTION_UP) {

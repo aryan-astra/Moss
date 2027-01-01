@@ -130,14 +130,17 @@ public class StudioTest {
             assertEquals("true", evaluate(web, "Array.from(document.querySelectorAll('#quick button')).every(b => {"
                     + "const r=b.getBoundingClientRect(), rail=b.parentElement.getBoundingClientRect();"
                     + "return r.right <= rail.left || r.left >= rail.right || !!b.querySelector('canvas'); })"
-                    + " && document.querySelectorAll('#quick canvas').length < 47"));
+                    + " && document.querySelectorAll('#quick canvas').length < 52"));
             assertEquals("true", evaluate(web, "!!customElements.get('moss-pet') && !document.querySelector('#github').hidden"
                     + " && !document.querySelector('#support').hidden && !!JSON.parse(MossAndroid.getState()).update"));
             evaluate(web, "document.querySelector('[data-open=gallery]').click()");
-            await(web, "document.querySelectorAll('#roster [data-pet]').length === 47");
+            await(web, "document.querySelectorAll('#roster [data-pet]').length === 52");
             assertEquals("true", evaluate(web, "Array.from(document.querySelectorAll('#roster [data-pet]')).every(b => {"
                     + "MossAndroid.save(JSON.stringify({pet:b.dataset.pet}));"
                     + "return JSON.parse(MossAndroid.getState()).pet === b.dataset.pet; })"));
+            evaluate(web, "document.querySelector('[data-group=office]').click()");
+            assertEquals("\"clippy,dot,merlin,rocky,f1\"", evaluate(web,
+                    "Array.from(document.querySelectorAll('#roster button:not([hidden])'),b=>b.dataset.pet).join(',')"));
             evaluate(web, "document.querySelector('[data-group=visitors]').click()");
             assertEquals("\"quire,vesper,nib,tamar,possum,otter,bao\"", evaluate(web,
                     "Array.from(document.querySelectorAll('#roster button:not([hidden])'),b=>b.dataset.pet).join(',')"));

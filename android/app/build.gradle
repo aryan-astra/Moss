@@ -2,18 +2,37 @@ plugins {
     id 'com.android.application'
 }
 
+// Only the repository's reviewed origin may receive reports or feedback.
+// Keep Android Studio builds from a standalone android/ checkout offline.
+def configFile = rootProject.layout.projectDirectory.file('../config/service-origin.txt')
+def service = providers.fileContents(configFile).asText.getOrElse('disabled').trim()
+if (service != 'disabled') {
+    def host = service.startsWith('https://') ? service.substring(8) : ''
+    def labels = host.split('[.]', -1)
+    if (host.size() > 253 || labels.size() < 2 || labels.last() == 'localhost' ||
+        !(labels.last() =~ /[a-z]/) ||
+        !labels.every { it ==~ /[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?/ }) {
+        throw new GradleException('Expected disabled or a bare production HTTPS origin in config/service-origin.txt')
+    }
+}
+
 android {
     namespace = 'dev.aryanastra.moss'
     compileSdk = 36
     buildToolsVersion = '36.1.0'
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = 'dev.aryanastra.moss'
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = '1.0.0'
+        versionCode = 3
+        versionName = '1.1.0'
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'SERVICE_ORIGIN', '"' + (service == 'disabled' ? '' : service) + '"'
     }
 
     compileOptions {

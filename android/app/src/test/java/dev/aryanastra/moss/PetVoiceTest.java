@@ -16,10 +16,14 @@ public class PetVoiceTest {
         assertEquals("duck", PetVoice.clip("ducky", "wave", 0));
         assertEquals("bean", PetVoice.clip("bao", "wave", 0));
         assertEquals("soft-tap", PetVoice.clip("otter", "shake", 0));
+        assertEquals("pat-dog", PetVoice.clip("rocky", "pat", 0));
+        assertEquals("bear", PetVoice.clip("merlin", "speak", 0));
+        assertEquals("bean", PetVoice.clip("f1", "wave", 0));
         assertTrue(PetVoice.pitch("ducky") > PetVoice.pitch("waffle"));
     }
 
     @Test public void everySelectedCompanionHasAVoice() {
+        assertEquals(52, PetSettings.IDS.trim().split(" ").length);
         for (String pet : PetSettings.IDS.trim().split(" ")) {
             assertNotNull(pet, PetVoice.clip(pet, "pat", 0));
             assertNotNull(pet, PetVoice.clip(pet, "speak", 0));

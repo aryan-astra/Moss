@@ -1,6 +1,7 @@
 import {petNames, petLabels, petGroups, normalizeLook} from '../pet/moss-pet.js';
 import {createPainter} from '../pet/art/paint.js';
 import {createMotion} from '../pet/art/motion.js';
+import {setupSupport} from './support.js';
 
 const one = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -9,6 +10,7 @@ const quick = one('#quick');
 const roster = one('#roster');
 const media = matchMedia('(prefers-reduced-motion: reduce)');
 const bridge = window.MossAndroid;
+const support = setupSupport(bridge);
 const outfits = ['none', 'sweater', 'tee', 'scarf'];
 const threads = [
   ['Pine','#278772'], ['Berry','#de4a68'], ['Honey','#ee912a'], ['Sky','#488eda'], ['Plum','#9861bf'],
@@ -22,13 +24,15 @@ const visitors = {
   quire:'Paper crane', vesper:'Garden moth', nib:'Harvest mouse', tamar:'Coati',
   possum:'Opossum', otter:'River otter', bao:'Sesame bun',
 };
-const groups = {...petGroups, visitors:Object.keys(visitors)};
+const office = {clippy:'Paper clip', dot:'Red ball', merlin:'Wizard', rocky:'Puppy', f1:'Robot'};
+const groups = {...petGroups, visitors:Object.keys(visitors), office:petGroups.office || Object.keys(office)};
+one('[data-group=office]').hidden = !groups.office.some(id => petNames.includes(id));
 const species = {
   moss:'Woodland bean', midnight:'Black cat', soot:'Black cat', inky:'Octopus', clover:'Rabbit bunny',
   puck:'Penguin', ducky:'Duck', waffle:'Duck', skipper:'Pilot duck', maple:'Bear', ember:'Fox',
   boba:'Panda', ayush:'Canary', pipkin:'Field mouse', bramble:'Hedgehog', capybara:'Cavy',
   tiger:'Big cat', lion:'Big cat', wolf:'Wild dog', hermit:'Crustacean', frog:'Amphibian',
-  axolotl:'Salamander', hamster:'Rodent', ...visitors,
+  axolotl:'Salamander', hamster:'Rodent', ...visitors, ...office,
 };
 const featured = ['moss','midnight','ducky','snorlax','pip','tiger','axolotl','puck'];
 // The stored ear controls also drive the corresponding secondary feature
@@ -271,7 +275,7 @@ for (const area of [quick, roster]) {
   for (const id of pets) {
     const button = document.createElement('button');
     button.dataset.pet = id;
-    const kind = visitors[id];
+    const kind = visitors[id] || office[id];
     button.setAttribute('aria-label', kind && kind !== petLabels[id] ? petLabels[id] + ', ' + kind : petLabels[id]);
     if (area === roster) {
       button.textContent = petLabels[id];
@@ -563,6 +567,7 @@ pet.addEventListener('moss-sleep', event => {
 pet.addEventListener('moss-action', () => clearTimeout(busy));
 one('#meadow').addEventListener('pointerdown', () => one('#ball-note').classList.add('played'), {passive:true});
 pet.addEventListener('moss-yarn', event => {
+  if (event.detail.event === 'throw') support?.yarn();
   one('#ball-note').classList.add('played');
   if (['grab','throw'].includes(event.detail.event)) clearTimeout(busy);
 });
@@ -658,4 +663,7 @@ render();
 media.addEventListener('change', render);
 new ResizeObserver(reveal).observe(quick);
 // Apply saved styles and native insets before exposing any controls.
-requestAnimationFrame(() => requestAnimationFrame(() => one('#arrival').remove()));
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  one('#arrival').remove();
+  support?.opened();
+}));

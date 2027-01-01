@@ -92,7 +92,7 @@
   <div class="row"><h2 id="pick">All pets</h2><span id="count" role="status"></span><button class="circle" data-close aria-label="Close"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
   <label class="search"><svg aria-hidden="true"><use href="#search"/></svg><input type="search" autocomplete="off" placeholder="Search by name or species" aria-label="Search by name or species" id="query"></label>
   <div class="filters" role="group" aria-label="Pet groups">
-    <button data-group="all">All</button><button data-group="visitors">Visitors</button><button data-group="cats">Cats</button><button data-group="dogs">Dogs</button><button data-group="birds">Birds</button><button data-group="wild">Wild</button><button data-group="small">Small</button>
+    <button data-group="all">All</button><button data-group="visitors">Visitors</button><button data-group="office">Office</button><button data-group="cats">Cats</button><button data-group="dogs">Dogs</button><button data-group="birds">Birds</button><button data-group="wild">Wild</button><button data-group="small">Small</button>
   </div>
   <div id="roster" role="group" aria-label="Choose a pet"></div>
   <p id="empty" hidden>No matches. <button id="clear">Show all pets</button></p>
@@ -167,6 +167,39 @@
     <button id="update-action"><svg aria-hidden="true"><use href="#reset"/></svg><span>Check for updates</span></button>
     <button id="check-again" hidden>Check again</button>
     <button id="enable-notifications" hidden><svg aria-hidden="true"><use href="#bell"/></svg>Enable notifications</button>
+  </section>
+  <section id="feedback" hidden aria-labelledby="feedback-title">
+    <div class="row"><h3 id="feedback-title">Feedback</h3>
+      <button id="show-privacy" aria-controls="privacy">Optional reports</button></div>
+    <p id="feedback-help"></p>
+    <label>Topic<select id="feedback-kind">
+      <option value="bug">Report a bug</option><option value="idea">Share an idea</option>
+      <option value="question">Ask a question</option><option value="praise">Say thanks</option>
+      <option value="other">Something else</option>
+    </select></label>
+    <label>Subject<input id="feedback-subject" maxlength="120" required autocomplete="off"></label>
+    <label>Message<textarea id="feedback-message" maxlength="4000" rows="4" required autocomplete="off"></textarea></label>
+    <label>Reply email (optional)<input id="feedback-email" type="email" maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <label class="switch"><span>Include technical details<small id="feedback-preview"></small></span>
+      <input type="checkbox" id="feedback-details" autocomplete="off"></label>
+    <div class="feedback-actions">
+      <button id="send-feedback" hidden>Send feedback</button>
+      <button id="email-feedback">Open email</button>
+      <button id="copy-feedback">Copy draft</button>
+    </div>
+    <p id="feedback-status" role="status" aria-live="polite"></p>
+    <small>Contact <span>aryan.connectit@gmail.com</span>. Email uses your own account.</small>
+  </section>
+  <section id="privacy" hidden aria-labelledby="privacy-title" tabindex="-1">
+    <h3 id="privacy-title">Optional reports</h3>
+    <p id="privacy-status" role="status"></p>
+    <label class="switch"><span>Usage<small>Counts Studio openings, pet changes and yarn throws. A random ID links usage within each calendar month.</small></span>
+      <input type="checkbox" id="usage" disabled></label>
+    <label class="switch"><span>Diagnostics<small>Counts handled errors by feature and error code. Excludes error messages.</small></span>
+      <input type="checkbox" id="diagnostics" disabled></label>
+    <label class="switch"><span>Performance<small>Groups Studio loading times into ranges, starting at the next launch.</small></span>
+      <input type="checkbox" id="performance" disabled></label>
+    <small>Reports exclude feedback, audio, motion data and screen contents. You can send feedback with every report off.</small>
   </section>
   <section id="support" hidden aria-labelledby="support-title">
     <h3 id="support-title">Support Moss</h3>

@@ -14,7 +14,8 @@ final class PetSettings {
     static final String IDS = " midnight snorlax soot persian sphynx bengal ragdoll munchkin "
             + "shorthair bobtail fold pip spitz collie terrier pug dachshund retriever ducky ayush "
             + "puck waffle skipper lark tiger lion wolf capybara maple ember boba moss clover inky "
-            + "pipkin bramble hermit frog axolotl hamster quire vesper nib tamar possum otter bao ";
+            + "pipkin bramble hermit frog axolotl hamster quire vesper nib tamar possum otter bao "
+            + "clippy dot merlin rocky f1 ";
 
     final String pet;
     final String variant;
@@ -32,7 +33,7 @@ final class PetSettings {
 
     PetSettings(JSONObject data) {
         String id = data.optString("pet");
-        pet = id.matches("[a-z]{1,16}") && IDS.contains(" " + id + " ") ? id : "moss";
+        pet = id.matches("[a-z][a-z0-9]{0,15}") && IDS.contains(" " + id + " ") ? id : "moss";
         variant = "anime".equals(data.optString("variant")) ? "anime" : "original";
         size = Math.max(48, Math.min(120, data.optInt("size", 80)));
         sound = data.optBoolean("sound", false);

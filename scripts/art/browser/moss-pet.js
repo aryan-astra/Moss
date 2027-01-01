@@ -12,6 +12,7 @@ export const petGroups = Object.freeze({
   birds: Object.freeze(['ducky', 'ayush', 'puck', 'waffle', 'skipper', 'lark', 'quire']),
   wild: Object.freeze(['tiger', 'lion', 'wolf', 'capybara', 'maple', 'ember', 'boba', 'tamar', 'possum', 'otter']),
   small: Object.freeze(['moss', 'clover', 'inky', 'pipkin', 'bramble', 'hermit', 'frog', 'axolotl', 'hamster', 'vesper', 'nib', 'bao']),
+  office: Object.freeze(['clippy', 'dot', 'merlin', 'rocky', 'f1']),
 });
 
 // These indices match the desktop renderer's Outfit and ThreadColor.

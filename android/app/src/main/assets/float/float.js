@@ -13,28 +13,47 @@ let idle = 0, spring = Infinity, impulse = 0;
 let lookX = 0, lookY = 0, gripSide = 1;
 let swivel = Infinity, turn = 1;
 let appearance;
+let options, deferred;
 
 function suspend() {
   // Never replay a missed tap, turn or shake after unlocking the display.
-  previous = reaction = null;
+  previous = reaction = deferred = null;
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) suspend();
+  else if (deferred) {
+    const sample = deferred;
+    deferred = null;
+    window.mossFrame(sample);
+  }
 });
 window.addEventListener('pagehide', suspend);
 
 // WindowManager owns movement and cadence. Each sample describes the ground
 // under the paws in display dp, even while the window itself is being dragged.
-window.mossFrame = frame => {
+window.mossFrame = (sample, settings) => {
+  // The service sends the complete settings only on first paint and edits.
+  // Replace them as a unit so clearing a custom color restores the default.
+  if (settings) options = settings;
+  if (sample.paused) return suspend();
+  if (document.hidden) {
+    // A resume sample can arrive before the WebView becomes visible. Keep
+    // just the last one, since a static pet won't get a second idle frame.
+    suspend();
+    deferred = sample;
+    return;
+  }
+  const frame = { ...options, ...sample };
   const { size, time, x, y, vx, vy, dragging } = frame;
-  if (frame.paused || document.hidden) return suspend();
   const last = previous;
   const pet = petNames.includes(frame.pet) ? frame.pet : 'moss';
   const variant = frame.variant === 'anime' ? 'anime' : 'original';
   const reduced = frame.reducedMotion || prefersStill.matches;
   const music = !!frame.music && frame.reactToMusic !== false;
-  previous = { ...frame, reduced, music };
+  frame.reduced = reduced;
+  frame.music = music;
+  previous = frame;
   const changed = !last || frame.pet !== last.pet || time < last.time;
   const reset = changed || reduced !== last.reduced;
   const edited = changed || frame.coatColor !== last.coatColor || frame.eyeColor !== last.eyeColor
@@ -109,7 +128,9 @@ window.mossFrame = frame => {
     const age = reaction ? time - reaction.start : idle;
     const walkingPat = reaction?.action === 'pat' && moving;
     const dt = Math.min(.5, elapsed);
-    const steps = Math.max(1, Math.ceil(dt * 60));
+    // Settled poses use time-based easing and have no stride to integrate.
+    // Don't replay 30 simulation ticks for a single half-second nap frame.
+    const steps = idle > 2.1 && !grip ? 1 : Math.max(1, Math.ceil(dt * 60));
     const state = {
       pet, music,
       vx: moving ? vx : 0, vy: moving ? vy : 0, distance: moving ? distance / steps : 0,

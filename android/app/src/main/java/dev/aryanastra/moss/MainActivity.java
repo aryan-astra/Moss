@@ -8,10 +8,13 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.database.ContentObserver;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -22,13 +25,20 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONException;
+import org.json.JSONObject;
 import dev.aryanastra.moss.updates.AppUpdates;
 
 /** The playground is fully usable without any special access. */
 public final class MainActivity extends Activity {
     private static final int NOTIFICATIONS = 11;
     private static final int UPDATES_ONLY = 12;
-    private WebView studio;
+    private volatile WebView studio;
+    private volatile Reports reports;
+    private StudioSupport support;
+    private String feedbackResult;
+    private final ContentObserver motionScale = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override public void onChange(boolean selfChange) { syncReactions(); }
+    };
     private AppUpdates updates;
     private PetAudio audio;
     private PetMotion motion;
@@ -45,6 +55,7 @@ public final class MainActivity extends Activity {
         awaitOverlay = state != null && state.getBoolean("awaitOverlay");
         startOnResume = state != null && state.getBoolean("startOnResume");
         updates = new AppUpdates(this, this::showState);
+        support = new StudioSupport(this, this::feedbackResult);
         audio = new PetAudio(this, music -> sendToStudio("mossMusic", Boolean.toString(music)));
         motion = new PetMotion(this, (turn, shake) -> sendToStudio("mossGesture", turn + "," + shake));
         openUpdates = state == null ? AppUpdates.OPEN_UPDATES.equals(getIntent().getAction())
@@ -73,7 +84,7 @@ public final class MainActivity extends Activity {
         studio = PetWebView.create(this, () -> {
             ready = true;
             showState();
-        });
+        }, this::studioRendererGone);
         studio.setBackgroundColor(getColor(R.color.paper));
         studio.addJavascriptInterface(new StudioControls(), "MossAndroid");
         frame.addView(studio, new FrameLayout.LayoutParams(-1, -1));
@@ -103,7 +114,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (studio == null) return;
         resumed = true;
+        getContentResolver().registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, motionScale);
         studio.onResume();
         syncReactions();
         updates.onResume();
@@ -119,11 +133,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (resumed) getContentResolver().unregisterContentObserver(motionScale);
         resumed = false;
         syncReactions();
         updates.onPause();
         // pauseTimers() would also freeze the independent floating WebView.
-        studio.onPause();
+        if (studio != null) studio.onPause();
+        if (reports != null) reports.leaving();
         super.onPause();
     }
 
@@ -135,10 +151,12 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         audio.close();
         motion.close();
-        ((ViewGroup) studio.getParent()).removeView(studio);
-        studio.removeJavascriptInterface("MossAndroid");
-        studio.destroy();
-        studio = null;
+        if (studio != null) {
+            ((ViewGroup) studio.getParent()).removeView(studio);
+            studio.removeJavascriptInterface("MossAndroid");
+            studio.destroy();
+            studio = null;
+        }
         super.onDestroy();
     }
 
@@ -147,9 +165,17 @@ public final class MainActivity extends Activity {
     public void onBackPressed() { back(); }
 
     private void back() {
+        if (studio == null) { finish(); return; }
         studio.evaluateJavascript("!!(window.mossBack && window.mossBack())", handled -> {
             if (resumed && !"true".equals(handled)) finish();
         });
+    }
+
+    private void studioRendererGone() {
+        studio = null;
+        ready = false;
+        if (reports != null) reports.insights.handled(Insights.Group.RENDERER);
+        finish();
     }
 
     private void requestPet() {
@@ -218,7 +244,10 @@ public final class MainActivity extends Activity {
     }
 
     private void startPet() {
-        if (!PetService.start(this)) notice("Couldn’t start the pet. Check display over other apps.");
+        if (!PetService.start(this)) {
+            if (reports != null) reports.insights.handled(Insights.Group.OVERLAY);
+            notice("Couldn’t start the pet. Check display over other apps.");
+        }
         showState();
     }
 
@@ -258,6 +287,7 @@ public final class MainActivity extends Activity {
     private void showState() {
         if (studio != null && resumed && ready) {
             studio.evaluateJavascript("window.mossStateChanged && window.mossStateChanged(" + state() + ")", null);
+            if (feedbackResult != null) feedbackResult(feedbackResult);
             if (openUpdates) {
                 openUpdates = false;
                 studio.evaluateJavascript("window.mossOpenUpdates && window.mossOpenUpdates()", null);
@@ -265,45 +295,102 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void feedbackResult(String result) {
+        if (!resumed || !ready) {
+            feedbackResult = result;
+            return;
+        }
+        feedbackResult = null;
+        sendToStudio("mossFeedback", JSONObject.quote(result));
+    }
+
     // Only the local, single-page Studio receives these methods. The
     // floating canvas receives frame data and has no native interface.
     private final class StudioControls {
+        private boolean opened;
+
+        private void post(Runnable task) {
+            runOnUiThread(() -> {
+                if (studio != null && !isFinishing() && !isDestroyed()) task.run();
+            });
+        }
+
         @JavascriptInterface public String getState() { return state(); }
 
+        @JavascriptInterface public String getSupport() {
+            if (studio == null) return "{}";
+            reports = Reports.get(MainActivity.this);
+            return reports.state();
+        }
+
+        @JavascriptInterface public String setConsent(String key, boolean enabled) {
+            if (reports == null || studio == null) return "{}";
+            return reports.setConsent(key, enabled);
+        }
+
+        @JavascriptInterface public void studioReady(double elapsedMs) {
+            if (opened || reports == null || studio == null) return;
+            opened = true;
+            reports.insights.studioReady(elapsedMs);
+        }
+
+        @JavascriptInterface public void yarnThrown() {
+            if (reports != null && studio != null) reports.insights.yarnThrown();
+        }
+
+        @JavascriptInterface public void feedback(String action, String kind, String subject,
+                String message, String email, boolean details) {
+            try {
+                var draft = new Feedback(kind, subject, message, email, details ? StudioSupport.osMajor() : 0);
+                post(() -> {
+                    if (resumed) support.perform(action, draft);
+                    else feedbackResult("failed");
+                });
+            } catch (IllegalArgumentException invalid) {
+                post(() -> feedbackResult("invalid"));
+            }
+        }
+
         @JavascriptInterface public void openGitHub() {
-            runOnUiThread(() -> openSite("https://github.com/aryan-astra/Moss"));
+            post(() -> openSite("https://github.com/aryan-astra/Moss"));
         }
 
         @JavascriptInterface public void donate() {
-            runOnUiThread(() -> openSite("https://buymeacoffee.com/ryanlovescaffeine"));
+            post(() -> openSite("https://buymeacoffee.com/ryanlovescaffeine"));
         }
 
         @JavascriptInterface public void checkUpdate() {
-            runOnUiThread(() -> { if (resumed) updates.check(); });
+            post(() -> { if (resumed) updates.check(); });
         }
 
         @JavascriptInterface public void downloadUpdate() {
-            runOnUiThread(() -> { if (resumed) updates.download(); });
+            post(() -> { if (resumed) updates.download(); });
         }
 
         @JavascriptInterface public void enableNotifications() {
-            runOnUiThread(MainActivity.this::enableNotifications);
+            post(MainActivity.this::enableNotifications);
         }
 
         @JavascriptInterface public void save(String value) {
+            if (studio == null) return;
             try {
+                String previous = reports != null && reports.insights.active(Insights.Category.USAGE)
+                        ? PetSettings.read(MainActivity.this).pet : null;
                 PetSettings.save(MainActivity.this, value);
-                runOnUiThread(() -> {
+                if (previous != null && !previous.equals(PetSettings.read(MainActivity.this).pet))
+                    reports.insights.companionChanged();
+                post(() -> {
                     syncReactions();
                     PetService.refresh();
                 });
             } catch (JSONException invalid) {
-                runOnUiThread(MainActivity.this::showState);
+                if (reports != null) reports.insights.handled(Insights.Group.SETTINGS);
+                post(MainActivity.this::showState);
             }
         }
 
         @JavascriptInterface public void setPlaying(boolean active) {
-            runOnUiThread(() -> {
+            post(() -> {
                 if (playing == active) return;
                 playing = active;
                 syncReactions();
@@ -311,21 +398,21 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void playSound(String pet, String cue) {
-            runOnUiThread(() -> {
+            post(() -> {
                 if (resumed && playing) audio.play(pet, cue);
             });
         }
 
         @JavascriptInterface public void pauseSounds() {
-            runOnUiThread(audio::pause);
+            post(audio::pause);
         }
 
         @JavascriptInterface public void start() {
-            runOnUiThread(MainActivity.this::requestPet);
+            post(MainActivity.this::requestPet);
         }
 
         @JavascriptInterface public void stop() {
-            runOnUiThread(() -> {
+            post(() -> {
                 awaitOverlay = startOnResume = false;
                 PetService.stop(MainActivity.this);
             });

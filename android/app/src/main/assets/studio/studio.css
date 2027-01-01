@@ -162,6 +162,22 @@ small{display:block;font-weight:450;font-size:.875rem}
 #support h3{width:100%}
 #support button{display:flex;flex:auto;align-items:center;justify-content:center;gap:5px;padding:0 8px;border-radius:15px;font-size:.875rem}
 #support svg+svg{width:17px}
+#feedback,#privacy{padding:17px 3px;border-top:1px solid #1232161f}
+#show-privacy{margin-left:auto;color:var(--forest);font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
+#privacy:focus-visible{outline-offset:-3px;border-radius:7px}
+#feedback p,#privacy p{font-size:.9rem;margin:8px 0 12px}
+#feedback>label:not(.switch){display:grid;gap:4px;margin-block:12px;font-size:.9rem;font-weight:700}
+#feedback :is(input:not([type=checkbox]),textarea,select){
+  border:1px solid #718475;border-radius:12px;min-height:46px;padding:10px 12px;min-width:0;width:100%;
+  background:white;color:var(--ink);font:400 1rem/1.35 DM,system-ui,sans-serif}
+#feedback textarea{resize:vertical;min-height:7em}
+.feedback-actions{display:flex;flex-wrap:wrap;gap:8px}
+.feedback-actions button{flex:auto;border-radius:14px;background:var(--sage);color:var(--forest);padding:8px;font-size:.92rem}
+#send-feedback{width:100%;background:var(--forest);color:white}
+#feedback>small{overflow-wrap:anywhere;margin-top:9px}
+#feedback-status{font-weight:650;color:var(--forest)}
+#feedback-status.error,#privacy-status.error{color:#8b3022}
+#feedback-status:empty{display:none}
 #github{background:var(--sage);color:var(--forest)}
 #donate{background:#ffedf2;color:#702341}
 #donate svg:first-child{width:24px;height:24px}

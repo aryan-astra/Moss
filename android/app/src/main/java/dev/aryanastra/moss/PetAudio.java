@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 /** Playback state and optional one-shot pet cues for one visible surface. */
 final class PetAudio extends AudioManager.AudioPlaybackCallback {
@@ -27,7 +28,7 @@ final class PetAudio extends AudioManager.AudioPlaybackCallback {
     private final HashSet<Integer> loaded = new HashSet<>();
     private SoundPool pool;
     private String pet;
-    private boolean registered, react, playing;
+    private boolean registered, react, mediaSession;
     private volatile boolean music;
     private int stream, pending, stroke;
     private long requested;
@@ -42,21 +43,24 @@ final class PetAudio extends AudioManager.AudioPlaybackCallback {
 
     void setActive(boolean visible, PetSettings settings) {
         if (!visible || (!settings.sound && !settings.reactToMusic)) {
-            close();
+            if (pet != null || react) close();
             return;
         }
-        if (!settings.sound || !settings.pet.equals(pet)) releaseSounds();
-        pet = settings.sound ? settings.pet : null;
+        String voice = settings.sound ? settings.pet : null;
+        if (Objects.equals(voice, pet) && react == settings.reactToMusic) return;
+        if (!Objects.equals(voice, pet)) releaseSounds();
+        pet = voice;
         react = settings.reactToMusic;
         if (!registered && manager != null) {
             try {
                 manager.registerAudioPlaybackCallback(this, main);
                 registered = true;
                 onPlaybackConfigChanged(manager.getActivePlaybackConfigurations());
-            } catch (SecurityException unavailable) {
+            } catch (SecurityException | IllegalStateException unavailable) {
                 checkMusicFlag();
             }
-        } else update(playing);
+        } else if (mediaSession) update(true);
+        else checkMusicFlag();
     }
 
     @Override public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
@@ -66,12 +70,14 @@ final class PetAudio extends AudioManager.AudioPlaybackCallback {
         for (var config : configs) {
             int usage = config.getAudioAttributes().getUsage();
             if (usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_GAME) {
+                mediaSession = true;
                 update(true);
                 return;
             }
         }
         // Some players expose only the system music flag. It can outlive a
         // stop callback briefly, so let the audio route settle before clearing.
+        mediaSession = false;
         checkMusicFlag();
     }
 
@@ -79,28 +85,46 @@ final class PetAudio extends AudioManager.AudioPlaybackCallback {
 
     private void checkMusicFlag() {
         main.removeCallbacks(recheck);
-        update(mediaActive());
-        // Only fall back to periodic checks when the OS refuses callbacks or
-        // a player is audible without a matching media configuration.
-        if (!registered || playing) main.postDelayed(recheck, registered ? 1000 : 3000);
+        Boolean audible = mediaActive();
+        if (audible == null) pause();
+        update(Boolean.TRUE.equals(audible));
+        long delay = recheckDelay(registered, react, audible);
+        if (delay > 0) main.postDelayed(recheck, delay);
     }
 
-    private boolean mediaActive() {
-        return manager != null && manager.isMusicActive();
+    // Sound-only mode checks the route at the cue itself. Polling is useful
+    // only to drive headphones with missing or incomplete playback callbacks.
+    static long recheckDelay(boolean registered, boolean react, Boolean audible) {
+        if (!react || audible == null) return 0;
+        if (!registered) return 3000;
+        return audible ? 1000 : 0;
+    }
+
+    private Boolean mediaActive() {
+        if (manager == null) return null;
+        try {
+            return manager.isMusicActive();
+        } catch (SecurityException | IllegalStateException unavailable) {
+            return null;
+        }
     }
 
     private void update(boolean active) {
-        playing = active;
-        if (playing) pause();
-        boolean show = playing && react;
+        if (active) pause();
+        boolean show = active && react;
         if (music != show) {
             music = show;
             listener.changed(show);
         }
     }
 
+    private boolean quiet() {
+        // An unknown route is not permission to play over someone else's audio.
+        return !mediaSession && Boolean.FALSE.equals(mediaActive());
+    }
+
     void play(String id, String cue) {
-        if (pet == null || !pet.equals(id) || playing || mediaActive()) return;
+        if (pet == null || !pet.equals(id) || !quiet()) return;
         String clip = PetVoice.clip(pet, cue, stroke);
         if (clip == null) return;
         long now = SystemClock.uptimeMillis();
@@ -143,7 +167,7 @@ final class PetAudio extends AudioManager.AudioPlaybackCallback {
     private void playLoaded() {
         int sample = pending;
         pending = 0;
-        if (playing || mediaActive() || SystemClock.uptimeMillis() - requested > 450) return;
+        if (SystemClock.uptimeMillis() - requested > 450 || !quiet()) return;
         stream = pool.play(sample, .4f, .4f, 1, 0, PetVoice.pitch(pet));
     }
 
@@ -165,7 +189,7 @@ final class PetAudio extends AudioManager.AudioPlaybackCallback {
     void close() {
         main.removeCallbacks(recheck);
         if (registered) manager.unregisterAudioPlaybackCallback(this);
-        registered = false;
+        registered = react = mediaSession = false;
         pet = null;
         releaseSounds();
         update(false);

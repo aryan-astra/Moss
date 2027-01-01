@@ -3,6 +3,8 @@ package dev.aryanastra.moss;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.net.Uri;
+import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -22,13 +24,9 @@ final class PetWebView {
 
     private PetWebView() {}
 
-    static WebView create(Context context) {
-        return create(context, null);
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
     @SuppressWarnings("deprecation")
-    static WebView create(Context context, Runnable ready) {
+    static WebView create(Context context, Runnable ready, Runnable rendererGone) {
         WebView view = new WebView(context);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
@@ -41,6 +39,15 @@ final class PetWebView {
         view.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 if (ready != null && (ORIGIN + "/studio/index.html").equals(url)) ready.run();
+            }
+
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                // Android can reclaim a renderer under memory pressure. Both
+                // surfaces may share it, so each owner retires only its own view.
+                if (v.getParent() instanceof ViewGroup parent) parent.removeView(v);
+                v.destroy();
+                rendererGone.run();
+                return true;
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
