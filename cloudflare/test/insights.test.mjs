@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { ingestInsights, pruneInsights, readInsights, readInsightsRange } from '../src/insights.mjs';
-import { makeEnv } from './helpers.mjs';
+import { makeEnv, migrationSql } from './helpers.mjs';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2027-02-01T00:00:00Z');
+const platforms = ['windows', 'linux', 'macos', 'android'];
 const installation = '92b8b33297ae4ee094f91ac231a8637d';
 const usage = {
   schema: 1, platform: 'windows', version: '2.7.1', id: '2bb16bff218449348f2df09e64c5972c',
@@ -21,8 +23,8 @@ const performance = {
     cpu_le_5pct: 4, ram_le_256mb: 4, frame_late: 3, frame_ontime: 97 },
 };
 
-function database(t) {
-  const { DB } = makeEnv();
+function database(t, options) {
+  const { DB } = makeEnv(options);
   t.after(() => DB.close());
   return DB;
 }
@@ -30,6 +32,88 @@ function database(t) {
 function fresh(batch, changes = {}) {
   return { ...batch, id: crypto.randomUUID().replaceAll('-', ''), ...changes };
 }
+
+test('upgrading a Windows database preserves counts, retry receipts and returning installations', async t => {
+  const db = database(t, { throughMigration: '0003_inbox.sql' });
+  const day = '2027-01-30';
+  const hash = input => createHash('sha256').update(input).digest('hex');
+  await db.batch([
+    db.prepare('INSERT INTO insight_receipts VALUES (?, ?)').bind(hash(`batch:${usage.id}`), day),
+    db.prepare('INSERT INTO insight_activity VALUES (?, ?, ?)')
+      .bind(day, usage.version, hash(`usage:2027-01:${installation}`)),
+    db.prepare(`INSERT INTO insight_totals VALUES (?, ?, 'usage', 'launch', '', '', '', 7)`)
+      .bind(day, usage.version),
+    db.prepare(`INSERT INTO insight_totals VALUES (?, ?, 'errors', 'crash', ?, ?, ?, 2)`)
+      .bind(day, errors.version, errors.feature, errors.code, errors.fingerprint),
+  ]);
+  await db.exec(migrationSql('0004_insights_platforms.sql'));
+  assert.deepEqual(await ingestInsights(db, usage, NOW), { accepted: 0 });
+  await ingestInsights(db, fresh(usage), NOW - DAY);
+  assert.deepEqual(await ingestInsights(db, { ...usage, platform: 'linux' }, NOW), { accepted: 1 });
+  const report = await readInsights(db, 3, NOW);
+  assert.deepEqual(report, await readInsights(db, 3, NOW, 'windows'));
+  assert.deepEqual(report.usage, { launch: 8 });
+  assert.deepEqual(report.monthly, [{ month: '2027-01', activeInstallations: 1, returningInstallations: 1 }]);
+  assert.deepEqual(report.errorGroups, [{
+    version: errors.version, feature: errors.feature, code: errors.code,
+    fingerprint: errors.fingerprint, crash: 2, handled: 0,
+  }]);
+  const linux = await readInsights(db, 3, NOW, 'linux');
+  assert.deepEqual(linux.usage, { launch: 1 });
+  assert.deepEqual(linux.errors, {});
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name LIKE 'insight_%_windows'")
+    .first('n'), 0);
+});
+
+test('reused identifiers, version and fingerprint stay isolated across platforms and late retries', async t => {
+  const db = database(t);
+  for (const [index, platform] of platforms.entries()) {
+    const amount = index + 1;
+    for (const batch of [
+      { ...usage, platform, counts: { launch: amount, active: 1 } },
+      { ...errors, platform, counts: { handled: amount } },
+      { ...performance, platform, counts: { frame_late: amount } },
+    ]) {
+      assert.deepEqual(await ingestInsights(db, batch, NOW - 1), { accepted: 1 });
+      assert.deepEqual(await ingestInsights(db, batch, NOW), { accepted: 0 });
+    }
+  }
+  assert.equal(await db.prepare('SELECT COUNT(DISTINCT installation_hash) AS n FROM insight_activity')
+    .first('n'), 4);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM insight_receipts').first('n'), 12);
+  const range = { from: '2027-01-31', through: '2027-02-01' };
+  for (const [index, platform] of platforms.entries()) {
+    const amount = index + 1;
+    const counts = { usage: { launch: amount }, errors: { handled: amount }, performance: { frame_late: amount } };
+    const report = await readInsights(db, 2, NOW, platform);
+    assert.deepEqual(report, {
+      platform, ...range, days: 2, ...counts,
+      daily: [{ day: range.from, activeInstallations: 1 }],
+      monthly: [{ month: '2027-01', activeInstallations: 1, returningInstallations: 0 }],
+      versions: [{ version: usage.version, activeByMonth: { '2027-01': 1 }, ...counts }],
+      errorGroups: [{ version: errors.version, feature: errors.feature, code: errors.code,
+        fingerprint: errors.fingerprint, crash: 0, handled: amount }],
+      truncated: { versions: false, errorGroups: false },
+    });
+    const selected = await readInsightsRange(db, { ...range, platform }, NOW);
+    assert.deepEqual(selected, { ...report, dailyMetrics: [{ day: range.from, ...counts }] });
+    if (platform === 'windows') assert.deepEqual(selected, await readInsightsRange(db, range, NOW));
+  }
+});
+
+test('only explicitly supported platform names can be written or selected', async t => {
+  const db = database(t);
+  const range = { from: '2027-01-31', through: '2027-02-01' };
+  for (const platform of ['all', '*', 'web', 'macOS', 'linux ', '__proto__', ['windows'], {}, '', null, false]) {
+    await assert.rejects(ingestInsights(db, { ...usage, platform }, NOW), RangeError);
+    await assert.rejects(readInsights(db, 1, NOW, platform), RangeError);
+    await assert.rejects(readInsightsRange(db, { ...range, platform }, NOW), RangeError);
+  }
+  await assert.rejects(ingestInsights(db, { ...usage, platform: undefined }, NOW), RangeError);
+  await assert.rejects(readInsightsRange(db, { ...range, platform: undefined }, NOW), RangeError);
+  await assert.rejects(readInsightsRange(db, { ...range, platform: 'linux', id: usage.id }, NOW), RangeError);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM insight_receipts').first('n'), 0);
+});
 
 test('completed UTC ranges preserve gaps, independent counters and window-specific returns', async t => {
   const db = database(t);
@@ -110,8 +194,9 @@ test('retries are atomic, with no retained raw identifiers or links between acti
   const activity = await db.prepare('SELECT * FROM insight_activity').first();
   const total = await db.prepare('SELECT * FROM insight_totals').first();
   assert.deepEqual(Object.keys(receipt).sort(), ['batch_hash', 'day']);
-  assert.deepEqual(Object.keys(activity).sort(), ['day', 'installation_hash', 'version']);
-  assert.deepEqual(Object.keys(total).sort(), ['category', 'code', 'day', 'feature', 'fingerprint', 'metric', 'total', 'version']);
+  assert.deepEqual(Object.keys(activity).sort(), ['day', 'installation_hash', 'platform', 'version']);
+  assert.deepEqual(Object.keys(total).sort(),
+    ['category', 'code', 'day', 'feature', 'fingerprint', 'metric', 'platform', 'total', 'version']);
   for (const value of [usage.id, installation, activity.installation_hash, receipt.batch_hash]) {
     assert.equal(JSON.stringify(report).includes(value), false);
   }
@@ -171,18 +256,23 @@ test('the 90-day window excludes expired data before cleanup and prunes all thre
   for (const days of [0, 1.5, '7', 91, null, NaN]) {
     await assert.rejects(readInsights(db, days, NOW), RangeError);
   }
-  await ingestInsights(db, usage, NOW - 89 * DAY - 1);
-  await ingestInsights(db, fresh(usage), NOW - 89 * DAY);
-  await ingestInsights(db, fresh(usage), NOW + DAY);
+  for (const platform of platforms) {
+    await ingestInsights(db, { ...usage, platform }, NOW - 89 * DAY - 1);
+    await ingestInsights(db, fresh(usage, { platform }), NOW - 89 * DAY);
+    await ingestInsights(db, fresh(usage, { platform }), NOW + DAY);
+  }
   const before = await readInsights(db, 90, NOW);
   assert.equal(before.from, '2026-11-04');
   assert.equal(before.through, '2027-02-01');
   assert.deepEqual(before.usage, { launch: 1 });
   assert.deepEqual(before.daily, [{ day: '2026-11-04', activeInstallations: 1 }]);
   await pruneInsights(db, NOW);
-  assert.deepEqual(await readInsights(db, 90, NOW), before);
+  for (const platform of platforms) {
+    assert.deepEqual(await readInsights(db, 90, NOW, platform), { ...before, platform });
+  }
   for (const table of ['insight_activity', 'insight_totals', 'insight_receipts']) {
     assert.equal(await db.prepare(`SELECT MIN(day) AS day FROM ${table}`).first('day'), before.from);
+    assert.equal(await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n'), 8);
   }
 });
 

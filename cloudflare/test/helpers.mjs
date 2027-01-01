@@ -31,12 +31,20 @@ class Statement {
   }
 }
 
-export function makeEnv() {
+const dir = new URL("../migrations/", import.meta.url);
+const migrations = readdirSync(dir).filter(f => f.endsWith(".sql")).sort();
+
+export function migrationSql(name) {
+  return readFileSync(new URL(name, dir), "utf8");
+}
+
+export function makeEnv({ throughMigration = migrations.at(-1) } = {}) {
+  if (!migrations.includes(throughMigration)) throw new Error("Unknown test migration");
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  const dir = new URL("../migrations/", import.meta.url);
-  for (const name of readdirSync(dir).filter(f => f.endsWith(".sql")).sort()) {
-    db.exec(readFileSync(new URL(name, dir), "utf8"));
+  for (const name of migrations) {
+    db.exec(migrationSql(name));
+    if (name === throughMigration) break;
   }
   const objects = new Map();
   return {

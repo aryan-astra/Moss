@@ -6,15 +6,15 @@ const source = new URL("./src/", import.meta.url);
 const migrations = new URL("./migrations/", import.meta.url);
 export const localState = fileURLToPath(new URL("./.local/", import.meta.url));
 
-// The schema migrations contain only CREATE and ALTER statements. Keep the
-// trigger body intact. D1.exec would treat each new line as a separate query.
+// Top-level statements start in column one. Keep indented trigger bodies
+// intact. D1.exec would treat each new line as a separate query.
 async function migrate(db) {
   await db.prepare("CREATE TABLE IF NOT EXISTS local_schema(name TEXT PRIMARY KEY)").run();
   const applied = await db.prepare("SELECT name FROM local_schema").all();
   for (const name of (await readdir(migrations)).filter(x => x.endsWith(".sql")).sort()) {
     if (applied.results.some(row => row.name === name)) continue;
     const sql = await readFile(new URL(name, migrations), "utf8");
-    const queries = sql.replace(/^\s*--.*$/gm, "").trim().split(/;\s*(?=(?:CREATE|ALTER)\s)/i)
+    const queries = sql.replace(/^[ \t]*--.*$/gm, "").trim().split(/;[ \t]*(?:\r?\n)+(?=(?:CREATE|ALTER|INSERT|DROP)\s)/i)
       .map(statement => db.prepare(statement));
     queries.push(db.prepare("INSERT INTO local_schema(name) VALUES (?)").bind(name));
     await db.batch(queries);
