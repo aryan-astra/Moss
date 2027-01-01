@@ -128,7 +128,13 @@ Android keeps its own version and signing identity. CI builds the Android source
 
 ### Artwork and previews
 
-The source preview has 47 companions on [Windows](windows/README.md), [macOS](macos/README.md), [Linux](linux/README.md), and [Android](android/README.md). Try waving with Possum, rolling with Otter, or watching Bao bounce. The downloads and galleries above describe the published release.
+The source preview has 52 companions on [Windows](windows/README.md), [macOS](macos/README.md), [Linux](linux/README.md), and [Android](android/README.md). Try waving with Possum, rolling with Otter, or watching Bao bounce. The downloads and galleries above describe the published release.
+
+### Feedback and privacy in the source preview
+
+All four native apps offer Contact with copy and email options. **Usage, diagnostics and performance reports are independently opt-in.** The checked-in build has no live submission destination. Without a configured service, no reports are uploaded. Sending feedback does not enable reporting. See the [service guide](cloudflare/README.md) for local testing, data retention, private dashboard access and the steps needed to activate delivery.
+
+Desktop source version 2.8.0 and Android 1.1.0 (code 3) are unreleased. Normal CI checks the newly built Android app. A release requires a matching signed APK and pin.
 
 On Windows, run `./scripts/DesignLab.ps1` to open the local character studio. Choose **New pets** in the library, switch to **Compare**, and drag the scene to turn a pet. Pause on a pose and choose **360°** to inspect one full turn. **Stop** keeps the current angle. Escape returns to the starting angle.
 

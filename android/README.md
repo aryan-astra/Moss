@@ -2,7 +2,7 @@
 
 [Get the signed APK](https://github.com/aryan-astra/Moss/releases/latest/download/Moss-Android.apk) · [★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine) · [Play online](https://getmoss.pages.dev/)
 
-The source preview has 47 companions in Original or Anime. The signed APK above is the last published version. In the meadow, tap a destination, throw the yarn or try a wave. Open **Look** to adjust colors and features, or **Outfit** to choose a sweater, tee, scarf, thread color and mittens. Looks stay on this device.
+The source preview has 52 companions in Original or Anime. Find the five newest companions in **All pets → Office**. The signed APK above is the last published version. In the meadow, tap a destination, throw the yarn or try a wave. Open **Look** to adjust colors and features, or **Outfit** to choose a sweater, tee, scarf, thread color and mittens. Looks stay on this device.
 
 ## Keep a pet over other apps
 
@@ -22,6 +22,14 @@ The updater uses the fixed `moss-android.json` and `Moss-Android.apk` assets in 
 
 The pet and voices run offline. The two WebViews load bundled assets only. Touch handling is confined to the pet window. The app uses no Accessibility service, screen capture or microphone. Only the active surface listens for enabled motion and playback events. The accelerometer reports gestures locally. Android supplies playback state without song titles or recorded audio. A reusable native sound pool plays short effects without requesting audio focus. The updater uses the network separately. GitHub and donation buttons open your browser.
 
+## Feedback and privacy
+
+Open **Settings → App → Feedback** to write a message. Add a reply email if you want a response. Technical details are optional and show the Moss version, Android major version and 2D mode. **Open email** prepares a draft in your mail app. **Copy draft** places the message and recipient on your clipboard. In builds with a support service, **Send feedback** sends directly and retrying an unchanged draft reuses its request ID.
+
+**Settings → App → Optional reports** has three independent switches. All start off. Usage counts Studio launches, pet changes and yarn throws with a random ID that changes each UTC month. Diagnostics counts handled errors by feature and code. Performance groups Studio loading times into ranges. Reports include Android and the Moss version. They exclude messages, sensor data, audio and screen contents. Turning a switch off clears unsent counts and stops future reports for that category. Turning Usage off also removes its ID.
+
+Gradle reads [the support service origin](../config/service-origin.txt) at build time. With `disabled` or a missing file, Moss collects no reports and offers email and copy only. A configured build uses the native HTTPS client for selected reports and direct feedback. Both WebViews always load local assets only.
+
 ## CLI build
 
 Use a JDK 17, Node.js with npm, and Android SDK command-line tools. Set `JAVA_HOME` and `ANDROID_HOME` in the current environment. From this folder in PowerShell, run the following.
@@ -29,11 +37,12 @@ Use a JDK 17, Node.js with npm, and Android SDK command-line tools. Set `JAVA_HO
 ```powershell
 & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platform-tools" "platforms;android-36" "build-tools;36.1.0"
 npm ci --ignore-scripts
+node --test tests/*.test.mjs
 ./gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
 ./gradlew.bat :app:connectedDebugAndroidTest
 ```
 
-The last command needs a separate test device or emulator with the debug build. The instrumentation checks load local files, validate the APK parser, open the update sheet and exercise all 47 IDs, outfits and appearance changes through the real WebView. To include the playback test on an otherwise silent test device, add `'-Pandroid.testInstrumentationRunnerArguments.mossSilentMedia=true'`. It plays silent samples and checks that headphones appear and disappear. On Linux or macOS use `./gradlew` and the corresponding `sdkmanager` executable.
+The last command needs a separate test device or emulator with the debug build. The instrumentation checks load local files, validate the APK parser, open the update sheet and exercise all 52 IDs, outfits and appearance changes through the real WebView. They also check the feedback and privacy controls with a simulated native bridge. To include the playback test on an otherwise silent test device, add `'-Pandroid.testInstrumentationRunnerArguments.mossSilentMedia=true'`. It plays silent samples and checks that headphones appear and disappear. On Linux or macOS use `./gradlew` and the corresponding `sdkmanager` executable.
 
 The Gradle wrapper pins Gradle and verifies its distribution. The asset task stages this checkout's [drawings](../scripts/art/artists) and [browser adapter](../scripts/art/browser), plus the yarn module, sounds and license from the locked [getmoss package](https://www.npmjs.com/package/getmoss). Pass `'-PmossPetDir=/absolute/path/to/moss-npm-package'` to Gradle to exercise a complete candidate checkout or unpacked npm tarball. Both paths use the native sound bridge.
 
