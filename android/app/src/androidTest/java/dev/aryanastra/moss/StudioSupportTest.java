@@ -20,6 +20,23 @@ import static org.junit.Assert.*;
 public class StudioSupportTest {
     private final Instrumentation device = InstrumentationRegistry.getInstrumentation();
 
+    @Test public void reportingConsentDoesNotMoveBetweenDestinations() {
+        var prefs = device.getTargetContext().getSharedPreferences("test-reporting-origin", 0);
+        try {
+            assertTrue(prefs.edit().clear().putBoolean("USAGE", true).commit());
+            assertTrue(Reports.prepareDestination(prefs, "https://first.example"));
+            assertFalse(prefs.contains("USAGE"));
+            assertTrue(prefs.edit().putBoolean("USAGE", true).putString("installation", "old").commit());
+            assertTrue(Reports.prepareDestination(prefs, "https://first.example"));
+            assertTrue(prefs.getBoolean("USAGE", false));
+            assertTrue(Reports.prepareDestination(prefs, "https://second.example"));
+            assertFalse(prefs.contains("USAGE"));
+            assertFalse(prefs.contains("installation"));
+        } finally {
+            device.getTargetContext().deleteSharedPreferences("test-reporting-origin");
+        }
+    }
+
     @Test public void nativeContactOmitsOptionalDetailsUnlessRequested() throws Exception {
         var minimal = MossService.contact(new Feedback("idea", "Look", "Example", "", 0).submit(null));
         assertEquals(5, minimal.length());

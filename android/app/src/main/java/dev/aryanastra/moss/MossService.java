@@ -13,7 +13,7 @@ import java.security.NoSuchAlgorithmException;
 
 import javax.net.ssl.HttpsURLConnection;
 
-/** Native requests only. The WebView never gets an origin, URL or raw response. */
+/** Native requests only. Studio can display the recipient but cannot set it. */
 final class MossService {
     static final boolean AVAILABLE = !BuildConfig.SERVICE_ORIGIN.isEmpty();
 

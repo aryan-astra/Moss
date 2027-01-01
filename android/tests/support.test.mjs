@@ -44,7 +44,8 @@ test('offline build offers a user-initiated draft and never records activity', t
 });
 
 test('feedback delivery stays independent of optional reports and keeps failed drafts', t => {
-  const {field, calls, support} = studio(t, true);
+  const {field, calls, support} = studio(t, true, {destination: 'https://reports.example.org'});
+  assert.match(field('privacy-status').textContent, /https:\/\/reports\.example\.org/);
   support.opened();
   support.yarn();
   assert.deepEqual(calls, []);

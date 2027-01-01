@@ -31,8 +31,23 @@ final class Reports implements Insights.Store {
     }
 
     private Reports(Context context) {
-        preferences = context.getSharedPreferences("privacy", Context.MODE_PRIVATE);
-        insights = new Insights(this, MossService.AVAILABLE);
+        this(context.getSharedPreferences("privacy", Context.MODE_PRIVATE), BuildConfig.SERVICE_ORIGIN);
+    }
+
+    // The preferences file belongs exclusively to reporting. Never carry
+    // opt-ins or an installation identifier over to another recipient.
+    static boolean prepareDestination(SharedPreferences preferences, String origin) {
+        if (origin.isEmpty()) return true; // Offline builds can still revoke previous choices.
+        try {
+            if (origin.equals(preferences.getString("destination", ""))) return true;
+        } catch (ClassCastException invalid) { /* Reset unreadable settings. */ }
+        return preferences.edit().clear().putString("destination", origin).commit();
+    }
+
+    private Reports(SharedPreferences preferences, String origin) {
+        this.preferences = preferences;
+        saveFailed = !prepareDestination(preferences, origin);
+        insights = new Insights(this, MossService.AVAILABLE && !saveFailed);
         schedule();
     }
 
@@ -59,6 +74,7 @@ final class Reports implements Insights.Store {
     synchronized String state() {
         try {
             var state = new JSONObject().put("available", MossService.AVAILABLE)
+                    .put("destination", BuildConfig.SERVICE_ORIGIN)
                     .put("saveFailed", saveFailed).put("version", BuildConfig.VERSION_NAME)
                     .put("osMajor", StudioSupport.osMajor());
             for (var category : Category.values())

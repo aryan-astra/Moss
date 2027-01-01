@@ -23,7 +23,7 @@ export function setupSupport(bridge) {
     privacy.classList.toggle('error', !!state.saveFailed);
     privacy.textContent = state.saveFailed ?
       'Couldn’t save this change. Reports you turned off stop now. Previous settings may return after restart.' :
-      state.available ? 'Choose what to share with Moss. Each report includes Android and the Moss version. Turn off a report to clear its unsent counts.' :
+      state.available ? 'Choose what to share with ' + (state.destination || 'Moss') + '. Each report includes Android and the Moss version. Turn off a report to clear its unsent counts.' :
       'Reporting is unavailable in this build. Moss collects and sends no reports. You can turn off saved choices.';
   }
   try { refresh(bridge.getSupport()); }
