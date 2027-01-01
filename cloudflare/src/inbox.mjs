@@ -1,3 +1,4 @@
+import { contactPlatforms } from './contact.mjs';
 import { mailEnabled } from './mail.mjs';
 
 // Private service binding only. No caller-provided URLs, R2 keys, or SQL fields.
@@ -43,7 +44,7 @@ async function page(env, { cursor, limit = 25 }, query, params, groupBy = '') {
 }
 
 // The inbox list deliberately excludes every free-text field, even subject.
-const summary = `c.id, c.kind, c.status, c.created_at AS createdAt, c.expires_at AS expiresAt,
+const summary = `c.id, c.kind, c.platform, c.status, c.created_at AS createdAt, c.expires_at AS expiresAt,
   mail.state AS notificationState,
   c.issue_number AS issueNumber, original.id AS duplicateOf, c.screenshot_key IS NOT NULL AS hasAttachment`;
 const liveContacts = `FROM contacts c
@@ -51,20 +52,32 @@ const liveContacts = `FROM contacts c
   LEFT JOIN contacts original ON original.id = c.duplicate_of AND original.expires_at > ?1
   WHERE c.expires_at > ?1`;
 
+function platformFilter(input, params) {
+  if (input.platform === undefined) return '';
+  check(contactPlatforms.includes(input.platform));
+  params.push(input.platform);
+  return ' AND c.platform = ?';
+}
+
 // Counts cover all live submissions including duplicates. No message or
 // identifier needs to leave the support service to populate the overview.
-export async function ticketSummary(env) {
-  const { results } = await env.DB.prepare(`SELECT c.status, c.kind, m.state, COUNT(*) AS n
+export async function ticketSummary(env, input = {}) {
+  fields(input, ['platform']);
+  const params = [Date.now()];
+  const filter = platformFilter(input, params);
+  const { results } = await env.DB.prepare(`SELECT c.platform, c.status, c.kind, m.state, COUNT(*) AS n
     FROM contacts c LEFT JOIN mail_outbox m ON c.id = m.contact_id
-    WHERE c.expires_at > ? GROUP BY c.status, c.kind, m.state`).bind(Date.now()).all();
+    WHERE c.expires_at > ?${filter} GROUP BY c.platform, c.status, c.kind, m.state`).bind(...params).all();
   const result = {
     total: 0, deliveryEnabled: mailEnabled(env),
+    byPlatform: Object.fromEntries(contactPlatforms.map(platform => [platform, 0])),
     byStatus: { new: 0, investigating: 0, resolved: 0 },
     byKind: { bug: 0, idea: 0, question: 0, praise: 0, other: 0 },
     byNotification: { queued: 0, sending: 0, sent: 0, failed: 0, unknown: 0 }
   };
-  for (const { status, kind, state, n } of results) {
+  for (const { platform, status, kind, state, n } of results) {
     result.total += n;
+    result.byPlatform[platform] += n;
     result.byStatus[status] += n;
     result.byKind[kind] += n;
     result.byNotification[state ?? 'unknown'] += n;
@@ -73,9 +86,9 @@ export async function ticketSummary(env) {
 }
 
 export async function listTickets(env, input = {}) {
-  fields(input, ['status', 'groupId', 'cursor', 'limit']);
+  fields(input, ['platform', 'status', 'groupId', 'cursor', 'limit']);
   const params = [Date.now()];
-  let query = `SELECT ${summary} ${liveContacts}`;
+  let query = `SELECT ${summary} ${liveContacts}${platformFilter(input, params)}`;
   if (input.status !== undefined) {
     check(statuses.includes(input.status));
     query += ' AND c.status = ?';
@@ -102,7 +115,7 @@ export async function getTicket(env, input) {
   const id = ticketId(input);
   const row = await env.DB.prepare(`SELECT ${summary}, c.subject, c.message, c.name, c.email,
     mail.attempts, mail.sent_at AS sentAt, mail.next_attempt_at AS nextAttemptAt, mail.last_error AS lastError,
-    c.version, c.windows_build AS windowsBuild, c.mode ${liveContacts} AND c.id = ?`)
+    c.version, c.windows_build AS windowsBuild, c.os_major AS osMajor, c.mode ${liveContacts} AND c.id = ?`)
     .bind(Date.now(), id).first();
   if (!row) return null;
   return {

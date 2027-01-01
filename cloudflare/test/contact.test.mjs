@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { crc32 } from "node:zlib";
 import { isValidEmail, pruneContacts, submitContact } from "../src/contact.mjs";
-import { makeEnv } from "./helpers.mjs";
+import { makeEnv, migrationSql } from "./helpers.mjs";
 
 const now = Date.UTC(2026, 0, 1);
 const expires = now + 90 * 86_400_000;
@@ -40,6 +40,73 @@ test("only the submitted fields are stored and only a receipt is returned", asyn
   });
   const mail = await env.DB.prepare("SELECT contact_id, state, attempts, next_attempt_at FROM mail_outbox").first();
   assert.deepEqual(mail, { contact_id: id, state: "queued", attempts: 0, next_attempt_at: now });
+});
+
+test("pre-platform Windows receipts can be retried with or without the new tag", async t => {
+  const env = makeEnv({ throughMigration: "0004_insights_platforms.sql" });
+  t.after(() => env.DB.close());
+  // The original digest was computed over the ordered Windows fields, including
+  // a null placeholder for each missing optional value and screenshot.
+  await env.DB.prepare(`INSERT INTO contacts
+    (id, kind, subject, message, version, windows_build, mode, request_hash, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, contact.kind, contact.subject, contact.message, technical.version, technical.windowsBuild,
+      technical.mode, "2NkYld2epdPzAS65u1v3tHGtTWlFyZHevtffXHDURJw=", now, expires).run();
+  await env.DB.exec(migrationSql("0005_contact_platforms.sql"));
+  for (const platform of [undefined, "windows"]) {
+    const receipt = await submitContact(env, { ...contact, technical, platform }, now + 1);
+    assert.deepEqual(receipt, { id, saved: true, duplicate: true });
+  }
+  assert.deepEqual(await counts(env), { contacts: 1, mail: 1, uploads: 0 });
+  assert.deepEqual(await env.DB.prepare("SELECT platform, os_major FROM contacts").first(),
+    { platform: "windows", os_major: null });
+});
+
+test("a platform alone does not collect technical details, and changing it conflicts", async t => {
+  for (const platform of ["windows", "linux", "macos", "android"]) {
+    const env = setup(t);
+    const payload = { ...contact, platform };
+    assert.equal((await submitContact(env, payload, now)).duplicate, false);
+    assert.deepEqual(await env.DB.prepare("SELECT platform, os_major, version, windows_build, mode FROM contacts").first(),
+      { platform, os_major: null, version: null, windows_build: null, mode: null });
+    assert.equal((await submitContact(env, payload, now + 1)).duplicate, true);
+    const other = platform === "windows" ? "android" : "windows";
+    await assert.rejects(submitContact(env, { ...payload, platform: other }, now + 1), { status: 409 });
+  }
+});
+
+test("non-Windows details identify the platform and participate in retry matching", async t => {
+  for (const platform of ["linux", "macos", "android"]) {
+    const env = setup(t);
+    const details = { platform, version: "2.7.1", mode: "3d", osMajor: 12 };
+    const payload = { ...withImage, technical: details };
+    await submitContact(env, payload, now);
+    assert.deepEqual(await env.DB.prepare("SELECT platform, os_major, version, windows_build, mode FROM contacts").first(),
+      { platform, os_major: 12, version: "2.7.1", windows_build: null, mode: "3d" });
+    assert.equal((await submitContact(env, { ...payload, platform }, now + 1)).duplicate, true);
+    for (const change of [{ osMajor: 13 }, { platform: platform === "linux" ? "android" : "linux" }]) {
+      await assert.rejects(submitContact(env, { ...payload, technical: { ...details, ...change } }, now + 1), { status: 409 });
+    }
+    assert.equal((await env.ATTACHMENTS.list()).objects.length, 1);
+    assert.deepEqual(await counts(env), { contacts: 1, mail: 1, uploads: 0 });
+  }
+});
+
+test("rejects mismatched, malformed or identifying platform details before storing anything", async t => {
+  const env = setup(t);
+  const details = { platform: "macos", version: "2.7.1", mode: "2d", osMajor: 15 };
+  for (const update of [
+    ...[null, "", "MacOS", "ios", ["windows"], 0].map(platform => ({ platform })),
+    { platform: "linux", technical }, { platform: "android", technical: details },
+    { platform: "windows", technical: details }, { technical: { ...technical, osMajor: 10 } },
+    ...[{ platform: undefined }, { platform: null }, { windowsBuild: 19045 }, { device: "private" },
+      { version: "2" }, { mode: "4d" }, ...[undefined, null, -1, 0, 1.2, 1000, "15"].map(osMajor => ({ osMajor }))]
+      .map(extra => ({ platform: "macos", technical: { ...details, ...extra } }))
+  ]) {
+    await assert.rejects(submitContact(env, { ...withImage, ...update }, now), RangeError);
+  }
+  assert.deepEqual(await counts(env), { contacts: 0, mail: 0, uploads: 0 });
+  assert.equal((await env.ATTACHMENTS.list()).objects.length, 0);
 });
 
 test("validation rejects unknown fields, malformed values and header controls before storage", async t => {
@@ -196,7 +263,7 @@ test("a failed upload and failed rollback leave a durable cleanup record", async
   assert.equal((await env.ATTACHMENTS.list()).objects.length, 0);
 });
 
-test("expiry retries failed R2 deletion and removes only expired rows including mail", async t => {
+test("R2 downtime retains an opaque retry key while expired messages and mail are removed", async t => {
   const env = setup(t);
   await submitContact(env, withImage, now);
   await submitContact(env, { ...withImage, id: crypto.randomUUID() }, now + 1);
@@ -205,7 +272,9 @@ test("expiry retries failed R2 deletion and removes only expired rows including 
   const remove = env.ATTACHMENTS.delete;
   env.ATTACHMENTS.delete = async () => { throw new Error("R2 offline"); };
   await assert.rejects(pruneContacts(env, expires), /R2 offline/);
-  assert.deepEqual(await counts(env), { contacts: 2, mail: 2, uploads: 0 });
+  assert.deepEqual(await counts(env), { contacts: 1, mail: 1, uploads: 1 });
+  assert.equal(await env.DB.prepare("SELECT id FROM contacts WHERE id = ?").bind(id).first(), null);
+  assert.equal((await env.ATTACHMENTS.list()).objects.length, 2);
   env.ATTACHMENTS.delete = remove;
   await pruneContacts(env, expires);
   assert.deepEqual(await counts(env), { contacts: 1, mail: 1, uploads: 0 });

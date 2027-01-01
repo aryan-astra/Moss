@@ -3,7 +3,8 @@ import { isValidEmail } from './contact.mjs';
 const OWNER = 'aryan.connectit@gmail.com';
 const MINUTE = 60_000;
 const MAX_ATTEMPTS = 6;
-// Resend retains idempotency keys for 24 hours. Leave a margin for slow runs.
+// Stay inside the provider's 24-hour idempotency period. Also bound the
+// age of unattempted notifications when delivery is enabled after a pause.
 const RETRY_WINDOW = 23 * 60 * MINUTE;
 const DUE = `(state = 'queued' AND next_attempt_at <= ?)
           OR (state = 'sending' AND lease_until <= ?)`;
@@ -17,8 +18,11 @@ function notification(from, contact) {
     `Reply email: ${email || 'Not supplied'}`,
     `Screenshot: ${contact.has_screenshot ? 'Stored separately in the private inbox' : 'None'}`,
   ];
+  // Keep the original Windows body byte-for-byte for in-flight provider retries.
+  if (contact.platform !== 'windows') lines.push(`Platform: ${contact.platform}`);
   if (contact.version) lines.push(`Moss version: ${contact.version}`);
   if (contact.windows_build) lines.push(`Windows build: ${contact.windows_build}`);
+  if (contact.os_major) lines.push(`OS major: ${contact.os_major}`);
   if (contact.mode) lines.push(`Mode: ${contact.mode}`);
   lines.push('', `Subject: ${contact.subject}`, '', contact.message);
 
@@ -31,7 +35,14 @@ function notification(from, contact) {
   };
 }
 
-async function send(env, contact, fetcher) {
+function retryDelay(header, now) {
+  if (!header) return 0;
+  if (/^\d+$/.test(header)) return Number(header) * 1_000;
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(0, date - now) : 0;
+}
+
+async function send(env, contact, fetcher, now) {
   try {
     const response = await fetcher('https://api.resend.com/emails', {
       method: 'POST',
@@ -56,7 +67,7 @@ async function send(env, contact, fetcher) {
       error: `http_${status}`,
       retry: status >= 500 || status === 408 || status === 429 ||
         (status === 409 && data?.name === 'concurrent_idempotent_requests'),
-      retryAfter: Number(response.headers.get('Retry-After')) * 1_000 || 0,
+      retryAfter: retryDelay(response.headers.get('Retry-After'), now),
     };
   } catch {
     // Provider errors may contain addresses or submitted text.
@@ -76,20 +87,21 @@ export async function dispatchMail(env, now = Date.now(), fetcher = fetch) {
 
   const { DB } = env;
   const due = await DB.prepare(`
-    SELECT contact_id, attempts, first_attempt_at
-    FROM mail_outbox WHERE ${DUE}
+    SELECT contact_id, attempts, first_attempt_at, created_at, expires_at
+    FROM mail_outbox JOIN contacts ON id = contact_id WHERE ${DUE}
     ORDER BY next_attempt_at, contact_id LIMIT 5
   `).bind(now, now).all();
 
-  for (const { contact_id: id, attempts, first_attempt_at } of due.results) {
-    const deadline = (first_attempt_at ?? now) + RETRY_WINDOW;
+  for (const { contact_id: id, attempts, first_attempt_at, created_at, expires_at } of due.results) {
+    const windowStart = Math.min(created_at, first_attempt_at ?? created_at);
+    const deadline = Math.min(expires_at, windowStart + RETRY_WINDOW);
     // A Worker may have stopped during its final attempt.
     if (attempts >= MAX_ATTEMPTS || now >= deadline) {
       const expired = await DB.prepare(`
-        UPDATE mail_outbox SET state = 'failed', last_error = 'retry_limit',
+        UPDATE mail_outbox SET state = 'failed', last_error = ?,
           next_attempt_at = NULL, lease_id = NULL, lease_until = NULL
         WHERE contact_id = ? AND attempts = ? AND (${DUE})
-      `).bind(id, attempts, now, now).run();
+      `).bind(now >= expires_at || !attempts ? 'expired' : 'retry_limit', id, attempts, now, now).run();
       if (expired.meta.changes) counts.failed++;
       continue;
     }
@@ -105,12 +117,12 @@ export async function dispatchMail(env, now = Date.now(), fetcher = fetch) {
     if (!claim.meta.changes) continue;
 
     const contact = await DB.prepare(`
-      SELECT id, kind, subject, message, name, email, version, windows_build, mode,
+      SELECT id, kind, platform, subject, message, name, email, version, windows_build, os_major, mode,
              screenshot_key IS NOT NULL AS has_screenshot
       FROM contacts JOIN mail_outbox ON contact_id = id
       WHERE id = ? AND lease_id = ? AND expires_at > ?
     `).bind(id, lease, now).first();
-    const result = contact ? await send(env, contact, fetcher) : { error: 'expired' };
+    const result = contact ? await send(env, contact, fetcher, now) : { error: 'expired' };
     const next = now + Math.max(MINUTE * 2 ** attempts, result.retryAfter || 0);
     const retry = result.retry && attempts + 1 < MAX_ATTEMPTS && next < deadline;
     const state = !result.error ? 'sent' : retry ? 'queued' : 'failed';

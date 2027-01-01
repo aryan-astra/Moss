@@ -18,6 +18,7 @@ test('overview counts live tickets across pages and never exposes submitted text
   assert.equal((await listTickets(env, {limit: 1})).items.length, 1);
   assert.deepEqual(await ticketSummary(env), {
     total: 3, deliveryEnabled: false,
+    byPlatform: {windows: 3, linux: 0, macos: 0, android: 0},
     byStatus: {new: 1, investigating: 1, resolved: 1},
     byKind: { bug: 3, idea: 0, question: 0, praise: 0, other: 0 },
     byNotification: {queued: 2, sending: 0, sent: 0, failed: 1, unknown: 0}
@@ -52,7 +53,7 @@ test('list pages are stable across timestamp ties and new arrivals and omit all 
   const first = await listTickets(env, { limit: 2 });
   assert.deepEqual(first.items.map(row => row.id), [d, c]);
   assert.deepEqual(first.items[0], {
-    id: d, kind: 'bug', status: 'new', hasAttachment: true, issueNumber: null, duplicateOf: null,
+    id: d, kind: 'bug', platform: 'windows', status: 'new', hasAttachment: true, issueNumber: null, duplicateOf: null,
     createdAt: time, expiresAt: time + 90 * 86_400_000, notificationState: 'queued',
   });
   await add(env, e, time + 1);
@@ -62,9 +63,44 @@ test('list pages are stable across timestamp ties and new arrivals and omit all 
   const detail = await getTicket(env, { id: d });
   assert.deepEqual(detail, {
     ...first.items[0], subject: 'Private subject', message: 'Private message', name: 'A reporter',
-    email: 'reporter@example.com', version: '2.7.1', mode: '2d', windowsBuild: 19045, issueUrl: null,
+    email: 'reporter@example.com', version: '2.7.1', mode: '2d', windowsBuild: 19045, osMajor: null, issueUrl: null,
     attempts: 0, sentAt: null, nextAttemptAt: time, lastError: null,
   });
+});
+
+test('platform counts, status filters and group pagination use live tickets only', async t => {
+  const env = await fixture(t, a);
+  const payload = { kind: 'idea', subject: 'Private', message: 'Private message', email: 'person@example.com' };
+  for (const [id, platform] of [[b, 'macos'], [c, 'android'], [d, 'macos'], [e, 'macos']]) {
+    const technical = { platform, version: '2.7.1', mode: '3d', osMajor: 15 };
+    await submitContact(env, { ...payload, id, platform, technical }, time);
+    await groupTickets(env, { id, duplicateOf: a });
+  }
+  await env.DB.prepare('UPDATE contacts SET expires_at = 0 WHERE id = ?').bind(e).run();
+  assert.deepEqual((await ticketSummary(env)).byPlatform, { windows: 1, linux: 0, macos: 2, android: 1 });
+  const filter = { platform: 'macos' };
+  const summary = await ticketSummary(env, filter);
+  assert.equal(summary.total, 2);
+  assert.deepEqual(summary.byPlatform, { windows: 0, linux: 0, macos: 2, android: 0 });
+  assert.equal(summary.byStatus.new, 2);
+  assert.equal(summary.byKind.idea, 2);
+  assert.equal(summary.byNotification.queued, 2);
+  assert.equal((await ticketSummary(env, { platform: 'linux' })).total, 0);
+  const query = { ...filter, groupId: a, status: 'new', limit: 1 };
+  const first = await listTickets(env, query);
+  assert.equal(first.items[0].platform, 'macos');
+  assert.equal(first.items[0].id, d);
+  const next = await listTickets(env, { ...query, cursor: first.nextCursor });
+  assert.deepEqual(next.items.map(row => row.id), [b]);
+  assert.equal(next.nextCursor, null);
+  assert.doesNotMatch(JSON.stringify([summary, first, next]), /Private|person@|osMajor|2\.7\.1|3d/);
+  const detail = await getTicket(env, { id: d });
+  assert.equal(detail.platform, 'macos');
+  assert.equal(detail.osMajor, 15);
+  assert.equal(detail.windowsBuild, null);
+  await setTicketStatus(env, { id: b, status: 'resolved' });
+  assert.deepEqual((await listTickets(env, query)).items.map(item => item.id), [d]);
+  assert.equal((await ticketSummary(env, filter)).byStatus.resolved, 1);
 });
 
 test('mail state is visible in lists but delivery details and allowlisted errors require a single ticket', async t => {
@@ -182,6 +218,11 @@ test('private downloads are bound to the ticket and deletion retries R2 before r
 
 test('RPC arguments reject bulk access, unknown fields, URLs, invalid limits and arbitrary storage keys', async t => {
   const env = await fixture(t, a);
+  for (const platform of [null, '', 'all', 'Android', ['windows'], 'ios', 1, {}]) {
+    await assert.rejects(listTickets(env, { platform }), TypeError);
+    await assert.rejects(ticketSummary(env, { platform }), TypeError);
+  }
+  await assert.rejects(ticketSummary(env, { field: 'message' }), TypeError);
   for (const input of [null, [], {}, { id: [a] }, { id: a.toUpperCase() }, { id: a, include: '*' }]) {
     await assert.rejects(getTicket(env, input), TypeError);
   }

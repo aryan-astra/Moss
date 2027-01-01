@@ -27,7 +27,8 @@ test('requires explicit enablement and complete server configuration before clai
   const env = await setup(t);
   let calls = 0;
   for (const override of [
-    { MAIL_ENABLED: undefined }, { MAIL_ENABLED: 'false' }, { RESEND_API_KEY: '' },
+    { MAIL_ENABLED: undefined }, { MAIL_ENABLED: false }, { MAIL_ENABLED: true }, { MAIL_ENABLED: 'false' },
+    { RESEND_API_KEY: '' }, { RESEND_API_KEY: ' ' }, { RESEND_API_KEY: 'mock\nkey' },
     { MAIL_FROM: undefined }, { MAIL_FROM: 'sender@example.com\r\nBcc: other@example.com' },
   ]) {
     const result = await dispatchMail({ ...env, ...override }, NOW, () => { calls++; });
@@ -35,6 +36,46 @@ test('requires explicit enablement and complete server configuration before clai
   }
   assert.equal(calls, 0);
   assert.equal((await row(env)).attempts, 0);
+});
+
+test('a disabled queue cannot flush stale mail once delivery is enabled', async t => {
+  const env = await setup(t);
+  let calls = 0;
+  const provider = () => { calls++; return accepted(); };
+  const paused = { ...env, MAIL_ENABLED: 'false' };
+  await dispatchMail(paused, NOW, provider);
+  const resumeTime = NOW + 23 * 60 * MINUTE;
+  const result = await dispatchMail(env, resumeTime, provider);
+  assert.equal(result.failed, 1);
+  assert.equal(calls, 0);
+  const stored = await row(env);
+  assert.equal(stored.attempts, 0);
+  assert.equal(stored.last_error, 'expired');
+  assert.equal(stored.next_attempt_at, null);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) n FROM contacts').first('n'), 1);
+});
+
+test('the owner gets the selected platform but optional diagnostics only when provided', async t => {
+  const env = await setup(t);
+  const payload = { kind: 'idea', subject: 'Pocket', message: 'A bigger pocket' };
+  for (const platform of ['linux', 'android', 'macos']) {
+    const technical = platform === 'macos' ? undefined : { platform, version: '2.7.1', mode: '2d', osMajor: 12 };
+    await submitContact(env, { ...payload, platform, id: crypto.randomUUID(), technical }, NOW);
+  }
+  const messages = [];
+  const result = await dispatchMail(env, NOW, (_, init) => {
+    messages.push(JSON.parse(init.body));
+    return accepted();
+  });
+  assert.equal(result.sent, 4);
+  for (const message of messages) assert.deepEqual(message.to, ['aryan.connectit@gmail.com']);
+  for (const platform of ['linux', 'android', 'macos']) {
+    const message = messages.find(mail => mail.text.includes(`Platform: ${platform}`));
+    assert.ok(message);
+    assert.doesNotMatch(message.text, /Windows build/);
+    if (platform === 'macos') assert.doesNotMatch(message.text, /OS major|Moss version|Mode:/);
+    else assert.match(message.text, /Moss version: 2\.7\.1\nOS major: 12\nMode: 2d/);
+  }
 });
 
 test('sends the complete query to the fixed owner once, with private screenshot indicator only', async t => {
@@ -62,6 +103,7 @@ test('sends the complete query to the fixed owner once, with private screenshot 
   assert.deepEqual(mail.to, ['aryan.connectit@gmail.com']);
   assert.equal(mail.from, 'moss@example.com');
   assert.equal(mail.reply_to, 'alex+test@example.org');
+  assert.doesNotMatch(mail.text, /Platform:|OS major:/); // Preserve legacy Windows retries.
   assert.ok(mail.subject.includes(ID));
   assert.ok(mail.text.endsWith(MESSAGE));
   for (const detail of [ID, 'bug', 'Window size', 'Alex', '1.2.3', '26100', '3d', 'private inbox']) {
@@ -127,6 +169,19 @@ test('a conflicting payload is a permanent failure', async t => {
   const env = await setup(t);
   await dispatchMail(env, NOW, () => Response.json({ name: 'invalid_idempotent_request' }, { status: 409 }));
   assert.equal((await row(env)).state, 'failed');
+});
+
+test('provider retry dates cannot exceed the ticket or delivery lifetime', async t => {
+  const env = await setup(t);
+  const retryAt = NOW + 10 * MINUTE;
+  const provider = () => Response.json({}, {
+    status: 429, headers: { 'Retry-After': new Date(retryAt).toUTCString() },
+  });
+  assert.equal((await dispatchMail(env, NOW, provider)).retried, 1);
+  assert.equal((await row(env)).next_attempt_at, retryAt);
+  await env.DB.prepare('UPDATE contacts SET expires_at = ?').bind(retryAt + MINUTE).run();
+  assert.equal((await dispatchMail(env, retryAt, provider)).failed, 1);
+  assert.equal((await row(env)).next_attempt_at, null);
 });
 
 test('stops the batch on throttling and processes at most five due rows per run', async t => {

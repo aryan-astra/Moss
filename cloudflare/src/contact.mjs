@@ -3,6 +3,7 @@ const MAX_SCREENSHOT = 1024 * 1024;
 const MAX_SIDE = 1920; // Match the Windows encoder, including rotated photos.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+export const contactPlatforms = Object.freeze(["windows", "linux", "macos", "android"]);
 
 function check(valid) {
   if (!valid) throw new RangeError("Invalid contact submission");
@@ -93,10 +94,12 @@ function screenshot(value) {
 }
 
 function validate(payload) {
-  fields(payload, ["id", "kind", "subject", "message", "name", "email", "technical", "screenshot"]);
+  fields(payload, ["id", "kind", "platform", "subject", "message", "name", "email", "technical", "screenshot"]);
   const { id, kind, technical } = payload;
+  const { platform = technical?.platform ?? "windows" } = payload;
   check(typeof id === "string" && UUID.test(id));
   check(["bug", "idea", "question", "praise", "other"].includes(kind));
+  check(contactPlatforms.includes(platform));
   const subject = text(payload.subject, 120);
   const message = text(payload.message, 4000, true);
   check(subject && message);
@@ -104,16 +107,23 @@ function validate(payload) {
   const email = payload.email === undefined ? null : text(payload.email, 254) || null;
   check(!email || isValidEmail(email));
   if (technical !== undefined) {
-    fields(technical, ["version", "windowsBuild", "mode"]);
-    const { version, windowsBuild, mode } = technical;
+    if (platform === "windows") {
+      fields(technical, ["version", "windowsBuild", "mode"]);
+      const { windowsBuild } = technical;
+      check(Number.isInteger(windowsBuild) && windowsBuild >= 10000 && windowsBuild <= 99999);
+    } else {
+      fields(technical, ["platform", "version", "osMajor", "mode"]);
+      const { osMajor } = technical;
+      check(technical.platform === platform && Number.isInteger(osMajor) && osMajor >= 1 && osMajor <= 999);
+    }
+    const { version, mode } = technical;
     check(typeof version === "string" && version.length <= 32 && VERSION.test(version));
-    check(Number.isInteger(windowsBuild) && windowsBuild >= 10000 && windowsBuild <= 99999);
     check(mode === "2d" || mode === "3d");
   }
   const image = payload.screenshot === undefined ? null : screenshot(payload.screenshot);
   const values = [id, kind, subject, message, name, email, technical?.version ?? null,
     technical?.windowsBuild ?? null, technical?.mode ?? null, image?.mime ?? null];
-  return { values, image };
+  return { values, image, platform, osMajor: technical?.osMajor ?? null };
 }
 
 function replay(id, hash, existing) {
@@ -134,9 +144,12 @@ async function discardUpload(env, key) {
 }
 
 export async function submitContact(env, payload, now = Date.now()) {
-  const { values, image } = validate(payload);
+  const { values, image, platform, osMajor } = validate(payload);
   const id = values[0];
-  const encoded = new TextEncoder().encode(JSON.stringify([...values, payload.screenshot?.base64 ?? null]));
+  // Legacy and explicitly tagged Windows retries share the pre-migration digest.
+  const canonical = [...values, payload.screenshot?.base64 ?? null];
+  if (platform !== "windows") canonical.push(platform, osMajor);
+  const encoded = new TextEncoder().encode(JSON.stringify(canonical));
   const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", encoded))));
   const lookup = env.DB.prepare("SELECT request_hash FROM contacts WHERE id = ?").bind(id);
   let key = null;
@@ -159,12 +172,12 @@ export async function submitContact(env, payload, now = Date.now()) {
     // The contact_saved trigger creates exactly one outbox row in this same transaction.
     saved = await env.DB.prepare(`INSERT INTO contacts
       (id, kind, subject, message, name, email, version, windows_build, mode,
-       screenshot_mime, screenshot_key, request_hash, created_at, expires_at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       screenshot_mime, platform, os_major, screenshot_key, request_hash, created_at, expires_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       WHERE ? IS NULL OR EXISTS
         (SELECT 1 FROM contact_uploads WHERE screenshot_key = ? AND expires_at > 0)
       ON CONFLICT(id) DO NOTHING RETURNING id`)
-      .bind(...values, key, hash, now, now + 90 * DAY, key, key).first();
+      .bind(...values, platform, osMajor, key, hash, now, now + 90 * DAY, key, key).first();
   } finally {
     // A failed deletion leaves a durable marker for the scheduled sweep.
     if (key && !saved) await discardUpload(env, key).catch(() => {});
@@ -176,22 +189,21 @@ export async function submitContact(env, payload, now = Date.now()) {
 }
 
 export async function pruneContacts(env, now = Date.now()) {
-  // Keep each pass bounded. If R2 is unavailable, retain its references for retry.
-  const { results: expired } = await env.DB.prepare(`SELECT id, screenshot_key FROM contacts
-    WHERE expires_at <= ? ORDER BY expires_at LIMIT 80`).bind(now).all();
-  const { results: uploads } = await env.DB.prepare(`UPDATE contact_uploads SET expires_at = 0
-    WHERE screenshot_key IN (SELECT screenshot_key FROM contact_uploads
-      WHERE expires_at <= ? ORDER BY expires_at LIMIT 80) RETURNING screenshot_key`).bind(now).all();
-  const keys = [...expired, ...uploads].map(row => row.screenshot_key).filter(Boolean);
-  if (keys.length) await env.ATTACHMENTS.delete(keys);
-  if (expired.length) {
-    await env.DB.prepare(`DELETE FROM contacts WHERE expires_at <= ?
-      AND id IN (SELECT value FROM json_each(?))`)
-      .bind(now, JSON.stringify(expired.map(row => row.id))).run();
-  }
-  if (uploads.length) {
-    await env.DB.prepare(`DELETE FROM contact_uploads
-      WHERE screenshot_key IN (SELECT value FROM json_each(?))`)
-      .bind(JSON.stringify(uploads.map(row => row.screenshot_key))).run();
-  }
+  // Stage only opaque keys before deleting expired messages and their mail.
+  // Both queries see the same ordered slice inside the D1 batch, even on ties.
+  const expired = "SELECT id FROM contacts WHERE expires_at <= ? ORDER BY expires_at, id LIMIT 80";
+  const [uploads, attachments] = await env.DB.batch([
+    env.DB.prepare(`UPDATE contact_uploads SET expires_at = 0
+      WHERE screenshot_key IN (SELECT screenshot_key FROM contact_uploads
+        WHERE expires_at <= ? ORDER BY expires_at LIMIT 80) RETURNING screenshot_key`).bind(now),
+    env.DB.prepare(`INSERT INTO contact_uploads(screenshot_key, expires_at)
+      SELECT screenshot_key, 0 FROM contacts WHERE screenshot_key IS NOT NULL AND id IN (${expired})
+      RETURNING screenshot_key`).bind(now),
+    env.DB.prepare(`DELETE FROM contacts WHERE id IN (${expired})`).bind(now)
+  ]);
+  const keys = [...uploads.results, ...attachments.results].map(row => row.screenshot_key);
+  if (!keys.length) return;
+  await env.ATTACHMENTS.delete(keys);
+  await env.DB.prepare(`DELETE FROM contact_uploads
+    WHERE screenshot_key IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(keys)).run();
 }
