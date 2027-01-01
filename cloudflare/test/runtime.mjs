@@ -20,8 +20,10 @@ try {
   assert.equal((await fetch(url.origin + "/v1/contact")).status, 405);
   assert.deepEqual(plain(await dashboard.listTickets({})), { items: [], nextCursor: null });
 
-  if (process.env.MOSS_CHECKS_EXE) {
-    const { stdout } = await promisify(execFile)(process.env.MOSS_CHECKS_EXE, ["--support-local-checks"], {
+  for (const [name, exe] of [["Windows", process.env.MOSS_CHECKS_EXE], ["Linux", process.env.MOSS_LINUX_CHECKS_EXE]]) {
+    if (!exe) continue;
+    const platform = name.toLowerCase();
+    const { stdout } = await promisify(execFile)(exe, ["--support-local-checks"], {
       windowsHide: true, timeout: 45000, env: {
         ...process.env, MOSS_SERVICE_URL: url.origin, MOSS_EPHEMERAL_CHECK: "1"
       }
@@ -29,17 +31,21 @@ try {
     const id = stdout.trim();
     assert.match(id, /^[a-f0-9-]{36}$/);
     const detail = plain(await dashboard.getTicket({ id }));
-    assert.equal(detail.subject, "Synthetic Windows test");
+    assert.equal(detail.subject, "Synthetic " + name + " test");
+    assert.equal(detail.platform, platform);
+    assert.equal((await dashboard.ticketSummary({ platform })).total, 1);
     assert.equal(detail.message, "One message.\r\nSecond line.");
     assert.equal(detail.mode, "2d");
     assert.equal(detail.notificationState, "queued");
     assert.equal(detail.attempts, 0);
-    assert.equal(detail.hasAttachment, true);
+    assert.equal(detail.hasAttachment, platform === "windows");
     assert.equal(JSON.stringify(detail).includes("synthetic-private-name"), false);
-    const attachment = await dashboard.getAttachment({ id });
-    assert.equal(attachment.headers.get("content-type"), "image/png");
-    assert.ok((await attachment.arrayBuffer()).byteLength > 50);
-    const report = plain(await dashboard.insights(1));
+    if (detail.hasAttachment) {
+      const attachment = await dashboard.getAttachment({ id });
+      assert.equal(attachment.headers.get("content-type"), "image/png");
+      assert.ok((await attachment.arrayBuffer()).byteLength > 50);
+    }
+    const report = plain(await dashboard.insights(1, platform));
     assert.equal(report.daily[0].activeInstallations, 1);
     assert.equal(report.usage.launch, undefined);
     assert.equal(report.usage.studio_open, 1);
@@ -51,7 +57,7 @@ try {
     assert.doesNotMatch(JSON.stringify(report), /synthetic|noreply|private-data|installation_hash/i);
     assert.ok(await dashboard.deleteTicket({ id }));
     assert.equal(await dashboard.getTicket({ id }), null);
-    console.log("Windows client, generated image, independent opt-ins and private report passed.");
+    console.log(name + " client, independent opt-ins and private report passed.");
   }
 
   const id = crypto.randomUUID();
@@ -91,6 +97,15 @@ try {
   const today = new Date().toISOString().slice(0, 10);
   const range = plain(await dashboard.insightsRange({ from: today, through: today }));
   assert.equal(range.dailyMetrics[0].usage.launch, 1);
+  for (const [index, platform] of ["macos", "android", "linux"].entries()) {
+    const counts = { launch: index + 2, active: 1 };
+    assert.deepEqual(await (await http("insights", { ...usage, platform, counts })).json(), { accepted: 1 });
+    const other = await dashboard.insightsRange({ from: today, through: today, platform });
+    assert.equal(other.platform, platform);
+    assert.equal(other.usage.launch, counts.launch);
+    assert.equal((await dashboard.ticketSummary({ platform })).total, 0);
+  }
+  assert.equal((await dashboard.insights(1)).usage.launch, 1);
   assert.equal((await worker.scheduled()).outcome, "ok");
   assert.equal((await dashboard.getTicket({ id })).attempts, 0);
   await db.prepare("UPDATE contacts SET expires_at = 0 WHERE id = ?").bind(id).run();

@@ -8,9 +8,9 @@ import * as inbox from "./inbox.mjs";
 // Only an explicitly configured, trusted owner dashboard may bind this
 // named RPC entrypoint. Do not expose these methods through a URL router.
 export class MossDashboard extends WorkerEntrypoint {
-  insights(days = 30) { return readInsights(this.env.DB, days); }
+  insights(days = 30, platform = "windows") { return readInsights(this.env.DB, days, Date.now(), platform); }
   insightsRange(query) { return readInsightsRange(this.env.DB, query); }
-  ticketSummary() { return inbox.ticketSummary(this.env); }
+  ticketSummary(query) { return inbox.ticketSummary(this.env, query); }
   listTickets(query) { return inbox.listTickets(this.env, query); }
   listGroups(query) { return inbox.listGroups(this.env, query); }
   getTicket(query) { return inbox.getTicket(this.env, query); }
